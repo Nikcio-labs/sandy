@@ -12,6 +12,7 @@ import {
   hasKitMetadata,
   isCompatibleMixin,
   resolvedArguments,
+  upgradeSavedMixins,
 } from "../../../lib/kit";
 import {
   launchTemplate,
@@ -86,9 +87,10 @@ export function useCreateFlow({ onBusyChange, templateId, onLaunched }: CreateFl
 
   // Edit mode: prefill everything from the saved template, then refresh the
   // catalog in the background so the selection menus show all discovered
-  // kits, not only the template's saved ones. The saved kit metadata is
-  // merged into the discovery result so the current selections survive even
-  // when the provider now resolves to a newer revision.
+  // kits, not only the template's saved ones. Mixin selections are moved to
+  // the newest discovered version of the same mixin; the saved kit metadata
+  // is merged into the discovery result only for selections discovery
+  // cannot replace, so they stay renderable and savable.
   useEffect(() => {
     if (!templateId) return;
     let active = true;
@@ -114,10 +116,29 @@ export function useCreateFlow({ onBusyChange, templateId, onLaunched }: CreateFl
           const result = await discoverKits(persisted);
           if (!active) return;
           const { kits, warnings } = verifiedFrom(result);
-          for (const kit of savedKits) {
-            if (!kits.some((fresh) => fresh.source === kit.source)) kits.push(kit);
-          }
-          setCatalog({ kits, warnings });
+          const upgrade = upgradeSavedMixins(
+            details.agent,
+            details.mixins,
+            kits,
+            details.arguments,
+          );
+          for (const kit of upgrade.retained) kits.push(kit);
+          setMixins(upgrade.mixins);
+          setValues(upgrade.values);
+          setCatalog({
+            kits,
+            warnings: [
+              ...warnings,
+              ...(upgrade.upgraded.length
+                ? [`Updated to the newest discovered versions: ${upgrade.upgraded.join(", ")}.`]
+                : []),
+              ...(upgrade.missing.length
+                ? [
+                    `We couldn’t find these mixins in your kit sources anymore: ${[...new Set(upgrade.missing)].join(", ")}. Open the Mixins step to pick a replacement or remove them.`,
+                  ]
+                : []),
+            ],
+          });
         } catch (failure) {
           if (!active) return;
           // Discovery failed: the saved kits seeded above remain the catalog.
@@ -366,7 +387,9 @@ export function useCreateFlow({ onBusyChange, templateId, onLaunched }: CreateFl
       await navigator.clipboard.writeText(saved.content);
       setCopyNotice("YAML copied to clipboard.");
     } catch (failure) {
-      setCopyNotice(`Couldn’t copy YAML. Select the preview to copy it manually. ${String(failure)}`);
+      setCopyNotice(
+        `Couldn’t copy YAML. Select the preview to copy it manually. ${String(failure)}`,
+      );
     }
   };
 

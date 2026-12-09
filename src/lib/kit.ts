@@ -47,6 +47,109 @@ export function isCompatibleMixin(mixin: KitOption, agent: KitOption): boolean {
   );
 }
 
+/**
+ * The newest catalog entry that can replace a saved mixin after a discovery
+ * refresh: the same mixin by name, among versions the agent still combines
+ * with (a newer schema the agent cannot use must not silently break the
+ * template), preferring the highest kit version, then the mixin's own
+ * provider, then a deterministic source order. Null when discovery offers no
+ * usable replacement and the saved selection needs manual attention.
+ */
+export function newestMixinVersion(
+  mixin: KitOption,
+  kits: KitOption[],
+  agent: KitOption,
+): KitOption | null {
+  if (!hasKitMetadata(mixin) || !hasKitMetadata(agent)) return null;
+  const replacements = kits
+    .filter((kit) => kit.kind === "mixin" && kit.name === mixin.name)
+    .filter((kit) => isCompatibleMixin(kit, agent))
+    .sort(
+      (left, right) =>
+        right.schema_version - left.schema_version ||
+        Number(right.provider_id === mixin.provider_id) -
+          Number(left.provider_id === mixin.provider_id) ||
+        left.source.localeCompare(right.source),
+    );
+  return replacements[0] ?? null;
+}
+
+/** The edit wizard's selections after moving saved mixins to new versions. */
+export interface SavedMixinUpgrade {
+  /** Mixin selections after the upgrade, in saved order. */
+  mixins: KitOption[];
+  /** Argument values remapped onto the upgraded kit ids. */
+  values: KitArguments;
+  /**
+   * Saved kits (the agent and mixins without a fresh replacement) that a
+   * refreshed discovery did not return and the catalog still needs, or the
+   * selections would render from metadata no catalog entry backs.
+   */
+  retained: KitOption[];
+  /** Names of mixins moved to a newer discovered version. */
+  upgraded: string[];
+  /** Names of mixins discovery no longer offers; they need manual attention. */
+  missing: string[];
+}
+
+/**
+ * Moves saved mixin selections onto the newest discovered version of the
+ * same mixin. A discovery refresh re-issues every kit with a new source (the
+ * resolved Git commit is embedded in it), so saved selections never match by
+ * source and would otherwise stay pinned to stale metadata. Entered argument
+ * values follow the mixin onto the new id, dropping values the new version
+ * no longer declares or accepts so the wizard never starts from a selection
+ * that cannot pass validation.
+ */
+export function upgradeSavedMixins(
+  agent: KitOption,
+  mixins: KitOption[],
+  freshKits: KitOption[],
+  values: KitArguments,
+): SavedMixinUpgrade {
+  const upgraded: string[] = [];
+  const missing: string[] = [];
+  const replaced = new Set<string>();
+  // Two saved mixins can share a name (different providers); when discovery
+  // offers a single replacement, only one selection can claim it.
+  const claimed = new Set<string>();
+  const nextValues: KitArguments = { ...values };
+  const upgradedMixins = mixins.map((mixin) => {
+    if (freshKits.some((fresh) => fresh.source === mixin.source)) return mixin;
+    const fresh = newestMixinVersion(mixin, freshKits, agent);
+    if (!fresh || claimed.has(fresh.id)) {
+      missing.push(mixin.name);
+      return mixin;
+    }
+    claimed.add(fresh.id);
+    upgraded.push(mixin.name);
+    replaced.add(mixin.id);
+    const entered = values[mixin.id];
+    if (entered) {
+      const kept = Object.fromEntries(
+        Object.entries(entered).filter(([argument, value]) => {
+          const declared = fresh.arguments.find((a) => a.name === argument);
+          return (
+            declared !== undefined && (!declared.choices.length || declared.choices.includes(value))
+          );
+        }),
+      );
+      if (Object.keys(kept).length) nextValues[fresh.id] = kept;
+    }
+    return fresh;
+  });
+  for (const id of replaced) delete nextValues[id];
+  return {
+    mixins: upgradedMixins,
+    values: nextValues,
+    retained: [agent, ...mixins].filter(
+      (kit) => !replaced.has(kit.id) && !freshKits.some((fresh) => fresh.source === kit.source),
+    ),
+    upgraded,
+    missing,
+  };
+}
+
 export function argumentValue(values: KitArguments, kit: KitOption, argument: KitArgument): string {
   return values[kit.id]?.[argument.name] ?? argument.default ?? "";
 }
