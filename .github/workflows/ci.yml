@@ -58,6 +58,9 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check Tauri npm/Rust version alignment
+        run: pnpm check:tauri-versions
+
       - name: Typecheck and build frontend
         run: pnpm build
 
