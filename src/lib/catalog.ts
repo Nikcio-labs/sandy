@@ -27,6 +27,8 @@ export interface KitOption {
   kind: "agent" | "workload" | "mixin";
   provider_id: string;
   required_agent: string | null;
+  /** The tag or manual reference the pinned source commit was resolved from; empty when unknown. */
+  version: string;
   arguments: KitArgument[];
 }
 

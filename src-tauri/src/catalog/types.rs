@@ -33,6 +33,12 @@ pub struct KitOption {
     pub kind: String,
     pub provider_id: String,
     pub required_agent: Option<String>,
+    /// The tag or manual reference the pinned source commit was resolved
+    /// from; empty when the source pins no commit or no tag resolved it.
+    /// Templates comment a pinned sha with this so the file stays readable
+    /// after the repository's tags move on.
+    #[serde(default)]
+    pub version: String,
     #[serde(default)]
     pub arguments: Vec<KitArgument>,
 }

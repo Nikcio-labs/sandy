@@ -13,21 +13,31 @@ use super::{METADATA_BATCH, encoded, encoded_path, repository_name};
 
 pub(super) fn discover_github(api: &Api, provider: &Provider) -> Result<Catalog, String> {
     let repository = github_repository(&provider.repository)?;
-    let commit = if provider.reference.is_empty() {
+    // Every kit found under a commit is stamped with the tag (or manual
+    // reference) that commit was resolved from, so saved templates can
+    // comment a pinned sha with the version it belongs to.
+    let (commit, version) = if provider.reference.is_empty() {
         let tags = api.github_tags(&repository)?;
-        if let Some(sha) = tags.first().and_then(|tag| tag["commit"]["sha"].as_str()) {
-            sha.to_string()
-        } else {
-            let metadata = api.json(&format!("{}/repos/{repository}", api.github))?;
-            let branch = metadata["default_branch"]
-                .as_str()
-                .ok_or("GitHub repository has no default branch")?;
-            github_commit(api, &repository, branch)?
+        match tags.first().and_then(|tag| tag["commit"]["sha"].as_str()) {
+            Some(sha) => {
+                let name = tags.first().and_then(|tag| tag["name"].as_str());
+                (sha.to_string(), name.unwrap_or_default().to_string())
+            }
+            None => {
+                let metadata = api.json(&format!("{}/repos/{repository}", api.github))?;
+                let branch = metadata["default_branch"]
+                    .as_str()
+                    .ok_or("GitHub repository has no default branch")?;
+                (github_commit(api, &repository, branch)?, String::new())
+            }
         }
     } else {
         // A manual branch, tag, or commit is independent of tag enumeration.
         // Resolve it directly even when listing tags is unavailable or rate-limited.
-        github_commit(api, &repository, &provider.reference)?
+        (
+            github_commit(api, &repository, &provider.reference)?,
+            provider.reference.clone(),
+        )
     };
     let tree = api.json(&format!(
         "{}/repos/{repository}/git/trees/{commit}?recursive=1",
@@ -129,7 +139,7 @@ pub(super) fn discover_github(api: &Api, provider: &Provider) -> Result<Catalog,
                 .next()
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| repository_name(repository).unwrap_or(repository));
-            match option_from_descriptor(&value, &source, &provider.id, fallback) {
+            match option_from_descriptor(&value, &source, &provider.id, fallback, &version) {
                 Ok(kit) if directories.insert(directory.to_string()) => catalog.kits.push(kit),
                 Ok(kit) => {
                     catalog
