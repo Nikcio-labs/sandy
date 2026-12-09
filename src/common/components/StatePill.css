@@ -26,11 +26,6 @@
   background: var(--sand-soft);
 }
 
-.state.pending {
-  color: var(--brand-dark);
-  background: var(--brand-soft);
-}
-
 .state .dot,
 .dot {
   width: 5px;
