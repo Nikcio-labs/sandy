@@ -2,9 +2,8 @@ import { useEffect, useId, useRef } from "react";
 import type { SavedTemplate } from "../../../lib/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
-import Providers from "../../settings/components/Providers";
 import { useCreateFlow } from "../hooks/useCreateFlow";
-import { DiscoveryStep } from "./DiscoveryStep";
+import { ProviderStep } from "./ProviderStep";
 import { AgentStep } from "./AgentStep";
 import { MixinStep } from "./MixinStep";
 import { ReviewStep } from "./ReviewStep";
@@ -24,6 +23,8 @@ export interface CreatePageProps {
   templateId?: string;
   /** Dialog mode: the host dialog owns the close affordance and title. */
   inDialog?: boolean;
+  /** Leaves the wizard for Settings to edit providers; progress is discarded. */
+  onEditProviders?: () => void;
 }
 
 const STEPS = ["Providers", "Agent or workload", "Mixins & inputs", "Project & review"];
@@ -36,6 +37,7 @@ export default function CreatePage({
   onSaved,
   templateId,
   inDialog = false,
+  onEditProviders,
 }: CreatePageProps) {
   const id = useId();
   const flow = useCreateFlow({ onBusyChange, templateId, onLaunched, onSaved });
@@ -173,7 +175,7 @@ export default function CreatePage({
         <ErrorBanner
           title={saved ? "Launch needs attention." : "We couldn’t complete that step."}
           actionLabel={step === 0 && !saved ? "Retry discovery" : undefined}
-          disabled={busy !== null || !providers}
+          disabled={busy !== null}
           onAction={step === 0 && !saved ? () => void discover() : undefined}
         >
           <p>{error}</p>
@@ -196,25 +198,21 @@ export default function CreatePage({
         />
       ) : (
         <>
-          {step === 0 && (
+          {step === 0 && providers && (
+            <ProviderStep
+              providers={providers}
+              disabled={busy !== null}
+              onChange={onProvidersChange}
+              onEditProviders={onEditProviders}
+              onDiscover={() => void discover()}
+              onDiscoverRefresh={() => void discover(true)}
+            />
+          )}
+          {step === 0 && !providers && (
             <div className="panel catalog-panel">
-              <h2>Start with your kit sources</h2>
-              <p className="help intro">
-                Enable the providers you want to use and choose their versions. Discovery reads kit
-                descriptors from those saved references.
+              <p className="statusline" role="status">
+                <span className="spinner" /> Loading saved providers…
               </p>
-              <Providers
-                disabled={busy !== null}
-                onChange={onProvidersChange}
-              />
-              {providers && (
-                <DiscoveryStep
-                  providers={providers}
-                  busy={busy !== null}
-                  onDiscover={() => void discover()}
-                  onDiscoverRefresh={() => void discover(true)}
-                />
-              )}
             </div>
           )}
           {step > 0 && !catalog && (

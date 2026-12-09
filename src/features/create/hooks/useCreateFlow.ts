@@ -74,9 +74,9 @@ export function useCreateFlow({
   // saved kit metadata) still saves back to the same template.
   const [editingId] = useState(templateId ?? null);
 
-  // Load the saved provider configuration up front. The Providers editor still
-  // reports changes back; this only guarantees step 0 can render (with a
-  // surfaced error) even if that load fails.
+  // Load the saved provider configuration up front so step 0 can render the
+  // provider list immediately; a failure here is recovered by retrying
+  // discovery, which reloads the configuration on demand.
   useEffect(() => {
     let active = true;
     getProviders()
@@ -115,8 +115,9 @@ export function useCreateFlow({
         setMountless(!details.template.workspace);
         setStep(1);
         try {
-          // The edit wizard never edits providers: discovery uses the saved
-          // configuration as-is, with no persistence round-trip.
+          // This load-side discovery never persists: the saved configuration
+          // is used as-is. Only a provider change on step 0 goes through the
+          // persistence round-trip in discover().
           const persisted = await getProviders();
           const result = await discoverKits(persisted);
           if (!active) return;
@@ -253,13 +254,21 @@ export function useCreateFlow({
   const discover = async (refresh = false) => {
     // Provider edits are persisted by saveProviders below, so unsaved changes
     // do not need to block discovery.
-    if (lock.current || !providers) return;
+    if (lock.current) return;
     lock.current = true;
     setBusy("discover");
     setError(null);
     try {
+      // A failed initial load is recovered here: retrying discovery is the
+      // provider step's only action while no configuration is loaded.
+      let current = providers;
+      if (!current) {
+        current = await getProviders();
+        if (!mounted.current) return;
+        setProviders(current);
+      }
       // Defaults from get_providers may not have a file yet. Persist before discovery.
-      const persistedProviders = await saveProviders(providers);
+      const persistedProviders = await saveProviders(current);
       const result = await discoverKits(persistedProviders, refresh);
       if (!mounted.current) return;
       const { kits, warnings } = verifiedFrom(result);

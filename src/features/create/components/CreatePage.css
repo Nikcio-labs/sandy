@@ -1,8 +1,9 @@
 /*
- * The create wizard page: in-place page layout, step navigation, discovery
- * warnings, and the wizard grid with the environment summary rail. Owned by
- * CreatePage and RecipeAside; the shared stylesheets cover panels, fields,
- * option cards, and action bars.
+ * The create wizard page: in-place page layout, step navigation, the provider
+ * step's toggle list, discovery warnings, and the wizard grid with the
+ * environment summary rail. Owned by CreatePage, ProviderStep, and
+ * RecipeAside; the shared stylesheets cover panels, fields, option cards, and
+ * action bars.
  */
 
 /* The create wizard replaces the page content in-place under the shared
@@ -24,6 +25,38 @@
 .catalog-panel {
   padding: 20px;
   min-width: 0;
+}
+
+/* The provider step's minimal toggle list: one quiet row per configured
+   provider, standing in for the full Settings editor while creating. */
+.providerlist {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.providerrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  min-width: 0;
+}
+
+.providerrow + .providerrow {
+  border-top: 1px solid var(--line);
+}
+
+.providerrow-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The selected version tag sits at the row's far edge, clear of the name. */
+.providerrow > .badge {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 /* The create page's pagehead lets its title block wrap on narrow windows

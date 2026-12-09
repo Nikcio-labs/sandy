@@ -50,11 +50,33 @@ const openAgentStep = async () => {
   await waitFor(() => document.querySelector(".rail button") !== null);
   await clickButton("Create sandbox");
   await waitFor(() => document.querySelector("dialog[open]") !== null);
+  // The provider list loads asynchronously; discovery is only offered once
+  // its rows render.
+  await waitFor(() => document.querySelector(".providerrow") !== null);
   await clickButton("Discover kits");
   await waitFor(() => document.querySelector('.option input[type="radio"]') !== null);
 };
 
 describe("Create wizard steps", () => {
+  it("provider step has no violations", async () => {
+    mounted?.unmount();
+    mounted = mountApp(<App />, tauri);
+    await waitFor(() => document.querySelector(".rail button") !== null);
+    await clickButton("Create sandbox");
+    await waitFor(() => document.querySelector("dialog[open]") !== null);
+    // The provider list loads asynchronously; scan only once its rows render.
+    await waitFor(() => document.querySelector(".providerrow") !== null);
+    await expectNoViolations("create wizard provider step");
+  }, 90_000);
+
+  it("edit providers confirmation has no violations", async () => {
+    await clickButton("Edit providers in Settings");
+    await waitFor(() => document.querySelectorAll("dialog[open]").length === 2);
+    await expectNoViolations("edit providers confirmation dialog");
+    await clickButton("Close edit providers dialog");
+    await waitFor(() => document.querySelectorAll("dialog[open]").length === 1);
+  }, 90_000);
+
   it("agent step has no violations", async () => {
     await openAgentStep();
     await expectNoViolations("create wizard agent step");

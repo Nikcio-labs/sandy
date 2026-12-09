@@ -120,6 +120,10 @@ export default function App() {
             onBusyChange={setBusy}
             onClose={() => setCreateDialog(null)}
             onSaved={() => setTemplatesRevision((revision) => revision + 1)}
+            onEditProviders={() => {
+              setCreateDialog(null);
+              setView("settings");
+            }}
             onLaunched={(sandbox) => {
               setPendingSelection(sandbox);
               setView("sandboxes");

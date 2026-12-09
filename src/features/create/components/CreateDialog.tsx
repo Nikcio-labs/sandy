@@ -13,6 +13,8 @@ export interface CreateDialogProps {
   onSaved?: (template: SavedTemplate) => void;
   /** Present when the wizard edits an existing template instead of creating one. */
   templateId?: string;
+  /** Leaves the wizard for Settings to edit providers; progress is discarded. */
+  onEditProviders?: () => void;
 }
 
 /**
@@ -20,7 +22,14 @@ export interface CreateDialogProps {
  * from. The wizard body is the same CreatePage the flow used as a
  * standalone page.
  */
-export default function CreateDialog({ onClose, onBusyChange, onLaunched, onSaved, templateId }: CreateDialogProps) {
+export default function CreateDialog({
+  onClose,
+  onBusyChange,
+  onLaunched,
+  onSaved,
+  templateId,
+  onEditProviders,
+}: CreateDialogProps) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const closed = useRef(false);
@@ -75,6 +84,7 @@ export default function CreateDialog({ onClose, onBusyChange, onLaunched, onSave
           onLaunched={onLaunched}
           onSaved={onSaved}
           onBusyChange={onBusyChange}
+          onEditProviders={onEditProviders}
           inDialog
         />
       </div>
