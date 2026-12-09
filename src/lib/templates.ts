@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { KitOption, KitArguments } from "./catalog";
-import { launchTemplate as launchTemplateSandbox, launchLocalTemplate as launchLocalTemplateSandbox } from "./sandbox";
+import { launchTemplate as launchTemplateSandbox } from "./sandbox";
 import type { LaunchProgress } from "./sandbox";
 
 export interface SaveTemplateRequest {
@@ -22,16 +22,8 @@ export interface SavedTemplate {
   workspace: string;
   kit_version: number;
   content: string;
-}
-
-/** An environment file picked from disk, summarized for the launch dialog. */
-export interface LocalTemplate {
-  path: string;
-  name: string;
-  agent: string;
-  /** Empty for a mountless environment: the sandbox has no host workspace. */
-  workspace: string;
-  kits: number;
+  /** Imported from disk: stays where it lives and launches in its own folder. */
+  local: boolean;
 }
 
 export interface LaunchTemplateRequest {
@@ -63,8 +55,9 @@ export const listTemplates = () => invoke<SavedTemplate[]>("list_templates");
 export const templateWarnings = () => invoke<string[]>("template_warnings");
 export const readTemplateDetails = (id: string) =>
   invoke<TemplateDetails>("read_template_details", { id });
-export const readLocalTemplate = (path: string) =>
-  invoke<LocalTemplate>("read_local_template", { path });
+/** Adds an environment file from disk to the library without moving it. */
+export const importTemplate = (path: string) =>
+  invoke<SavedTemplate>("import_template", { path });
 export const updateTemplate = (id: string, request: UpdateTemplateRequest) =>
   invoke<SavedTemplate>("update_template", { id, request });
 export const deleteTemplate = (id: string) => invoke<void>("delete_template", { id });
@@ -72,7 +65,3 @@ export const launchTemplate = (
   request: LaunchTemplateRequest,
   onProgress?: (progress: LaunchProgress) => void,
 ) => launchTemplateSandbox(request, onProgress ?? (() => {}));
-export const launchLocalTemplate = (
-  request: { path: string; name?: string },
-  onProgress?: (progress: LaunchProgress) => void,
-) => launchLocalTemplateSandbox(request, onProgress ?? (() => {}));

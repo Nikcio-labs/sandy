@@ -91,13 +91,3 @@ export const launchTemplate = (
   channel.onmessage = onProgress;
   return invoke<string>("launch_template", { ...request, onProgress: channel });
 };
-
-/** Launches an environment file picked from disk, running in its own folder. */
-export const launchLocalTemplate = (
-  request: { path: string; name?: string },
-  onProgress: (progress: LaunchProgress) => void,
-) => {
-  const channel = new Channel<LaunchProgress>();
-  channel.onmessage = onProgress;
-  return invoke<string>("launch_local_template", { ...request, onProgress: channel });
-};

@@ -26,6 +26,10 @@ pub struct SavedTemplate {
     pub workspace: String,
     pub kit_version: u8,
     pub content: String,
+    /// True for a file imported from disk: it stays where it lives (relative
+    /// mixin references resolve from there) and is managed without the
+    /// recorded kit metadata a saved template carries.
+    pub local: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,6 +80,9 @@ pub(super) struct TemplateRecord {
     pub(super) path: String,
     pub(super) agent: KitOption,
     pub(super) mixins: Vec<KitOption>,
+    /// Only imported files are local; see [`SavedTemplate::local`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) local: bool,
 }
 
 pub(super) fn records(root: &Path) -> Result<Vec<TemplateRecord>, String> {
@@ -169,6 +176,7 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
         path: path_string(&path)?,
         agent: request.agent,
         mixins: request.mixins,
+        local: false,
     };
     library.push(record.clone());
     if let Err(error) = write_json(&root.join("templates.json"), &library) {
@@ -191,6 +199,7 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
             .unwrap_or_default(),
         kit_version: record.agent.schema_version,
         content,
+        local: record.local,
     }
 }
 
@@ -238,36 +247,47 @@ pub(super) fn read_template(
     Ok((template, environment))
 }
 
-/// A local environment file the user picked from disk, summarized for the
-/// launch dialog. Unlike a saved template there is no recorded kit metadata:
-/// the file is launched as authored.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LocalTemplate {
-    pub path: String,
-    pub name: String,
-    pub agent: String,
-    /// Empty for a mountless environment: the sandbox has no host workspace.
-    pub workspace: String,
-    pub kits: usize,
-}
-
-/// Reads and decodes an environment file anywhere on disk. The sandbox name is
-/// not validated here: the launch dialog lets the user override it before the
-/// launch validates the final choice.
-pub fn read_local_template(path: &str) -> Result<LocalTemplate, String> {
+/// Adds an environment file from anywhere on disk to the library without
+/// moving it: relative mixin references resolve from the file's own folder,
+/// so a copy in Sandy's app-data directory would launch differently. The
+/// file keeps its `local` record: no kit metadata is recorded, the file is
+/// launched as authored, and deleting the template never deletes the file.
+pub fn import_template(root: &Path, path: &str) -> Result<SavedTemplate, String> {
     let path = canonicalize(path).map_err(|e| format!("{path}: {e}"))?;
     let content = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let environment = parse_document(&content, &path)?;
-    Ok(LocalTemplate {
+    let record = local_record(path, &environment)?;
+    let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
+    let mut library = records(root)?;
+    if library.iter().any(|existing| existing.path == record.path) {
+        return Err(format!("{} is already in your templates", record.path));
+    }
+    library.push(record.clone());
+    write_json(&root.join("templates.json"), &library)
+        .map_err(|error| format!("Template library could not be saved: {error}"))?;
+    Ok(summary(&record, &environment, content))
+}
+
+/// Local records carry no kit metadata (the file is launched as authored), so
+/// the recorded agent is only a serialization placeholder that never reaches
+/// validation or authorization.
+fn local_record(path: PathBuf, environment: &Environment) -> Result<TemplateRecord, String> {
+    Ok(TemplateRecord {
+        id: unique_id(),
         path: path_string(&path)?,
-        name: environment.name,
-        agent: environment.agent,
-        workspace: environment
-            .workspace
-            .as_ref()
-            .map(Workspace::path)
-            .unwrap_or_default(),
-        kits: environment.kits.len(),
+        agent: KitOption {
+            id: format!("local:{}", environment.agent),
+            name: environment.agent.clone(),
+            description: String::new(),
+            source: environment.agent.clone(),
+            schema_version: 3,
+            kind: "workload".into(),
+            provider_id: "local".into(),
+            required_agent: None,
+            arguments: Vec::new(),
+        },
+        mixins: Vec::new(),
+        local: true,
     })
 }
 
@@ -287,6 +307,12 @@ pub fn read_template_details(root: &Path, id: &str) -> Result<TemplateDetails, S
         .iter()
         .find(|record| record.id == id)
         .ok_or("Unknown saved template")?;
+    if record.local {
+        return Err(
+            "This template was imported from an environment file without kit metadata; edit the file where it lives on disk"
+                .into(),
+        );
+    }
     let (template, environment) = read_template(record)?;
     let expected = selected(&record.agent, &record.mixins);
     let mut arguments: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
@@ -315,6 +341,12 @@ pub fn update_template(
         .iter()
         .position(|record| record.id == id)
         .ok_or("Unknown saved template")?;
+    if library[index].local {
+        return Err(
+            "This template was imported from an environment file without kit metadata; edit the file where it lives on disk"
+                .into(),
+        );
+    }
     let record = library.remove(index);
     let save = SaveTemplateRequest {
         name: request.name,
@@ -358,6 +390,7 @@ pub fn update_template(
         path: record.path,
         agent: save.agent,
         mixins: save.mixins,
+        local: false,
     };
     library.insert(index, updated.clone());
     write_json(&root.join("templates.json"), &library)
@@ -367,6 +400,8 @@ pub fn update_template(
 
 /// Removes a saved template: its file and the library record. Sandboxes
 /// created from the template keep their own copies of the environment.
+/// An imported file is only removed from the library: it lives wherever the
+/// user put it, and Sandy never deletes files it does not own.
 pub fn delete_template(root: &Path, id: &str) -> Result<(), String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
     let mut library = records(root)?;
@@ -377,7 +412,11 @@ pub fn delete_template(root: &Path, id: &str) -> Result<(), String> {
     let record = library.remove(index);
     // The template file is deleted wherever it lives. A missing file is
     // already gone: deleting the stale record still helps.
-    match std::fs::remove_file(&record.path) {
+    match if record.local {
+        Ok(())
+    } else {
+        std::fs::remove_file(&record.path)
+    } {
         Ok(()) => {
             // Library-owned templates live in an empty templates/<id>/ folder;
             // custom locations never have one, and remove_dir keeps files.

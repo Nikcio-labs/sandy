@@ -10,7 +10,7 @@ import App from "../App";
 import { installTauri, mountApp, desktopViewport, type Mounted } from "./mount";
 import { runAxe, formatViolations } from "./axe";
 import { waitFor, settle } from "./wait";
-import { sandboxes, localTemplate } from "./fixtures";
+import { sandboxes } from "./fixtures";
 import type { TauriMock } from "./tauri-mock";
 
 let tauri: TauriMock;
@@ -43,8 +43,8 @@ const clickButton = async (label: string) => {
   });
 };
 
-/** Navigate to Templates and open a template's detail pane. */
-const openTemplatesPane = async () => {
+/** Navigate to Templates and open a template's detail pane (the first by default). */
+const openTemplatesPane = async (rowLabel?: string) => {
   mounted?.unmount();
   tauri.handle("sandboxes", () => []);
   mounted = mountApp(<App />, tauri);
@@ -52,7 +52,11 @@ const openTemplatesPane = async () => {
   await clickButton("Templates");
   await waitFor(() => document.querySelector(".linkrow") !== null);
   await act(async () => {
-    document.querySelector<HTMLButtonElement>(".linkrow")?.click();
+    const rows = [...document.querySelectorAll<HTMLButtonElement>(".linkrow")];
+    const row = rowLabel
+      ? rows.find((candidate) => candidate.textContent?.includes(rowLabel))
+      : rows[0];
+    row?.click();
     await settle();
   });
   await waitFor(() => document.querySelector(".pane") !== null);
@@ -103,17 +107,11 @@ describe("Dialogs", () => {
     await expectNoViolations("launch dialog");
   }, 90_000);
 
-  it("local file launch dialog has no violations", async () => {
-    mounted?.unmount();
-    tauri.handle("sandboxes", () => []);
-    mounted = mountApp(<App />, tauri);
-    await waitFor(() => document.querySelector(".rail button") !== null);
-    await clickButton("Templates");
-    await waitFor(() => document.querySelector(".linkrow") !== null);
-    tauri.handle("pick_template_file", () => localTemplate.path);
-    await clickButton("Launch from file");
+  it("imported template launch dialog has no violations", async () => {
+    await openTemplatesPane("Imported repo env");
+    await clickButton("Launch");
     await waitFor(() => document.querySelector("dialog[open]") !== null);
-    await expectNoViolations("local file launch dialog");
+    await expectNoViolations("imported template launch dialog");
   }, 90_000);
 
   it("delete-template dialog has no violations", async () => {

@@ -7,7 +7,7 @@
 
 import type { SandboxInfo, SetupStatus, ConnectionInfo } from "../lib/sandbox";
 import type { Provider, Catalog, DebugLogEntry } from "../lib/catalog";
-import type { LocalTemplate, SavedTemplate, TemplateDetails } from "../lib/templates";
+import type { SavedTemplate, TemplateDetails } from "../lib/templates";
 import type { SettingRecord } from "../lib/settings";
 
 export const setupComplete: SetupStatus = {
@@ -117,6 +117,7 @@ export const templates: SavedTemplate[] = [
     workspace: "/home/user/projects/web",
     kit_version: 2,
     content: yamlFor("Web app", "claude-code", "/home/user/projects/web"),
+    local: false,
   },
   {
     id: "tpl-2",
@@ -126,6 +127,17 @@ export const templates: SavedTemplate[] = [
     workspace: "",
     kit_version: 2,
     content: yamlFor("Scratch", "shell", ""),
+    local: false,
+  },
+  {
+    id: "tpl-3",
+    name: "Imported repo env",
+    path: "/home/user/projects/web/sbxenv.yaml",
+    agent: "claude-code",
+    workspace: "",
+    kit_version: 3,
+    content: yamlFor("Imported repo env", "claude-code", ""),
+    local: true,
   },
 ];
 
@@ -135,14 +147,6 @@ export const templateDetails = (template: SavedTemplate): TemplateDetails => ({
   mixins: [],
   arguments: {},
 });
-
-export const localTemplate: LocalTemplate = {
-  path: "/home/user/projects/web/sbxenv.yaml",
-  name: "Web local",
-  agent: "claude-code",
-  workspace: "",
-  kits: 2,
-};
 
 export const sandboxes: SandboxInfo[] = [
   {
@@ -237,7 +241,6 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
   template_warnings: () => [],
   read_template_details: () => templateDetails(templates[0]),
   pick_template_file: () => null,
-  read_local_template: () => localTemplate,
   get_providers: () => providers,
   save_providers: (args) => args.providers,
   provider_versions: () => ["v1.2.0", "v1.1.0", "v1.0.0"],

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { LocalTemplate, SavedTemplate } from "../../../lib/templates";
-import { listTemplates, readLocalTemplate, templateWarnings } from "../../../lib/templates";
+import type { SavedTemplate } from "../../../lib/templates";
+import { importTemplate, listTemplates, templateWarnings } from "../../../lib/templates";
 import { pickTemplateFile } from "../../../lib/catalog";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
@@ -41,14 +41,13 @@ export default function TemplatesPage({
   const [inspected, setInspected] = useState<string | null>(null);
   const [selected, setSelected] = useState<SavedTemplate | null>(null);
   const [deleting, setDeleting] = useState<SavedTemplate | null>(null);
-  const [localFile, setLocalFile] = useState<LocalTemplate | null>(null);
   const [pickingFile, setPickingFile] = useState(false);
   const pickLock = useRef(false);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const loadingLock = useRef(false);
   const generation = useRef(0);
 
-  useBusyReporting(selected !== null || localFile !== null, onBusyChange);
+  useBusyReporting(selected !== null, onBusyChange);
 
   const refresh = useCallback(async () => {
     if (loadingLock.current) return;
@@ -108,15 +107,18 @@ export default function TemplatesPage({
 
   // The native file dialog reports cancellation as no path: reopening the
   // page state silently is the expected outcome, not an error.
-  const launchFromFile = async () => {
+  const addFromFile = async () => {
     if (pickLock.current) return;
     pickLock.current = true;
     setPickingFile(true);
     try {
       const path = await pickTemplateFile();
       if (path) {
-        const file = await readLocalTemplate(path);
-        if (mounted.current) setLocalFile(file);
+        const imported = await importTemplate(path);
+        if (mounted.current) {
+          setNotice({ kind: "success", text: `${imported.name} added from ${imported.path}` });
+          await refresh();
+        }
       }
     } catch (failure) {
       if (mounted.current) setNotice({ kind: "error", text: String(failure) });
@@ -151,10 +153,10 @@ export default function TemplatesPage({
                 <button
                   type="button"
                   className="btn"
-                  onClick={() => void launchFromFile()}
+                  onClick={() => void addFromFile()}
                   disabled={pickingFile}
                 >
-                  <Icon name="folder" size={16} /> <span>Launch from file…</span>
+                  <Icon name="folder" size={16} /> <span>Add from file…</span>
                 </button>
                 <button type="button" className="btn primary" onClick={onCreate}>
                   <Icon name="create" size={16} /> <span>Create template</span>
@@ -268,7 +270,8 @@ export default function TemplatesPage({
                       <span>
                         <strong>{template.name}</strong>
                         <small>
-                          {template.agent} · Kit v{template.kit_version} ·{" "}
+                          {template.agent} ·{" "}
+                          {template.local ? "Imported file" : `Kit v${template.kit_version}`} ·{" "}
                           {template.workspace || "mountless"}
                         </small>
                       </span>
@@ -291,24 +294,13 @@ export default function TemplatesPage({
         // template id as its key; a distinct prefix keeps the two apart.
         <LaunchDialog
           key={`launch-${selected.id}`}
-          target={{ kind: "saved", template: selected }}
+          template={selected}
           onLaunched={(text, sandbox) => {
             setNotice({ kind: "success", text });
             // The sandbox exists: show it in the dashboard's inspector.
             onLaunched?.(sandbox);
           }}
           onClose={() => setSelected(null)}
-        />
-      )}
-      {localFile && (
-        <LaunchDialog
-          key={`launch-local-${localFile.path}`}
-          target={{ kind: "local", file: localFile }}
-          onLaunched={(text, sandbox) => {
-            setNotice({ kind: "success", text });
-            onLaunched?.(sandbox);
-          }}
-          onClose={() => setLocalFile(null)}
         />
       )}
       {deleting && (

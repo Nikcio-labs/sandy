@@ -16,28 +16,6 @@ use super::validation::{
     canonicalize, ensure_outside, path_string, selected, validate_name, workspace_path,
 };
 
-pub fn launch_template(
-    root: &Path,
-    id: &str,
-    name: Option<String>,
-    workspace: Option<String>,
-    progress: &mut dyn FnMut(LaunchProgress),
-) -> Result<String, String> {
-    launch_with(root, id, name, workspace, &mut SbxRuntime, progress)
-}
-
-/// Launches an environment file chosen directly on disk, without a saved
-/// library record. The file runs in place — `sbx` resolves relative mixin
-/// references against the file's own folder — so no name or workspace edits
-/// are written back and no per-launch snapshot is made.
-pub fn launch_local_template(
-    file: &str,
-    name: Option<String>,
-    progress: &mut dyn FnMut(LaunchProgress),
-) -> Result<String, String> {
-    launch_local_with(file, name, &mut SbxRuntime, progress)
-}
-
 pub(super) trait SandboxRuntime {
     fn run(&mut self, args: &[&str]) -> Result<String, String>;
     fn exists(&mut self, name: &str) -> Result<bool, String>;
@@ -84,6 +62,45 @@ impl SandboxRuntime for SbxRuntime {
     ) -> Result<String, String> {
         crate::sbx::run_capture_lines_in(cwd, args, line)
     }
+}
+
+pub fn launch_template(
+    root: &Path,
+    id: &str,
+    name: Option<String>,
+    workspace: Option<String>,
+    progress: &mut dyn FnMut(LaunchProgress),
+) -> Result<String, String> {
+    launch_by_id(root, id, name, workspace, &mut SbxRuntime, progress)
+}
+
+/// Dispatches on the record's kind: imported files launch in place from
+/// their own folder (see [`launch_local_with`]), saved templates go through
+/// the snapshot, workspace-override, and source-authorization flow.
+pub(super) fn launch_by_id(
+    root: &Path,
+    id: &str,
+    name: Option<String>,
+    workspace: Option<String>,
+    runtime: &mut impl SandboxRuntime,
+    progress: &mut dyn FnMut(LaunchProgress),
+) -> Result<String, String> {
+    let record = {
+        let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
+        records(root)?
+            .into_iter()
+            .find(|r| r.id == id)
+            .ok_or_else(|| format!("Unknown saved template: {id}"))?
+    };
+    if record.local {
+        if workspace.is_some() {
+            return Err(
+                "This template launches with the workspace written in its environment file".into(),
+            );
+        }
+        return launch_local_with(&record.path, name, runtime, progress);
+    }
+    launch_with(root, id, name, workspace, runtime, progress)
 }
 
 pub(super) fn launch_with(
@@ -249,6 +266,10 @@ fn resume_existing(
     ))
 }
 
+/// Launches an environment file directly from disk. The file runs in place —
+/// `sbx` resolves relative mixin references against the file's own folder —
+/// so no name or workspace edits are written back and no per-launch snapshot
+/// is made.
 pub(super) fn launch_local_with(
     file: &str,
     name: Option<String>,

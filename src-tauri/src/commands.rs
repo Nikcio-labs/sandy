@@ -399,27 +399,13 @@ async fn pick_template_file(app: tauri::AppHandle) -> Result<Option<String>, Str
 }
 
 #[tauri::command]
-async fn read_local_template(path: String) -> Result<environments::LocalTemplate, String> {
-    logged("read_local_template", async move {
-        blocking(move || environments::read_local_template(&path)).await
-    })
-    .await
-}
-
-#[tauri::command]
-async fn launch_local_template(
-    on_progress: tauri::ipc::Channel<crate::progress::LaunchProgress>,
+async fn import_template(
+    app: tauri::AppHandle,
     path: String,
-    name: Option<String>,
-) -> Result<String, String> {
-    logged("launch_local_template", async move {
-        blocking(move || {
-            environments::launch_local_template(&path, name, &mut |progress| {
-                // A closed or slow UI must not fail or block the launch.
-                let _ = on_progress.send(progress);
-            })
-        })
-        .await
+) -> Result<environments::SavedTemplate, String> {
+    logged("import_template", async move {
+        let root = data_dir(&app)?;
+        blocking(move || environments::import_template(&root, &path)).await
     })
     .await
 }
@@ -502,8 +488,7 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         pick_workspace,
         pick_template_path,
         pick_template_file,
-        read_local_template,
-        launch_local_template,
+        import_template,
         read_debug_log,
         clear_debug_log,
         debug_log_dir

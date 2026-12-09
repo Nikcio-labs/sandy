@@ -22,11 +22,11 @@ mod validation;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests;
 
-pub use launch::{launch_local_template, launch_template};
+pub use launch::launch_template;
 pub use library::{
-    LocalTemplate, SaveTemplateRequest, SavedTemplate, TemplateDetails, UpdateTemplateRequest,
-    delete_template, list_templates, read_local_template, read_template_details, save_template,
-    template_warnings, update_template,
+    SaveTemplateRequest, SavedTemplate, TemplateDetails, UpdateTemplateRequest, delete_template,
+    import_template, list_templates, read_template_details, save_template, template_warnings,
+    update_template,
 };
 
 use std::sync::Mutex;

@@ -13,7 +13,7 @@ Docker Sandboxes are disposable development environments that AI coding agents w
 - **Sandboxes** - see your local sandboxes and manage them.
 - **Open** - connect to a running sandbox.
 - **Create** - create your own sandboxes with an intuitive picker interface.
-- **Templates** - save predefined environments and relaunch them later with a different name or workspace, or launch an environment file saved anywhere on your computer.
+- **Templates** - save predefined environments and relaunch them later with a different name or workspace, or add an environment file from anywhere on your computer and manage it alongside the rest.
 - **Setup** - Guided setup process helping you get started.
 
 ## Installing Sandy
