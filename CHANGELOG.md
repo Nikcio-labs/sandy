@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/Nikcio-labs/sandy/compare/v0.7.0...v0.7.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* redact sensitive values from diagnostic logging ([#111](https://github.com/Nikcio-labs/sandy/issues/111)) ([f3ccba3](https://github.com/Nikcio-labs/sandy/commit/f3ccba3a698a969ba1a9c10311c19e74919a2622))
+
 ## [0.7.0](https://github.com/Nikcio-labs/sandy/compare/v0.6.0...v0.7.0) (2026-11-15)
 
 
