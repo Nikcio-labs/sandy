@@ -18,6 +18,15 @@ pub(super) struct Environment {
     pub(super) kits: Vec<KitEntry>,
 }
 
+impl Environment {
+    /// The `agent:` field with the interpolation escape removed; every field
+    /// sbx re-parses round-trips through `escape`/`unescape` (see
+    /// `Workspace::path` and `KitEntry::arguments`).
+    pub(super) fn agent_name(&self) -> String {
+        unescape(&self.agent)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub(super) enum Workspace {
@@ -48,9 +57,9 @@ pub(super) enum KitEntry {
 }
 
 impl KitEntry {
-    pub(super) fn source(&self) -> &str {
+    pub(super) fn source(&self) -> String {
         match self {
-            Self::Source(source) | Self::WithArgs { source, .. } => source,
+            Self::Source(source) | Self::WithArgs { source, .. } => unescape(source),
         }
     }
 

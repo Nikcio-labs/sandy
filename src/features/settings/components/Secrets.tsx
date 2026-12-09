@@ -22,19 +22,36 @@ function normalizeScope(raw: string) {
 }
 
 /**
+ * The charset the backend accepts for free-form values that become CLI
+ * operands (sandbox scopes and secret names alike).
+ */
+function charsetError(value: string, subject: string): string | null {
+  if (
+    !/^[a-zA-Z0-9]/.test(value) ||
+    ![...value].every((character) => /[a-zA-Z0-9._-]/.test(character))
+  ) {
+    return `${subject} start with a letter or digit and use only letters, digits, '.', '_' and '-'.`;
+  }
+  return null;
+}
+
+/**
  * Mirrors the backend's sandbox-name rules: the name becomes a CLI flag and
  * must survive that trip. Global is the one non-sandbox scope.
  */
 function validateScope(scope: string): string | null {
   if (scope === GLOBAL_SCOPE) return null;
   if (!scope) return "Enter a sandbox name.";
-  if (
-    !/^[a-zA-Z0-9]/.test(scope) ||
-    ![...scope].every((character) => /[a-zA-Z0-9._-]/.test(character))
-  ) {
-    return "Sandbox names start with a letter or digit and use only letters, digits, '.', '_' and '-'.";
-  }
-  return null;
+  return charsetError(scope, "Sandbox names");
+}
+
+/**
+ * Mirrors the backend's secret-name rules: the name is a positional CLI
+ * operand, and a leading dash would make the CLI reparse it as a flag.
+ */
+function validateName(name: string): string | null {
+  if (!name) return "Enter a secret name.";
+  return charsetError(name, "Secret names");
 }
 
 /** One scope group in the secrets pane. */
@@ -539,8 +556,8 @@ function RemoveSecretDialog({
 /**
  * Creates a secret in any scope: pick a known sandbox scope, pick a running
  * sandbox, or type a sandbox name that does not exist yet (sbx accepts
- * secrets for sandboxes before their first launch). Names may be free-form
- * — the CLI owns which service names it recognizes.
+ * secrets for sandboxes before their first launch). Names become positional
+ * CLI operands, so they follow the same safe charset as sandbox names.
  */
 function AddSecretDialog({
   knownNames,
@@ -566,6 +583,7 @@ function AddSecretDialog({
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [scopeError, setScopeError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [sandboxes, setSandboxes] = useState<SandboxInfo[] | null>(null);
 
   useEffect(() => {
@@ -603,6 +621,11 @@ function AddSecretDialog({
     const scopeProblem = validateScope(target);
     if (scopeProblem) {
       setScopeError(scopeProblem);
+      return;
+    }
+    const nameProblem = validateName(service);
+    if (nameProblem) {
+      setNameError(nameProblem);
       return;
     }
     actionLock.current = true;
@@ -689,13 +712,20 @@ function AddSecretDialog({
             onChange={(next) => {
               setNameChoice(next === "" ? "" : CUSTOM_OPTION);
               setCustomName(next);
+              setNameError(null);
             }}
             options={knownNames}
             placeholder="e.g. github"
             label="Secret name"
             disabled={saving}
-            emptyHint="Type any name — the CLI decides which services it knows."
+            emptyHint="Type a name — the CLI decides which services it knows."
+            describedBy={`${id}-name-help`}
           />
+          <span className="help" id={`${id}-name-help`}>
+            {nameChoice === CUSTOM_OPTION && customName
+              ? (nameError ?? "Letters, digits, '.', '_' and '-' only.")
+              : "Pick a known service or type a name."}
+          </span>
         </label>
         <label className="field">
           New value

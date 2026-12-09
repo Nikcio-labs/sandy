@@ -98,8 +98,9 @@ export function previewTemplate(request: SaveTemplateRequest): string {
   const kits = [...(builtin ? [] : [agent]), ...request.mixins];
   const lines = [
     'schemaVersion: "1"',
+    // Backend-validated to a safe charset, so it never needs the ${{ escape.
     `name: ${quote(request.name)}`,
-    `agent: ${quote(agent.name)}`,
+    `agent: ${quote(escape(agent.name))}`,
   ];
   // An empty workspace omits the field: the sandbox is mountless and isolated
   // from the host file system.
@@ -113,9 +114,9 @@ export function previewTemplate(request: SaveTemplateRequest): string {
         left.localeCompare(right),
       );
       if (!args.length) {
-        lines.push(`  - ${quote(kit.source)}`);
+        lines.push(`  - ${quote(escape(kit.source))}`);
       } else {
-        lines.push(`  - source: ${quote(kit.source)}`, "    args:");
+        lines.push(`  - source: ${quote(escape(kit.source))}`, "    args:");
         for (const [name, value] of args) {
           lines.push(`      ${quote(name)}: ${quote(escape(value))}`);
         }

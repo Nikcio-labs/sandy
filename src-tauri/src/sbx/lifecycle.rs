@@ -6,9 +6,10 @@ use serde::Serialize;
 use super::cli::run_capture;
 use super::listing::list_sandboxes;
 
-/// Local names must remain safe CLI operands, SSH hosts, and terminal titles.
-/// In particular, flags, control characters and shell syntax are never names.
-pub(crate) fn validate_sandbox_name(name: &str) -> Result<(), String> {
+/// Names that reach `sbx` as positional operands must remain safe argv
+/// elements, SSH hosts, and terminal titles. In particular, flags, control
+/// characters and shell syntax are never names.
+pub(crate) fn validate_cli_operand(name: &str, what: &str) -> Result<(), String> {
     if !name
         .as_bytes()
         .first()
@@ -17,9 +18,16 @@ pub(crate) fn validate_sandbox_name(name: &str) -> Result<(), String> {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.'))
     {
-        return Err("Invalid sandbox name: start with a letter or digit and use only letters, digits, '.', '_' and '-'.".to_string());
+        return Err(format!(
+            "Invalid {what}: start with a letter or digit and use only letters, digits, '.', '_' and '-'."
+        ));
     }
     Ok(())
+}
+
+/// Sandbox names become CLI operands, SSH hosts, and terminal titles.
+pub(crate) fn validate_sandbox_name(name: &str) -> Result<(), String> {
+    validate_cli_operand(name, "sandbox name")
 }
 
 /// Resume an existing sandbox with its saved agent, kit and workspace data.
