@@ -91,6 +91,16 @@ pub fn list_secrets() -> Result<SecretList, String> {
     })
 }
 
+/// Secret names become positional CLI operands: a name starting with `-`
+/// would be reparsed as a flag and reach a different parameter than the one
+/// the user typed. They share the sandbox-name rules because both are
+/// free-form values that end up in argv. Every name `sbx secret ls` reports
+/// is expected to satisfy the same charset; anything else cannot be managed
+/// from Sandy.
+pub(crate) fn validate_secret_name(name: &str) -> Result<(), String> {
+    super::lifecycle::validate_cli_operand(name, "secret name")
+}
+
 /// Store a new value for one secret. The value travels over stdin (with a
 /// newline so interactive parsers see a complete line): `sbx secret set`
 /// accepts it non-interactively, and argv/logging never see the value.
@@ -99,6 +109,12 @@ pub fn list_secrets() -> Result<SecretList, String> {
 /// here: the prompt reads the terminal, not our piped stdin, so storing over
 /// an existing secret would always fail with "stdin is not a terminal".
 pub fn set_secret(scope: &str, name: &str, value: &str) -> Result<String, String> {
+    validate_secret_name(name)?;
+    // The value rides one stdin line; embedded line breaks would end it early
+    // and feed the remainder to whatever the CLI prompts for next.
+    if value.contains(['\n', '\r']) {
+        return Err("Secret values cannot contain line breaks".to_string());
+    }
     let args = match scope {
         "global" => vec!["secret", "set", name, "-f"],
         sandbox => {
@@ -110,6 +126,7 @@ pub fn set_secret(scope: &str, name: &str, value: &str) -> Result<String, String
 }
 
 pub fn remove_secret(scope: &str, name: &str) -> Result<String, String> {
+    validate_secret_name(name)?;
     let args = match scope {
         "global" => vec!["secret", "rm", name, "-f"],
         sandbox => {
@@ -123,6 +140,7 @@ pub fn remove_secret(scope: &str, name: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     // The test module matches the crate's test lint allowances (see mod.rs).
+    use super::validate_secret_name;
     use crate::sbx::cli::sbx_command;
 
     // The value must travel over stdin, so argv carries only the selector
@@ -135,5 +153,22 @@ mod tests {
             command.get_args().collect::<Vec<_>>(),
             ["secret", "set", "github", "-f", "--sandbox", "box"]
         );
+    }
+
+    #[allow(clippy::unwrap_used)]
+    #[test]
+    fn secret_names_cannot_escape_their_operand_position() {
+        assert!(validate_secret_name("github").is_ok());
+        assert!(validate_secret_name("my.secret_1-x").is_ok());
+        // Leading dashes would be reparsed as CLI flags.
+        assert!(validate_secret_name("--sandbox").is_err());
+        assert!(validate_secret_name("-f").is_err());
+        assert!(validate_secret_name("").is_err());
+        // Whitespace, control characters, and shell metacharacters are never
+        // operands.
+        assert!(validate_secret_name("a b").is_err());
+        assert!(validate_secret_name("a\tb").is_err());
+        assert!(validate_secret_name("a;b").is_err());
+        assert!(validate_secret_name("a$b").is_err());
     }
 }

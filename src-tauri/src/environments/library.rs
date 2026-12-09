@@ -183,7 +183,7 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
         id: record.id.clone(),
         name: environment.name.clone(),
         path: record.path.clone(),
-        agent: environment.agent.clone(),
+        agent: environment.agent_name(),
         workspace: environment
             .workspace
             .as_ref()
@@ -214,7 +214,7 @@ pub(super) fn read_template(
     let (template, environment) = parse_template(record)?;
     validate_selection(&record.agent, &record.mixins)?;
     validate_name(&environment.name)?;
-    if environment.schema_version != "1" || environment.agent != record.agent.name {
+    if environment.schema_version != "1" || environment.agent_name() != record.agent.name {
         return Err(format!(
             "{}: environment schema or agent changed; save a new template with the selected kits",
             record.path
@@ -413,11 +413,12 @@ fn build_environment(
         .iter()
         .map(|kit| {
             let supplied = request.arguments.get(&kit.id).cloned().unwrap_or_default();
+            let source = escape(&kit.source);
             if supplied.is_empty() {
-                KitEntry::Source(kit.source.clone())
+                KitEntry::Source(source)
             } else {
                 KitEntry::WithArgs {
-                    source: kit.source.clone(),
+                    source,
                     args: supplied.into_iter().map(|(k, v)| (k, escape(&v))).collect(),
                 }
             }
@@ -429,10 +430,15 @@ fn build_environment(
         Some(workspace) => Some(Workspace::Path(escape(&path_string(workspace)?))),
         None => None,
     };
+    // Agent names and kit sources can come from remote kit descriptors, and
+    // `sbx` interpolates `${{ … }}` in the values of an environment file, so
+    // those fields get the same escape as workspace paths and kit arguments.
+    // Argument names are interleaved with values in YAML and are not
+    // interpolated by sbx, so they stay raw.
     Ok(Environment {
         schema_version: "1".into(),
         name: request.name.clone(),
-        agent: request.agent.name.clone(),
+        agent: escape(&request.agent.name),
         workspace,
         kits,
     })

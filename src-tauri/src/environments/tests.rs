@@ -196,6 +196,23 @@ fn structural_yaml_arguments_and_custom_agent_sources_round_trip() {
 }
 
 #[test]
+fn interpolation_sequences_in_agent_and_sources_are_escaped() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    // Agent names and kit sources come from remote kit descriptors, so a
+    // `${{` sequence there is attacker-controlled input to sbx's
+    // interpolation.
+    request.agent = kit("a${{x}", "agent", 2, "hub");
+    let saved = save_template(&fixture.root, request).unwrap();
+    let environment: Environment = serde_yaml_ng::from_str(&saved.content).unwrap();
+    // The written YAML carries the neutralized form wherever sbx re-parses,
+    // and reads back as the raw value.
+    assert_eq!(environment.agent, "a$${{x}");
+    assert_eq!(environment.agent_name(), "a${{x}");
+    assert_eq!(environment.kits[0].source(), "docker.io/team/a${{x}:1.0");
+}
+
+#[test]
 fn v3_workload_is_first_kit_and_persistence_reads_disk() {
     let fixture = Fixture::new();
     let mut request = fixture.request();
