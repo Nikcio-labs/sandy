@@ -43,6 +43,7 @@ pub(super) fn option_from_descriptor(
     source: &str,
     provider_id: &str,
     fallback: &str,
+    version: &str,
 ) -> Result<KitOption, String> {
     let schema_version = schema_version(value)
         .filter(|v| *v == 2 || *v == 3)
@@ -104,6 +105,7 @@ pub(super) fn option_from_descriptor(
             .unwrap_or_default()
             .into(),
         required_agent: value["requires"]["agent"].as_str().map(String::from),
+        version: version.into(),
         arguments,
     })
 }

@@ -113,6 +113,7 @@ pub fn discover_kits(
             kind: "workload".into(),
             provider_id: "builtin".into(),
             required_agent: None,
+            version: String::new(),
             arguments: Vec::new(),
         });
     }

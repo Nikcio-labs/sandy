@@ -111,8 +111,7 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
         Some(workspace_path(&request.workspace)?)
     };
     let environment = build_environment(&request, workspace.as_deref())?;
-    let content = serde_yaml_ng::to_string(&environment)
-        .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
+    let content = render_environment(&environment, &selected(&request.agent, &request.mixins))?;
     let id = unique_id();
     let mut library = records(root)?;
     let path = if let Some(path) = &request.save_path {
@@ -304,8 +303,7 @@ pub fn update_template(
         ensure_outside(Path::new(&record.path), workspace)?;
     }
     let environment = build_environment(&save, workspace.as_deref())?;
-    let content = serde_yaml_ng::to_string(&environment)
-        .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
+    let content = render_environment(&environment, &selected(&save.agent, &save.mixins))?;
     // The file is rewritten, not replaced: an interrupted write must never
     // destroy the previous template.
     let mut file = std::fs::OpenOptions::new()
@@ -379,6 +377,43 @@ fn read_library(root: &Path) -> Result<(Vec<SavedTemplate>, Vec<String>), String
         }
     }
     Ok((templates, warnings))
+}
+
+/// Serializes the environment and appends a `# <version>` comment to every
+/// kit line whose source pins a commit sha, so a saved template stays
+/// readable after discovery pins a different commit. A source only matches
+/// at the end of a line: YAML emits each source as the last thing on its
+/// line, and one directory name being a prefix of another (`tool` vs
+/// `toolkit`) must not copy the comment across kits.
+fn render_environment(environment: &Environment, kits: &[&KitOption]) -> Result<String, String> {
+    let content = serde_yaml_ng::to_string(environment)
+        .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
+    let mut annotated = String::with_capacity(content.len());
+    for line in content.lines() {
+        annotated.push_str(line);
+        let version = kits
+            .iter()
+            .find(|kit| line.ends_with(kit.source.as_str()))
+            .and_then(|kit| version_comment(kit));
+        if let Some(version) = version {
+            annotated.push_str(" # ");
+            annotated.push_str(version);
+        }
+        annotated.push('\n');
+    }
+    Ok(annotated)
+}
+
+/// The version worth commenting a kit's source line with, if any: the
+/// reference must be known, the source must pin a sha, and a version that
+/// *is* the pinned sha (a raw commit reference) would only repeat what
+/// `#ref=` already says.
+fn version_comment(kit: &KitOption) -> Option<&str> {
+    if kit.version.is_empty() || !kit.source.contains("#ref=") {
+        return None;
+    }
+    let sha = kit.source.split("#ref=").nth(1)?.split('&').next()?;
+    (kit.version != sha).then_some(kit.version.as_str())
 }
 
 fn build_environment(

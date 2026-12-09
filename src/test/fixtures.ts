@@ -35,6 +35,7 @@ export const providers: Provider[] = [
 const baseKit = {
   provider_id: "nikcio-docker-sandboxing",
   required_agent: null,
+  version: "",
   arguments: [],
 };
 

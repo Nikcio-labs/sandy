@@ -112,10 +112,19 @@ export function previewTemplate(request: SaveTemplateRequest): string {
       const args = Object.entries(request.arguments[kit.id] ?? {}).sort(([left], [right]) =>
         left.localeCompare(right),
       );
+      // Mirrors the backend's rendering: a source pinning a commit sha is
+      // commented with the version tag the sha was resolved from — unless
+      // the "version" is that very sha (a raw commit reference), which
+      // would only repeat what the source already says.
+      const sha = kit.source.split("#ref=")[1]?.split("&")[0];
+      const comment =
+        kit.version && kit.source.includes("#ref=") && kit.version !== sha
+          ? ` # ${kit.version}`
+          : "";
       if (!args.length) {
-        lines.push(`  - ${quote(kit.source)}`);
+        lines.push(`  - ${quote(kit.source)}${comment}`);
       } else {
-        lines.push(`  - source: ${quote(kit.source)}`, "    args:");
+        lines.push(`  - source: ${quote(kit.source)}${comment}`, "    args:");
         for (const [name, value] of args) {
           lines.push(`      ${quote(name)}: ${quote(escape(value))}`);
         }

@@ -64,6 +64,7 @@ fn github_api_resolves_selected_tag_and_discovers_descriptor() {
         result.kits[0].source,
         "git+https://github.com/team/kits.git#ref=abc123&dir=tool"
     );
+    assert_eq!(result.kits[0].version, "v1.0");
     assert_eq!(result.kits[0].required_agent.as_deref(), Some("claude"));
     assert_eq!(result.kits[0].arguments[0].choices, ["stable", "beta"]);
     worker.join().unwrap();
@@ -98,6 +99,9 @@ fn manual_github_branch_and_commit_do_not_list_tags() {
         assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
         assert_eq!(catalog.kits.len(), 1);
         assert!(catalog.kits[0].source.contains("#ref=abc123&dir=tool"));
+        // A manual reference is itself the version label the sha was
+        // resolved from, tag or branch alike.
+        assert_eq!(catalog.kits[0].version, reference);
         worker.join().unwrap();
     }
 }
@@ -110,7 +114,8 @@ fn normalized_v3_and_typed_filtering() {
             &value,
             "docker.io/docker/sbx-kit-claude:1",
             "hub",
-            "fallback"
+            "fallback",
+            "v1.2"
         )
         .unwrap()
         .kind,
@@ -118,7 +123,7 @@ fn normalized_v3_and_typed_filtering() {
     );
     let value = serde_json::json!({"schemaVersion":"3","kind":"workload"});
     assert_eq!(
-        option_from_descriptor(&value, "source", "id", "alpine")
+        option_from_descriptor(&value, "source", "id", "alpine", "v1.2")
             .unwrap()
             .name,
         "alpine"
@@ -128,7 +133,8 @@ fn normalized_v3_and_typed_filtering() {
             &serde_json::json!({"schemaVersion":"1","kind":"mixin"}),
             "s",
             "p",
-            "n"
+            "n",
+            "v1.2"
         )
         .is_err()
     );
@@ -165,6 +171,8 @@ fn provider_failure_preserves_other_provider_results() {
     let catalog = discover_with(&api, &providers).unwrap();
     assert_eq!(catalog.kits.len(), 1);
     assert_eq!(catalog.warnings.len(), 1);
+    // The kit was resolved from the latest tag, whose name is its version.
+    assert_eq!(catalog.kits[0].version, "v3");
     assert!(catalog.warnings[0].contains("broken/kits"));
     worker.join().unwrap();
 }

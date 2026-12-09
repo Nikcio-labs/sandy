@@ -137,6 +137,7 @@ fn kit(name: &str, kind: &str, version: u8, provider: &str) -> KitOption {
         kind: kind.into(),
         provider_id: provider.into(),
         required_agent: None,
+        version: String::new(),
         arguments: vec![],
     }
 }
@@ -192,6 +193,75 @@ fn structural_yaml_arguments_and_custom_agent_sources_round_trip() {
     assert_eq!(
         list_templates(&fixture.root).unwrap()[0].content,
         saved.content
+    );
+}
+
+#[test]
+fn sha_pinned_sources_are_commented_with_their_version() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    request.agent = kit("custom", "agent", 2, "hub");
+    request.agent.source =
+        "git+https://github.com/team/kits.git#ref=abc123&dir=agents/custom".into();
+    request.agent.version = "v2.0.0".into();
+    let mut browser = kit("browser", "mixin", 2, "hub");
+    browser.source = "git+https://github.com/team/kits.git#ref=def456&dir=mixins/browser".into();
+    browser.version = "v1.2.3".into();
+    let mut unpinned = kit("plain", "mixin", 2, "hub");
+    unpinned.version = "v9.9.9".into();
+    let mut prefix = kit("toolkit", "mixin", 2, "hub");
+    prefix.source =
+        "git+https://github.com/team/kits.git#ref=def456&dir=mixins/browser/toolkit".into();
+    prefix.version = "v0.1.0".into();
+    let mut with_args = kit("gha", "mixin", 2, "hub");
+    with_args.source = "git+https://github.com/team/kits.git#ref=ghi789&dir=mixins/gha".into();
+    with_args.version = "v3.4.5".into();
+    with_args.arguments.push(KitArgument {
+        name: "token".into(),
+        description: String::new(),
+        required: false,
+        default: None,
+        choices: vec![],
+    });
+    let mut raw_commit = kit("pinned", "mixin", 2, "hub");
+    raw_commit.source = "git+https://github.com/team/kits.git#ref=aaa111&dir=mixins/pinned".into();
+    raw_commit.version = "aaa111".into();
+    request.mixins = vec![browser, unpinned, prefix, with_args, raw_commit];
+    // Supplied arguments are what turn a kit into the `source:`/`args:`
+    // serialization shape.
+    request
+        .arguments
+        .insert("gha".into(), BTreeMap::from([("token".into(), "t".into())]));
+    let saved = save_template(&fixture.root, request).unwrap();
+    let lines: Vec<&str> = saved.content.lines().collect();
+    // Each pinned source line carries its version; a directory whose name
+    // prefixes another must not inherit its comment, and a version without
+    // a pinned sha gets none.
+    assert!(
+        lines.contains(
+            &"- git+https://github.com/team/kits.git#ref=abc123&dir=agents/custom # v2.0.0"
+        )
+    );
+    assert!(lines.contains(
+        &"- git+https://github.com/team/kits.git#ref=def456&dir=mixins/browser # v1.2.3"
+    ));
+    assert!(lines.contains(
+        &"- git+https://github.com/team/kits.git#ref=def456&dir=mixins/browser/toolkit # v0.1.0"
+    ));
+    assert!(lines.contains(&"- docker.io/team/plain:1.0"));
+    // A kit with arguments comments its `source:` line, ahead of the args.
+    assert!(lines.contains(
+        &"- source: git+https://github.com/team/kits.git#ref=ghi789&dir=mixins/gha # v3.4.5"
+    ));
+    // A raw commit reference is its own sha: the comment would only repeat
+    // what the source already says.
+    assert!(lines.contains(&"- git+https://github.com/team/kits.git#ref=aaa111&dir=mixins/pinned"));
+    // The comments stay inert: the file still decodes to the same sources.
+    let environment: Environment = serde_yaml_ng::from_str(&saved.content).unwrap();
+    assert_eq!(environment.kits.len(), 6);
+    assert_eq!(
+        environment.kits[0].source(),
+        "git+https://github.com/team/kits.git#ref=abc123&dir=agents/custom"
     );
 }
 
