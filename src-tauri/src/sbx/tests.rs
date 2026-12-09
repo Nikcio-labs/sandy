@@ -123,7 +123,7 @@ impl Drop for MockCli {
 const MOCK_CLI: &str = r##"#!/bin/sh
 printf '%s\n' "$*" >> "$SBX_TEST_ROOT/commands"
 if [ "$SBX_MOCK_FAIL" = 1 ]; then
-printf '%s\n' 'sbx mock: simulated failure' >&2
+printf '%s\n' "sbx mock: simulated failure for $4" >&2
 exit 1
 fi
 case "$1" in
@@ -403,6 +403,13 @@ fn cli_mock_failure_paths() {
         err.contains("simulated failure"),
         "stderr body expected, got: {err}"
     );
+
+    // The failure message redacts the value of `settings set <key> <value>`
+    // both in the command line and in the echoed stderr body ($4 above):
+    // these strings are logged again when commands wrap them.
+    let err = run_capture(&["settings", "set", "proxy", "http://p:1"]).unwrap_err();
+    assert!(!err.contains("http://p:1"), "got: {err}");
+    assert!(err.contains(crate::logging::REDACTED), "got: {err}");
 
     // list_sandboxes propagates the error instead of inventing rows.
     let err = list_sandboxes().unwrap_err();

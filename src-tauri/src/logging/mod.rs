@@ -4,6 +4,9 @@
 //!
 //! The diagnostic file holds one JSON object per line so the frontend viewer
 //! can parse entries individually; `file_line` produces those lines.
+//!
+//! Sensitive values never reach the log: values typed into input fields are
+//! redacted and `sbx secret` output is withheld (see [`cli_call`]).
 
 // Tests may unwrap/expect freely — a panic is exactly the failure mode we want.
 #[cfg(test)]
@@ -128,13 +131,105 @@ fn sanitize(text: &str, max_bytes: usize) -> String {
     truncated.trim().to_string()
 }
 
-/// Record a CLI invocation and its result. Output and error text become the
-/// detail part of the entry.
+/// Placeholder written wherever the diagnostic log must not carry a value
+/// the user typed into an input field.
+pub(crate) const REDACTED: &str = "[redacted]";
+
+/// Replaces the withheld output of commands whose stdout can contain secret
+/// material (`sbx secret` reports masked previews plus an opaque
+/// `custom_secrets` payload whose schema the CLI owns, so there is nothing
+/// to redact against).
+const WITHHELD: &str = "(output withheld)";
+
+/// True when the argument list carries a user-typed value: the raw value of
+/// `settings set <key> <value>` is the fourth argument. Secret values never
+/// reach argv at all — they travel over stdin (see `run_capture_stdin`).
+fn carries_input_value(args: &[&str]) -> bool {
+    args.len() >= 4 && args[0] == "settings" && args[1] == "set"
+}
+
+/// Arguments as they may appear in the log: the value of
+/// `settings set <key> <value>` becomes [`REDACTED`].
+pub(crate) fn redact_args<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    let mut redacted = args.to_vec();
+    if carries_input_value(args) {
+        redacted[3] = REDACTED;
+    }
+    redacted
+}
+
+/// Copy of CLI output or error text safe for the log: the CLI (or a failure
+/// message built from the command line) can echo the `settings set` value
+/// back, so every occurrence of it is replaced with [`REDACTED`].
+pub(crate) fn redact_text(args: &[&str], text: &str) -> String {
+    if carries_input_value(args) && !args[3].is_empty() {
+        text.replace(args[3], REDACTED)
+    } else {
+        text.to_string()
+    }
+}
+
+/// True when the command's captured output must not reach the log even
+/// redacted.
+fn withholds_output(args: &[&str]) -> bool {
+    args.first() == Some(&"secret")
+}
+
+/// `settings ls/get --json` echoes the values set through the Settings page
+/// (API keys, endpoints, ...) back to Sandy. Redact every `value` field in
+/// the logged copy; output that does not parse as JSON is a failure path and
+/// is left to [`redact_text`].
+fn redact_setting_values(text: &str) -> String {
+    let Ok(mut json) = serde_json::from_str::<serde_json::Value>(text) else {
+        return text.to_string();
+    };
+    redact_json_field(&mut json, "value");
+    json.to_string()
+}
+
+fn redact_json_field(json: &mut serde_json::Value, field: &str) {
+    match json {
+        serde_json::Value::Object(map) => {
+            if map.contains_key(field) {
+                map.insert(
+                    field.to_string(),
+                    serde_json::Value::String(REDACTED.into()),
+                );
+            }
+            for value in map.values_mut() {
+                redact_json_field(value, field);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                redact_json_field(item, field);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Record a CLI invocation and its result. Redacted output and error text
+/// become the detail part of the entry; nothing a user typed into an input
+/// field and no `sbx secret` success output reaches the log. `sbx secret`
+/// failure text is kept: the CLI reads secret values from stdin, so its
+/// errors should not echo them.
 pub(crate) fn cli_call(args: &[&str], result: &Result<String, String>) {
-    let summary = format!("sbx {}", args.join(" "));
+    let summary = format!("sbx {}", redact_args(args).join(" "));
     match result {
-        Ok(output) => log::info!(target: "cli", "{summary}\n{output}"),
-        Err(error) => log::error!(target: "cli", "{summary}\n{error}"),
+        Ok(output) if withholds_output(args) => {
+            log::info!(target: "cli", "{summary}\n{WITHHELD}")
+        }
+        Ok(output) => {
+            let text = redact_text(args, output);
+            let text = if args.first() == Some(&"settings") {
+                redact_setting_values(&text)
+            } else {
+                text
+            };
+            log::info!(target: "cli", "{summary}\n{text}");
+        }
+        Err(error) => log::error!(target: "cli", "{summary}\n{}", redact_text(args, error)),
     }
 }
 
@@ -144,7 +239,9 @@ pub(crate) fn cli_call_with<E>(args: &[&str], result: &Result<impl Sized, E>)
 where
     E: std::fmt::Display,
 {
-    let summary = format!("sbx {}", args.join(" "));
+    // Redaction keeps the scheme intact if a future caller passes a
+    // value-bearing command line.
+    let summary = format!("sbx {}", redact_args(args).join(" "));
     match result {
         Ok(_) => log::info!(target: "cli", "{summary}"),
         Err(e) => log::error!(target: "cli", "{summary}\n{e}"),
