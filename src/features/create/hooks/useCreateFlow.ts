@@ -33,13 +33,20 @@ export interface CreateFlowOptions {
   templateId?: string;
   /** Called with the sandbox name after a successful launch from the wizard. */
   onLaunched?: (sandbox: string) => void;
+  /** Called with the saved template once save_template or update_template succeeds. */
+  onSaved?: (template: SavedTemplate) => void;
 }
 
 /**
  * The create-wizard state machine: kit discovery, agent/mixin selection,
  * template saving, and launching. The page component only renders steps.
  */
-export function useCreateFlow({ onBusyChange, templateId, onLaunched }: CreateFlowOptions) {
+export function useCreateFlow({
+  onBusyChange,
+  templateId,
+  onLaunched,
+  onSaved,
+}: CreateFlowOptions) {
   const mounted = useMountedRef();
   const [step, setStep] = useState(0);
   const [providers, setProviders] = useState<Provider[] | null>(null);
@@ -329,6 +336,8 @@ export function useCreateFlow({ onBusyChange, templateId, onLaunched }: CreateFl
       persisted = true;
       if (!mounted.current) return;
       setSaved(result);
+      // The template exists on disk from here on, launch or not.
+      onSaved?.(result);
       if (shouldLaunch) {
         setBusy("launch");
         await launch(result);

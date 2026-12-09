@@ -21,6 +21,9 @@ export interface TemplatesPageProps {
   onBusyChange?: (busy: boolean) => void;
   /** Called with the new sandbox's name after a successful launch. */
   onLaunched?: (sandbox: string) => void;
+  /** Bumped by the host when templates changed outside this page, e.g. the
+   * create wizard saved one while this page stayed mounted under the dialog. */
+  revision?: number;
 }
 
 export default function TemplatesPage({
@@ -28,6 +31,7 @@ export default function TemplatesPage({
   onEdit,
   onBusyChange,
   onLaunched,
+  revision,
 }: TemplatesPageProps) {
   const mounted = useMountedRef();
   const [templates, setTemplates] = useState<SavedTemplate[] | null>(null);
@@ -84,7 +88,9 @@ export default function TemplatesPage({
     return () => {
       generation.current += 1;
     };
-  }, [refresh]);
+    // `revision` re-runs the initial load: the page stays mounted while the
+    // create wizard's dialog is open, so it cannot reload by remounting.
+  }, [refresh, revision]);
 
   const visible = (templates ?? []).filter((template) =>
     `${template.name} ${template.agent} ${template.workspace} ${template.path}`

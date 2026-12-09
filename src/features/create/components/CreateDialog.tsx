@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import type { SavedTemplate } from "../../../lib/templates";
 import CreatePage from "./CreatePage";
 import Icon from "../../../common/components/Icon";
 import "./CreateDialog.css";
@@ -8,6 +9,8 @@ export interface CreateDialogProps {
   onBusyChange?: (busy: boolean) => void;
   /** Called with the sandbox name after the wizard launches one. */
   onLaunched?: (sandbox: string) => void;
+  /** Called with the saved template once saving succeeds. */
+  onSaved?: (template: SavedTemplate) => void;
   /** Present when the wizard edits an existing template instead of creating one. */
   templateId?: string;
 }
@@ -17,7 +20,7 @@ export interface CreateDialogProps {
  * from. The wizard body is the same CreatePage the flow used as a
  * standalone page.
  */
-export default function CreateDialog({ onClose, onBusyChange, onLaunched, templateId }: CreateDialogProps) {
+export default function CreateDialog({ onClose, onBusyChange, onLaunched, onSaved, templateId }: CreateDialogProps) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const closed = useRef(false);
@@ -70,6 +73,7 @@ export default function CreateDialog({ onClose, onBusyChange, onLaunched, templa
           templateId={templateId}
           onClose={close}
           onLaunched={onLaunched}
+          onSaved={onSaved}
           onBusyChange={onBusyChange}
           inDialog
         />

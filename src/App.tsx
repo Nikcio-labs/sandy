@@ -26,6 +26,9 @@ export default function App() {
   // The create wizard is a modal dialog over the current page. Edit mode
   // targets one saved template per visit.
   const [createDialog, setCreateDialog] = useState<{ templateId?: string } | null>(null);
+  // Bumped when the wizard saves a template: the page under the modal stays
+  // mounted, so it only reloads when told the saved set changed.
+  const [templatesRevision, setTemplatesRevision] = useState(0);
   const [count, setCount] = useState<number | null>(null);
   // A sandbox launched elsewhere (e.g. from Templates) that the dashboard
   // should select and inspect once its list load reports it.
@@ -92,6 +95,7 @@ export default function App() {
                 onCreate={() => setCreateDialog({})}
                 onEdit={(templateId) => setCreateDialog({ templateId })}
                 onBusyChange={setBusy}
+                revision={templatesRevision}
                 onLaunched={(sandbox) => {
                   setPendingSelection(sandbox);
                   setView("sandboxes");
@@ -115,6 +119,7 @@ export default function App() {
             templateId={createDialog.templateId}
             onBusyChange={setBusy}
             onClose={() => setCreateDialog(null)}
+            onSaved={() => setTemplatesRevision((revision) => revision + 1)}
             onLaunched={(sandbox) => {
               setPendingSelection(sandbox);
               setView("sandboxes");
