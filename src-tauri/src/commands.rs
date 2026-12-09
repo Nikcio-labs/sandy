@@ -390,6 +390,26 @@ async fn pick_template_path(app: tauri::AppHandle) -> Result<Option<String>, Str
     .await
 }
 
+#[tauri::command]
+async fn pick_template_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    logged("pick_template_file", async move {
+        blocking(move || environments::pick_template_file(&app)).await
+    })
+    .await
+}
+
+#[tauri::command]
+async fn import_template(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<environments::SavedTemplate, String> {
+    logged("import_template", async move {
+        let root = data_dir(&app)?;
+        blocking(move || environments::import_template(&root, &path)).await
+    })
+    .await
+}
+
 /// The diagnostic log file, read from the end (newest last). The cap keeps
 /// the payload bounded at 10 MiB.
 #[tauri::command]
@@ -467,6 +487,8 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         launch_template,
         pick_workspace,
         pick_template_path,
+        pick_template_file,
+        import_template,
         read_debug_log,
         clear_debug_log,
         debug_log_dir

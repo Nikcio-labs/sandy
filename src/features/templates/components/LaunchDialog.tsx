@@ -19,6 +19,9 @@ export function LaunchDialog({
   onLaunched: (notice: string, sandbox: string) => void;
   onClose: () => void;
 }) {
+  // An imported file runs in place from its own folder so relative mixin
+  // references resolve: its workspace and kits cannot be overridden here.
+  const local = template.local;
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const mounted = useMountedRef();
@@ -92,7 +95,7 @@ export function LaunchDialog({
   const launch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (actionLock.current) return;
-    if (!name.trim() || (!mountless && !workspace.trim())) {
+    if (!name.trim() || (!local && !mountless && !workspace.trim())) {
       setLaunchError("Enter a sandbox name and a workspace folder.");
       return;
     }
@@ -101,21 +104,23 @@ export function LaunchDialog({
     setLaunchError(null);
     setPhase({ kind: "preparing" });
     setConsoleLines([]);
+    const onProgress = (progress: LaunchProgress) => {
+      if (!mounted.current) return;
+      if (progress.kind === "output") {
+        setConsoleLines((lines) => [...lines, progress.text]);
+      } else {
+        setPhase(progress);
+      }
+    };
     try {
       await launchTemplate(
         {
           id: template.id,
           name: name.trim(),
-          workspace: mountless ? "" : workspace.trim(),
+          // An imported file launches with the workspace written in it.
+          workspace: local || mountless ? "" : workspace.trim(),
         },
-        (progress) => {
-          if (!mounted.current) return;
-          if (progress.kind === "output") {
-            setConsoleLines((lines) => [...lines, progress.text]);
-          } else {
-            setPhase(progress);
-          }
-        },
+        onProgress,
       );
       if (!mounted.current) return;
       onLaunched(`${name.trim()} launched from ${template.name}.`, name.trim());
@@ -162,8 +167,9 @@ export function LaunchDialog({
           </button>
         </div>
         <p className="help intro" id={`${id}-launch-description`}>
-          Choose a new name or workspace to reuse this environment. These choices apply to this
-          launch.
+          {local
+            ? "Runs the environment file from its own folder, so relative mixin references resolve. The agent, workspace, and kits are the ones written in the file."
+            : "Choose a new name or workspace to reuse this environment. These choices apply to this launch."}
         </p>
         {launchError && (
           <ErrorBanner title="Couldn’t launch this sandbox.">
@@ -182,6 +188,13 @@ export function LaunchDialog({
         )}
         <fieldset className="catalog-unframed" disabled={busy !== null}>
           <legend className="sr-only">Sandbox launch details</legend>
+          {local && (
+            <p className="help">
+              {template.agent} · {template.workspace ? `workspace ${template.workspace}` : "mountless"}
+              <br />
+              {template.path}
+            </p>
+          )}
           <label className="field" htmlFor={`${id}-launch-name`}>
             Sandbox name
             <input
@@ -199,20 +212,25 @@ export function LaunchDialog({
               letters, numbers, dots, underscores, or hyphens.
             </span>
           </label>
-          <label className="check" htmlFor={`${id}-launch-mountless`}>
-            <input
-              id={`${id}-launch-mountless`}
-              type="checkbox"
-              checked={mountless}
-              disabled={resume}
-              onChange={(event) => setMountless(event.target.checked)}
-            />
-            Run without a workspace (mountless)
-          </label>
-          <p className="help" id={`${id}-launch-mountless-help`}>
-            The sandbox gets no folder from this computer, isolating it from the host file system.
-          </p>
-          {!mountless && (
+          {!local && (
+            <label className="check" htmlFor={`${id}-launch-mountless`}>
+              <input
+                id={`${id}-launch-mountless`}
+                type="checkbox"
+                checked={mountless}
+                disabled={resume}
+                onChange={(event) => setMountless(event.target.checked)}
+              />
+              Run without a workspace (mountless)
+            </label>
+          )}
+          {!local && (
+            <p className="help" id={`${id}-launch-mountless-help`}>
+              The sandbox gets no folder from this computer, isolating it from the host file
+              system.
+            </p>
+          )}
+          {!local && !mountless && (
             <>
               <label className="field" htmlFor={`${id}-launch-workspace`}>
                 Workspace folder
@@ -239,7 +257,7 @@ export function LaunchDialog({
             <button
               type="submit"
               className="btn primary"
-              disabled={!name.trim() || (!mountless && !workspace.trim())}
+              disabled={!name.trim() || Boolean(!local && !mountless && !workspace.trim())}
             >
               {busy === "launch" ? (
                 <>

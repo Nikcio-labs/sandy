@@ -117,6 +117,7 @@ export const templates: SavedTemplate[] = [
     workspace: "/home/user/projects/web",
     kit_version: 2,
     content: yamlFor("Web app", "claude-code", "/home/user/projects/web"),
+    local: false,
   },
   {
     id: "tpl-2",
@@ -126,6 +127,17 @@ export const templates: SavedTemplate[] = [
     workspace: "",
     kit_version: 2,
     content: yamlFor("Scratch", "shell", ""),
+    local: false,
+  },
+  {
+    id: "tpl-3",
+    name: "Imported repo env",
+    path: "/home/user/projects/web/sbxenv.yaml",
+    agent: "claude-code",
+    workspace: "",
+    kit_version: 3,
+    content: yamlFor("Imported repo env", "claude-code", ""),
+    local: true,
   },
 ];
 
@@ -228,6 +240,7 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
   list_templates: () => templates,
   template_warnings: () => [],
   read_template_details: () => templateDetails(templates[0]),
+  pick_template_file: () => null,
   get_providers: () => providers,
   save_providers: (args) => args.providers,
   provider_versions: () => ["v1.2.0", "v1.1.0", "v1.0.0"],

@@ -81,8 +81,18 @@ export function DeleteTemplateDialog({
           </button>
         </div>
         <p className="help intro" id={`${id}-delete-description`}>
-          This permanently removes the saved template file{" "}
-          <code>{template.path}</code>. Sandboxes already created from it keep working.
+          {template.local ? (
+            <>
+              This removes {template.name} from your templates. The file{" "}
+              <code>{template.path}</code> stays on disk, and sandboxes already created from it
+              keep working.
+            </>
+          ) : (
+            <>
+              This permanently removes the saved template file{" "}
+              <code>{template.path}</code>. Sandboxes already created from it keep working.
+            </>
+          )}
         </p>
         {deleteError && (
           <ErrorBanner title="Couldn’t delete this template.">
@@ -110,7 +120,9 @@ export function DeleteTemplateDialog({
         </div>
         {busy && (
           <p className="statusline" role="status">
-            Removing the saved template file…
+            {template.local
+              ? "Removing the template from your list…"
+              : "Removing the saved template file…"}
           </p>
         )}
       </div>

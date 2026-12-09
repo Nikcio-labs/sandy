@@ -51,6 +51,7 @@ export const discoverKits = (providers: Provider[], refresh?: boolean) =>
   });
 export const pickWorkspace = () => invoke<string | null>("pick_workspace");
 export const pickTemplatePath = () => invoke<string | null>("pick_template_path");
+export const pickTemplateFile = () => invoke<string | null>("pick_template_file");
 
 /** One structured entry from the Sandy diagnostic log (JSON Lines on disk). */
 export interface DebugLogEntry {

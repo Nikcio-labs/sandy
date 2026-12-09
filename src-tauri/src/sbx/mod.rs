@@ -31,7 +31,7 @@ pub(crate) mod test_env;
 mod tests;
 
 pub(crate) use cli::run_capture_stdin;
-pub use cli::{SSH_SETUP_COMMAND, is_sbx_installed, run_capture, run_capture_lines};
+pub use cli::{SSH_SETUP_COMMAND, is_sbx_installed, run_capture, run_capture_lines_in};
 pub use install::open_installer_terminal;
 pub use lifecycle::{
     ConnectionInfo, connection_info, remove_sandbox, restart_sandbox, start_sandbox, stop_sandbox,

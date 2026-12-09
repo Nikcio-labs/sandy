@@ -22,6 +22,8 @@ export interface SavedTemplate {
   workspace: string;
   kit_version: number;
   content: string;
+  /** Imported from disk: stays where it lives and launches in its own folder. */
+  local: boolean;
 }
 
 export interface LaunchTemplateRequest {
@@ -53,6 +55,9 @@ export const listTemplates = () => invoke<SavedTemplate[]>("list_templates");
 export const templateWarnings = () => invoke<string[]>("template_warnings");
 export const readTemplateDetails = (id: string) =>
   invoke<TemplateDetails>("read_template_details", { id });
+/** Adds an environment file from disk to the library without moving it. */
+export const importTemplate = (path: string) =>
+  invoke<SavedTemplate>("import_template", { path });
 export const updateTemplate = (id: string, request: UpdateTemplateRequest) =>
   invoke<SavedTemplate>("update_template", { id, request });
 export const deleteTemplate = (id: string) => invoke<void>("delete_template", { id });
