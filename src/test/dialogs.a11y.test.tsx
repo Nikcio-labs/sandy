@@ -83,6 +83,8 @@ describe("Dialogs", () => {
     await waitFor(() => document.querySelector(".rail button") !== null);
     await clickButton("Create sandbox");
     await waitFor(() => document.querySelector("dialog[open]") !== null);
+    // The provider list loads asynchronously; scan only once its rows render.
+    await waitFor(() => document.querySelector(".providerrow") !== null);
     await expectNoViolations("create wizard step 1");
   }, 90_000);
 
