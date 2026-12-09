@@ -10,8 +10,4 @@ catalog:
   vite-plus: 1.9.0
 overrides:
   vite@*: "catalog:"
-peerDependencyRules:
-  allowAny:
-    - vite
-  allowedVersions:
-    vite: "*"
+  vite:peer: "*"
