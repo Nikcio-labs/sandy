@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SandboxInfo } from "../../../lib/sandbox";
 import { listSandboxes } from "../../../lib/sandbox";
 import { SandboxActions } from "../sandboxActions";
-import type { SandboxAction } from "../sandboxActions";
+import type { ActionSource, PendingAction, SandboxAction } from "../sandboxActions";
 
 const successLabels: Record<SandboxAction, string> = {
   start: "Started",
@@ -25,7 +25,7 @@ export function useSandboxDashboard({
   const [sandboxes, setSandboxes] = useState<SandboxInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [pending, setPending] = useState(() => new Map<string, SandboxAction>());
+  const [pending, setPending] = useState(() => new Map<string, PendingAction>());
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const busySandboxes = useRef(new Set<string>());
   const inFlight = useRef<{
@@ -92,13 +92,13 @@ export function useSandboxDashboard({
     };
   }, [refresh, installed]);
 
-  const runAction = async (name: string, action: SandboxAction) => {
+  const runAction = async (name: string, action: SandboxAction, source?: ActionSource) => {
     if (busySandboxes.current.has(name)) {
       throw new Error(`An action is already in progress for ${name}.`);
     }
     const actionGeneration = generation.current;
     busySandboxes.current.add(name);
-    setPending((current) => new Map(current).set(name, action));
+    setPending((current) => new Map(current).set(name, { action, source }));
     setNotice(null);
     try {
       await SandboxActions[action](name);

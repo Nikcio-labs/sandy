@@ -5,7 +5,7 @@ import { StatePill } from "../../../common/components/StatePill";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { SearchField } from "../../../common/components/SearchField";
 import { stateKind } from "../../../common/lib/sandboxState";
-import type { SandboxAction } from "../sandboxActions";
+import type { PendingAction } from "../sandboxActions";
 import "./SandboxList.css";
 
 export function SandboxList({
@@ -16,7 +16,6 @@ export function SandboxList({
   installed,
   selected,
   pending,
-  actionLabels,
   search,
   onSearch,
   onRefresh,
@@ -30,8 +29,7 @@ export function SandboxList({
   refreshing: boolean;
   installed: boolean;
   selected: string | null;
-  pending: Map<string, SandboxAction>;
-  actionLabels: Record<SandboxAction, string>;
+  pending: Map<string, PendingAction>;
   search: string;
   onSearch: (value: string) => void;
   onRefresh: () => void;
@@ -113,7 +111,11 @@ export function SandboxList({
         <div className="rows">
           {visible.map((sandbox) => {
             const running = stateKind(sandbox.state) === "running";
-            const busy = pending.has(sandbox.name);
+            const pendingAction = pending.get(sandbox.name);
+            const busy = !!pendingAction;
+            // Only a start launched from this row spins here; actions started
+            // elsewhere keep the label and just disable the button.
+            const starting = pendingAction?.action === "start" && pendingAction.source === "list";
             return (
               <div
                 key={sandbox.name}
@@ -134,29 +136,21 @@ export function SandboxList({
                       {sandbox.workspace || "No host workspace"}
                     </span>
                   </span>
-                  <StatePill
-                    state={sandbox.state}
-                    pending={pending.get(sandbox.name) && actionLabels[pending.get(sandbox.name)!]}
-                  />
+                  <StatePill state={sandbox.state} />
                 </button>
                 <span className="rowaction">
                   <button
                     className={`btn small ${running ? "primary" : ""}`}
                     disabled={busy || !installed}
                     aria-label={
-                      busy
-                        ? `Working on ${sandbox.name}`
+                      starting
+                        ? `Starting ${sandbox.name}`
                         : `${running ? "Open" : "Start"} ${sandbox.name}`
                     }
                     onClick={() => onOpen(sandbox)}
                   >
-                    {busy ? (
-                      <span className="spinner" aria-hidden="true" />
-                    ) : running ? (
-                      "Open"
-                    ) : (
-                      "Start"
-                    )}
+                    {starting && <span className="spinner" aria-hidden="true" />}
+                    {running ? "Open" : "Start"}
                   </button>
                 </span>
               </div>

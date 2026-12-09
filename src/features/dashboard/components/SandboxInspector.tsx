@@ -3,7 +3,8 @@ import Icon from "../../../common/components/Icon";
 import { Avatar } from "../../../common/components/Avatar";
 import { StatePill } from "../../../common/components/StatePill";
 import { stateLabel } from "../../../common/lib/sandboxState";
-import type { SandboxAction } from "../sandboxActions";
+import { SandboxActionLabels } from "../sandboxActions";
+import type { PendingAction, SandboxAction } from "../sandboxActions";
 import "./SandboxInspector.css";
 
 export function SandboxInspector({
@@ -15,19 +16,22 @@ export function SandboxInspector({
   onOpen,
   onRemove,
   onClose,
-  actionLabels,
 }: {
   detail: SandboxInfo;
-  pending: SandboxAction | undefined;
+  pending: PendingAction | undefined;
   running: boolean;
   installed: boolean;
   onAction: (action: SandboxAction) => void;
   onOpen: () => void;
   onRemove: () => void;
   onClose: () => void;
-  actionLabels: Record<SandboxAction, string>;
 }) {
   const busy = !!pending;
+  // The spinner lives only in the button the user pressed; other controls keep
+  // their labels and stay disabled until the action settles.
+  const starting = pending?.action === "start" && pending.source === "inspector";
+  const stopping = pending?.action === "stop";
+  const restarting = pending?.action === "restart";
   return (
     <aside className="panel inspector" aria-label="Sandbox details">
       <div className="inshead">
@@ -41,7 +45,7 @@ export function SandboxInspector({
         </button>
         <Avatar name={detail.name} />
         <h2>{detail.name}</h2>
-        <StatePill state={detail.state} pending={pending && actionLabels[pending]} />
+        <StatePill state={detail.state} />
         <p className="help">
           Local sandbox · {detail.agent || "No agent reported"}
         </p>
@@ -52,8 +56,12 @@ export function SandboxInspector({
           disabled={busy || !installed}
           onClick={onOpen}
         >
-          <Icon name={running ? "terminal" : "create"} size={16} />
-          {running ? "Open sandbox" : "Start sandbox"}
+          {starting ? (
+            <span className="spinner" aria-hidden="true" />
+          ) : (
+            <Icon name={running ? "terminal" : "create"} size={16} />
+          )}
+          {starting ? SandboxActionLabels.start : running ? "Open sandbox" : "Start sandbox"}
         </button>
         <div className="actions">
           <button
@@ -61,16 +69,24 @@ export function SandboxInspector({
             disabled={busy || !running || !installed}
             onClick={() => onAction("stop")}
           >
-            <Icon name="stop" size={14} />
-            Stop
+            {stopping ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <Icon name="stop" size={14} />
+            )}
+            {stopping ? SandboxActionLabels.stop : "Stop"}
           </button>
           <button
             className="btn"
             disabled={busy || !running || !installed}
             onClick={() => onAction("restart")}
           >
-            <Icon name="refresh" size={14} />
-            Restart
+            {restarting ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <Icon name="refresh" size={14} />
+            )}
+            {restarting ? SandboxActionLabels.restart : "Restart"}
           </button>
           {!running && (
             <button className="btn danger" disabled={busy || !installed} onClick={onRemove}>
@@ -79,11 +95,6 @@ export function SandboxInspector({
             </button>
           )}
         </div>
-        {pending && (
-          <p className="help" role="status">
-            <span className="spinner" aria-hidden="true" /> {actionLabels[pending]}
-          </p>
-        )}
         <dl className="details inspector-details">
           <dt>Agent</dt>
           <dd>{detail.agent || "Not reported"}</dd>

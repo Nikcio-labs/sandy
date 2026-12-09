@@ -5,7 +5,7 @@ import { ToastHost } from "../../../common/components/Toast";
 import { SandboxList } from "./SandboxList";
 import { SandboxInspector } from "./SandboxInspector";
 import { RemoveSandboxDialog } from "./RemoveSandboxDialog";
-import type { SandboxAction } from "../sandboxActions";
+import type { ActionSource } from "../sandboxActions";
 import { stateKind } from "../../../common/lib/sandboxState";
 import { useSandboxDashboard } from "../hooks/useSandboxDashboard";
 import { openSetupWindow } from "../../../lib/sandbox";
@@ -20,13 +20,6 @@ export interface SandboxesPageProps {
   onCreate: () => void;
   onCount: (count: number) => void;
 }
-
-const actionLabels: Record<SandboxAction, string> = {
-  start: "Starting…",
-  stop: "Stopping…",
-  restart: "Restarting…",
-  terminal: "Opening terminal…",
-};
 
 export default function SandboxesPage({
   status,
@@ -89,11 +82,11 @@ export default function SandboxesPage({
     setRemoving(sandbox);
   };
 
-  const runPrimaryAction = (sandbox: SandboxInfo) => {
+  const runPrimaryAction = (sandbox: SandboxInfo, source: ActionSource) => {
     if (stateKind(sandbox.state) === "running") {
       openConnection(sandbox);
     } else {
-      void runAction(sandbox.name, "start").catch(() => {});
+      void runAction(sandbox.name, "start", source).catch(() => {});
     }
   };
 
@@ -157,12 +150,11 @@ export default function SandboxesPage({
             installed={installed}
             selected={selected}
             pending={pending}
-            actionLabels={actionLabels}
             search={search}
             onSearch={setSearch}
             onRefresh={() => void refresh()}
             onSelect={selectSandbox}
-            onOpen={runPrimaryAction}
+            onOpen={(sandbox) => runPrimaryAction(sandbox, "list")}
             onCreate={onCreate}
           />
         </div>
@@ -172,11 +164,10 @@ export default function SandboxesPage({
             pending={detailPending}
             running={detailRunning}
             installed={installed}
-            onAction={(action) => void runAction(detail.name, action).catch(() => {})}
-            onOpen={() => runPrimaryAction(detail)}
+            onAction={(action) => void runAction(detail.name, action, "inspector").catch(() => {})}
+            onOpen={() => runPrimaryAction(detail, "inspector")}
             onRemove={() => openRemove(detail)}
             onClose={() => selectSandbox(null)}
-            actionLabels={actionLabels}
           />
         )}
       </div>
