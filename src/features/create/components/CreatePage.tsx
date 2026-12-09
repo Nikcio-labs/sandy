@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import type { SavedTemplate } from "../../../lib/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Providers from "../../settings/components/Providers";
@@ -17,6 +18,8 @@ export interface CreatePageProps {
   onBusyChange?: (busy: boolean) => void;
   /** Called with the sandbox name after the wizard launches one. */
   onLaunched?: (sandbox: string) => void;
+  /** Called with the saved template once saving succeeds. */
+  onSaved?: (template: SavedTemplate) => void;
   /** Present when the wizard edits an existing template instead of creating one. */
   templateId?: string;
   /** Dialog mode: the host dialog owns the close affordance and title. */
@@ -30,11 +33,12 @@ export default function CreatePage({
   onTemplates,
   onBusyChange,
   onLaunched,
+  onSaved,
   templateId,
   inDialog = false,
 }: CreatePageProps) {
   const id = useId();
-  const flow = useCreateFlow({ onBusyChange, templateId, onLaunched });
+  const flow = useCreateFlow({ onBusyChange, templateId, onLaunched, onSaved });
   const sectionRef = useRef<HTMLElement>(null);
   const {
     editing,
