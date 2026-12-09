@@ -4,11 +4,23 @@ name: Release build
 # release, and publish it. Invoked by release.yml after release-please
 # opens a release.
 #
+# Also dispatchable by hand: a release whose build failed stays a draft with
+# no assets, and re-running the failed run rebuilds the same broken commit.
+# Dispatch with the original tag and a sha where the build is green.
+#
 # Inputs:
 # - tag: the release tag to build at and upload artifacts to
 # - sha: the commit to build
 
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        required: true
+        type: string
+      sha:
+        required: true
+        type: string
   workflow_call:
     inputs:
       tag:
