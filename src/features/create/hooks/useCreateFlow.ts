@@ -14,6 +14,7 @@ import {
   resolvedArguments,
   upgradeSavedMixins,
 } from "../../../lib/kit";
+import type { MixinUpdates } from "../../../lib/kit";
 import {
   launchTemplate,
   readTemplateDetails,
@@ -47,6 +48,7 @@ export function useCreateFlow({ onBusyChange, templateId, onLaunched }: CreateFl
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [agent, setAgent] = useState<KitOption | null>(null);
   const [mixins, setMixins] = useState<KitOption[]>([]);
+  const [mixinUpdates, setMixinUpdates] = useState<MixinUpdates | null>(null);
   const [values, setValues] = useState<KitArguments>({});
   const [agentSearch, setAgentSearch] = useState("");
   const [mixinSearch, setMixinSearch] = useState("");
@@ -125,16 +127,20 @@ export function useCreateFlow({ onBusyChange, templateId, onLaunched }: CreateFl
           for (const kit of upgrade.retained) kits.push(kit);
           setMixins(upgrade.mixins);
           setValues(upgrade.values);
+          // The mixins step spells out what the upgrade did; discovery notes
+          // only carry the condition that needs a decision from the user.
+          setMixinUpdates(
+            upgrade.upgraded.length || upgrade.missing.length
+              ? { upgraded: upgrade.upgraded, missing: upgrade.missing }
+              : null,
+          );
           setCatalog({
             kits,
             warnings: [
               ...warnings,
-              ...(upgrade.upgraded.length
-                ? [`Updated to the newest discovered versions: ${upgrade.upgraded.join(", ")}.`]
-                : []),
               ...(upgrade.missing.length
                 ? [
-                    `We couldn’t find these mixins in your kit sources anymore: ${[...new Set(upgrade.missing)].join(", ")}. Open the Mixins step to pick a replacement or remove them.`,
+                    `These mixins are no longer in your kit sources: ${[...new Set(upgrade.missing.map((update) => update.name))].join(", ")}. Open the Mixins step to pick a replacement or remove them.`,
                   ]
                 : []),
             ],
@@ -279,6 +285,7 @@ export function useCreateFlow({ onBusyChange, templateId, onLaunched }: CreateFl
       const { kits, warnings } = verifiedFrom(result);
       setCatalog({ kits, warnings });
       mergeSelections(kits);
+      setMixinUpdates(null);
       setProviderFilter("");
       setStep(1);
     } catch (failure) {
@@ -409,6 +416,7 @@ export function useCreateFlow({ onBusyChange, templateId, onLaunched }: CreateFl
         setAgent(null);
         setMixins([]);
         setValues({});
+        setMixinUpdates(null);
         setError(
           "Provider changes need a new discovery. This template stays in edit mode: re-select its kits and save to update it.",
         );
@@ -470,6 +478,7 @@ export function useCreateFlow({ onBusyChange, templateId, onLaunched }: CreateFl
     matchingMixins,
     mixinGroups,
     mixins,
+    mixinUpdates,
     mixinSearch,
     setMixinSearch,
     providerFilter,

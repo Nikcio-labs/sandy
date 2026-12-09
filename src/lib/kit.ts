@@ -74,6 +74,18 @@ export function newestMixinVersion(
   return replacements[0] ?? null;
 }
 
+/** One mixin selection the upgrade touched, identified for the wizard's UI. */
+export interface MixinUpdate {
+  id: string;
+  name: string;
+}
+
+/** What opening a template changed about its saved mixin selections. */
+export interface MixinUpdates {
+  upgraded: MixinUpdate[];
+  missing: MixinUpdate[];
+}
+
 /** The edit wizard's selections after moving saved mixins to new versions. */
 export interface SavedMixinUpgrade {
   /** Mixin selections after the upgrade, in saved order. */
@@ -86,10 +98,10 @@ export interface SavedMixinUpgrade {
    * selections would render from metadata no catalog entry backs.
    */
   retained: KitOption[];
-  /** Names of mixins moved to a newer discovered version. */
-  upgraded: string[];
-  /** Names of mixins discovery no longer offers; they need manual attention. */
-  missing: string[];
+  /** Mixins moved to a newer discovered version. */
+  upgraded: MixinUpdate[];
+  /** Mixins discovery no longer offers; they need manual attention. */
+  missing: MixinUpdate[];
 }
 
 /**
@@ -107,8 +119,8 @@ export function upgradeSavedMixins(
   freshKits: KitOption[],
   values: KitArguments,
 ): SavedMixinUpgrade {
-  const upgraded: string[] = [];
-  const missing: string[] = [];
+  const upgraded: MixinUpdate[] = [];
+  const missing: MixinUpdate[] = [];
   const replaced = new Set<string>();
   // Two saved mixins can share a name (different providers); when discovery
   // offers a single replacement, only one selection can claim it.
@@ -118,11 +130,11 @@ export function upgradeSavedMixins(
     if (freshKits.some((fresh) => fresh.source === mixin.source)) return mixin;
     const fresh = newestMixinVersion(mixin, freshKits, agent);
     if (!fresh || claimed.has(fresh.id)) {
-      missing.push(mixin.name);
+      missing.push({ id: mixin.id, name: mixin.name });
       return mixin;
     }
     claimed.add(fresh.id);
-    upgraded.push(mixin.name);
+    upgraded.push({ id: fresh.id, name: mixin.name });
     replaced.add(mixin.id);
     const entered = values[mixin.id];
     if (entered) {

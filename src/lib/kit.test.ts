@@ -120,7 +120,7 @@ describe("upgradeSavedMixins", () => {
     expect(result.values).toEqual({
       "provider:mixins/github@new": { PORT: "8080" },
     });
-    expect(result.upgraded).toEqual(["github"]);
+    expect(result.upgraded).toEqual([{ id: freshMixin.id, name: "github" }]);
     expect(result.missing).toEqual([]);
   });
 
@@ -161,7 +161,7 @@ describe("upgradeSavedMixins", () => {
     const incompatible = mixin({ required_agent: "codex", source: "mixins/github@new" });
     const result = upgradeSavedMixins(staleAgent, [savedMixin], [incompatible], values);
     expect(result.mixins).toEqual([savedMixin]);
-    expect(result.missing).toEqual(["github"]);
+    expect(result.missing).toEqual([{ id: savedMixin.id, name: "github" }]);
     expect(result.upgraded).toEqual([]);
     expect(result.retained).toEqual([staleAgent, savedMixin]);
   });
@@ -174,8 +174,8 @@ describe("upgradeSavedMixins", () => {
     });
     const result = upgradeSavedMixins(agent(), [savedMixin, other], [freshMixin], {});
     expect(result.mixins).toEqual([freshMixin, other]);
-    expect(result.upgraded).toEqual(["github"]);
-    expect(result.missing).toEqual(["github"]);
+    expect(result.upgraded).toEqual([{ id: freshMixin.id, name: "github" }]);
+    expect(result.missing).toEqual([{ id: other.id, name: "github" }]);
   });
 
   it("handles empty inputs without touching values", () => {
