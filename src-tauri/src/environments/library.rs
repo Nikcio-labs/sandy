@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::catalog::{KitOption, unique_id, write_json};
 
 use super::LIBRARY;
-use super::schema::{Environment, KitEntry, Workspace, escape};
+use super::schema::{Environment, KitEntry, Workspace, escape, parse_document};
 use super::validation::{
     builtin, canonicalize, ensure_outside, path_string, selected, upgrade_legacy_builtin,
     validate_arguments, validate_name, validate_selection, workspace_path,
@@ -236,6 +236,39 @@ pub(super) fn read_template(
         validate_arguments(kit, &entry.arguments())?;
     }
     Ok((template, environment))
+}
+
+/// A local environment file the user picked from disk, summarized for the
+/// launch dialog. Unlike a saved template there is no recorded kit metadata:
+/// the file is launched as authored.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalTemplate {
+    pub path: String,
+    pub name: String,
+    pub agent: String,
+    /// Empty for a mountless environment: the sandbox has no host workspace.
+    pub workspace: String,
+    pub kits: usize,
+}
+
+/// Reads and decodes an environment file anywhere on disk. The sandbox name is
+/// not validated here: the launch dialog lets the user override it before the
+/// launch validates the final choice.
+pub fn read_local_template(path: &str) -> Result<LocalTemplate, String> {
+    let path = canonicalize(path).map_err(|e| format!("{path}: {e}"))?;
+    let content = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let environment = parse_document(&content, &path)?;
+    Ok(LocalTemplate {
+        path: path_string(&path)?,
+        name: environment.name,
+        agent: environment.agent,
+        workspace: environment
+            .workspace
+            .as_ref()
+            .map(Workspace::path)
+            .unwrap_or_default(),
+        kits: environment.kits.len(),
+    })
 }
 
 pub fn list_templates(root: &Path) -> Result<Vec<SavedTemplate>, String> {

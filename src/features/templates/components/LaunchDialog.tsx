@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { SavedTemplate } from "../../../lib/templates";
-import { launchTemplate } from "../../../lib/templates";
+import type { LocalTemplate, SavedTemplate } from "../../../lib/templates";
+import { launchLocalTemplate, launchTemplate } from "../../../lib/templates";
 import { launchPhaseLabel, listSandboxes } from "../../../lib/sandbox";
 import type { LaunchProgress } from "../../../lib/sandbox";
 import { pickWorkspace } from "../../../lib/catalog";
@@ -10,24 +10,38 @@ import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import "./LaunchDialog.css";
 
+/**
+ * What the dialog launches: a saved library template, or an environment file
+ * picked straight from disk. A local file runs in place from its own folder,
+ * so its workspace and kits cannot be overridden per launch.
+ */
+export type LaunchTarget =
+  | { kind: "saved"; template: SavedTemplate }
+  | { kind: "local"; file: LocalTemplate };
+
+const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
 export function LaunchDialog({
-  template,
+  target,
   onLaunched,
   onClose,
 }: {
-  template: SavedTemplate;
+  target: LaunchTarget;
   onLaunched: (notice: string, sandbox: string) => void;
   onClose: () => void;
 }) {
+  const saved = target.kind === "saved" ? target.template : null;
+  const local = target.kind === "local" ? target.file : null;
+  const title = saved?.name ?? local?.name ?? baseName(local?.path ?? "");
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const mounted = useMountedRef();
   const actionLock = useRef(false);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const consoleEnd = useRef<HTMLDivElement>(null);
-  const [name, setName] = useState(template.name);
-  const [workspace, setWorkspace] = useState(template.workspace);
-  const [mountless, setMountless] = useState(!template.workspace);
+  const [name, setName] = useState(saved?.name ?? local?.name ?? "");
+  const [workspace, setWorkspace] = useState(saved?.workspace ?? "");
+  const [mountless, setMountless] = useState(!saved?.workspace);
   const [busy, setBusy] = useState<"launch" | "workspace" | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [phase, setPhase] = useState<LaunchProgress | null>(null);
@@ -92,7 +106,7 @@ export function LaunchDialog({
   const launch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (actionLock.current) return;
-    if (!name.trim() || (!mountless && !workspace.trim())) {
+    if (!name.trim() || (saved && !mountless && !workspace.trim())) {
       setLaunchError("Enter a sandbox name and a workspace folder.");
       return;
     }
@@ -101,24 +115,29 @@ export function LaunchDialog({
     setLaunchError(null);
     setPhase({ kind: "preparing" });
     setConsoleLines([]);
-    try {
-      await launchTemplate(
-        {
-          id: template.id,
-          name: name.trim(),
-          workspace: mountless ? "" : workspace.trim(),
-        },
-        (progress) => {
-          if (!mounted.current) return;
-          if (progress.kind === "output") {
-            setConsoleLines((lines) => [...lines, progress.text]);
-          } else {
-            setPhase(progress);
-          }
-        },
-      );
+    const onProgress = (progress: LaunchProgress) => {
       if (!mounted.current) return;
-      onLaunched(`${name.trim()} launched from ${template.name}.`, name.trim());
+      if (progress.kind === "output") {
+        setConsoleLines((lines) => [...lines, progress.text]);
+      } else {
+        setPhase(progress);
+      }
+    };
+    try {
+      if (target.kind === "saved") {
+        await launchTemplate(
+          {
+            id: target.template.id,
+            name: name.trim(),
+            workspace: mountless ? "" : workspace.trim(),
+          },
+          onProgress,
+        );
+      } else {
+        await launchLocalTemplate({ path: target.file.path, name: name.trim() }, onProgress);
+      }
+      if (!mounted.current) return;
+      onLaunched(`${name.trim()} launched from ${title}.`, name.trim());
       // The sandbox exists: the dialog's job is done and the dashboard takes
       // over. Close without waiting for the user to dismiss it.
       dialog.current?.close();
@@ -150,7 +169,7 @@ export function LaunchDialog({
     >
       <form onSubmit={launch} aria-busy={busy !== null}>
         <div className="sectionhead">
-          <h2 id={`${id}-launch-title`}>Launch {template.name}</h2>
+          <h2 id={`${id}-launch-title`}>Launch {title}</h2>
           <button
             type="button"
             className="iconbtn"
@@ -162,8 +181,9 @@ export function LaunchDialog({
           </button>
         </div>
         <p className="help intro" id={`${id}-launch-description`}>
-          Choose a new name or workspace to reuse this environment. These choices apply to this
-          launch.
+          {local
+            ? "Runs the environment file from its own folder, so relative mixin references resolve. The agent, workspace, and kits are the ones written in the file."
+            : "Choose a new name or workspace to reuse this environment. These choices apply to this launch."}
         </p>
         {launchError && (
           <ErrorBanner title="Couldn’t launch this sandbox.">
@@ -182,6 +202,17 @@ export function LaunchDialog({
         )}
         <fieldset className="catalog-unframed" disabled={busy !== null}>
           <legend className="sr-only">Sandbox launch details</legend>
+          {local && (
+            <p className="help">
+              {local.agent} ·{" "}
+              {local.kits === 0
+                ? "no kits"
+                : `${local.kits} ${local.kits === 1 ? "kit" : "kits"}`}{" "}
+              · {local.workspace ? `workspace ${local.workspace}` : "mountless"}
+              <br />
+              {local.path}
+            </p>
+          )}
           <label className="field" htmlFor={`${id}-launch-name`}>
             Sandbox name
             <input
@@ -199,20 +230,25 @@ export function LaunchDialog({
               letters, numbers, dots, underscores, or hyphens.
             </span>
           </label>
-          <label className="check" htmlFor={`${id}-launch-mountless`}>
-            <input
-              id={`${id}-launch-mountless`}
-              type="checkbox"
-              checked={mountless}
-              disabled={resume}
-              onChange={(event) => setMountless(event.target.checked)}
-            />
-            Run without a workspace (mountless)
-          </label>
-          <p className="help" id={`${id}-launch-mountless-help`}>
-            The sandbox gets no folder from this computer, isolating it from the host file system.
-          </p>
-          {!mountless && (
+          {saved && (
+            <label className="check" htmlFor={`${id}-launch-mountless`}>
+              <input
+                id={`${id}-launch-mountless`}
+                type="checkbox"
+                checked={mountless}
+                disabled={resume}
+                onChange={(event) => setMountless(event.target.checked)}
+              />
+              Run without a workspace (mountless)
+            </label>
+          )}
+          {saved && (
+            <p className="help" id={`${id}-launch-mountless-help`}>
+              The sandbox gets no folder from this computer, isolating it from the host file
+              system.
+            </p>
+          )}
+          {saved && !mountless && (
             <>
               <label className="field" htmlFor={`${id}-launch-workspace`}>
                 Workspace folder
@@ -239,7 +275,7 @@ export function LaunchDialog({
             <button
               type="submit"
               className="btn primary"
-              disabled={!name.trim() || (!mountless && !workspace.trim())}
+              disabled={!name.trim() || Boolean(saved && !mountless && !workspace.trim())}
             >
               {busy === "launch" ? (
                 <>

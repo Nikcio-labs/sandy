@@ -10,7 +10,7 @@ use crate::progress::LaunchProgress;
 
 use super::LIBRARY;
 use super::library::{read_template, records};
-use super::schema::{Workspace, escape};
+use super::schema::{Workspace, escape, parse_document};
 use super::source_policy::allow_source_with;
 use super::validation::{
     canonicalize, ensure_outside, path_string, selected, validate_name, workspace_path,
@@ -26,15 +26,37 @@ pub fn launch_template(
     launch_with(root, id, name, workspace, &mut SbxRuntime, progress)
 }
 
+/// Launches an environment file chosen directly on disk, without a saved
+/// library record. The file runs in place — `sbx` resolves relative mixin
+/// references against the file's own folder — so no name or workspace edits
+/// are written back and no per-launch snapshot is made.
+pub fn launch_local_template(
+    file: &str,
+    name: Option<String>,
+    progress: &mut dyn FnMut(LaunchProgress),
+) -> Result<String, String> {
+    launch_local_with(file, name, &mut SbxRuntime, progress)
+}
+
 pub(super) trait SandboxRuntime {
     fn run(&mut self, args: &[&str]) -> Result<String, String>;
     fn exists(&mut self, name: &str) -> Result<bool, String>;
     fn start(&mut self, name: &str) -> Result<String, String>;
+    /// `cwd` pins the child's working directory so path references inside the
+    /// invoked command resolve relative to it (relative mixin sources).
+    fn create_streaming_in(
+        &mut self,
+        cwd: Option<&Path>,
+        args: &[&str],
+        line: &mut dyn FnMut(&str),
+    ) -> Result<String, String>;
     fn create_streaming(
         &mut self,
         args: &[&str],
         line: &mut dyn FnMut(&str),
-    ) -> Result<String, String>;
+    ) -> Result<String, String> {
+        self.create_streaming_in(None, args, line)
+    }
 }
 
 struct SbxRuntime;
@@ -54,12 +76,13 @@ impl SandboxRuntime for SbxRuntime {
         crate::sbx::start_sandbox(name)
     }
 
-    fn create_streaming(
+    fn create_streaming_in(
         &mut self,
+        cwd: Option<&Path>,
         args: &[&str],
         line: &mut dyn FnMut(&str),
     ) -> Result<String, String> {
-        crate::sbx::run_capture_lines(args, line)
+        crate::sbx::run_capture_lines_in(cwd, args, line)
     }
 }
 
@@ -88,13 +111,7 @@ pub(super) fn launch_with(
         .exists(&name)
         .map_err(|error| format!("Cannot check whether sandbox {name} already exists:\n{error}"))?
     {
-        progress(LaunchProgress::Starting);
-        let output = runtime.start(&name).map_err(|error| {
-            format!("Existing sandbox {name} could not be started. Retry with sbx run --detach --name {name}:\n{error}")
-        })?;
-        return Ok(format!(
-            "Started existing sandbox {name} in the background using its existing agent, kits, and workspace.\n{output}"
-        ));
+        return resume_existing(&name, runtime, progress);
     }
     // An empty workspace (saved or override) launches a mountless sandbox,
     // isolated from the host file system: no directory checks apply.
@@ -213,5 +230,68 @@ pub(super) fn launch_with(
     progress(LaunchProgress::Ready);
     Ok(format!(
         "Created and started sandbox {name} in the background without attaching an interactive session.\nLaunch file: {path}\n{created}\n{started}"
+    ))
+}
+
+/// An existing sandbox with the target name keeps its recorded configuration:
+/// starting it resumes the sandbox instead of applying the environment file.
+fn resume_existing(
+    name: &str,
+    runtime: &mut impl SandboxRuntime,
+    progress: &mut dyn FnMut(LaunchProgress),
+) -> Result<String, String> {
+    progress(LaunchProgress::Starting);
+    let output = runtime.start(name).map_err(|error| {
+        format!("Existing sandbox {name} could not be started. Retry with sbx run --detach --name {name}:\n{error}")
+    })?;
+    Ok(format!(
+        "Started existing sandbox {name} in the background using its existing agent, kits, and workspace.\n{output}"
+    ))
+}
+
+pub(super) fn launch_local_with(
+    file: &str,
+    name: Option<String>,
+    runtime: &mut impl SandboxRuntime,
+    progress: &mut dyn FnMut(LaunchProgress),
+) -> Result<String, String> {
+    let path = canonicalize(file).map_err(|e| format!("{file}: {e}"))?;
+    let content = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let environment = parse_document(&content, &path)?;
+    let name = name.unwrap_or(environment.name);
+    validate_name(&name)?;
+    if runtime
+        .exists(&name)
+        .map_err(|error| format!("Cannot check whether sandbox {name} already exists:\n{error}"))?
+    {
+        return resume_existing(&name, runtime, progress);
+    }
+    let path = path_string(&path)?;
+    let directory = Path::new(&path)
+        .parent()
+        .ok_or("Template file has no parent directory")?;
+    // The CLI enforces its own kit source policy: a hand-written file carries
+    // no provider metadata, so no GitHub source is pre-authorized here. No
+    // workspace containment check either: Sandy writes nothing, the file is
+    // user-owned and launched in place, exactly like running sbx by hand.
+    progress(LaunchProgress::Preparing);
+    let created = runtime
+        .create_streaming_in(
+            Some(directory),
+            &["env", "create", "--force", "--name", &name, &path],
+            &mut |text| {
+                progress(LaunchProgress::Output {
+                    line: text.to_string(),
+                });
+            },
+        )
+        .map_err(|e| format!("Environment creation failed:\n{e}"))?;
+    progress(LaunchProgress::Starting);
+    let started = runtime.start(&name).map_err(|error| {
+        format!("Environment {name} was created, but it could not be started. Retry with sbx run --detach --name {name}; launching this name again will resume it without recreating it.\nCreate output: {created}\n{error}")
+    })?;
+    progress(LaunchProgress::Ready);
+    Ok(format!(
+        "Created and started sandbox {name} in the background without attaching an interactive session.\n{created}\n{started}"
     ))
 }

@@ -1,6 +1,7 @@
 //! The environment YAML document model (schema "1") and value escaping.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -66,6 +67,22 @@ impl KitEntry {
 
 pub(super) fn escape(value: &str) -> String {
     value.replace("${{", "$${{")
+}
+
+/// Decodes an environment document the user picked from disk. Future schema
+/// versions may change what name, agent, and workspace mean, so Sandy refuses
+/// to interpret a document it does not model instead of guessing.
+pub(super) fn parse_document(content: &str, path: &Path) -> Result<Environment, String> {
+    let environment: Environment = serde_yaml_ng::from_str(content)
+        .map_err(|e| format!("{}: invalid environment YAML: {e}", path.display()))?;
+    if environment.schema_version != "1" {
+        return Err(format!(
+            "{}: unsupported schemaVersion {}; this version of Sandy understands schema \"1\"",
+            path.display(),
+            environment.schema_version
+        ));
+    }
+    Ok(environment)
 }
 
 fn unescape(value: &str) -> String {

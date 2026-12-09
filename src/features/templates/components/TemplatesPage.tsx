@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SavedTemplate } from "../../../lib/templates";
-import { listTemplates, templateWarnings } from "../../../lib/templates";
+import type { LocalTemplate, SavedTemplate } from "../../../lib/templates";
+import { listTemplates, readLocalTemplate, templateWarnings } from "../../../lib/templates";
+import { pickTemplateFile } from "../../../lib/catalog";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
@@ -40,11 +41,14 @@ export default function TemplatesPage({
   const [inspected, setInspected] = useState<string | null>(null);
   const [selected, setSelected] = useState<SavedTemplate | null>(null);
   const [deleting, setDeleting] = useState<SavedTemplate | null>(null);
+  const [localFile, setLocalFile] = useState<LocalTemplate | null>(null);
+  const [pickingFile, setPickingFile] = useState(false);
+  const pickLock = useRef(false);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const loadingLock = useRef(false);
   const generation = useRef(0);
 
-  useBusyReporting(selected !== null, onBusyChange);
+  useBusyReporting(selected !== null || localFile !== null, onBusyChange);
 
   const refresh = useCallback(async () => {
     if (loadingLock.current) return;
@@ -102,6 +106,26 @@ export default function TemplatesPage({
     }
   };
 
+  // The native file dialog reports cancellation as no path: reopening the
+  // page state silently is the expected outcome, not an error.
+  const launchFromFile = async () => {
+    if (pickLock.current) return;
+    pickLock.current = true;
+    setPickingFile(true);
+    try {
+      const path = await pickTemplateFile();
+      if (path) {
+        const file = await readLocalTemplate(path);
+        if (mounted.current) setLocalFile(file);
+      }
+    } catch (failure) {
+      if (mounted.current) setNotice({ kind: "error", text: String(failure) });
+    } finally {
+      pickLock.current = false;
+      if (mounted.current) setPickingFile(false);
+    }
+  };
+
   return (
     <div className={`templatehome ${detail ? "pane-open" : ""}`}>
       {detail ? (
@@ -123,9 +147,19 @@ export default function TemplatesPage({
             title="Templates"
             subtitle="Saved environments. New sandbox, same starting point."
             action={
-              <button type="button" className="btn primary" onClick={onCreate}>
-                <Icon name="create" size={16} /> <span>Create template</span>
-              </button>
+              <div className="pagehead-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void launchFromFile()}
+                  disabled={pickingFile}
+                >
+                  <Icon name="folder" size={16} /> <span>Launch from file…</span>
+                </button>
+                <button type="button" className="btn primary" onClick={onCreate}>
+                  <Icon name="create" size={16} /> <span>Create template</span>
+                </button>
+              </div>
             }
           />
           <section className="panel" aria-busy={loading}>
@@ -257,13 +291,24 @@ export default function TemplatesPage({
         // template id as its key; a distinct prefix keeps the two apart.
         <LaunchDialog
           key={`launch-${selected.id}`}
-          template={selected}
+          target={{ kind: "saved", template: selected }}
           onLaunched={(text, sandbox) => {
             setNotice({ kind: "success", text });
             // The sandbox exists: show it in the dashboard's inspector.
             onLaunched?.(sandbox);
           }}
           onClose={() => setSelected(null)}
+        />
+      )}
+      {localFile && (
+        <LaunchDialog
+          key={`launch-local-${localFile.path}`}
+          target={{ kind: "local", file: localFile }}
+          onLaunched={(text, sandbox) => {
+            setNotice({ kind: "success", text });
+            onLaunched?.(sandbox);
+          }}
+          onClose={() => setLocalFile(null)}
         />
       )}
       {deleting && (

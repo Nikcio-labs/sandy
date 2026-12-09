@@ -172,8 +172,18 @@ pub(crate) fn run_capture_stdin(args: &[&str], stdin: &str) -> Result<String, St
 /// arrive in near-real time; `sbx env create` writes progress while it pulls
 /// images and provisions containers, so this drives UI progress displays.
 /// stderr is still reserved for the error path, mirroring `run_capture`.
-pub fn run_capture_lines(args: &[&str], line: &mut dyn FnMut(&str)) -> Result<String, String> {
-    let mut child = sbx_command(args)?
+/// `cwd` pins the child's working directory so path references inside the
+/// invoked command resolve relative to it (relative mixin sources).
+pub fn run_capture_lines_in(
+    cwd: Option<&std::path::Path>,
+    args: &[&str],
+    line: &mut dyn FnMut(&str),
+) -> Result<String, String> {
+    let mut command = sbx_command(args)?;
+    if let Some(cwd) = cwd {
+        command.current_dir(cwd);
+    }
+    let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

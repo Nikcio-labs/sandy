@@ -5,14 +5,14 @@ use std::path::{Path, PathBuf};
 
 use super::LIBRARY;
 use super::launch::launch_template;
-use super::launch::{SandboxRuntime, launch_with};
+use super::launch::{SandboxRuntime, launch_local_with, launch_with};
 use super::library::{
     SaveTemplateRequest, TemplateRecord, UpdateTemplateRequest, delete_template, list_templates,
-    read_template_details, save_template, template_warnings, update_template,
+    read_local_template, read_template_details, save_template, template_warnings, update_template,
 };
 use super::schema::Environment;
 use super::source_policy::{allow_source_with, prefix_matches};
-use super::validation::path_string;
+use super::validation::{canonicalize, path_string};
 use crate::catalog::{KitArgument, KitOption, Provider, unique_id};
 use crate::progress::LaunchProgress;
 
@@ -30,6 +30,7 @@ impl ProgressLog {
 #[derive(Default)]
 struct MockRuntime {
     calls: Vec<Vec<String>>,
+    create_cwd: Option<PathBuf>,
     existing: bool,
     fail_create: bool,
     fail_start: bool,
@@ -77,11 +78,13 @@ impl SandboxRuntime for MockRuntime {
         Ok("started".into())
     }
 
-    fn create_streaming(
+    fn create_streaming_in(
         &mut self,
+        cwd: Option<&Path>,
         args: &[&str],
         line: &mut dyn FnMut(&str),
     ) -> Result<String, String> {
+        self.create_cwd = cwd.map(Path::to_path_buf);
         if !self.fail_create {
             line("pulling docker.io/team/claude:1.0");
         }
@@ -865,4 +868,197 @@ fn mountless_launch_of_workspace_template_drops_the_mount_when_requested() {
     assert!(launch.workspace.is_none());
     // The saved template keeps its workspace.
     assert_eq!(std::fs::read_to_string(saved.path).unwrap(), saved.content);
+}
+
+fn local_environment_file(fixture: &Fixture, content: &str) -> PathBuf {
+    let directory = fixture.base.join("project");
+    std::fs::create_dir_all(&directory).unwrap();
+    let file = directory.join("sbxenv.yaml");
+    std::fs::write(&file, content).unwrap();
+    file
+}
+
+#[test]
+fn local_template_launch_runs_from_the_file_directory() {
+    let fixture = Fixture::new();
+    let file = local_environment_file(
+        &fixture,
+        "schemaVersion: \"1\"\nname: local-env\nagent: claude\nkits:\n  - ./mixins/dev\n",
+    );
+    let mut runtime = MockRuntime::default();
+    let mut log = ProgressLog::default();
+    let result = launch_local_with(
+        &path_string(&file).unwrap(),
+        None,
+        &mut runtime,
+        &mut log.sink(),
+    )
+    .unwrap();
+    assert!(result.contains("Created and started sandbox local-env"));
+    assert_eq!(
+        log.0,
+        [
+            LaunchProgress::Preparing,
+            LaunchProgress::Output {
+                line: "pulling docker.io/team/claude:1.0".into()
+            },
+            LaunchProgress::Starting,
+            LaunchProgress::Ready
+        ]
+    );
+    // The CLI runs in the file's folder so relative kit sources resolve, and
+    // the user's file is passed in place: no launch snapshot is created.
+    assert_eq!(
+        runtime.create_cwd.unwrap(),
+        canonicalize(file.parent().unwrap()).unwrap()
+    );
+    assert_eq!(
+        runtime.calls[1],
+        vec![
+            "env".into(),
+            "create".into(),
+            "--force".into(),
+            "--name".into(),
+            "local-env".into(),
+            path_string(&canonicalize(&file).unwrap()).unwrap()
+        ]
+    );
+    assert!(!fixture.root.join("launches").exists());
+}
+
+#[test]
+fn local_template_launch_resumes_existing_sandbox_without_recreating() {
+    let fixture = Fixture::new();
+    let file = local_environment_file(
+        &fixture,
+        "schemaVersion: \"1\"\nname: local-env\nagent: claude\n",
+    );
+    let mut runtime = MockRuntime {
+        existing: true,
+        ..Default::default()
+    };
+    let result = launch_local_with(
+        &path_string(&file).unwrap(),
+        Some("other".into()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert!(result.contains("Started existing sandbox other"));
+    assert_eq!(
+        runtime.calls,
+        [
+            vec!["exists".to_string(), "other".into()],
+            vec![
+                "run".into(),
+                "--detach".into(),
+                "--name".into(),
+                "other".into()
+            ]
+        ]
+    );
+    assert!(runtime.create_cwd.is_none());
+}
+
+#[test]
+fn local_template_launch_rejects_invalid_yaml_and_bad_names() {
+    let fixture = Fixture::new();
+    let file = fixture.base.join("broken.yaml");
+    std::fs::write(&file, "invalid: [yaml").unwrap();
+    let error = launch_local_with(
+        &path_string(&file).unwrap(),
+        None,
+        &mut MockRuntime::default(),
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("invalid environment YAML"));
+
+    let file = local_environment_file(
+        &fixture,
+        "schemaVersion: \"1\"\nname: local-env\nagent: claude\n",
+    );
+    let error = launch_local_with(
+        &path_string(&file).unwrap(),
+        Some("bad name!".into()),
+        &mut MockRuntime::default(),
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("Environment name must start"));
+}
+
+#[test]
+fn local_template_launch_rejects_unknown_schema_versions() {
+    let fixture = Fixture::new();
+    let file = local_environment_file(
+        &fixture,
+        "schemaVersion: \"999\"\nname: local-env\nagent: claude\n",
+    );
+    let error = launch_local_with(
+        &path_string(&file).unwrap(),
+        None,
+        &mut MockRuntime::default(),
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("unsupported schemaVersion"));
+}
+
+#[test]
+fn local_template_launch_applies_name_override_to_creation() {
+    let fixture = Fixture::new();
+    let file = local_environment_file(
+        &fixture,
+        "schemaVersion: \"1\"\nname: local-env\nagent: claude\n",
+    );
+    let mut runtime = MockRuntime::default();
+    launch_local_with(
+        &path_string(&file).unwrap(),
+        Some("renamed".into()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    // The override reaches --name while the user's file is passed untouched.
+    assert_eq!(runtime.calls[1][4], "renamed");
+    assert_eq!(
+        runtime.calls[1][5],
+        path_string(&canonicalize(&file).unwrap()).unwrap()
+    );
+}
+
+#[test]
+fn read_local_template_summarizes_mountless_files_and_rejects_bad_ones() {
+    let fixture = Fixture::new();
+    let file = local_environment_file(
+        &fixture,
+        "schemaVersion: \"1\"\nname: local-env\nagent: claude\nkits:\n  - ./mixins/dev\n",
+    );
+    let template = read_local_template(&path_string(&file).unwrap()).unwrap();
+    assert_eq!(template.name, "local-env");
+    assert_eq!(template.agent, "claude");
+    assert_eq!(template.workspace, "");
+    assert_eq!(template.kits, 1);
+    // The summary carries the canonicalized path so the launch passes the
+    // exact file the user picked.
+    assert_eq!(
+        Path::new(&template.path),
+        canonicalize(&file).unwrap().as_path()
+    );
+
+    let missing =
+        read_local_template(&path_string(&fixture.base.join("gone.yaml")).unwrap()).unwrap_err();
+    assert!(missing.contains("gone.yaml"));
+
+    let broken = local_environment_file(&fixture, "invalid: [yaml");
+    let error = read_local_template(&path_string(&broken).unwrap()).unwrap_err();
+    assert!(error.contains("invalid environment YAML"));
+
+    let future = local_environment_file(
+        &fixture,
+        "schemaVersion: \"999\"\nname: local-env\nagent: claude\n",
+    );
+    let error = read_local_template(&path_string(&future).unwrap()).unwrap_err();
+    assert!(error.contains("unsupported schemaVersion"));
 }

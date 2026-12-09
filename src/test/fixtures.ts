@@ -7,7 +7,7 @@
 
 import type { SandboxInfo, SetupStatus, ConnectionInfo } from "../lib/sandbox";
 import type { Provider, Catalog, DebugLogEntry } from "../lib/catalog";
-import type { SavedTemplate, TemplateDetails } from "../lib/templates";
+import type { LocalTemplate, SavedTemplate, TemplateDetails } from "../lib/templates";
 import type { SettingRecord } from "../lib/settings";
 
 export const setupComplete: SetupStatus = {
@@ -136,6 +136,14 @@ export const templateDetails = (template: SavedTemplate): TemplateDetails => ({
   arguments: {},
 });
 
+export const localTemplate: LocalTemplate = {
+  path: "/home/user/projects/web/sbxenv.yaml",
+  name: "Web local",
+  agent: "claude-code",
+  workspace: "",
+  kits: 2,
+};
+
 export const sandboxes: SandboxInfo[] = [
   {
     name: "web",
@@ -228,6 +236,8 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
   list_templates: () => templates,
   template_warnings: () => [],
   read_template_details: () => templateDetails(templates[0]),
+  pick_template_file: () => null,
+  read_local_template: () => localTemplate,
   get_providers: () => providers,
   save_providers: (args) => args.providers,
   provider_versions: () => ["v1.2.0", "v1.1.0", "v1.0.0"],
