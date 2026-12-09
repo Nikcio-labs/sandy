@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.2](https://github.com/Nikcio-labs/sandy/compare/v0.7.1...v0.7.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **dashboard:** show one spinner in the pressed start/stop/restart button ([#120](https://github.com/Nikcio-labs/sandy/issues/120)) ([6dd97ad](https://github.com/Nikcio-labs/sandy/commit/6dd97ad863758e1f1f6518b0aeb98830d5b424e2))
+* keep user input from escaping its CLI and environment-file parameter ([#116](https://github.com/Nikcio-labs/sandy/issues/116)) ([da33c9c](https://github.com/Nikcio-labs/sandy/commit/da33c9c0422a67ddc6319dea50b23e782e1952f8))
+* refresh the templates list when the wizard saves a template ([#119](https://github.com/Nikcio-labs/sandy/issues/119)) ([3284d3e](https://github.com/Nikcio-labs/sandy/commit/3284d3ee95440e0bb3028461a80e44131764ff37))
+
 ## [0.7.1](https://github.com/Nikcio-labs/sandy/compare/v0.7.0...v0.7.1) (2026-12-09)
 
 
