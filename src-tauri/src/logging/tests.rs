@@ -1,6 +1,9 @@
 // Tests may unwrap/expect freely — a panic is exactly the failure mode we want.
 #[allow(unused_imports)]
-use super::{civil_from_days, file_line, log_path, rfc3339_now};
+use super::{
+    REDACTED, civil_from_days, file_line, log_path, redact_args, redact_setting_values,
+    redact_text, rfc3339_now, withholds_output,
+};
 use tauri_plugin_log::log;
 
 fn parse(line: &str) -> serde_json::Value {
@@ -71,4 +74,60 @@ fn parts_are_sanitized_and_bounded() {
     assert!(detail.starts_with('…'), "kept the tail: {detail}");
     assert!(detail.len() < 4_200, "detail bounded, got {}", detail.len());
     assert!(line.len() < 8_000, "line stays small, got {}", line.len());
+}
+
+#[test]
+fn settings_set_value_is_redacted_from_the_command_line() {
+    let args = ["settings", "set", "proxy", "http://p:1"];
+    assert_eq!(
+        redact_args(&args),
+        vec!["settings", "set", "proxy", REDACTED]
+    );
+    // Other commands keep their arguments: secret names and selectors are
+    // not sensitive, and secret values never appear in argv at all.
+    assert_eq!(
+        redact_args(&["secret", "set", "github", "-f", "--sandbox", "box"]),
+        vec!["secret", "set", "github", "-f", "--sandbox", "box"]
+    );
+}
+
+#[test]
+fn settings_set_value_is_redacted_from_echoed_output_and_errors() {
+    let args = ["settings", "set", "proxy", "http://p:1"];
+    let output = redact_text(&args, "proxy = http://p:1\nDone.");
+    assert!(!output.contains("http://p:1"), "{output}");
+    assert!(output.contains(REDACTED), "{output}");
+    let error = redact_text(
+        &args,
+        "sbx settings set proxy http://p:1 failed (exit 1):\ninvalid value",
+    );
+    assert!(!error.contains("http://p:1"), "{error}");
+    // An empty value would replace every word boundary; leave text alone.
+    assert_eq!(
+        redact_text(&["settings", "set", "proxy", ""], "untouched"),
+        "untouched"
+    );
+}
+
+#[test]
+fn secret_output_is_withheld_but_errors_keep_their_detail() {
+    assert!(withholds_output(&["secret", "ls", "--json"]));
+    assert!(withholds_output(&["secret", "set", "github", "-f"]));
+    assert!(!withholds_output(&["settings", "ls", "--json"]));
+    assert!(!withholds_output(&["ls", "--json"]));
+}
+
+#[test]
+fn settings_json_values_are_redacted_but_keys_and_defaults_survive() {
+    let listing = redact_setting_values(
+        r#"[{"key":"proxy","type":"string","default":null,"value":"http://p:1"},
+            {"key":"kit.allowedSources","type":"json","value":["github.com/a/b"]}]"#,
+    );
+    assert!(!listing.contains("http://p:1"), "{listing}");
+    assert!(listing.contains("\"proxy\""), "{listing}");
+    assert!(!listing.contains("github.com/a/b"), "{listing}");
+    let record = redact_setting_values(r#"{"key":"k","value":true,"source":"user"}"#);
+    assert!(record.contains(r#""value":"[redacted]""#), "{record}");
+    // Non-JSON output (a failure path) passes through untouched.
+    assert_eq!(redact_setting_values("not json"), "not json");
 }

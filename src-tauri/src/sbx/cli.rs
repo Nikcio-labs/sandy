@@ -123,7 +123,10 @@ fn run_capture_inner(args: &[&str]) -> Result<String, String> {
 }
 
 /// Interpret a finished child's output: stdout on success, stderr (or stdout)
-/// with the exit code on failure.
+/// with the exit code on failure. Both the command line and the CLI's stderr
+/// in the failure message are redacted: these strings are logged again by
+/// `command_call` when a command wraps them, and the log must not carry
+/// user-typed setting values.
 fn finish_capture(args: &[&str], output: std::process::Output) -> Result<String, String> {
     let text = String::from_utf8_lossy(&output.stdout).to_string();
     if !output.status.success() {
@@ -134,9 +137,9 @@ fn finish_capture(args: &[&str], output: std::process::Output) -> Result<String,
         return Err(format!(
             "{} {} failed (exit {}):\n{}",
             SBX_COMMAND,
-            args.join(" "),
+            crate::logging::redact_args(args).join(" "),
             output.status.code().unwrap_or(-1),
-            msg.trim()
+            crate::logging::redact_text(args, msg.trim())
         ));
     }
     Ok(text.trim().to_string())
@@ -223,17 +226,17 @@ pub fn run_capture_lines(args: &[&str], line: &mut dyn FnMut(&str)) -> Result<St
             Err(format!(
                 "{} {} failed (exit {}):\n{}",
                 SBX_COMMAND,
-                args.join(" "),
+                crate::logging::redact_args(args).join(" "),
                 status.code().unwrap_or(-1),
-                msg.trim()
+                crate::logging::redact_text(args, msg.trim())
             ))
         }
         Err(error) => Err(format!(
             "{} {} failed:\n{}\n{}",
             SBX_COMMAND,
-            args.join(" "),
+            crate::logging::redact_args(args).join(" "),
             error,
-            stderr_tail.trim()
+            crate::logging::redact_text(args, stderr_tail.trim())
         )),
     };
     crate::logging::cli_call(args, &outcome);
