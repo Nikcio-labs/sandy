@@ -12,6 +12,17 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+/// Commands only the setup window invokes. Every other declared command is
+/// invoked from the main window; `check_setup` is shared by both.
+const SETUP_ONLY_COMMANDS: &[&str] = &[
+    "reveal_main",
+    "close_splash",
+    "quit_app",
+    "open_installer_terminal",
+    "setup_ssh",
+    "login",
+];
+
 fn package_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -117,6 +128,83 @@ fn allowed_commands(capability: &str) -> BTreeSet<String> {
     allowed
 }
 
+/// The `core:window` commands a capability allows, resolved from the generated
+/// ACL. `core:window:default` deliberately omits `start_dragging`, so a
+/// borderless window only gets it from an explicit grant.
+fn allowed_window_commands(capability: &str) -> BTreeSet<String> {
+    let acl = read_json(&package_root().join("gen/schemas/acl-manifests.json"));
+    let capabilities = read_json(&package_root().join("gen/schemas/capabilities.json"));
+    let mut allowed = BTreeSet::new();
+    let mut visited = BTreeSet::new();
+    for entry in capabilities[capability]
+        .get("permissions")
+        .and_then(Value::as_array)
+        .expect("capability has no permissions")
+    {
+        let identifier = match entry {
+            Value::String(identifier) => identifier.as_str(),
+            Value::Object(entry) => entry
+                .get("identifier")
+                .and_then(Value::as_str)
+                .expect("permission entry has no identifier"),
+            _ => panic!("unexpected permission entry {entry}"),
+        };
+        collect_window_permission(&acl, identifier, &mut allowed, &mut visited);
+    }
+    allowed
+}
+
+fn collect_window_permission(
+    acl: &Value,
+    identifier: &str,
+    allowed: &mut BTreeSet<String>,
+    visited: &mut BTreeSet<String>,
+) {
+    if !visited.insert(identifier.to_owned()) {
+        return;
+    }
+    let definition = if identifier == "core:default" {
+        &acl["core"]["default_permission"]
+    } else if identifier == "core:window:default" {
+        &acl["core:window"]["default_permission"]
+    } else if let Some(permission) = identifier.strip_prefix("core:window:") {
+        &acl["core:window"]["permissions"][permission]
+    } else {
+        return;
+    };
+    // Permission sets list their members by bare name (`allow-show`), while
+    // `core:default` lists fully qualified plugin permissions.
+    for member in definition
+        .get("permissions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let member = member
+            .as_str()
+            .expect("permission set member is not a string");
+        if member.contains(':') {
+            collect_window_permission(acl, member, allowed, visited);
+        } else {
+            collect_window_permission(acl, &format!("core:window:{member}"), allowed, visited);
+        }
+    }
+    for command in definition
+        .get("commands")
+        .and_then(|commands| commands.get("allow"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        allowed.insert(
+            command
+                .as_str()
+                .expect("allowed command is not a string")
+                .to_owned(),
+        );
+    }
+}
+
 #[test]
 fn build_script_declares_every_registered_command() {
     let registered = registered_commands();
@@ -129,28 +217,29 @@ fn build_script_declares_every_registered_command() {
 }
 
 #[test]
-fn main_window_can_invoke_every_app_command() {
+fn main_window_is_granted_exactly_the_commands_it_invokes() {
+    let declared = declared_commands();
+    let mut expected = declared.clone();
+    for command in SETUP_ONLY_COMMANDS {
+        assert!(
+            expected.remove(*command),
+            "build.rs no longer declares the setup-only command {command}"
+        );
+    }
     assert_eq!(
         allowed_commands("default"),
-        declared_commands(),
-        "the main window capability must allow every declared app command"
+        expected,
+        "the main window capability must allow the declared commands except the setup-only ones"
     );
 }
 
 #[test]
 fn setup_window_gets_only_its_command_subset() {
-    let expected: BTreeSet<String> = [
-        "check_setup",
-        "reveal_main",
-        "close_splash",
-        "quit_app",
-        "open_installer_terminal",
-        "setup_ssh",
-        "login",
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect();
+    let expected: BTreeSet<String> = SETUP_ONLY_COMMANDS
+        .iter()
+        .chain(std::iter::once(&"check_setup"))
+        .map(|command| (*command).to_owned())
+        .collect();
     let declared = declared_commands();
     assert!(
         expected.is_subset(&declared),
@@ -161,6 +250,18 @@ fn setup_window_gets_only_its_command_subset() {
         expected,
         "the setup window must allow only its command subset"
     );
+}
+
+#[test]
+fn both_windows_can_drag_their_borderless_titlebars() {
+    for capability in ["default", "setup"] {
+        let allowed = allowed_window_commands(capability);
+        assert!(
+            allowed.contains("start_dragging"),
+            "the {capability} window header is a drag region and needs \
+             core:window:allow-start-dragging; allowed: {allowed:?}"
+        );
+    }
 }
 
 #[test]

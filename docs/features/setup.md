@@ -11,6 +11,8 @@ Setup gets a computer ready to run Docker Sandboxes: it installs the `sbx` CLI, 
 
 The splash is always-on-top, so the setup window must close it before showing the wizard. Closing the setup window with its own close button quits Sandy; the app intentionally does not reveal a main window that the user just tried to dismiss. If the window is destroyed by the OS instead, the app falls back to revealing the main window so it cannot remain invisibly running.
 
+The window is borderless, so its header is the drag region the user moves it by.
+
 ## Wizard steps
 
 The wizard starts at the first unfinished step and lets the user move back to review earlier ones.
