@@ -7,7 +7,7 @@
 
 import type { ProviderDto } from "../../domain/ipc/catalog";
 import type { SandboxInfoDto } from "../../domain/ipc/sandbox";
-import type { SecretListDto, ServiceSecretRecordDto } from "../../domain/ipc/secrets";
+import type { SecretListDto, SecretRecordDto } from "../../domain/ipc/secrets";
 import type { SettingRecordDto } from "../../domain/ipc/settings";
 import type {
   LaunchProgressDto,
@@ -261,14 +261,23 @@ export function workflowHandlers(
   mock.handle("list_secrets", () => copy(secrets));
 
   mock.handle("set_secret", (args) => {
-    const record: ServiceSecretRecordDto = {
-      scope: args.scope as string,
-      type: "service",
+    const type = args.secretType as string;
+    if (type !== "service") {
+      throw new Error("Registry credentials are read-only in Sandy.");
+    }
+    const scope = args.scope as string;
+    const record: SecretRecordDto = {
+      scope,
+      scopeKind: scope === "global" ? "global" : scope === "host-only" ? "hostOnly" : "sandbox",
+      type,
       name: args.name as string,
       secret: "(stored)",
     };
     const index = secrets.secrets.findIndex(
-      (secret) => secret.scope === record.scope && secret.name === record.name,
+      (secret) =>
+        secret.scope === record.scope &&
+        secret.type === record.type &&
+        secret.name === record.name,
     );
     if (index === -1) secrets.secrets.push(record);
     else secrets.secrets[index] = record;
@@ -276,10 +285,14 @@ export function workflowHandlers(
   });
 
   mock.handle("remove_secret", (args) => {
+    if (args.secretType !== "service") {
+      throw new Error("Registry credentials are read-only in Sandy.");
+    }
     const scope = args.scope as string;
     const name = args.name as string;
     secrets.secrets = secrets.secrets.filter(
-      (secret) => secret.scope !== scope || secret.name !== name,
+      (secret) =>
+        secret.scope !== scope || secret.type !== "service" || secret.name !== name,
     );
     return `Removed ${name}`;
   });

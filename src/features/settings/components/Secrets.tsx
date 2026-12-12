@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { CustomSecret, ServiceSecretRecord } from "../../../domain/secrets";
-import { listSecrets, removeSecret, setSecret } from "../../../domain/secrets";
+import type { CustomSecret, SecretRecord, SecretScopeKind } from "../../../domain/secrets";
+import {
+  SERVICE_SECRET_TYPE,
+  canManageSecret,
+  listSecrets,
+  removeSecret,
+  setSecret,
+} from "../../../domain/secrets";
 import { listSandboxes, type SandboxInfo } from "../../../domain/sandbox";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { Combobox } from "../../../common/components/Combobox";
@@ -41,7 +47,8 @@ function charsetError(value: string, subject: string): string | null {
 
 /**
  * Mirrors the backend's sandbox-name rules: the name becomes a CLI flag and
- * must survive that trip. Global is the one non-sandbox scope.
+ * must survive that trip. Global is the only non-sandbox scope the add form
+ * accepts; the registry-only `host-only` is never offered.
  */
 function validateScope(scope: string): string | null {
   if (scope === GLOBAL_SCOPE) return null;
@@ -61,13 +68,13 @@ function validateName(name: string): string | null {
 /** One scope group in the secrets pane. */
 interface ScopeGroup {
   scope: string;
-  /** `global` or a sandbox name. */
-  sandbox: string | null;
-  secrets: ServiceSecretRecord[];
+  scopeKind: SecretScopeKind;
+  secrets: SecretRecord[];
 }
 
 /** The pending row driving the set or remove dialog. */
 interface PendingSecret {
+  type: string;
   scope: string;
   name: string;
 }
@@ -75,9 +82,10 @@ interface PendingSecret {
 /**
  * Settings → Secrets: every credential the installed CLI reports
  * (`sbx secret ls --json`), grouped by scope with a write-only value
- * dialog. Sandy renders the CLI's names, scopes, and masked previews
+ * dialog. Sandy renders the CLI's names, scopes, types, and masked previews
  * verbatim — no service list is maintained here, and stored values can
- * only be replaced, never read.
+ * only be replaced, never read. Registry pull credentials are read-only:
+ * the service-secret command form cannot address them.
  */
 export default function Secrets() {
   const [list, setList] = useState<Awaited<ReturnType<typeof listSecrets>> | null>(null);
@@ -119,7 +127,7 @@ export default function Secrets() {
   // rebuilt service list.
   const groups = useMemo(() => {
     const needle = filter.trim().toLowerCase();
-    const matches = (secret: ServiceSecretRecord) =>
+    const matches = (secret: SecretRecord) =>
       !needle || `${secret.name} ${secret.scope}`.toLowerCase().includes(needle);
     const order: string[] = [];
     const byScope = new Map<string, ScopeGroup>();
@@ -127,7 +135,7 @@ export default function Secrets() {
       if (!byScope.has(secret.scope)) {
         byScope.set(secret.scope, {
           scope: secret.scope,
-          sandbox: secret.scope === "global" ? null : secret.scope,
+          scopeKind: secret.scopeKind,
           secrets: [],
         });
         order.push(secret.scope);
@@ -153,12 +161,16 @@ export default function Secrets() {
     }
   };
 
-  const busyKeyOf = (secret: ServiceSecretRecord) => `${secret.scope}\u0000${secret.name}`;
+  // A service secret and a registry credential can share a scope and name;
+  // the type keeps their rows distinct.
+  const busyKeyOf = (secret: SecretRecord) =>
+    `${secret.scope}\u0000${secret.type}\u0000${secret.name}`;
 
   return (
     <section className="pane-section" aria-busy={loading}>
       <p className="paneintro">
-        Secrets are grouped by scope. You can replace a value, but never reveal it.
+        Secrets are grouped by scope. You can replace a service secret’s value, but never reveal it.
+        Registry credentials are read-only here and are managed in a terminal.
       </p>
       <div className="split pane-toolbar">
         <SearchField
@@ -211,7 +223,7 @@ export default function Secrets() {
       {groups.map((group) => (
         <section key={group.scope} className="secretscope" aria-label={scopeTitle(group)}>
           <h3 className="secretscopehead">
-            <Icon name={group.sandbox ? "box" : "globe"} size={15} />
+            <Icon name={scopeIcon(group)} size={15} />
             {scopeTitle(group)}
             <span className="badge accent">{group.secrets.length}</span>
           </h3>
@@ -224,8 +236,18 @@ export default function Secrets() {
                   secret={secret}
                   shadowed={list?.shadowedServices.includes(secret.name) ?? false}
                   busy={busyKey === key}
-                  onSet={() => setDialog({ kind: "set", target: { ...secret } })}
-                  onRemove={() => setDialog({ kind: "remove", target: { ...secret } })}
+                  onSet={() =>
+                    setDialog({
+                      kind: "set",
+                      target: { type: secret.type, scope: secret.scope, name: secret.name },
+                    })
+                  }
+                  onRemove={() =>
+                    setDialog({
+                      kind: "remove",
+                      target: { type: secret.type, scope: secret.scope, name: secret.name },
+                    })
+                  }
                 />
               );
             })}
@@ -261,12 +283,14 @@ export default function Secrets() {
       )}
       {dialog?.kind === "add" && (
         <AddSecretDialog
-          knownNames={secrets.map((secret) => secret.name)}
-          knownScopes={groups.map((group) => group.scope)}
+          knownNames={secrets.filter(canManageSecret).map((secret) => secret.name)}
+          knownScopes={groups
+            .filter((group) => group.scopeKind !== "hostOnly")
+            .map((group) => group.scope)}
           onClose={() => setDialog(null)}
           onAdd={(scope, name, value) =>
             run("add", async () => {
-              await setSecret(scope, name, value);
+              await setSecret(SERVICE_SECRET_TYPE, scope, name, value);
             })
           }
         />
@@ -276,9 +300,17 @@ export default function Secrets() {
           pending={dialog.target}
           onClose={() => setDialog(null)}
           onSet={(value) =>
-            run(`${dialog.target.scope}\u0000${dialog.target.name}`, async () => {
-              await setSecret(dialog.target.scope, dialog.target.name, value);
-            })
+            run(
+              `${dialog.target.scope}\u0000${dialog.target.type}\u0000${dialog.target.name}`,
+              async () => {
+                await setSecret(
+                  dialog.target.type,
+                  dialog.target.scope,
+                  dialog.target.name,
+                  value,
+                );
+              },
+            )
           }
         />
       )}
@@ -287,9 +319,12 @@ export default function Secrets() {
           pending={dialog.target}
           onClose={() => setDialog(null)}
           onRemove={() =>
-            run(`${dialog.target.scope}\u0000${dialog.target.name}`, async () => {
-              await removeSecret(dialog.target.scope, dialog.target.name);
-            })
+            run(
+              `${dialog.target.scope}\u0000${dialog.target.type}\u0000${dialog.target.name}`,
+              async () => {
+                await removeSecret(dialog.target.type, dialog.target.scope, dialog.target.name);
+              },
+            )
           }
         />
       )}
@@ -298,7 +333,37 @@ export default function Secrets() {
 }
 
 function scopeTitle(group: ScopeGroup) {
-  return group.sandbox ?? "Global (all sandboxes)";
+  switch (group.scopeKind) {
+    case "global":
+      return "Global (all sandboxes)";
+    case "hostOnly":
+      return "Host only (this machine)";
+    case "sandbox":
+      return group.scope;
+  }
+}
+
+function scopeIcon(group: ScopeGroup) {
+  switch (group.scopeKind) {
+    case "global":
+      return "globe";
+    case "hostOnly":
+      return "shield";
+    case "sandbox":
+      return "box";
+  }
+}
+
+/** Where a registry pull credential is used, from the CLI's `scope`. */
+function registryScopeDescription(secret: SecretRecord) {
+  switch (secret.scopeKind) {
+    case "hostOnly":
+      return "Used for template and kit pulls on this machine; never injected into sandboxes.";
+    case "global":
+      return "Injected by the proxy into every new sandbox's registry login; never enters the sandbox.";
+    case "sandbox":
+      return `Injected by the proxy into ${secret.scope}'s registry login; never enters the sandbox.`;
+  }
 }
 
 function SecretRow({
@@ -308,7 +373,7 @@ function SecretRow({
   onSet,
   onRemove,
 }: {
-  secret: ServiceSecretRecord;
+  secret: SecretRecord;
   /** Another stored credential wins at runtime; the value here is inert. */
   shadowed: boolean;
   /** This row's request, or any in-flight request that locks the editor. */
@@ -316,6 +381,7 @@ function SecretRow({
   onSet: () => void;
   onRemove: () => void;
 }) {
+  const registry = secret.type === "registry";
   return (
     <article className="secret">
       <div className="settinginfo">
@@ -324,19 +390,30 @@ function SecretRow({
           {secret.preview}
           {shadowed && " — shadowed: another stored credential takes precedence"}
         </p>
+        {registry && (
+          <p className="help">
+            {registryScopeDescription(secret)} Registry credentials are read-only here; manage{" "}
+            <code>{secret.name}</code> with <code>sbx secret set --registry</code> or{" "}
+            <code>sbx secret rm --registry</code> in a terminal.
+          </p>
+        )}
         <div className="actions settingbadges">
-          <span className="badge">{secret.type}</span>
+          <span className="badge">{registry ? "registry credential" : secret.type}</span>
         </div>
       </div>
       <div className="settingcontrols">
-        <div className="actions settingapply">
-          <button type="button" className="btn small" disabled={busy} onClick={onSet}>
-            Set value
-          </button>
-          <button type="button" className="btn small danger" disabled={busy} onClick={onRemove}>
-            <Icon name="trash" size={14} /> Remove
-          </button>
-        </div>
+        {canManageSecret(secret) ? (
+          <div className="actions settingapply">
+            <button type="button" className="btn small" disabled={busy} onClick={onSet}>
+              Set value
+            </button>
+            <button type="button" className="btn small danger" disabled={busy} onClick={onRemove}>
+              <Icon name="trash" size={14} /> Remove
+            </button>
+          </div>
+        ) : (
+          <span className="help">Read-only here</span>
+        )}
       </div>
     </article>
   );

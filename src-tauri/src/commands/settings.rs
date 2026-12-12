@@ -55,20 +55,25 @@ pub(super) async fn list_secrets() -> Result<sbx::SecretList, String> {
 
 #[tauri::command]
 pub(super) async fn set_secret(
+    secret_type: String,
     scope: String,
     name: String,
     value: String,
 ) -> Result<String, String> {
     logged("set_secret", async move {
-        blocking(move || sbx::set_secret(&scope, &name, &value)).await
+        blocking(move || sbx::set_secret(&secret_type, &scope, &name, &value)).await
     })
     .await
 }
 
 #[tauri::command]
-pub(super) async fn remove_secret(scope: String, name: String) -> Result<String, String> {
+pub(super) async fn remove_secret(
+    secret_type: String,
+    scope: String,
+    name: String,
+) -> Result<String, String> {
     logged("remove_secret", async move {
-        blocking(move || sbx::remove_secret(&scope, &name)).await
+        blocking(move || sbx::remove_secret(&secret_type, &scope, &name)).await
     })
     .await
 }
