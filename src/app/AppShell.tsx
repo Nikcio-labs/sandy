@@ -105,11 +105,13 @@ export function Rail({
   busy,
   count,
   onNavigate,
+  onShowUpdates,
 }: {
   view: View;
   busy: boolean;
   count: number | null;
   onNavigate: (view: View) => void;
+  onShowUpdates: () => void;
 }) {
   const version = useAppVersion();
   const update = useUpdateProbe();
@@ -150,18 +152,22 @@ export function Rail({
         })}
       </nav>
       <div className="railfoot">
-        {version && (
-          <span className="railversion">
-            v{version}
-            {update && (
-              <>
-                {" "}
-                <Icon name="update" size={13} className="railupdate" />
-                <span className="sr-only">Update available</span>
-              </>
-            )}
-          </span>
-        )}
+        {version &&
+          (update ? (
+            <button
+              type="button"
+              className="railversion railversion-link"
+              aria-label={`v${version}, update available. Open Settings to update.`}
+              title="Open Settings to update Sandy"
+              disabled={busy}
+              onClick={onShowUpdates}
+            >
+              <span>v{version}</span>
+              <Icon name="update" size={13} className="railupdate" />
+            </button>
+          ) : (
+            <span className="railversion">v{version}</span>
+          ))}
       </div>
     </aside>
   );

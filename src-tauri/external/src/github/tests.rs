@@ -7,8 +7,17 @@ use std::thread::JoinHandle;
 
 use super::Github;
 use super::git_source;
+use super::http::Http;
+
+const MIB: usize = 1024 * 1024;
 
 fn fixture(routes: Vec<(String, u16, String)>) -> (Github, JoinHandle<()>) {
+    let (base, worker) = serve(routes);
+    let client = Github::new(base.clone(), base).unwrap();
+    (client, worker)
+}
+
+fn serve(routes: Vec<(String, u16, String)>) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let worker = std::thread::spawn(move || {
@@ -35,8 +44,7 @@ fn fixture(routes: Vec<(String, u16, String)>) -> (Github, JoinHandle<()>) {
             .unwrap();
         }
     });
-    let client = Github::new(base.clone(), base).unwrap();
-    (client, worker)
+    (base, worker)
 }
 
 #[test]
@@ -181,5 +189,61 @@ fn tree_wire_fields_stay_optional_for_the_mapper() {
     assert_eq!(entries[0].path.as_deref(), Some("tool/spec.yaml"));
     assert_eq!(entries[1].kind, "tree");
     assert!(entries[1].path.is_none());
+    worker.join().unwrap();
+}
+
+fn bodies(
+    count: usize,
+    path: impl Fn(usize) -> String,
+    bytes: usize,
+) -> Vec<(String, u16, String)> {
+    (0..count)
+        .map(|index| (path(index), 200, "y".repeat(bytes)))
+        .collect()
+}
+
+#[test]
+fn cache_evicts_old_responses_to_stay_within_its_byte_budget() {
+    let routes = bodies(80, |index| format!("/f{index}"), MIB);
+    let (base, worker) = serve(routes);
+    let http = Http::new().unwrap();
+
+    for index in 0..80 {
+        http.text(&format!("{base}/f{index}")).unwrap();
+        assert!(
+            http.retained_bytes() <= super::http::CACHE_BYTES,
+            "after {} responses the cache retained {} bytes",
+            index + 1,
+            http.retained_bytes()
+        );
+    }
+
+    // The fixture has stopped listening, so this can only succeed from the
+    // cache: evicting the newest response would fail with a transport error.
+    assert_eq!(http.text(&format!("{base}/f79")).unwrap().len(), MIB);
+    worker.join().unwrap();
+}
+
+#[test]
+fn a_max_size_response_cannot_push_retained_bytes_over_the_budget() {
+    let mut routes = bodies(6, |index| format!("/f{index}"), 10 * MIB);
+    routes.push(("/huge".into(), 200, "z".repeat(12 * MIB)));
+    let (base, worker) = serve(routes);
+    let http = Http::new().unwrap();
+
+    for index in 0..6 {
+        http.text(&format!("{base}/f{index}")).unwrap();
+    }
+    assert_eq!(http.retained_bytes(), 60 * MIB);
+
+    // A response at the per-response maximum is accepted, and evicting older
+    // entries must make room for it.
+    assert_eq!(http.text(&format!("{base}/huge")).unwrap().len(), 12 * MIB);
+    assert!(
+        http.retained_bytes() <= super::http::CACHE_BYTES,
+        "cache retained {} bytes",
+        http.retained_bytes()
+    );
+    assert_eq!(http.text(&format!("{base}/huge")).unwrap().len(), 12 * MIB);
     worker.join().unwrap();
 }
