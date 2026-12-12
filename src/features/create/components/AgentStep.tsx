@@ -68,7 +68,12 @@ export function AgentStep({
                       {kit.kind === "workload" ? "Workload" : "Agent"}
                       {kit.reference && ` · ${displayText(kit.reference)}`}
                     </span>
-                    <span className="badge">{displayText(providerLabel(kit.providerId))}</span>
+                    <span
+                      className="badge provider-attribution"
+                      title={displayText(providerLabel(kit.providerId))}
+                    >
+                      {displayText(providerLabel(kit.providerId))}
+                    </span>
                   </span>
                   <span className="help intro">
                     {kit.description ? displayText(kit.description) : "No description provided."}

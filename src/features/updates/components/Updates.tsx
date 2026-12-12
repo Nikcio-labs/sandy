@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useAppVersion } from "../../../common/hooks/useAppVersion";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Icon from "../../../common/components/Icon";
+import { displayText } from "../../../common/lib/displayText";
 import { useUpdater } from "../hooks/useUpdater";
 import { ChangelogDialog } from "./ChangelogDialog";
 import "./Updates.css";
@@ -50,7 +51,7 @@ export default function Updates() {
             restart.
           </p>
         </div>
-        {version && <span className="badge pill">Version {version}</span>}
+        {version && <span className="badge pill">Version {displayText(version)}</span>}
       </div>
 
       {error && (
@@ -82,7 +83,7 @@ export default function Updates() {
       {state.step === "available" && (
         <div className="update-offer">
           <p>
-            <strong>Sandy {state.version}</strong> is available.
+            <strong>Sandy {displayText(state.version)}</strong> is available.
           </p>
           <div className="actionbar">
             <button type="button" className="btn primary" onClick={() => void state.download()}>
@@ -147,7 +148,7 @@ export default function Updates() {
       {state.step === "ready" && (
         <div className="update-offer">
           <p>
-            <strong>Sandy {state.version}</strong> is installed. Restart to start using it.
+            <strong>Sandy {displayText(state.version)}</strong> is installed. Restart to start using it.
           </p>
           <div className="actionbar">
             <button type="button" className="btn primary" onClick={() => void state.restart()}>

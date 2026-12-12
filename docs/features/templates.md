@@ -5,11 +5,12 @@ Templates are reusable environment definitions saved on the computer. A template
 ## Browsing
 
 - The Templates page lists every readable saved template with its name, agent, kit format version, and workspace (or `mountless`).
-- Template names and paths are external data. Unicode format controls in them are shown as visible `[U+202E]`-style escapes instead of being applied, so a crafted file cannot make one template render as another. Raw values still identify the template and its file.
+- Template names and paths are external data. Bidi formatting controls in them are shown as visible `[U+202E]`-style escapes instead of being applied, so a crafted file cannot make one template render as another. Raw values still identify the template and its file, and **Copy YAML** copies the exact saved content.
 - The count badge matches the number of readable templates. The refresh button reloads both the list and file warnings.
 - Search matches name, agent, workspace, and template file path.
 - An empty library explains what a template is and offers **Create template**. No search matches offers **Clear search**.
 - Selecting a row opens a detail pane with the agent and kit badges, workspace, template file path, the saved YAML, a copy action, and **Launch**, **Edit**, and **Delete**.
+- The saved YAML preview is display-only: bidi formatting controls in the file text are shown as visible `[U+202E]` escapes. **Copy YAML** copies the exact on-disk text.
 - Copying YAML reports success; if clipboard access fails, the message tells the user to select the preview and copy it manually.
 
 The page loads readable templates and warnings independently. A broken template file becomes a warning and never hides the other templates. If the list itself cannot be read, an error banner offers a retry. A failed warnings check is also shown separately, with its own retry.
@@ -22,7 +23,7 @@ If the entered name already exists, the dialog says it will **Resume** that sand
 
 For a new name, launch runs in the background, reports its phases (preparing, checking trusted kit sources, creating, starting, ready), and streams the CLI console output for environment creation and startup. A resume streams the `sbx run --detach` startup output too. The dialog stays open while a launch is running; closing and cancelling are disabled while it is progressing. If the CLI stops reporting progress for fifteen minutes (a launch can legitimately spend ten minutes downloading images or tools), the dialog treats the launch as stuck, shows a retryable error, and unlocks its controls; the command keeps running in the background, so check the sandbox list before launching the same name again.
 
-- The console stays visible for the whole dialog session: while creating, while starting, after a resume, and after a failure. A retry keeps the failed attempt's lines above the new attempt, so diagnostics are never lost. CLI output is display-only data, so Unicode format controls in it are rendered as visible escapes and cannot reorder the console.
+- The console stays visible for the whole dialog session: while creating, while starting, after a resume, and after a failure. A retry keeps the failed attempt's lines above the new attempt, so diagnostics are never lost. CLI output is display-only data, so bidi formatting controls in it are rendered as visible escapes and cannot reorder the console; ordinary emoji sequences are preserved.
 - Success does not close the dialog. It reports that the sandbox is ready and keeps the console on screen until the user chooses **View sandbox** (which selects it on the dashboard) or closes the dialog.
 - Each new launch uses a separate YAML snapshot. Name and workspace overrides preserve other settings, including extra keys on a workspace object. The saved template stays intact.
 - On a failure while creating or starting, the error stays in the dialog with a retry. The environment file used for that launch is retained on disk and named in the error so the user can diagnose or retry without losing the template.

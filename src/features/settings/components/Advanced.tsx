@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { openPath } from "../../../common/platform";
 import { clearDebugLog, readDebugLog, debugLogDir, parseLog } from "../../../domain/diagnostics";
 import { copyText } from "../../../common/lib/clipboard";
+import { displayText } from "../../../common/lib/displayText";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Icon from "../../../common/components/Icon";
 import "./Advanced.css";
@@ -191,14 +192,16 @@ export default function Advanced() {
                   <details key={`${entry.timestamp}-${index}`} className="debug-log-entry">
                     <summary>
                       <span className={`badge violet debug-log-kind debug-log-kind-${entry.kind}`}>
-                        {KIND_LABELS[entry.kind] ?? entry.kind}
+                        {KIND_LABELS[entry.kind] ?? displayText(entry.kind)}
                       </span>
                       <span className={entry.outcome === "error" ? "debug-log-failed" : undefined}>
-                        {entry.summary}
+                        {displayText(entry.summary)}
                       </span>
-                      <span className="debug-log-time">{formatTimestamp(entry.timestamp)}</span>
+                      <span className="debug-log-time">
+                        {displayText(formatTimestamp(entry.timestamp))}
+                      </span>
                     </summary>
-                    {entry.detail && <pre>{entry.detail}</pre>}
+                    {entry.detail && <pre>{displayText(entry.detail)}</pre>}
                   </details>
                 ))}
                 {visible.length === 0 && <p className="note">No matching entries.</p>}

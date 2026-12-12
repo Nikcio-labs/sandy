@@ -179,15 +179,17 @@ export function ReviewStep({
               {selectedKits.map((kit) => (
                 <li key={kit.id}>
                   <strong>{displayText(kit.name)}</strong>
-                  <code>{kit.source}</code>
+                  <code>{displayText(kit.source)}</code>
                 </li>
               ))}
             </ul>
             <h4>File preview</h4>
             <pre className="catalog-yaml" aria-label="Environment YAML preview">
-              <code>{previewTemplate(request)}</code>
+              <code>{displayText(previewTemplate(request))}</code>
             </pre>
-            <p className="help">The real file and final path appear after saving.</p>
+            <p className="help">
+              The real file and final path appear after saving. Copy uses the exact saved text.
+            </p>
           </details>
         </div>
         <div className="actionbar">

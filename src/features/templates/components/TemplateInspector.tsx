@@ -67,7 +67,7 @@ export function TemplateInspector({
           className="templatepane-yaml"
           aria-label={`Saved YAML for ${displayText(template.name)}`}
         >
-          <code>{template.content}</code>
+          <code>{displayText(template.content)}</code>
         </pre>
         <button type="button" className="textbtn" onClick={onCopyYaml}>
           <Icon name="clipboard" size={13} /> Copy YAML

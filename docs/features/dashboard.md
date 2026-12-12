@@ -5,7 +5,7 @@ The dashboard is the home page: every local Docker Sandbox the CLI knows about, 
 ## The list
 
 - Rows show the sandbox name, agent, workspace, and a state pill. A sandbox with no host workspace is labelled "No host workspace" and is mountless.
-- Sandbox names come from the CLI, so Unicode format controls in them are shown as visible `[U+202E]` escapes instead of being applied. The raw name is still what identifies the row and what actions and removal send to the CLI, so a hostile name cannot make one sandbox look like another.
+- Sandbox names come from the CLI, so bidi formatting controls in them are shown as visible `[U+202E]` escapes instead of being applied. The raw name is still what identifies the row and what actions and removal send to the CLI, so a hostile name cannot make one sandbox look like another.
 - The header summarises how many sandboxes are running, stopped, and inactive. The rail's Sandboxes badge shows the same total.
 - Search matches name, agent, and workspace. No matches offers **Clear search**; an empty list offers **Create sandbox**.
 - The dashboard refreshes on mount, every five seconds, on window focus, after lifecycle actions, and on request. Overlapping reads share a request. If an action finishes during a poll, a fresh read follows it. Results from a previous mount are discarded.

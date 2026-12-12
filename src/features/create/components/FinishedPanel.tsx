@@ -85,7 +85,7 @@ export function FinishedPanel({
       <details className="catalog-yaml-details">
         <summary>Show saved YAML</summary>
         <pre className="catalog-yaml" aria-label="Saved template YAML">
-          <code>{saved.content}</code>
+          <code>{displayText(saved.content)}</code>
         </pre>
       </details>
       <div className="actionbar">

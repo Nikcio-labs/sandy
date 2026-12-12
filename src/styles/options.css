@@ -95,6 +95,15 @@
   font: 600 16px var(--display);
 }
 
+/* Provider labels are user-authored and can be long; keep the badge inside
+   the card instead of letting its nowrap content spill into the next column. */
+.option-title .provider-attribution {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .option-body {
   display: flex;
   flex: 1;

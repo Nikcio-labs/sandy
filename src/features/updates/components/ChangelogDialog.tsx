@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef } from "react";
 import { openUrl } from "../../../common/platform";
 import Icon from "../../../common/components/Icon";
+import { displayText } from "../../../common/lib/displayText";
 import { renderReleaseNotes } from "../releaseNotes";
 import "./ChangelogDialog.css";
 
@@ -30,7 +31,7 @@ export function ChangelogDialog({
     }
   }, []);
 
-  const html = useMemo(() => renderReleaseNotes(notes), [notes]);
+  const html = useMemo(() => renderReleaseNotes(displayText(notes)), [notes]);
 
   // The notes are link-heavy and this is the app's only rendered HTML. Any
   // anchor that keeps its default action replaces the running app, so every
@@ -63,7 +64,7 @@ export function ChangelogDialog({
       onClose={onClose}
     >
       <div className="sectionhead">
-        <h2 id={`${id}-changelog-title`}>Changes in Sandy {version}</h2>
+        <h2 id={`${id}-changelog-title`}>Changes in Sandy {displayText(version)}</h2>
         <button
           type="button"
           className="iconbtn"
