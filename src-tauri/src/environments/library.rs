@@ -270,6 +270,37 @@ pub fn read_template_details(root: &Path, id: &str) -> Result<TemplateDetails, S
     })
 }
 
+/// Resolves the template file without following a final symlink. A link's
+/// name can sit outside the workspace while its target is anywhere, so an
+/// updated template is refused rather than followed or replaced. Canonicalizing
+/// the parent makes both the workspace check and the later rename use the
+/// directory that really holds the file.
+fn update_path(path: &Path) -> Result<(PathBuf, std::fs::Permissions), String> {
+    let metadata = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
+    if metadata.file_type().is_symlink() {
+        return Err(format!(
+            "Cannot update {}: the template file is a symlink; save a new template instead",
+            path.display()
+        ));
+    }
+    if !metadata.is_file() {
+        return Err(format!(
+            "Cannot update {}: the template path is not a regular file",
+            path.display()
+        ));
+    }
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("Template path has no parent directory: {}", path.display()))?;
+    let parent = canonicalize(parent)
+        .map_err(|e| format!("Template directory {}: {e}", parent.display()))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| format!("Choose a template filename: {}", path.display()))?;
+    Ok((parent.join(name), metadata.permissions()))
+}
+
 /// Rewrites the saved file and its library record in place. The file location
 /// never moves: launches may have written snapshots next to it, and moving a
 /// custom-located file out from under the user would be surprising.
@@ -300,27 +331,41 @@ pub fn update_template(
     } else {
         Some(workspace_path(&save.workspace)?)
     };
+    let (path, permissions) = update_path(Path::new(&record.path))?;
     // A new workspace must not swallow the existing template file, exactly
-    // like saving a template into a workspace.
+    // like saving a template into a workspace. Check the resolved path: a
+    // symlinked parent directory can point into the workspace while the
+    // recorded path string stays outside it.
     if let Some(workspace) = workspace.as_deref() {
-        ensure_outside(Path::new(&record.path), workspace)?;
+        ensure_outside(&path, workspace)?;
     }
     let environment = build_environment(&save, workspace.as_deref())?;
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .truncate(true)
-        .open(&record.path)
-        .map_err(|e| format!("Cannot update {}: {e}", record.path))?;
-    if let Err(error) = file
-        .write_all(content.as_bytes())
-        .and_then(|_| file.sync_all())
-    {
-        return Err(format!("Cannot write {}: {error}", record.path));
+    // Rewrite through a same-directory temporary file and rename over the
+    // template. A rename replaces the directory entry itself, so it can never
+    // truncate a target reached through a link planted after the checks above.
+    let temporary = path.with_file_name(format!(".{}.tmp", unique_id()));
+    let result = (|| {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
+        file.write_all(content.as_bytes())
+            .and_then(|_| file.sync_all())
+            .map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+        drop(file);
+        std::fs::set_permissions(&temporary, permissions)
+            .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
+        std::fs::rename(&temporary, &path)
+            .map_err(|e| format!("Cannot update {}: {e}", path.display()))
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
     }
-    drop(file);
+    result?;
     let updated = TemplateRecord {
         id: record.id,
         path: record.path,
