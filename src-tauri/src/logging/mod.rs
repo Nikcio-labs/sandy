@@ -8,7 +8,6 @@
 //! Sensitive values never reach the log: values typed into input fields are
 //! redacted and `sbx secret` output is withheld (see [`cli_call`]).
 
-// Tests may unwrap/expect freely — a panic is exactly the failure mode we want.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests;
@@ -27,7 +26,7 @@ pub(crate) fn log_path(root: &Path) -> PathBuf {
 }
 
 /// One JSON line in the diagnostic log; mirrors `DebugLogEntry` in
-/// `src/lib/catalog.ts`.
+/// `src/domain/catalog.ts`.
 #[derive(Debug, Clone, serde::Serialize)]
 struct LogRecord<'a> {
     /// RFC 3339 UTC timestamp, e.g. `2026-10-18T12:34:56.789Z`.
@@ -256,14 +255,5 @@ where
     match result {
         Ok(_) => log::info!(target: "command", "{command}"),
         Err(error) => log::error!(target: "command", "{command}\n{error}"),
-    }
-}
-
-/// Record an HTTP API request and its result (error text on failure).
-pub(crate) fn http_call(method: &str, url: &str, result: &Result<impl Sized, String>) {
-    let summary = format!("{method} {url}");
-    match result {
-        Ok(_) => log::info!(target: "http", "{summary}"),
-        Err(e) => log::error!(target: "http", "{summary}\n{e}"),
     }
 }

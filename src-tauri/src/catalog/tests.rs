@@ -1,26 +1,41 @@
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
-use super::descriptor::option_from_descriptor;
-use super::http::Api;
-use super::types::{Catalog, Provider};
-use super::{
-    BUILTIN_AGENTS, discover_with, encoded_path, get_providers, save_providers, unique_id,
-};
+use sandy_external::github::Github;
+use sandy_external::kit::Descriptor;
 
-fn fixture(routes: Vec<(&str, &str)>) -> (Api, std::thread::JoinHandle<()>) {
+use super::descriptor::option_from_descriptor;
+use super::types::{Catalog, Provider};
+use super::{BUILTIN_AGENTS, discover_with, get_providers, save_providers};
+use crate::storage::unique_id;
+
+fn fixture(routes: Vec<(&str, &str)>) -> (Github, std::thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let routes: Vec<_> = routes
+    let expected = routes.len();
+    let mut routes: HashMap<String, String> = routes
         .into_iter()
         .map(|(p, b)| (p.to_string(), b.to_string()))
         .collect();
     let worker = std::thread::spawn(move || {
-        for (path, body) in routes {
+        // Descriptor raw files are fetched in parallel, so requests arrive in
+        // batches and their order is not deterministic. Every expected path
+        // must still be requested; an unexpected one panics this worker,
+        // leaving the client with a failed request.
+        for _ in 0..expected {
             let (mut stream, _) = listener.accept().unwrap();
             let mut request = [0; 4096];
             let n = stream.read(&mut request).unwrap();
-            assert!(String::from_utf8_lossy(&request[..n]).starts_with(&format!("GET {path} ")));
+            let request = String::from_utf8_lossy(&request[..n]);
+            let path = request
+                .strip_prefix("GET ")
+                .and_then(|rest| rest.split_once(' '))
+                .map(|(path, _)| path)
+                .unwrap_or_default();
+            let body = routes
+                .remove(path)
+                .unwrap_or_else(|| panic!("unexpected request: {request}"));
             write!(
                 stream,
                 "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -30,9 +45,7 @@ fn fixture(routes: Vec<(&str, &str)>) -> (Api, std::thread::JoinHandle<()>) {
             .unwrap();
         }
     });
-    let mut api = Api::public().unwrap();
-    api.github = base.clone();
-    api.raw = base.clone();
+    let api = Github::new(base.clone(), base).unwrap();
     (api, worker)
 }
 
@@ -71,10 +84,10 @@ fn github_api_resolves_selected_tag_and_discovers_descriptor() {
 
 #[test]
 fn manual_github_branch_and_commit_do_not_list_tags() {
-    for reference in ["feature/next", "abc123"] {
+    for (reference, encoded) in [("feature/next", "feature%2Fnext"), ("abc123", "abc123")] {
         // The fixture has no tag endpoint. An attempt to list tags fails
         // the expected-request assertion instead of masking the bug.
-        let commit_path = format!("/repos/team/kits/commits/{}", encoded_path(reference));
+        let commit_path = format!("/repos/team/kits/commits/{encoded}");
         let (api, worker) = fixture(vec![
             (&commit_path, r#"{"sha":"abc123"}"#),
             (
@@ -103,11 +116,66 @@ fn manual_github_branch_and_commit_do_not_list_tags() {
 }
 
 #[test]
+fn version_mapping_skips_tags_without_names_or_commits() {
+    let (github, worker) = fixture(vec![(
+        "/repos/team/kits/tags?per_page=100&page=1",
+        r#"[{"name":"v2"},{"commit":{"sha":"orphan"}},{"name":null},{"name":"v1"}]"#,
+    )]);
+    let provider = Provider {
+        id: "team".into(),
+        label: "Team".into(),
+        kind: "github".into(),
+        repository: "team/kits".into(),
+        reference: String::new(),
+        enabled: true,
+    };
+    assert_eq!(
+        super::versions_with(&github, &provider).unwrap(),
+        ["v2", "v1"]
+    );
+    worker.join().unwrap();
+}
+
+#[test]
+fn discovery_falls_back_to_the_default_branch_without_a_tag_commit() {
+    let (github, worker) = fixture(vec![
+        (
+            "/repos/team/kits/tags?per_page=100&page=1",
+            r#"[{"name":"v1"}]"#,
+        ),
+        ("/repos/team/kits", r#"{"default_branch":"main"}"#),
+        ("/repos/team/kits/commits/main", r#"{"sha":"def456"}"#),
+        (
+            "/repos/team/kits/git/trees/def456?recursive=1",
+            r#"{"tree":[{"type":"blob","path":"tool/spec.yaml"}]}"#,
+        ),
+        (
+            "/team/kits/def456/tool/spec.yaml",
+            "schemaVersion: '2'\nkind: mixin\nname: tool\n",
+        ),
+    ]);
+    let provider = Provider {
+        id: "team".into(),
+        label: "Team".into(),
+        kind: "github".into(),
+        repository: "team/kits".into(),
+        reference: String::new(),
+        enabled: true,
+    };
+    let catalog = discover_with(&github, &[provider]).unwrap();
+    assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+    assert_eq!(catalog.kits.len(), 1);
+    assert!(catalog.kits[0].source.contains("#ref=def456&dir=tool"));
+    worker.join().unwrap();
+}
+
+#[test]
 fn normalized_v3_and_typed_filtering() {
-    let value = serde_json::json!({"schemaVersion":"3","kind":"sandbox","name":"sbx-kit-claude"});
+    let descriptor =
+        Descriptor::parse("schemaVersion: '3'\nkind: sandbox\nname: sbx-kit-claude\n").unwrap();
     assert_eq!(
         option_from_descriptor(
-            &value,
+            &descriptor,
             "docker.io/docker/sbx-kit-claude:1",
             "hub",
             "fallback"
@@ -116,22 +184,105 @@ fn normalized_v3_and_typed_filtering() {
         .kind,
         "workload"
     );
-    let value = serde_json::json!({"schemaVersion":"3","kind":"workload"});
+    let descriptor = Descriptor::parse("schemaVersion: '3'\nkind: workload\n").unwrap();
     assert_eq!(
-        option_from_descriptor(&value, "source", "id", "alpine")
+        option_from_descriptor(&descriptor, "source", "id", "alpine")
             .unwrap()
             .name,
         "alpine"
     );
-    assert!(
-        option_from_descriptor(
-            &serde_json::json!({"schemaVersion":"1","kind":"mixin"}),
-            "s",
-            "p",
-            "n"
-        )
-        .is_err()
+    let descriptor = Descriptor::parse("schemaVersion: '1'\nkind: mixin\n").unwrap();
+    assert!(option_from_descriptor(&descriptor, "s", "p", "n").is_err());
+}
+
+#[test]
+fn discovery_reads_a_kit_comment_block_from_dockerfile() {
+    let (github, worker) = fixture(vec![
+        ("/repos/team/kits/commits/main", r#"{"sha":"abc123"}"#),
+        (
+            "/repos/team/kits/git/trees/abc123?recursive=1",
+            r#"{"tree":[{"type":"blob","path":"image.dockerfile"}]}"#,
+        ),
+        (
+            "/team/kits/abc123/image.dockerfile",
+            "FROM scratch\n# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   name: image-kit\n",
+        ),
+    ]);
+    let provider = Provider {
+        id: "team".into(),
+        label: "Team".into(),
+        kind: "github".into(),
+        repository: "team/kits".into(),
+        reference: "main".into(),
+        enabled: true,
+    };
+    let catalog = discover_with(&github, &[provider]).unwrap();
+    assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+    assert_eq!(catalog.kits.len(), 1);
+    assert_eq!(catalog.kits[0].name, "image-kit");
+    assert_eq!(
+        catalog.kits[0].source,
+        "git+https://github.com/team/kits.git#ref=abc123&dir="
     );
+    worker.join().unwrap();
+}
+
+#[test]
+fn descriptor_mapping_applies_defaults_to_malformed_optional_data() {
+    let descriptor = Descriptor::parse(
+        "schemaVersion: '3'\nkind: mixin\ndescription: 7\ndisplayName: Friendly\nrequires: []\nargs:\n  channel:\n    description: 7\n    required: 1\n    default: [stable]\n    enum: not-a-list\n  valid:\n    description: Release channel\n    required: true\n    default: stable\n    enum: [stable, beta, 3]\n",
+    )
+    .unwrap();
+    let kit = option_from_descriptor(&descriptor, "source", "provider", "fallback").unwrap();
+    assert_eq!(kit.name, "fallback");
+    assert_eq!(kit.description, "Friendly");
+    assert_eq!(kit.required_agent, None);
+    assert_eq!(kit.arguments.len(), 2);
+    let malformed = &kit.arguments[0];
+    assert_eq!(malformed.name, "channel");
+    assert_eq!(malformed.description, "");
+    assert!(!malformed.required);
+    assert_eq!(malformed.default, None);
+    assert!(malformed.choices.is_empty());
+    let valid = &kit.arguments[1];
+    assert_eq!(valid.name, "valid");
+    assert_eq!(valid.description, "Release channel");
+    assert!(valid.required);
+    assert_eq!(valid.default.as_deref(), Some("stable"));
+    assert_eq!(valid.choices, ["stable", "beta"]);
+}
+
+#[test]
+fn discovery_ignores_ordinary_yaml_and_unsupported_schemas() {
+    let (github, worker) = fixture(vec![
+        ("/repos/team/kits/commits/main", r#"{"sha":"abc123"}"#),
+        (
+            "/repos/team/kits/git/trees/abc123?recursive=1",
+            r#"{"tree":[{"type":"blob","path":"current/spec.yaml"},{"type":"blob","path":"old/spec.yaml"},{"type":"blob","path":"README.yaml"}]}"#,
+        ),
+        (
+            "/team/kits/abc123/current/spec.yaml",
+            "schemaVersion: '2'\nkind: mixin\nname: current\n",
+        ),
+        (
+            "/team/kits/abc123/old/spec.yaml",
+            "schemaVersion: '1'\nkind: mixin\nname: old\n",
+        ),
+        ("/team/kits/abc123/README.yaml", "title: documentation\n"),
+    ]);
+    let provider = Provider {
+        id: "team".into(),
+        label: "Team".into(),
+        kind: "github".into(),
+        repository: "team/kits".into(),
+        reference: "main".into(),
+        enabled: true,
+    };
+    let catalog = discover_with(&github, &[provider]).unwrap();
+    assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+    assert_eq!(catalog.kits.len(), 1);
+    assert_eq!(catalog.kits[0].name, "current");
+    worker.join().unwrap();
 }
 
 #[test]

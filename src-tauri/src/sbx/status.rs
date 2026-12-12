@@ -1,17 +1,19 @@
 //! Health, authentication, daemon, and settings checks via `sbx diagnose`
 //! and `sbx settings`.
 
-use super::cli::{run_capture, sbx_command};
+use sandy_external::sbx::{cli, commands, wire};
+
+use super::cli::run_capture;
 
 /// Machine-readable health/auth report from `sbx diagnose --format json`.
 /// A nonzero exit can describe an unrelated failed check (e.g. missing KVM),
 /// while Authentication and SSH client config are still authoritative.
-fn diagnose_report() -> Result<Vec<DiagnoseCheck>, String> {
+fn diagnose_report() -> Result<Vec<wire::DiagnoseCheck>, String> {
+    let command = commands::diagnose();
     let result = (|| {
-        let out = sbx_command(&["diagnose", "--format", "json"])?
-            .output()
+        let out = cli::output(&command.arg_refs())
             .map_err(|e| format!("could not run sbx diagnose: {e}"))?;
-        let report: DiagnoseReport = serde_json::from_slice(&out.stdout).map_err(|e| {
+        let report: wire::DiagnoseReport = serde_json::from_slice(&out.stdout).map_err(|e| {
             format!(
                 "sbx diagnose did not return a usable JSON report (exit {}): {e}\n{}",
                 out.status.code().unwrap_or(-1),
@@ -20,24 +22,8 @@ fn diagnose_report() -> Result<Vec<DiagnoseCheck>, String> {
         })?;
         Ok(report.checks)
     })();
-    crate::logging::cli_call_with(&["diagnose", "--format", "json"], &result);
+    crate::logging::cli_call_with(&command.arg_refs(), &result);
     result
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct DiagnoseReport {
-    checks: Vec<DiagnoseCheck>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct DiagnoseCheck {
-    name: String,
-    status: String,
-    message: String,
-    #[serde(default)]
-    detail: Option<String>,
-    #[serde(default)]
-    hint: Option<String>,
 }
 
 /// A diagnose check's human-facing explanation: the one-line message, the
@@ -51,7 +37,7 @@ pub struct CheckExplanation {
 }
 
 impl CheckExplanation {
-    fn of(check: &DiagnoseCheck) -> Self {
+    fn of(check: &wire::DiagnoseCheck) -> Self {
         let trimmed = |value: &Option<String>| -> Option<String> {
             value
                 .as_deref()
@@ -136,7 +122,7 @@ pub fn diagnose_setup_checks() -> DiagnoseChecks {
 /// A check's CLI verdict from the `status` field: `pass` means the check is
 /// satisfied, `fail` means it is not. Message text stays display-only:
 /// matching CLI wording would break whenever the CLI rephrases it.
-fn check_status(checks: &[DiagnoseCheck], name: &str) -> Result<bool, String> {
+fn check_status(checks: &[wire::DiagnoseCheck], name: &str) -> Result<bool, String> {
     let check = checks
         .iter()
         .find(|c| c.name.eq_ignore_ascii_case(name))
@@ -158,7 +144,7 @@ fn check_status(checks: &[DiagnoseCheck], name: &str) -> Result<bool, String> {
 /// `sbx setup ssh` produced a working configuration. A `fail` therefore
 /// counts as set up and is surfaced as a warning instead of an unfinishable
 /// setup step.
-fn ssh_check(checks: &[DiagnoseCheck]) -> (Result<bool, String>, Option<String>) {
+fn ssh_check(checks: &[wire::DiagnoseCheck]) -> (Result<bool, String>, Option<String>) {
     match check_status(checks, "SSH client config") {
         Ok(false) => {
             let explanation = checks
@@ -184,9 +170,9 @@ fn ssh_check(checks: &[DiagnoseCheck]) -> (Result<bool, String>, Option<String>)
 /// change between versions, so an unreadable report is an explicit error
 /// pointing at an upgrade instead of a silent misclassification.
 fn daemon_running() -> Result<bool, String> {
+    let command = commands::daemon_status();
     let result = (|| {
-        let out = sbx_command(&["daemon", "status", "--format", "json"])?
-            .output()
+        let out = cli::output(&command.arg_refs())
             .map_err(|e| format!("could not check sbx daemon: {e}"))?;
         let value: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| {
             format!(
@@ -195,19 +181,18 @@ fn daemon_running() -> Result<bool, String> {
                 String::from_utf8_lossy(&out.stderr).trim()
             )
         })?;
-        let status = value
-            .get("status")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| {
+        let status = serde_json::from_value::<wire::DaemonStatus>(value)
+            .map_err(|_| {
                 format!(
                     "sbx daemon status returned JSON without a \"status\" string field (the CLI may be too old — please upgrade sbx) (exit {}): {}",
                     out.status.code().unwrap_or(-1),
                     String::from_utf8_lossy(&out.stderr).trim()
                 )
-            })?;
+            })?
+            .status;
         Ok(out.status.success() && status.eq_ignore_ascii_case("running"))
     })();
-    crate::logging::cli_call_with(&["daemon", "status", "--format", "json"], &result);
+    crate::logging::cli_call_with(&command.arg_refs(), &result);
     result
 }
 
@@ -224,7 +209,8 @@ pub fn ensure_daemon() -> Result<(), String> {
         mark_daemon_confirmed();
         return Ok(());
     }
-    let start = run_capture(&["daemon", "start", "--detach"]);
+    let start_command = commands::daemon_start();
+    let start = run_capture(&start_command.arg_refs());
     // Another process may have started it while our start command failed.
     for attempt in 0..10 {
         if daemon_running()? {
@@ -259,8 +245,10 @@ fn daemon_confirmation() -> &'static std::sync::Mutex<Option<std::time::Instant>
 /// the test body finishing inside the real 5-second window, so tests pin an
 /// effectively infinite TTL.
 #[cfg(test)]
+static TEST_TTL: std::sync::Mutex<Option<std::time::Duration>> = std::sync::Mutex::new(None);
+
+#[cfg(test)]
 fn confirmation_ttl() -> std::time::Duration {
-    static TEST_TTL: std::sync::Mutex<Option<std::time::Duration>> = std::sync::Mutex::new(None);
     TEST_TTL
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -269,7 +257,6 @@ fn confirmation_ttl() -> std::time::Duration {
 
 #[cfg(all(test, unix))]
 pub(crate) fn set_daemon_confirmation_ttl(ttl: Option<std::time::Duration>) {
-    static TEST_TTL: std::sync::Mutex<Option<std::time::Duration>> = std::sync::Mutex::new(None);
     *TEST_TTL.lock().unwrap_or_else(|e| e.into_inner()) = ttl;
 }
 
@@ -304,34 +291,25 @@ pub(crate) fn reset_daemon_cache() {
 /// Read a single sbx setting value (empty string if unset).
 pub fn get_setting(key: &str) -> Result<String, String> {
     ensure_daemon()?;
-    // Only the structured record is accepted: decorated plain-text output
-    // (banners, warnings) must never leak into the parsed value, so there
-    // is no plain-text fallback for CLIs that reject or ignore --json.
-    normalize_setting(key, &run_capture(&["settings", "get", key, "--json"])?)
+    let command = commands::settings_get(key);
+    normalize_setting(key, &run_capture(&command.arg_refs())?)
 }
 
 fn normalize_setting(key: &str, out: &str) -> Result<String, String> {
-    // Only JSON is accepted: a scalar, or a setting record. Normalize both
-    // so existing boolean callers can compare "true".
-    let value = serde_json::from_str::<serde_json::Value>(out.trim())
+    let response = wire::SettingResponse::parse(key, out)
         .map_err(|e| format!("sbx settings get {key} --json did not return JSON: {e}"))?;
-    let value = if value.is_object() {
-        if let Some(actual_key) = value.get("key").and_then(|v| v.as_str())
-            && actual_key != key
-        {
-            return Err(format!(
-                "sbx returned setting {actual_key} instead of {key}"
-            ));
-        }
-        value
-            .get("value")
-            .or_else(|| value.get(key))
-            .ok_or_else(|| format!("sbx returned no value for setting {key}"))?
-    } else {
-        &value
-    };
+    if let Some(actual_key) = response.key
+        && actual_key != key
+    {
+        return Err(format!(
+            "sbx returned setting {actual_key} instead of {key}"
+        ));
+    }
+    let value = response
+        .value
+        .ok_or_else(|| format!("sbx returned no value for setting {key}"))?;
     match value {
-        serde_json::Value::String(s) => Ok(s.clone()),
+        serde_json::Value::String(s) => Ok(s),
         serde_json::Value::Bool(_) | serde_json::Value::Number(_) => Ok(value.to_string()),
         serde_json::Value::Null => Ok(String::new()),
         _ => Err(format!("sbx returned a non-scalar value for setting {key}")),
@@ -340,8 +318,9 @@ fn normalize_setting(key: &str, out: &str) -> Result<String, String> {
 
 /// `sbx settings set clipboard.imagePaste true`
 pub fn set_clipboard_image_paste() -> Result<(), String> {
+    let command = commands::settings_set("clipboard.imagePaste", "true");
     ensure_daemon()
-        .and_then(|_| run_capture(&["settings", "set", "clipboard.imagePaste", "true"]))
+        .and_then(|_| run_capture(&command.arg_refs()))
         .map(|_| ())
         .map_err(|e| format!("could not enable image paste:\n{}", e))
 }
@@ -352,5 +331,50 @@ pub fn set_clipboard_image_paste() -> Result<(), String> {
 /// is success, and anything else is reported with the CLI's own output.
 pub fn run_login() -> Result<String, String> {
     ensure_daemon()?;
-    run_capture(&["login"])
+    let command = commands::login();
+    run_capture(&command.arg_refs())
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used)]
+mod tests {
+    use super::CheckExplanation;
+    use sandy_external::sbx::wire;
+
+    fn check(value: serde_json::Value) -> wire::DiagnoseCheck {
+        serde_json::from_value(value).expect("diagnose check fixture")
+    }
+
+    #[test]
+    fn explanations_trim_values_and_collapse_blanks() {
+        let explanation = CheckExplanation::of(&check(serde_json::json!({
+            "name": "Authentication",
+            "status": "fail",
+            "message": "  not signed in  ",
+            "detail": "  token expired ",
+            "hint": "   "
+        })));
+        assert_eq!(explanation.message, "not signed in");
+        assert_eq!(explanation.detail.as_deref(), Some("token expired"));
+        assert_eq!(explanation.hint, None);
+        assert_eq!(explanation.to_line(), "not signed in — token expired");
+    }
+
+    #[test]
+    fn explanations_keep_details_and_hints_for_warnings() {
+        let explanation = CheckExplanation::of(&check(serde_json::json!({
+            "name": "SSH client config",
+            "status": "fail",
+            "message": "hosts configured",
+            "detail": "",
+            "hint": "Run: sbx setup ssh"
+        })));
+        assert_eq!(explanation.message, "hosts configured");
+        assert_eq!(explanation.detail, None);
+        assert_eq!(explanation.hint.as_deref(), Some("Run: sbx setup ssh"));
+        assert_eq!(
+            explanation.to_line(),
+            "hosts configured. Run: sbx setup ssh"
+        );
+    }
 }

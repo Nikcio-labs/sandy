@@ -1,4 +1,4 @@
-import type { SandboxInfo } from "../../../lib/sandbox";
+import type { SandboxInfo } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { Avatar } from "../../../common/components/Avatar";
 import { StatePill } from "../../../common/components/StatePill";

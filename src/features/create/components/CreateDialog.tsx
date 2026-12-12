@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from "react";
-import type { SavedTemplate } from "../../../lib/templates";
+import type { SavedTemplate } from "../../../domain/templates";
 import CreatePage from "./CreatePage";
 import Icon from "../../../common/components/Icon";
 import "./CreateDialog.css";
@@ -20,7 +20,13 @@ export interface CreateDialogProps {
  * from. The wizard body is the same CreatePage the flow used as a
  * standalone page.
  */
-export default function CreateDialog({ onClose, onBusyChange, onLaunched, onSaved, templateId }: CreateDialogProps) {
+export default function CreateDialog({
+  onClose,
+  onBusyChange,
+  onLaunched,
+  onSaved,
+  templateId,
+}: CreateDialogProps) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const closed = useRef(false);
@@ -45,9 +51,7 @@ export default function CreateDialog({ onClose, onBusyChange, onLaunched, onSave
       onCancel={(event) => {
         // The wizard's own discard flow decides whether closing is allowed.
         event.preventDefault();
-        dialog.current
-          ?.querySelector<HTMLButtonElement>("[data-wizard-cancel]")
-          ?.click();
+        dialog.current?.querySelector<HTMLButtonElement>("[data-wizard-cancel]")?.click();
       }}
       onClose={close}
       onClick={(event) => {

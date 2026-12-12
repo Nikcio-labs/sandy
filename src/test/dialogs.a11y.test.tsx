@@ -10,7 +10,7 @@ import App from "../App";
 import { installTauri, mountApp, desktopViewport, type Mounted } from "./mount";
 import { runAxe, formatViolations } from "./axe";
 import { waitFor, settle } from "./wait";
-import { sandboxes } from "./fixtures";
+import { sandboxRows } from "./fixtures";
 import type { TauriMock } from "./tauri-mock";
 
 let tauri: TauriMock;
@@ -78,7 +78,7 @@ describe("Templates page", () => {
 describe("Dialogs", () => {
   it("create wizard (step 1) has no violations", async () => {
     mounted?.unmount();
-    tauri.handle("sandboxes", () => sandboxes);
+    tauri.handle("sandboxes", () => sandboxRows);
     mounted = mountApp(<App />, tauri);
     await waitFor(() => document.querySelector(".rail button") !== null);
     await clickButton("Create sandbox");
@@ -88,7 +88,7 @@ describe("Dialogs", () => {
 
   it("connect dialog has no violations", async () => {
     mounted?.unmount();
-    tauri.handle("sandboxes", () => sandboxes);
+    tauri.handle("sandboxes", () => sandboxRows);
     mounted = mountApp(<App />, tauri);
     await waitFor(() => document.querySelector(".rowselect") !== null);
     await clickButton("Open web");

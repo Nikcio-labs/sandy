@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { SavedTemplate } from "../../../lib/templates";
-import { launchTemplate } from "../../../lib/templates";
-import { launchPhaseLabel, listSandboxes } from "../../../lib/sandbox";
-import type { LaunchProgress } from "../../../lib/sandbox";
-import { pickWorkspace } from "../../../lib/catalog";
+import type { LaunchProgress, SavedTemplate } from "../../../domain/templates";
+import { launchTemplate } from "../../../domain/templates";
+import { listSandboxes } from "../../../domain/sandbox";
+import { launchPhaseLabel } from "../launchPhases";
+import { pickWorkspace } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
@@ -148,7 +148,7 @@ export function LaunchDialog({
         onClose();
       }}
     >
-      <form onSubmit={launch} aria-busy={busy !== null}>
+      <form onSubmit={(event) => void launch(event)} aria-busy={busy !== null}>
         <div className="sectionhead">
           <h2 id={`${id}-launch-title`}>Launch {template.name}</h2>
           <button
@@ -175,8 +175,8 @@ export function LaunchDialog({
           <div className="banner" role="status">
             <strong>Resume {name.trim()}</strong>
             <p>
-              This name already exists. Its agent, kits, and workspace are kept; the template is
-              not applied again.
+              This name already exists. Its agent, kits, and workspace are kept; the template is not
+              applied again.
             </p>
           </div>
         )}
@@ -226,7 +226,12 @@ export function LaunchDialog({
                   placeholder="Absolute project path"
                   onChange={(event) => setWorkspace(event.target.value)}
                 />
-                <button type="button" className="btn" onClick={browse} disabled={resume}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void browse()}
+                  disabled={resume}
+                >
                   Browse…
                 </button>
               </div>

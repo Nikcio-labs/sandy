@@ -1,4 +1,4 @@
-import type { SandboxInfo } from "../../../lib/sandbox";
+import type { SandboxInfo } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { Avatar } from "../../../common/components/Avatar";
 import { StatePill } from "../../../common/components/StatePill";
@@ -46,16 +46,10 @@ export function SandboxInspector({
         <Avatar name={detail.name} />
         <h2>{detail.name}</h2>
         <StatePill state={detail.state} />
-        <p className="help">
-          Local sandbox · {detail.agent || "No agent reported"}
-        </p>
+        <p className="help">Local sandbox · {detail.agent || "No agent reported"}</p>
       </div>
       <div className="insbody" aria-busy={busy}>
-        <button
-          className="btn primary"
-          disabled={busy || !installed}
-          onClick={onOpen}
-        >
+        <button className="btn primary" disabled={busy || !installed} onClick={onOpen}>
           {starting ? (
             <span className="spinner" aria-hidden="true" />
           ) : (
@@ -108,9 +102,7 @@ export function SandboxInspector({
       </div>
       <div className="boundary-note">
         <strong>
-          {detail.workspace
-            ? "This folder is shared with your host"
-            : "Files stay in this sandbox"}
+          {detail.workspace ? "This folder is shared with your host" : "Files stay in this sandbox"}
         </strong>
         {detail.workspace
           ? "Agent edits change the files on your computer directly."

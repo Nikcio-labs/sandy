@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef } from "react";
-import type { SavedTemplate } from "../../../lib/templates";
+import type { SavedTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
-import Providers from "../../settings/components/Providers";
+import { Providers } from "../../settings";
 import { useCreateFlow } from "../hooks/useCreateFlow";
 import { DiscoveryStep } from "./DiscoveryStep";
 import { AgentStep } from "./AgentStep";
@@ -114,9 +114,7 @@ export default function CreatePage({
     >
       <header className="pagehead sectionhead catalog-page-heading">
         <div>
-          <span className="eyebrow">
-            {editing ? "EDIT SAVED TEMPLATE" : "YOUR NEXT WORKSPACE"}
-          </span>
+          <span className="eyebrow">{editing ? "EDIT SAVED TEMPLATE" : "YOUR NEXT WORKSPACE"}</span>
           <h1 id={`${id}-title`} className={inDialog ? "catalog-dialog-title" : undefined}>
             {saved ? "Your template is ready" : editing ? "Edit template" : "Create a sandbox"}
           </h1>
@@ -155,7 +153,10 @@ export default function CreatePage({
             <li key={label}>
               <button
                 type="button"
-                className={`${step === index ? "current" : ""} ${step > index ? "complete" : ""}`.trim() || undefined}
+                className={
+                  `${step === index ? "current" : ""} ${step > index ? "complete" : ""}`.trim() ||
+                  undefined
+                }
                 aria-current={step === index ? "step" : undefined}
                 disabled={busy !== null || index > step}
                 onClick={() => moveTo(index)}
@@ -203,10 +204,7 @@ export default function CreatePage({
                 Enable the providers you want to use and choose their versions. Discovery reads kit
                 descriptors from those saved references.
               </p>
-              <Providers
-                disabled={busy !== null}
-                onChange={onProvidersChange}
-              />
+              <Providers disabled={busy !== null} onChange={onProvidersChange} />
               {providers && (
                 <DiscoveryStep
                   providers={providers}
@@ -308,7 +306,12 @@ export default function CreatePage({
                     />
                   )}
                 </div>
-                <RecipeAside agent={agent} mixins={mixins} workspace={workspace} mountless={mountless} />
+                <RecipeAside
+                  agent={agent}
+                  mixins={mixins}
+                  workspace={workspace}
+                  mountless={mountless}
+                />
               </div>
             </>
           )}

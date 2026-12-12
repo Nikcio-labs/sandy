@@ -12,25 +12,24 @@
 mod cache;
 mod descriptor;
 mod github;
-mod http;
 mod store;
 mod types;
 
-// Tests may unwrap/expect freely — a panic is exactly the failure mode we want.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests;
 
+pub(crate) use store::github_repository;
 pub use store::{get_providers, save_providers};
-pub(crate) use store::{github_repository, unique_id, write_json};
 #[cfg(test)]
 pub use types::KitArgument;
 pub use types::{Catalog, KitOption, Provider};
 
 use std::path::Path;
 
+use sandy_external::github::Github;
+
 use self::github::discover_github;
-use self::http::Api;
 use self::store::validate_provider;
 
 /// The built-in agents offered by the installed `sbx` CLI (`sbx run --help`;
@@ -64,19 +63,16 @@ pub fn provider_versions(
     if !refresh && let Some(values) = cache::read_versions(root, &provider) {
         return Ok(values);
     }
-    let values = versions_with(&Api::public()?, &provider)?;
+    let values = versions_with(&Github::public()?, &provider)?;
     cache::write_versions(root, &provider, &values);
     Ok(values)
 }
 
-fn versions_with(api: &Api, provider: &Provider) -> Result<Vec<String>, String> {
+fn versions_with(github: &Github, provider: &Provider) -> Result<Vec<String>, String> {
     validate_provider(provider)?;
     let repository = github_repository(&provider.repository)?;
-    let values = api.github_tags(&repository)?;
-    Ok(values
-        .iter()
-        .filter_map(|v| v["name"].as_str().map(String::from))
-        .collect())
+    let tags = github.tags(&repository)?;
+    Ok(tags.into_iter().filter_map(|tag| tag.name).collect())
 }
 
 /// Cache-first: when a discovery result is cached for this exact provider
@@ -96,7 +92,7 @@ pub fn discover_kits(
     if !refresh && let Some(cached) = cache::read_catalog(root, &providers) {
         return Ok(cached);
     }
-    let mut catalog = discover_with(&Api::public()?, &providers)?;
+    let mut catalog = discover_with(&Github::public()?, &providers)?;
     // Since sbx v0.51.0 the built-in agent names resolve to published v3 kits
     // (docker.io/sbx/<name>:latest), so they must combine only with v3 mixins.
     // They must also be merged before caching: a cache hit has to return the
@@ -120,11 +116,11 @@ pub fn discover_kits(
     Ok(catalog)
 }
 
-fn discover_with(api: &Api, providers: &[Provider]) -> Result<Catalog, String> {
+fn discover_with(github: &Github, providers: &[Provider]) -> Result<Catalog, String> {
     let mut catalog = Catalog::default();
     for provider in providers.iter().filter(|p| p.enabled) {
         let result = validate_provider(provider).and_then(|_| match provider.kind.as_str() {
-            "github" => discover_github(api, provider),
+            "github" => discover_github(github, provider),
             other => Err(format!("Unsupported provider kind: {other}")),
         });
         match result {
@@ -148,23 +144,4 @@ fn repository_name(repository: &str) -> Option<&str> {
     repository.rsplit('/').next().filter(|s| !s.is_empty())
 }
 
-fn encoded(value: &str) -> String {
-    // Form encoding is also the documented encoding of the Git fragment's ref/dir pairs.
-    // The URL is a compile-time constant, so parse/query can't actually fail;
-    // fall back to the raw value (safe, just unencoded) if it somehow did.
-    reqwest::Url::parse_with_params("https://sandy.invalid", &[("v", value)])
-        .map(|url| {
-            url.query()
-                .unwrap_or_default()
-                .trim_start_matches("v=")
-                .to_string()
-        })
-        .unwrap_or_else(|_| value.to_string())
-}
-
-fn encoded_path(value: &str) -> String {
-    encoded(value).replace('+', "%20")
-}
-
-const MAX_BODY: u64 = 12 * 1024 * 1024;
 const METADATA_BATCH: usize = 4;

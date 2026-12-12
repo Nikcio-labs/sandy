@@ -6,16 +6,15 @@
   "scripts": {
     "dev": "vp dev",
     "build": "tsc && vp build",
+    "lint": "vp lint src packages scripts vite.config.ts --deny-warnings --report-unused-disable-directives && node scripts/check-features.mjs",
     "preview": "vp preview",
     "check:tauri-versions": "node scripts/check-tauri-versions.mjs",
     "test:a11y": "vp test src/test",
+    "test": "node --test scripts/boundaries.test.mjs && vp test",
     "tauri": "tauri"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.13.0",
-    "@tauri-apps/plugin-opener": "2.7.3",
-    "@tauri-apps/plugin-process": "2.4.0",
-    "@tauri-apps/plugin-updater": "2.14.1",
+    "@sandy/external": "workspace:*",
     "dompurify": "3.5.1",
     "marked": "18.4.1",
     "react": "19.3.1",

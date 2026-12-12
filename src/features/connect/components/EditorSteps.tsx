@@ -1,4 +1,4 @@
-import type { ConnectionInfo } from "../../../lib/sandbox";
+import type { ConnectionInfo } from "../../../domain/sandbox";
 import type { Method } from "./ConnectionMethods";
 
 export function EditorSteps({

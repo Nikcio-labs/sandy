@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { SavedTemplate } from "../../../lib/templates";
-import { deleteTemplate } from "../../../lib/templates";
+import type { SavedTemplate } from "../../../domain/templates";
+import { deleteTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
@@ -81,8 +81,8 @@ export function DeleteTemplateDialog({
           </button>
         </div>
         <p className="help intro" id={`${id}-delete-description`}>
-          This permanently removes the saved template file{" "}
-          <code>{template.path}</code>. Sandboxes already created from it keep working.
+          This permanently removes the saved template file <code>{template.path}</code>. Sandboxes
+          already created from it keep working.
         </p>
         {deleteError && (
           <ErrorBanner title="Couldn’t delete this template.">
@@ -94,7 +94,12 @@ export function DeleteTemplateDialog({
           <button type="button" className="btn" onClick={close} disabled={busy}>
             Cancel
           </button>
-          <button type="button" className="btn danger" onClick={remove} disabled={busy}>
+          <button
+            type="button"
+            className="btn danger"
+            onClick={() => void remove()}
+            disabled={busy}
+          >
             {busy ? (
               <>
                 <span className="spinner" /> Deleting…

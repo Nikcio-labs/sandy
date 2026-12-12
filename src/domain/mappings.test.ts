@@ -1,0 +1,309 @@
+import { describe, expect, it } from "vite-plus/test";
+import {
+  toCatalog,
+  toKitArguments,
+  toKitOption,
+  toKitOptionDto,
+  toProvider,
+  toProviderDto,
+} from "./catalog";
+import type { CatalogDto, KitOptionDto, ProviderDto } from "./ipc/catalog";
+import type { SetupStatusDto } from "./ipc/sandbox";
+import type { SecretListDto } from "./ipc/secrets";
+import type { SettingRecordDto } from "./ipc/settings";
+import type { TemplateDetailsDto } from "./ipc/templates";
+import { toSandboxInfo, toSetupStatus } from "./sandbox";
+import { toSecretList } from "./secrets";
+import { toSettingRecord } from "./settings";
+import type { SaveTemplateRequest } from "./templates";
+import { toLaunchProgress, toSaveTemplateRequestDto, toTemplateDetails } from "./templates";
+
+const kitDto: KitOptionDto = {
+  id: "kit:agent",
+  name: "Agent",
+  description: "An agent kit.",
+  source: "kits/agent",
+  schema_version: 2,
+  kind: "agent",
+  provider_id: "provider",
+  required_agent: null,
+  arguments: [
+    {
+      name: "MODEL",
+      description: "Model to use.",
+      required: true,
+      default: "fast",
+      choices: ["fast", "deep"],
+    },
+  ],
+};
+
+const mixinDto: KitOptionDto = {
+  ...kitDto,
+  id: "kit:mixin",
+  name: "Mixin",
+  source: "mixins/mixin",
+  kind: "mixin",
+  arguments: [],
+};
+
+const savedTemplateDto = {
+  id: "tpl-1",
+  name: "Web app",
+  path: "/templates/web-app.yaml",
+  agent: "agent",
+  workspace: "/projects/web",
+  kit_version: 2,
+  content: 'schemaVersion: "1"\n',
+};
+
+describe("catalog mappings", () => {
+  it("maps nested kits and arguments without sharing arrays", () => {
+    const dto: CatalogDto = { kits: [kitDto], warnings: ["one"] };
+
+    const catalog = toCatalog(dto);
+
+    expect(catalog.kits[0]).toMatchObject({
+      id: "kit:agent",
+      schemaVersion: 2,
+      kind: "agent",
+      providerId: "provider",
+    });
+    expect(catalog.kits[0].arguments[0]).toEqual(kitDto.arguments[0]);
+
+    catalog.kits[0].arguments[0].choices.push("changed");
+    catalog.warnings.push("two");
+    expect(kitDto.arguments[0].choices).toEqual(["fast", "deep"]);
+    expect(dto.warnings).toEqual(["one"]);
+  });
+
+  it("excludes malformed and duplicate rows without failing the catalog", () => {
+    const unsupported = { ...kitDto, id: "kit:unsupported", schema_version: 4 } as KitOptionDto;
+    const unknownKind = { ...kitDto, id: "kit:unknown-kind", kind: "future" } as KitOptionDto;
+    const missingArguments = {
+      ...kitDto,
+      id: "kit:missing-arguments",
+      arguments: undefined,
+    } as unknown as KitOptionDto;
+    const dto: CatalogDto = {
+      kits: [
+        kitDto,
+        unsupported,
+        unknownKind,
+        missingArguments,
+        null as unknown as KitOptionDto,
+        { ...kitDto },
+      ],
+      warnings: ["provider note"],
+    };
+
+    const catalog = toCatalog(dto);
+
+    expect(catalog.kits.map((kit) => kit.id)).toEqual(["kit:agent"]);
+    expect(catalog.warnings).toEqual([
+      "provider note",
+      "5 entries with incomplete, unsupported, or duplicate kit metadata were excluded.",
+    ]);
+  });
+
+  it("round-trips a provider through its DTO", () => {
+    const dto: ProviderDto = {
+      id: "provider",
+      label: "Provider",
+      kind: "github",
+      repository: "owner/repository",
+      reference: "v1",
+      enabled: true,
+    };
+
+    expect(toProviderDto(toProvider(dto))).toEqual(dto);
+  });
+
+  it("preserves provider kinds the app does not know", () => {
+    const dto: ProviderDto = {
+      id: "provider",
+      label: "Provider",
+      kind: "future-kind",
+      repository: "owner/repository",
+      reference: "",
+      enabled: true,
+    };
+
+    expect(toProvider(dto).kind).toBe("future-kind");
+  });
+
+  it("encodes kits and deep-copies argument records", () => {
+    const kit = toKitOption(kitDto)!;
+    const arguments_ = { "kit:agent": { MODEL: "deep" } };
+
+    const encoded = toKitOptionDto(kit);
+    const encodedArguments = toKitArguments(arguments_);
+
+    expect(encoded).toEqual(kitDto);
+    expect(encoded).not.toBe(kit);
+    expect(encoded.arguments[0]).not.toBe(kit.arguments[0]);
+    expect(encodedArguments).toEqual(arguments_);
+    expect(encodedArguments["kit:agent"]).not.toBe(arguments_["kit:agent"]);
+  });
+});
+
+describe("template mappings", () => {
+  it("maps nested template details", () => {
+    const dto: TemplateDetailsDto = {
+      template: savedTemplateDto,
+      agent: kitDto,
+      mixins: [mixinDto],
+      arguments: { "kit:agent": { MODEL: "fast" } },
+    };
+
+    const details = toTemplateDetails(dto);
+
+    expect(details.template).toEqual({
+      id: "tpl-1",
+      name: "Web app",
+      path: "/templates/web-app.yaml",
+      agent: "agent",
+      workspace: "/projects/web",
+      kitVersion: 2,
+      content: 'schemaVersion: "1"\n',
+    });
+    expect(details.template).not.toBe(dto.template);
+    expect(details.agent.arguments[0]).toEqual(kitDto.arguments[0]);
+    expect(details.mixins.map((mixin) => mixin.id)).toEqual(["kit:mixin"]);
+    expect(details.arguments).toEqual({ "kit:agent": { MODEL: "fast" } });
+    expect(details.arguments["kit:agent"]).not.toBe(dto.arguments["kit:agent"]);
+  });
+
+  it("encodes nested requests and leaves absent save paths absent", () => {
+    const request: SaveTemplateRequest = {
+      name: "Web app",
+      workspace: "/projects/web",
+      agent: toKitOption(kitDto)!,
+      mixins: [toKitOption(mixinDto)!],
+      arguments: { "kit:agent": { MODEL: "deep" } },
+    };
+
+    const withoutPath = toSaveTemplateRequestDto(request);
+    const withPath = toSaveTemplateRequestDto({ ...request, savePath: "/templates/web.yaml" });
+
+    expect(withoutPath.agent).toEqual(kitDto);
+    expect(withoutPath.mixins).toEqual([mixinDto]);
+    expect(withoutPath.arguments).toEqual({ "kit:agent": { MODEL: "deep" } });
+    expect(withoutPath.save_path).toBeUndefined();
+    expect(withPath.save_path).toBe("/templates/web.yaml");
+    expect(withPath.agent).not.toBe(request.agent);
+    expect(withPath.arguments["kit:agent"]).not.toBe(request.arguments["kit:agent"]);
+  });
+
+  it("maps launch progress by kind", () => {
+    expect(toLaunchProgress({ kind: "output", text: "console line" })).toEqual({
+      kind: "output",
+      text: "console line",
+    });
+    expect(toLaunchProgress({ kind: "ready" })).toEqual({ kind: "ready" });
+  });
+});
+
+describe("setup and secret mappings", () => {
+  it("preserves CLI values the app does not recognise", () => {
+    const sandbox = toSandboxInfo({
+      name: "future",
+      state: "paused by policy",
+      agent: "future-agent",
+      workspace: "",
+    });
+
+    expect(sandbox).toEqual({
+      name: "future",
+      state: "paused by policy",
+      agent: "future-agent",
+      workspace: "",
+    });
+  });
+
+  it("maps nested check explanations without sharing them", () => {
+    const dto: SetupStatusDto = {
+      sbx_installed: true,
+      signed_in: true,
+      image_paste_on: null,
+      ssh_set_up: false,
+      auth_explanation: { message: "Signed in.", detail: "Details.", hint: null },
+      ssh_explanation: null,
+      warnings: ["A warning."],
+      issues: [],
+    };
+
+    const status = toSetupStatus(dto);
+
+    expect(status.authExplanation).toEqual(dto.auth_explanation);
+    expect(status.authExplanation).not.toBe(dto.auth_explanation);
+    expect(status.sshExplanation).toBeNull();
+    expect(status.warnings).toEqual(["A warning."]);
+    expect(status.warnings).not.toBe(dto.warnings);
+  });
+
+  it("keeps unavailable setup checks absent", () => {
+    const status = toSetupStatus({
+      sbx_installed: false,
+      signed_in: false,
+      image_paste_on: null,
+      ssh_set_up: null,
+    });
+
+    expect(status.authExplanation).toBeUndefined();
+    expect(status.sshExplanation).toBeUndefined();
+    expect(status.warnings).toBeUndefined();
+    expect(status.issues).toBeUndefined();
+  });
+
+  it("maps nested secret records and list arrays", () => {
+    const dto: SecretListDto = {
+      secrets: [{ scope: "global", type: "service", name: "GitHub", secret: "****" }],
+      customSecrets: [
+        {
+          scope: null,
+          environmentVariable: "API_KEY",
+          placeholder: null,
+          targets: ["example.org"],
+        },
+      ],
+      shadowedServices: ["GitHub"],
+      envOnlyCount: 2,
+    };
+
+    const list = toSecretList(dto);
+
+    expect(list.secrets[0].preview).toBe("****");
+    expect(list.customSecrets[0].scope).toBe("global");
+    expect(list.customSecrets[0].environmentVariable).toBe("API_KEY");
+    expect(list.customSecrets[0].targets).not.toBe(dto.customSecrets[0].targets);
+    expect(list.shadowedServices).toEqual(["GitHub"]);
+    expect(list.envOnlyCount).toBe(2);
+
+    list.shadowedServices.push("changed");
+    expect(dto.shadowedServices).toEqual(["GitHub"]);
+  });
+
+  it("preserves absent setting fields and copies options", () => {
+    const dto: SettingRecordDto = {
+      key: "clipboard.imagePaste",
+      type: "bool",
+      description: "Allow pasting images.",
+      source: "default",
+      options: ["on", "off"],
+      envVar: "SBX_PASTE",
+      requiresRestart: false,
+    };
+
+    const setting = toSettingRecord(dto);
+
+    expect(setting.environmentVariable).toBe("SBX_PASTE");
+    expect(setting.requiresRestart).toBe(false);
+    expect("default" in setting).toBe(false);
+    expect("value" in setting).toBe(false);
+    expect(setting.options).not.toBe(dto.options);
+
+    setting.options?.push("changed");
+    expect(dto.options).toEqual(["on", "off"]);
+  });
+});

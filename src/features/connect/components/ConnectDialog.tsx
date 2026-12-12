@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ConnectionInfo, SandboxInfo } from "../../../lib/sandbox";
-import { connectionInfo } from "../../../lib/sandbox";
+import type { ConnectionInfo, SandboxInfo } from "../../../domain/sandbox";
+import { connectionInfo } from "../../../domain/sandbox";
 import { stateKind } from "../../../common/lib/sandboxState";
 import Icon from "../../../common/components/Icon";
 import { copyText } from "../../../common/lib/clipboard";
@@ -17,11 +17,7 @@ export interface ConnectDialogProps {
   onClose: () => void;
 }
 
-export default function ConnectDialog({
-  sandbox,
-  onOpenTerminal,
-  onClose,
-}: ConnectDialogProps) {
+export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: ConnectDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const terminalButton = useRef<HTMLButtonElement>(null);
   const operation = useRef(false);
@@ -131,78 +127,78 @@ export default function ConnectDialog({
         <Icon name="close" />
       </button>
       <div className="connect-body">
-      <h2 id="connect-title">Open {sandbox.name}</h2>
-      <p id="connect-description">Use your native terminal or connect your editor over SSH.</p>
+        <h2 id="connect-title">Open {sandbox.name}</h2>
+        <p id="connect-description">Use your native terminal or connect your editor over SSH.</p>
 
-      <ConnectionMethods
-        method={method}
-        busy={busy !== null}
-        onSelect={(next) => {
-          setMethod(next);
-          setFeedback(null);
-        }}
-      />
+        <ConnectionMethods
+          method={method}
+          busy={busy !== null}
+          onSelect={(next) => {
+            setMethod(next);
+            setFeedback(null);
+          }}
+        />
 
-      {!running && (
-        <p className="banner">
-          This sandbox is not running. Close this dialog and use <strong>Start</strong> in its
-          details before connecting.
-        </p>
-      )}
-
-      <section
-        id="connection-method"
-        className="connection-method"
-        aria-labelledby="connection-method-title"
-      >
-        {method === "terminal" ? (
-          <div className="connectguide">
-            <h3 id="connection-method-title">Your sandbox, in a terminal</h3>
-            <p>
-              Open a Bash session in your computer’s terminal. This uses the sandbox CLI and does
-              not require SSH setup.
-            </p>
-            <button
-              ref={terminalButton}
-              className="btn primary"
-              disabled={!!busy || !running}
-              onClick={() => void launchTerminal()}
-            >
-              {busy === "terminal" ? (
-                <span className="spinner" aria-hidden="true" />
-              ) : (
-                <Icon name="terminal" size={19} />
-              )}
-              {busy === "terminal" ? "Opening terminal…" : "Open Terminal"}
-            </button>
-          </div>
-        ) : (
-          <>
-            <h3 id="connection-method-title">
-              Connect with {method === "opencode" ? "OpenCode Desktop" : "VS Code"}
-            </h3>
-            <EditorSteps method={method} info={info} sandboxName={sandbox.name} />
-          </>
-        )}
-      </section>
-
-      <ServerInfo
-        info={info}
-        loading={loadingInfo}
-        error={infoError}
-        busy={busy !== null}
-        onReload={() => void loadInfo()}
-        onCopy={copy}
-      />
-
-      <div className="connection-feedback" aria-live="polite" aria-atomic="true">
-        {feedback && (
-          <p className={feedback.kind} role={feedback.kind === "error" ? "alert" : "status"}>
-            <Icon name={feedback.kind === "success" ? "check" : "help"} size={19} />
-            {feedback.text}
+        {!running && (
+          <p className="banner">
+            This sandbox is not running. Close this dialog and use <strong>Start</strong> in its
+            details before connecting.
           </p>
         )}
-      </div>
+
+        <section
+          id="connection-method"
+          className="connection-method"
+          aria-labelledby="connection-method-title"
+        >
+          {method === "terminal" ? (
+            <div className="connectguide">
+              <h3 id="connection-method-title">Your sandbox, in a terminal</h3>
+              <p>
+                Open a Bash session in your computer’s terminal. This uses the sandbox CLI and does
+                not require SSH setup.
+              </p>
+              <button
+                ref={terminalButton}
+                className="btn primary"
+                disabled={!!busy || !running}
+                onClick={() => void launchTerminal()}
+              >
+                {busy === "terminal" ? (
+                  <span className="spinner" aria-hidden="true" />
+                ) : (
+                  <Icon name="terminal" size={19} />
+                )}
+                {busy === "terminal" ? "Opening terminal…" : "Open Terminal"}
+              </button>
+            </div>
+          ) : (
+            <>
+              <h3 id="connection-method-title">
+                Connect with {method === "opencode" ? "OpenCode Desktop" : "VS Code"}
+              </h3>
+              <EditorSteps method={method} info={info} sandboxName={sandbox.name} />
+            </>
+          )}
+        </section>
+
+        <ServerInfo
+          info={info}
+          loading={loadingInfo}
+          error={infoError}
+          busy={busy !== null}
+          onReload={() => void loadInfo()}
+          onCopy={(text, label) => void copy(text, label)}
+        />
+
+        <div className="connection-feedback" aria-live="polite" aria-atomic="true">
+          {feedback && (
+            <p className={feedback.kind} role={feedback.kind === "error" ? "alert" : "status"}>
+              <Icon name={feedback.kind === "success" ? "check" : "help"} size={19} />
+              {feedback.text}
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="dialogfoot">

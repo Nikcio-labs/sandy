@@ -51,11 +51,10 @@ export function Combobox({
   const matches = needle
     ? unique.filter((option) => option.toLowerCase().includes(needle))
     : unique;
-
-  // Keep the highlight inside the shrinking (or empty) match list.
-  useEffect(() => {
-    if (active >= matches.length) setActive(Math.max(matches.length - 1, 0));
-  }, [matches.length, active]);
+  // Keep the highlight inside the shrinking (or empty) match list; the stored
+  // index may outlive the options that made it valid.
+  const activeIndex = Math.min(active, Math.max(matches.length - 1, 0));
+  if (activeIndex !== active) setActive(activeIndex);
 
   // A pointerdown anywhere else closes the popup; outside clicks must not
   // race the option's own pointerdown selection.
@@ -80,17 +79,17 @@ export function Combobox({
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActive((current) => Math.min(current + 1, matches.length - 1));
+      setActive(Math.min(activeIndex + 1, matches.length - 1));
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActive((current) => Math.max(current - 1, 0));
+      setActive(Math.max(activeIndex - 1, 0));
     } else if (event.key === "Enter") {
       // A highlighted match is chosen; without one, Enter falls through to
       // the surrounding form/dialog.
-      if (matches[active] !== undefined) {
+      if (matches[activeIndex] !== undefined) {
         event.preventDefault();
         event.stopPropagation();
-        pick(matches[active]);
+        pick(matches[activeIndex]);
       }
     } else if (event.key === "Escape") {
       // The popup closes first; a second Escape reaches the dialog.
@@ -108,7 +107,7 @@ export function Combobox({
         aria-expanded={open}
         aria-controls={`${id}-list`}
         aria-activedescendant={
-          open && matches[active] !== undefined ? `${id}-option-${active}` : undefined
+          open && matches[activeIndex] !== undefined ? `${id}-option-${activeIndex}` : undefined
         }
         aria-autocomplete="list"
         aria-label={label}
@@ -133,7 +132,7 @@ export function Combobox({
               id={`${id}-option-${index}`}
               role="option"
               aria-selected={option === value}
-              className={index === active ? "active" : undefined}
+              className={index === activeIndex ? "active" : undefined}
               // preventDefault keeps the input focused so the popup's
               // keyboard model survives a mouse pick.
               onPointerDown={(event) => {

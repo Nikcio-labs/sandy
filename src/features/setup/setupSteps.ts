@@ -1,5 +1,5 @@
-import type { SetupStatus } from "../../lib/sandbox";
-import { login, enableImagePaste, openInstallerTerminal } from "../../lib/sandbox";
+import type { SetupStatus } from "../../domain/sandbox";
+import { login, enableImagePaste, openInstallerTerminal } from "../../domain/sandbox";
 
 export interface SetupStep {
   id: string;
@@ -40,10 +40,9 @@ export const SETUP_STEPS: SetupStep[] = [
       "When it prints “Install finished.”, click Check install.",
     ],
     action: "Install sbx",
-    isDone: (status) => !!status?.sbx_installed,
+    isDone: (status) => !!status?.sbxInstalled,
     // The install runs in a visible terminal: sudo and winget prompts need a
-    // real console the user can answer, so Sandy cannot capture it. SSH
-    // setup is part of the install script, so there is no separate step.
+    // real console the user can answer, so Sandy cannot capture it.
     run: openInstallerTerminal,
   },
   {
@@ -53,7 +52,7 @@ export const SETUP_STEPS: SetupStep[] = [
     description:
       "Your browser opens to connect your Docker account. Sandy picks up the result and sets up SSH access for you.",
     action: "Sign in",
-    isDone: (status) => !!status?.signed_in,
+    isDone: (status) => !!status?.signedIn,
     run: login,
   },
   {
@@ -62,7 +61,7 @@ export const SETUP_STEPS: SetupStep[] = [
     title: "Enable image pasting",
     description: "Paste screenshots from your clipboard straight into agent chats.",
     action: "Enable pasting",
-    isDone: (status) => !!status?.image_paste_on,
+    isDone: (status) => !!status?.imagePasteOn,
     run: enableImagePaste,
     optional: true,
     requiresLogin: true,

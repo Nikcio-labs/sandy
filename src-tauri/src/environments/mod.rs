@@ -14,7 +14,6 @@
 
 mod launch;
 mod library;
-mod schema;
 mod source_policy;
 mod validation;
 

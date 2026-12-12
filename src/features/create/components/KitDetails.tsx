@@ -1,4 +1,4 @@
-import type { KitOption } from "../../../lib/kit";
+import type { KitOption } from "../kit";
 
 export function KitDetails({ kit }: { kit: KitOption }) {
   return (
@@ -6,13 +6,13 @@ export function KitDetails({ kit }: { kit: KitOption }) {
       <span className="option-title">
         <strong>{kit.name}</strong>
         <span className="badge violet">
-          Kit v{kit.schema_version} ·{" "}
+          Kit v{kit.schemaVersion} ·{" "}
           {kit.kind === "workload" ? "Workload" : kit.kind === "agent" ? "Agent" : "Mixin"}
         </span>
       </span>
       <span className="help intro">{kit.description || "No description provided."}</span>
       <code className="option-source">{kit.source}</code>
-      {kit.required_agent && <span className="help">Requires agent: {kit.required_agent}</span>}
+      {kit.requiredAgent && <span className="help">Requires agent: {kit.requiredAgent}</span>}
     </span>
   );
 }

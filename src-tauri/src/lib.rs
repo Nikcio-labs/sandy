@@ -5,6 +5,7 @@ mod logging;
 mod progress;
 mod sbx;
 mod setup;
+mod storage;
 
 use tauri::Manager;
 use tauri_plugin_log::{Target, TargetKind, log};

@@ -1,25 +1,13 @@
-import { useEffect, useState } from "react";
-import { getCurrentWindow, Window } from "@tauri-apps/api/window";
-import { listen } from "@tauri-apps/api/event";
-import { Rail, Titlebar } from "./common/components/AppShell";import type { View } from "./common/components/AppShell";
+import { useState } from "react";
+import { Rail, Titlebar } from "./app/AppShell";
+import type { View } from "./app/AppShell";
 import BootSplash from "./common/components/BootSplash";
-import { useSetupStatus } from "./common/hooks/useSetupStatus";
-import { UpdateProvider } from "./common/hooks/useUpdateProbe";
-import { isSetupComplete } from "./features/setup/setupSteps";
-import SandboxesPage from "./features/dashboard/components/SandboxesPage";
-import TemplatesPage from "./features/templates/components/TemplatesPage";
-import CreateDialog from "./features/create/components/CreateDialog";
-import SettingsPage from "./features/settings/components/SettingsPage";
-
-const revealMainWindow = async () => {
-  await getCurrentWindow().show();
-  // The splash may already be gone (closed by the setup window's handoff
-  // after first-run setup, or by the user); ignore failures.
-  await (await Window.getByLabel("splash"))?.close().catch(() => {});
-};
-
-/** Emitted by the setup window whenever it finishes a wizard pass. */
-const SETUP_DONE_EVENT = "sandy://setup-done";
+import { CreateDialog } from "./features/create";
+import { SandboxesPage } from "./features/dashboard";
+import { SettingsPage } from "./features/settings";
+import { useSetup } from "./features/setup";
+import { TemplatesPage } from "./features/templates";
+import { UpdateProvider } from "./features/updates";
 
 export default function App() {
   const [view, setView] = useState<View>("sandboxes");
@@ -33,37 +21,15 @@ export default function App() {
   // A sandbox launched elsewhere (e.g. from Templates) that the dashboard
   // should select and inspect once its list load reports it.
   const [pendingSelection, setPendingSelection] = useState<string | null>(null);
-  const setup = useSetupStatus();
-  const { status, statusError, loading, busy, setBusy, checkSetup } = setup;
+  const [busy, setBusy] = useState(false);
+  const { status, statusError, loading, checkSetup } = useSetup({
+    onNeedsSettings: () => setView("settings"),
+  });
 
-  // Route to setup when the first setup check finds incomplete configuration.
-  useEffect(() => {
-    if (loading) return;
-    // While first-run setup is pending the dedicated setup window owns the
-    // screen (it reveals this window when the wizard finishes), so the main
-    // window only reveals itself when there is nothing to set up.
-    if (status && !isSetupComplete(status)) return;
-    void revealMainWindow();
-    if (statusError && !status) {
-      setView("settings");
-    }
-    // Runs once: the first completed setup check decides the landing view.
-  }, [loading]);
-
-  // The setup window hides itself after every wizard pass; its "done" event
-  // is the one moment this window's status can be stale (the wizard just
-  // changed CLI state), so refresh then instead of polling focus.
-  useEffect(() => {
-    const registered = listen(SETUP_DONE_EVENT, () => {
-      void checkSetup();
-    });
-    return () => {
-      void registered.then((stop) => stop());
-    };
-  }, [checkSetup]);
-
-  const navigate = (next: View) => {
-    setView(next);
+  const showLaunchedSandbox = (sandbox: string) => {
+    setPendingSelection(sandbox);
+    setView("sandboxes");
+    setCreateDialog(null);
   };
 
   if (loading) {
@@ -74,12 +40,10 @@ export default function App() {
     <UpdateProvider>
       <div className="shell">
         <Titlebar
-          view={
-            createDialog ? (createDialog.templateId ? "edit-template" : "create") : view
-          }
+          view={createDialog ? (createDialog.templateId ? "edit-template" : "create") : view}
         />
         <div className="app">
-          <Rail view={view} busy={busy} count={count} onNavigate={navigate} />
+          <Rail view={view} busy={busy} count={count} onNavigate={setView} />
           <main className="main" id="main-content">
             {view === "sandboxes" && (
               <SandboxesPage
@@ -96,10 +60,7 @@ export default function App() {
                 onEdit={(templateId) => setCreateDialog({ templateId })}
                 onBusyChange={setBusy}
                 revision={templatesRevision}
-                onLaunched={(sandbox) => {
-                  setPendingSelection(sandbox);
-                  setView("sandboxes");
-                }}
+                onLaunched={showLaunchedSandbox}
               />
             )}
             <div hidden={view !== "settings"} className="pagehost">
@@ -120,11 +81,7 @@ export default function App() {
             onBusyChange={setBusy}
             onClose={() => setCreateDialog(null)}
             onSaved={() => setTemplatesRevision((revision) => revision + 1)}
-            onLaunched={(sandbox) => {
-              setPendingSelection(sandbox);
-              setView("sandboxes");
-              setCreateDialog(null);
-            }}
+            onLaunched={showLaunchedSandbox}
           />
         )}
       </div>

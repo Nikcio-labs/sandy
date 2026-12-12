@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { SettingRecord } from "../../../lib/settings";
-import { listSettings, setSetting, unsetSetting } from "../../../lib/settings";
+import type { SettingRecord } from "../../../domain/settings";
+import { listSettings, setSetting, unsetSetting } from "../../../domain/settings";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
@@ -21,9 +21,7 @@ export default function SandboxSettings() {
   // Unapplied text edits per key; booleans apply immediately.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async () => {
     try {
       setSettings(await listSettings());
     } catch (failure) {
@@ -33,9 +31,15 @@ export default function SandboxSettings() {
     }
   }, []);
 
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    await load();
+  }, [load]);
+
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    void load();
+  }, [load]);
 
   const visible = useMemo(
     () =>
@@ -85,8 +89,7 @@ export default function SandboxSettings() {
     if (draft !== undefined) return draft;
     if (setting.error) return "";
     if (setting.type === "json") return JSON.stringify(setting.value ?? null, null, 2);
-    if (setting.value === undefined || setting.value === null) return "";
-    return String(setting.value);
+    return valueText(setting.value);
   };
 
   return (
@@ -104,7 +107,12 @@ export default function SandboxSettings() {
           wide
           className="pane-search"
         />
-        <button type="button" className="btn small" onClick={() => void refresh()} disabled={loading}>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => void refresh()}
+          disabled={loading}
+        >
           <Icon name="refresh" size={14} /> Refresh
         </button>
       </div>
@@ -133,7 +141,7 @@ export default function SandboxSettings() {
           <SettingRow
             key={setting.key}
             setting={setting}
-            busy={busyKey === setting.key || (busyKey !== null && busyKey !== setting.key)}
+            busy={busyKey !== null}
             draft={draftFor(setting)}
             onDraft={(value) => setDrafts((previous) => ({ ...previous, [setting.key]: value }))}
             onApply={(reset) => void apply(setting, reset)}
@@ -188,8 +196,10 @@ function SettingRow({
         <div className="actions settingbadges">
           <span className="badge">{setting.type}</span>
           <span className="badge violet">{setting.source}</span>
-          {setting.requires_restart && <span className="badge">daemon restart</span>}
-          {setting.env_var && <span className="badge">{setting.env_var}</span>}
+          {setting.requiresRestart && <span className="badge">daemon restart</span>}
+          {setting.environmentVariable && (
+            <span className="badge">{setting.environmentVariable}</span>
+          )}
         </div>
       </div>
       <div className="settingcontrols">
@@ -275,8 +285,15 @@ function SettingRow({
   );
 }
 
+function valueText(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value);
+}
+
 function defaultValueText(setting: SettingRecord) {
   if (setting.value === undefined || setting.value === null) return "";
   if (setting.type === "json") return JSON.stringify(setting.value, null, 2);
-  return String(setting.value);
+  return valueText(setting.value);
 }

@@ -1,0 +1,75 @@
+# Settings
+
+Settings is the app's configuration and diagnostics area. It holds the update card and four panes: Kit providers, Secrets, Sandbox settings, and Advanced. First-run setup is handled by its own window, not here.
+
+The pane list is a home screen; opening a pane replaces the list with a back-navigated detail view. Navigating away from Settings closes the open pane so its layout cannot remain behind another page. Each pane loads its own data and shows its own error and retry; a failure in one does not disable the others.
+
+The Settings home also surfaces setup-check problems:
+
+- A failed setup check shows **We couldn't check your setup** with **Try again**.
+- Checks that were temporarily unavailable are listed under **Some setup checks are temporarily unavailable** with **Check again**.
+
+Both trigger a fresh setup check; nothing polls setup state in the background.
+
+## Kit providers
+
+Kit providers define where Create and Settings find agents, workloads, and mixins. Only GitHub repositories are supported.
+
+- Each provider has a display name, an enabled switch, and a repository written as `owner/repository` or a GitHub URL. A saved provider must have a name and a valid repository; all entries, enabled or not, are validated before saving.
+- When no configuration exists, a default GitHub provider is used. Old Docker Hub entries are no longer supported and are dropped when an old configuration is read.
+- The version list reuses a disk cache for the same provider configuration. **Refresh versions** bypasses that cache; the GitHub client can reuse successful HTTP responses for five minutes. A valid enabled provider with no reference loads tags automatically. Switching repositories while a request is pending must not apply the old repository's tags to the new one.
+- An empty reference resolves to the first tag GitHub returns, falling back to the default branch if that tag has no commit or there are no tags. **Enter reference manually** accepts a branch, tag or commit even if loading tags failed.
+- An enabled provider with an incomplete repository is called out before saving; saving and discovery reject any invalid entry.
+- Enabling a GitHub repository authorizes Sandy to add a repository-scoped entry to `sbx kit.allowedSources` when a template using that kit is launched. Existing policy entries are preserved. Managed or administrator-locked policy is reported rather than overridden.
+- Saving writes the configuration to disk. Provider changes invalidate a Create wizard's discovery snapshot; the wizard must discover again before its kits can be used.
+
+This same editor is embedded in step 1 of the Create wizard.
+
+## Secrets
+
+Secrets are credentials stored by the `sbx` CLI. Sandy shows every secret the installed CLI reports and never maintains a service list of its own.
+
+- Secrets are grouped by scope: **Global (all sandboxes)** or a sandbox name. Each row shows the CLI's masked preview and type; stored values are write-only and can only be replaced.
+- **Set value** asks for a new value and replaces the stored one. The input starts empty and the dialog stays open on failure so the value can be retried without retyping.
+- **Remove** confirms, then removes the secret from its scope. The CLI keeps no history.
+- **Add secret** can target global or any sandbox name, including a sandbox that does not exist yet; the secret applies once it is created. Known names and scopes are suggestions, not a closed list.
+- Scope and secret names must start with a letter or digit and use only letters, digits, dots, underscores, and hyphens. Secret values cannot contain line breaks because they are sent to the CLI as one stdin line. Values never appear in command-line arguments.
+- Secrets the CLI marks as shadowed are labelled: another stored credential takes precedence for that service at runtime.
+- When the CLI reports environment variables that look like credentials, the pane explains how many there are and suggests `sbx secret import`.
+- Custom secrets are displayed as reported by the CLI (targets, placeholder, sandbox environment variable, scope) but are not editable here; the CLI owns that schema.
+- Empty list, filtered-empty, loading, and failure states each have explicit copy. A failed refresh or mutation shows a banner; the list can be reloaded.
+
+## Sandbox settings
+
+This pane is a generic editor over every setting the installed `sbx` CLI reports. Keys, types, descriptions, defaults, sources, environment-variable names, and restart requirements all come from the CLI, so new CLI keys appear without an app update.
+
+- Boolean settings toggle immediately. Other types use a draft value and **Apply**.
+- **Reset** removes a user override and lets the setting evaluate from its environment variable or default again. It is only enabled when the setting's source is an override.
+- The editor respects the reported type: strings and numbers use a text/number input, enumerated options use a select, and JSON uses a textarea that must contain a JSON object or array. Invalid numbers or JSON are rejected with a clear message.
+- A setting the CLI could not read (for example an administrator-managed key) shows the CLI's error instead of a control. Its value is unknown, not false or empty.
+- Badges show the type, source, environment variable, and whether a daemon restart is required. Environment variables take precedence over user overrides.
+- Search filters by key and description. A change applies one setting at a time, reads the whole list again on success, and leaves the draft in place on failure so it can be corrected.
+
+## Advanced
+
+Advanced shows Sandy's diagnostic log: every CLI call, discovery HTTP request, command outcome, and app error, with timestamps.
+
+- Entries are JSON Lines on disk and are shown newest first. **All entries** or **Errors only** filters the view.
+- At most 300 entries are rendered initially; **Show older entries** reveals the rest. The log file is capped at 10 MB and keeps the newest records.
+- **Refresh** reloads the file. **Copy log** copies the raw log, **Copy log folder** copies the directory path, **Open log folder** opens it in the file manager, and **Clear log** deletes it. A missing log file is treated as an empty log, not a failure.
+- Sensitive material stays out of the log: user-typed `settings set` values are redacted wherever they appear (including in CLI errors), `sbx secret` success output is withheld, and stored secret values never reach argv in the first place. CLI failures still report useful text without echoing secret values.
+- The viewer skips malformed lines. Read, clipboard and file-manager errors stay local to Advanced.
+
+## Dependencies
+
+- Setup status and the setup check retry.
+- Kit discovery, provider persistence, and source authorization shared with Create.
+- Secret and sandbox-setting commands from the CLI.
+- The updater for the update card; see [Updates](updates.md).
+- The diagnostic logging backend for Advanced.
+
+## Testing notes
+
+- The accessibility suite scans the Settings root, kit-provider pane, sandbox-settings pane, and Advanced pane with fixtures.
+- Fixture tests should cover: provider validation and save failure, cached vs refreshed versions, manual reference entry, secrets grouping and write-only dialogs, invalid scope/name, a managed setting with an error, boolean apply and reset, invalid JSON/number input, log filtering and the render limit, and copy/open/clear failures.
+- Rust tests cover tolerant CLI parsing, setting value redaction, secret output withholding, secret scope/name validation, and source-policy merging and managed-policy rejection. Run `cargo test --all-targets` from `src-tauri`.

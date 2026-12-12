@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getVersion } from "@tauri-apps/api/app";
+import { getVersion } from "../platform";
 
 /**
  * The current Sandy version for informational badges. The version is static

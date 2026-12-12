@@ -1,4 +1,4 @@
-import type { SavedTemplate } from "../../../lib/templates";
+import type { SavedTemplate } from "../../../domain/templates";
 import { Pane } from "../../../common/components/Pane";
 import Icon from "../../../common/components/Icon";
 import "./TemplateInspector.css";
@@ -52,7 +52,7 @@ export function TemplateInspector({
       <div className="templatepanebody">
         <div className="actions">
           <span className="badge">{template.agent}</span>
-          <span className="badge violet">Kit v{template.kit_version}</span>
+          <span className="badge violet">Kit v{template.kitVersion}</span>
         </div>
         <dl className="details">
           <dt>Workspace</dt>

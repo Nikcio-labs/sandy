@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { SandboxInfo } from "../../../lib/sandbox";
-import { removeSandbox } from "../../../lib/sandbox";
+import type { SandboxInfo } from "../../../domain/sandbox";
+import { removeSandbox } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
@@ -94,7 +94,12 @@ export function RemoveSandboxDialog({
           <button type="button" className="btn" onClick={close} disabled={busy}>
             Cancel
           </button>
-          <button type="button" className="btn danger" onClick={remove} disabled={busy}>
+          <button
+            type="button"
+            className="btn danger"
+            onClick={() => void remove()}
+            disabled={busy}
+          >
             {busy ? (
               <>
                 <span className="spinner" /> Removing…

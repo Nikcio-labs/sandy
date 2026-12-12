@@ -1,29 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import type { Catalog, KitArguments, KitOption, Provider } from "../../../lib/catalog";
+import type { Catalog, KitArguments, KitOption, Provider } from "../../../domain/catalog";
 import {
   discoverKits,
   getProviders,
   pickTemplatePath,
   pickWorkspace,
   saveProviders,
-} from "../../../lib/catalog";
-import {
-  argumentsAreValid,
-  hasKitMetadata,
-  isCompatibleMixin,
-  resolvedArguments,
-} from "../../../lib/kit";
+} from "../../../domain/catalog";
+import { argumentsAreValid, isCompatibleMixin, resolvedArguments } from "../kit";
 import {
   launchTemplate,
   readTemplateDetails,
   saveTemplate,
   updateTemplate,
-} from "../../../lib/templates";
+} from "../../../domain/templates";
 import type {
   SavedTemplate,
   SaveTemplateRequest,
   UpdateTemplateRequest,
-} from "../../../lib/templates";
+} from "../../../domain/templates";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
 
@@ -37,10 +32,6 @@ export interface CreateFlowOptions {
   onSaved?: (template: SavedTemplate) => void;
 }
 
-/**
- * The create-wizard state machine: kit discovery, agent/mixin selection,
- * template saving, and launching. The page component only renders steps.
- */
 export function useCreateFlow({
   onBusyChange,
   templateId,
@@ -120,11 +111,11 @@ export function useCreateFlow({
           const persisted = await getProviders();
           const result = await discoverKits(persisted);
           if (!active) return;
-          const { kits, warnings } = verifiedFrom(result);
+          const kits = [...result.kits];
           for (const kit of savedKits) {
             if (!kits.some((fresh) => fresh.source === kit.source)) kits.push(kit);
           }
-          setCatalog({ kits, warnings });
+          setCatalog({ kits, warnings: result.warnings });
         } catch (failure) {
           if (!active) return;
           // Discovery failed: the saved kits seeded above remain the catalog.
@@ -152,12 +143,12 @@ export function useCreateFlow({
   const compatible = agent ? kits.filter((kit) => isCompatibleMixin(kit, agent)) : [];
   const matchingMixins = compatible.filter(
     (kit) =>
-      (!providerFilter || kit.provider_id === providerFilter) &&
+      (!providerFilter || kit.providerId === providerFilter) &&
       `${kit.name} ${kit.description} ${kit.source}`
         .toLowerCase()
         .includes(mixinSearch.trim().toLowerCase()),
   );
-  const mixinGroups = [...new Set(matchingMixins.map((kit) => kit.provider_id))];
+  const mixinGroups = [...new Set(matchingMixins.map((kit) => kit.providerId))];
   const agents = kits.filter(
     (kit) =>
       kit.kind !== "mixin" &&
@@ -176,7 +167,7 @@ export function useCreateFlow({
         agent,
         mixins,
         arguments: resolvedArguments(selectedKits, values),
-        ...(savePath.trim() ? { save_path: savePath.trim() } : {}),
+        ...(savePath.trim() ? { savePath: savePath.trim() } : {}),
       }
     : null;
   const updateRequest: UpdateTemplateRequest | null =
@@ -201,29 +192,6 @@ export function useCreateFlow({
     setStep(next);
   };
 
-  // Shared verification of a discovery result: drop kits without usable
-  // metadata, report them, and keep the rest as the wizard's catalog.
-  const verifiedFrom = (result: Catalog): { kits: KitOption[]; warnings: string[] } => {
-    const seen = new Set<string>();
-    const verified = result.kits.filter((kit) => {
-      if (!hasKitMetadata(kit) || seen.has(kit.id)) return false;
-      seen.add(kit.id);
-      return true;
-    });
-    const skipped = result.kits.length - verified.length;
-    return {
-      kits: verified,
-      warnings: [
-        ...result.warnings,
-        ...(skipped
-          ? [
-              `${skipped} entries with incomplete, unsupported, or duplicate kit metadata were excluded.`,
-            ]
-          : []),
-      ],
-    };
-  };
-
   // Discovery is a new snapshot. Keep selections whose kits are still in the
   // catalog (matched by source); the rest cannot carry stale source
   // references and are dropped. Kit ids embed the source, so a refreshed
@@ -232,11 +200,7 @@ export function useCreateFlow({
   const mergeSelections = (nextKits: KitOption[]) => {
     const matchBySource = (kit: KitOption) => nextKits.find((fresh) => fresh.source === kit.source);
     setAgent((previous) => (previous ? (matchBySource(previous) ?? null) : null));
-    setMixins((previous) =>
-      previous
-        .map((mixin) => matchBySource(mixin))
-        .filter((mixin): mixin is KitOption => mixin !== null),
-    );
+    setMixins((previous) => previous.map(matchBySource).filter((mixin) => mixin !== undefined));
     setValues((previous) => {
       const previousKits = [...(agent ? [agent] : []), ...mixins];
       if (!previousKits.length) return previous;
@@ -251,8 +215,6 @@ export function useCreateFlow({
   };
 
   const discover = async (refresh = false) => {
-    // Provider edits are persisted by saveProviders below, so unsaved changes
-    // do not need to block discovery.
     if (lock.current || !providers) return;
     lock.current = true;
     setBusy("discover");
@@ -262,9 +224,8 @@ export function useCreateFlow({
       const persistedProviders = await saveProviders(providers);
       const result = await discoverKits(persistedProviders, refresh);
       if (!mounted.current) return;
-      const { kits, warnings } = verifiedFrom(result);
-      setCatalog({ kits, warnings });
-      mergeSelections(kits);
+      setCatalog(result);
+      mergeSelections(result.kits);
       setProviderFilter("");
       setStep(1);
     } catch (failure) {
@@ -375,7 +336,9 @@ export function useCreateFlow({
       await navigator.clipboard.writeText(saved.content);
       setCopyNotice("YAML copied to clipboard.");
     } catch (failure) {
-      setCopyNotice(`Couldn’t copy YAML. Select the preview to copy it manually. ${String(failure)}`);
+      setCopyNotice(
+        `Couldn’t copy YAML. Select the preview to copy it manually. ${String(failure)}`,
+      );
     }
   };
 

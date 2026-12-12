@@ -1,0 +1,47 @@
+# Connect
+
+Connect takes a running sandbox and helps the user work inside it: open a shell in the computer's native terminal, or connect an editor to the sandbox over SSH.
+
+It is opened from the dashboard — the row's **Open** button or **Open sandbox** in the detail pane — and its header names the sandbox. The dialog is only offered for running sandboxes; a stopped sandbox must be started from the dashboard first.
+
+## Terminal
+
+- The default method opens the computer's terminal with an interactive Bash session in the sandbox. This uses the `sbx` CLI directly, so it does not require SSH setup.
+- Sandy launches the platform's terminal application (macOS Terminal, Windows Terminal or PowerShell, or a Linux terminal emulator) and reports a failure inline if no supported terminal can be opened. The sandbox stays untouched.
+- The button is disabled while the sandbox is not running or while a terminal is being opened. Closing the dialog is blocked during that operation.
+- Success is announced in the dialog; the new terminal is a separate window that stays open independently of Sandy.
+
+## SSH with an editor
+
+The dialog also offers guided setup for **OpenCode Desktop** and **VS Code**. Both use the sandbox's managed SSH alias rather than a network address and port.
+
+- The SSH host is `<sandbox-name>.sbx` with user `_default_user_`. The user placeholder lets the image choose its own user rather than the host account.
+- The command is `ssh <sandbox-name>.sbx`. SSH is proxied through the Docker Sandboxes daemon's local socket or named pipe, not TCP port 22.
+- The alias depends on SSH client configuration produced by `sbx setup ssh`. Setup runs this automatically after sign-in; if it failed there, the user can run that command later.
+- The dialog shows the exact host in the editor instructions and offers a copy button for the SSH command.
+- Connection information is read when the dialog opens. A read failure shows an error with a retry, and the instructions fall back to the same `<name>.sbx` host.
+
+Editor instructions are intentionally static and short:
+
+- **OpenCode Desktop**: open Settings → Server → Add SSH Server and enter the host.
+- **VS Code**: install Remote – SSH, use the remote connection button, choose **Connect to Host…**, and enter the host. The workspace folder is then chosen from inside the sandbox.
+
+An SSH connection may resume a stopped sandbox by itself, but the dialog still explains that the sandbox is not running and points back to **Start**; it does not silently start a sandbox the user did not ask to run.
+
+## Feedback and closing
+
+- Copy actions and terminal-launch outcomes appear in one live region, with errors announced assertively.
+- **Done**, the close button, Escape, and a click outside the dialog close it when no operation is in flight.
+- A failed terminal launch keeps the dialog open so the error can be read and the action retried.
+
+## Dependencies
+
+- The sandbox command service for connection information and opening the terminal.
+- The dashboard, which selects the sandbox and owns the dialog.
+- Setup, which configures SSH access automatically after sign-in.
+
+## Testing notes
+
+- The accessibility suite scans the connect dialog with a running sandbox fixture.
+- Fixture tests should cover: terminal success, terminal launch failure, connection-info loading and failure with retry, copy success and failure, and the non-running banner with a disabled terminal button.
+- Rust tests cover the managed SSH alias, the image-chosen user, no port, and the terminal launcher's argument handling. Platform terminal discovery and AppleScript/PowerShell escaping need platform-specific smoke tests.

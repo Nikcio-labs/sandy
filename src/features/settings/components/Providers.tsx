@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { Provider } from "../../../lib/catalog";
-import { getProviders, saveProviders } from "../../../lib/catalog";
+import type { Provider } from "../../../domain/catalog";
+import { getProviders, saveProviders } from "../../../domain/catalog";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { normalizeRepository, repositoryIsValid } from "../providerRepository";
 import { ProviderEditor } from "./ProviderEditor";
@@ -21,7 +21,6 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   const [notice, setNotice] = useState("");
   const [reload, setReload] = useState(0);
   const callbacks = useRef({ onChange, onDirtyChange });
-  callbacks.current = { onChange, onDirtyChange };
   const lock = useRef(false);
   const id = useId();
   const dirty = providers !== null && JSON.stringify(providers) !== saved;
@@ -32,9 +31,11 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
     ) ?? false;
 
   useEffect(() => {
+    callbacks.current = { onChange, onDirtyChange };
+  }, [onChange, onDirtyChange]);
+
+  useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
     getProviders()
       .then((result) => {
         if (!active) return;
@@ -56,6 +57,12 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   useEffect(() => {
     callbacks.current.onDirtyChange?.(loading || providers === null || dirty || incomplete);
   }, [dirty, loading, providers, incomplete]);
+
+  const retry = () => {
+    setLoading(true);
+    setError(null);
+    setReload((value) => value + 1);
+  };
 
   const update = (next: Provider[]) => {
     setProviders(next);
@@ -129,14 +136,14 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
         <ErrorBanner
           title="Provider configuration needs attention."
           actionLabel={providers === null ? "Try again" : undefined}
-          onAction={providers === null ? () => setReload((value) => value + 1) : undefined}
+          onAction={providers === null ? retry : undefined}
           disabled={loading}
         >
           <p>{error}</p>
         </ErrorBanner>
       )}
       {providers !== null && !loading && (
-        <form onSubmit={save}>
+        <form onSubmit={(event) => void save(event)}>
           <fieldset className="catalog-unframed" disabled={disabled || saving}>
             <legend className="sr-only">Provider configuration</legend>
             {providers.map((provider) => (

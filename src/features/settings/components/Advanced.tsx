@@ -1,29 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { openPath } from "@tauri-apps/plugin-opener";
-import { clearDebugLog, readDebugLog, debugLogDir, type DebugLogEntry } from "../../../lib/catalog";
+import { openPath } from "../../../common/platform";
+import { clearDebugLog, readDebugLog, debugLogDir, parseLog } from "../../../domain/diagnostics";
 import { copyText } from "../../../common/lib/clipboard";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Icon from "../../../common/components/Icon";
 import "./Advanced.css";
 
 type LevelFilter = "all" | "errors";
-
-function parseEntry(line: string): DebugLogEntry | null {
-  if (!line.trim()) return null;
-  try {
-    const value = JSON.parse(line) as DebugLogEntry;
-    if (
-      typeof value.timestamp === "string" &&
-      typeof value.summary === "string" &&
-      typeof value.kind === "string"
-    ) {
-      return value;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
 
 function formatTimestamp(timestamp: string): string {
   const date = new Date(timestamp);
@@ -58,10 +41,7 @@ export default function Advanced() {
   const [copiedDir, setCopiedDir] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    setShowAll(false);
+  const load = useCallback(async () => {
     try {
       setLog(await readDebugLog());
     } catch (failure) {
@@ -71,18 +51,18 @@ export default function Advanced() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setShowAll(false);
+    await load();
+  }, [load]);
 
-  const entries = useMemo(
-    () =>
-      (log ?? "")
-        .split("\n")
-        .map(parseEntry)
-        .filter((entry): entry is DebugLogEntry => entry !== null),
-    [log],
-  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const entries = useMemo(() => parseLog(log ?? ""), [log]);
   const visible = useMemo(
     () => (filter === "errors" ? entries.filter((entry) => entry.outcome === "error") : entries),
     [entries, filter],

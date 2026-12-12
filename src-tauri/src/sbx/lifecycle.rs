@@ -1,6 +1,7 @@
 //! Sandbox lifecycle operations: start/stop/restart/remove, SSH connection
 //! info, and the shared sandbox-name validation.
 
+use sandy_external::sbx::commands;
 use serde::Serialize;
 
 use super::cli::run_capture;
@@ -37,12 +38,14 @@ pub fn start_sandbox(name: &str) -> Result<String, String> {
     if !list_sandboxes()?.iter().any(|s| s.name == name) {
         return Err(format!("Local sandbox {name} does not exist"));
     }
-    run_capture(&["run", "--detach", "--name", name])
+    let command = commands::sandbox_start(name);
+    run_capture(&command.arg_refs())
 }
 
 pub fn stop_sandbox(name: &str) -> Result<String, String> {
     validate_sandbox_name(name)?;
-    run_capture(&["stop", name])
+    let command = commands::sandbox_stop(name);
+    run_capture(&command.arg_refs())
 }
 
 pub fn restart_sandbox(name: &str) -> Result<String, String> {
@@ -57,7 +60,8 @@ pub fn restart_sandbox(name: &str) -> Result<String, String> {
 /// terminal, and the app's confirm dialog has already asked the user.
 pub fn remove_sandbox(name: &str) -> Result<String, String> {
     validate_sandbox_name(name)?;
-    run_capture(&["rm", "--force", name])
+    let command = commands::sandbox_remove(name);
+    run_capture(&command.arg_refs())
 }
 
 #[derive(Debug, Serialize, Clone)]

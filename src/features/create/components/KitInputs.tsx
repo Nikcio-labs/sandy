@@ -1,6 +1,6 @@
 import { useId } from "react";
-import type { KitArguments, KitOption } from "../../../lib/kit";
-import { argumentValue } from "../../../lib/kit";
+import type { KitArguments, KitOption } from "../kit";
+import { argumentValue } from "../kit";
 
 export function KitInputs({
   kits,
@@ -21,7 +21,9 @@ export function KitInputs({
   return (
     <div className="catalog-kit-inputs">
       <h3>Kit inputs</h3>
-      <p className="help intro">Required inputs are marked. Defaults come from each kit’s metadata.</p>
+      <p className="help intro">
+        Required inputs are marked. Defaults come from each kit’s metadata.
+      </p>
       {configurable.map((kit, kitIndex) => (
         <fieldset className="fieldset" key={kit.id} disabled={disabled}>
           <legend className="legend">{kit.name}</legend>
@@ -73,7 +75,8 @@ export function KitInputs({
                     {argument.default !== null && (
                       <>
                         {" "}
-                        Default: <code>{argument.default === "" ? "(empty)" : argument.default}</code>.
+                        Default:{" "}
+                        <code>{argument.default === "" ? "(empty)" : argument.default}</code>.
                       </>
                     )}
                   </span>

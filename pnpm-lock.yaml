@@ -198,18 +198,9 @@ importers:
 
   .:
     dependencies:
-      '@tauri-apps/api':
-        specifier: 2.13.0
-        version: 2.13.0
-      '@tauri-apps/plugin-opener':
-        specifier: 2.7.3
-        version: 2.7.3
-      '@tauri-apps/plugin-process':
-        specifier: 2.4.0
-        version: 2.4.0
-      '@tauri-apps/plugin-updater':
-        specifier: 2.14.1
-        version: 2.14.1
+      '@sandy/external':
+        specifier: workspace:*
+        version: link:packages/external
       dompurify:
         specifier: 3.5.1
         version: 3.5.1
@@ -253,6 +244,21 @@ importers:
       vite-plus:
         specifier: 'catalog:'
         version: 1.9.0(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(playwright@1.65.2)(typescript@7.0.2)
+
+  packages/external:
+    dependencies:
+      '@tauri-apps/api':
+        specifier: 2.13.0
+        version: 2.13.0
+      '@tauri-apps/plugin-opener':
+        specifier: 2.7.3
+        version: 2.7.3
+      '@tauri-apps/plugin-process':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@tauri-apps/plugin-updater':
+        specifier: 2.14.1
+        version: 2.14.1
 
 packages:
 

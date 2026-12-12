@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
-import type { Provider } from "../../../lib/catalog";
-import { providerVersions } from "../../../lib/catalog";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { Provider } from "../../../domain/catalog";
+import { providerVersions } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import { normalizeRepository, repositoryIsValid } from "../providerRepository";
 
@@ -32,15 +32,70 @@ export function ProviderEditor({
   const [manual, setManual] = useState(false);
   const repositoryKey = `github:${normalizeRepository(provider.repository)}`;
   const currentKey = useRef(repositoryKey);
-  currentKey.current = repositoryKey;
-  const inFlight = useRef(false);
+  const inFlight = useRef(new Set<string>());
   // Latest values for the async version fetch, without making it a render effect.
   const providerRef = useRef(provider);
-  providerRef.current = provider;
   const onUpdateRef = useRef(onUpdate);
-  onUpdateRef.current = onUpdate;
   const manualRef = useRef(manual);
-  manualRef.current = manual;
+  useEffect(() => {
+    currentKey.current = repositoryKey;
+    onUpdateRef.current = onUpdate;
+    providerRef.current = provider;
+    manualRef.current = manual;
+  }, [repositoryKey, onUpdate, provider, manual]);
+
+  const loadVersions = useCallback(
+    async (refresh = false) => {
+      const key = repositoryKey;
+      if (inFlight.current.has(key)) return;
+      inFlight.current.add(key);
+      setVersions((previous) => ({ ...previous, loading: true, error: null }));
+      try {
+        const current = providerRef.current;
+        const result = await providerVersions(
+          {
+            ...current,
+            repository: normalizeRepository(current.repository),
+          },
+          refresh,
+        );
+        const values = [
+          ...new Set(result.filter((value) => typeof value === "string" && value.trim())),
+        ];
+        const next: VersionState = {
+          values,
+          loading: false,
+          error: values.length
+            ? null
+            : "No versions were returned. Enter a reference manually or try again.",
+          fetchedAt: new Date().toLocaleTimeString(),
+        };
+        cache.current.set(key, next);
+        if (currentKey.current === key) {
+          setVersions(next);
+          if (!values.length) setManual(true);
+          // With nothing chosen yet, default to the newest release. Discovery
+          // treats an empty reference as "latest", so only fill a concrete
+          // selection while the user has not started typing a manual reference.
+          if (values.length && !manualRef.current && !providerRef.current.reference.trim()) {
+            onUpdateRef.current({ ...providerRef.current, reference: values[0] });
+          }
+        }
+      } catch (failure) {
+        if (currentKey.current === key) {
+          setVersions((previous) => ({
+            ...previous,
+            loading: false,
+            error: String(failure),
+          }));
+          setManual(true);
+        }
+      } finally {
+        inFlight.current.delete(key);
+      }
+    },
+    [repositoryKey],
+  );
 
   useEffect(() => {
     setVersions(
@@ -53,65 +108,16 @@ export function ProviderEditor({
     setManual(false);
     // Auto-fetch the version list for enabled, valid providers with no chosen
     // reference so the latest release can be selected without extra clicks.
+    const latest = providerRef.current;
     if (
       !disabled &&
-      provider.enabled &&
-      repositoryIsValid(provider.repository) &&
-      !provider.reference.trim() &&
-      !inFlight.current
+      latest.enabled &&
+      repositoryIsValid(latest.repository) &&
+      !latest.reference.trim()
     ) {
       void loadVersions();
     }
-  }, [repositoryKey, provider.id, disabled]);
-
-  const loadVersions = async (refresh = false) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    const key = repositoryKey;
-    setVersions((previous) => ({ ...previous, loading: true, error: null }));
-    try {
-      const result = await providerVersions(
-        {
-          ...provider,
-          repository: normalizeRepository(provider.repository),
-        },
-        refresh,
-      );
-      const values = [
-        ...new Set(result.filter((value) => typeof value === "string" && value.trim())),
-      ];
-      const next: VersionState = {
-        values,
-        loading: false,
-        error: values.length
-          ? null
-          : "No versions were returned. Enter a reference manually or try again.",
-        fetchedAt: new Date().toLocaleTimeString(),
-      };
-      cache.current.set(key, next);
-      if (currentKey.current === key) {
-        setVersions(next);
-        if (!values.length) setManual(true);
-        // With nothing chosen yet, default to the newest release. Discovery
-        // treats an empty reference as "latest", so only fill a concrete
-        // selection while the user has not started typing a manual reference.
-        if (values.length && !manualRef.current && !providerRef.current.reference.trim()) {
-          onUpdateRef.current({ ...providerRef.current, reference: values[0] });
-        }
-      }
-    } catch (failure) {
-      if (currentKey.current === key) {
-        setVersions((previous) => ({
-          ...previous,
-          loading: false,
-          error: String(failure),
-        }));
-        setManual(true);
-      }
-    } finally {
-      inFlight.current = false;
-    }
-  };
+  }, [repositoryKey, provider.id, disabled, loadVersions]);
 
   const hasCurrentReference = versions.values.includes(provider.reference);
 
@@ -193,11 +199,7 @@ export function ProviderEditor({
             disabled={versions.loading || !repositoryIsValid(provider.repository)}
             onClick={() => void loadVersions(true)}
           >
-            {versions.loading ? (
-              <span className="spinner" />
-            ) : (
-              <Icon name="refresh" size={16} />
-            )}
+            {versions.loading ? <span className="spinner" /> : <Icon name="refresh" size={16} />}
             {versions.loading
               ? "Fetching versions…"
               : versions.fetchedAt
@@ -205,7 +207,11 @@ export function ProviderEditor({
                 : "Fetch versions"}
           </button>
           <label className="check">
-            <input type="checkbox" checked={manual} onChange={(event) => setManual(event.target.checked)} />
+            <input
+              type="checkbox"
+              checked={manual}
+              onChange={(event) => setManual(event.target.checked)}
+            />
             Enter reference manually
           </label>
         </div>
@@ -236,10 +242,7 @@ export function ProviderEditor({
       {versions.error && (
         <div className="inline-error" role="alert">
           <strong>Couldn’t load remote versions.</strong> {versions.error}
-          <span>
-            {" "}
-            Your selected reference is kept. You can enter one manually or fetch again.
-          </span>
+          <span> Your selected reference is kept. You can enter one manually or fetch again.</span>
         </div>
       )}
     </fieldset>

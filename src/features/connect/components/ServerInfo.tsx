@@ -1,4 +1,4 @@
-import type { ConnectionInfo } from "../../../lib/sandbox";
+import type { ConnectionInfo } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 

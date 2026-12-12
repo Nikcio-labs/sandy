@@ -6,8 +6,39 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig({
   fmt: {},
   lint: {
-    jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
-    rules: { "vite-plus/prefer-vite-plus-imports": "error" },
+    plugins: ["typescript", "unicorn", "oxc", "react", "import"],
+    jsPlugins: [
+      { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
+      { name: "sandy", specifier: "./scripts/boundaries.mjs" },
+    ],
+    categories: { correctness: "error" },
+    rules: {
+      "vite-plus/prefer-vite-plus-imports": "error",
+      "sandy/boundaries": "error",
+      "import/no-cycle": "error",
+      "react/rules-of-hooks": "error",
+      "react/exhaustive-deps": "error",
+      // The compiler rule also flags state updates after an awaited IPC call.
+      "react/set-state-in-effect": "off",
+      "typescript/no-explicit-any": "error",
+      "typescript/no-floating-promises": "error",
+      "typescript/no-misused-promises": "error",
+      "typescript/no-require-imports": "error",
+      "typescript/no-unsafe-assignment": "error",
+      "typescript/no-unsafe-member-access": "error",
+      "typescript/no-unsafe-call": "error",
+      "typescript/no-unsafe-return": "error",
+      "typescript/no-unsafe-argument": "error",
+      "typescript/switch-exhaustiveness-check": "error",
+    },
+    overrides: [
+      {
+        files: ["src/**/*.{ts,tsx}"],
+        rules: {
+          "no-restricted-globals": ["error", "fetch", "XMLHttpRequest", "WebSocket"],
+        },
+      },
+    ],
     options: { typeAware: true, typeCheck: true },
   },
   test: {

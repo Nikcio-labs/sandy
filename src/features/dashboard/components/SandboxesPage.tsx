@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { SandboxInfo, SetupStatus } from "../../../lib/sandbox";
+import type { SandboxInfo, SetupStatus } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ToastHost } from "../../../common/components/Toast";
 import { SandboxList } from "./SandboxList";
@@ -8,8 +8,8 @@ import { RemoveSandboxDialog } from "./RemoveSandboxDialog";
 import type { ActionSource } from "../sandboxActions";
 import { stateKind } from "../../../common/lib/sandboxState";
 import { useSandboxDashboard } from "../hooks/useSandboxDashboard";
-import { openSetupWindow } from "../../../lib/sandbox";
-import ConnectDialog from "../../connect/components/ConnectDialog";
+import { openSetupWindow } from "../../../domain/sandbox";
+import { ConnectDialog } from "../../connect";
 import { PageHead } from "../../../common/components/PageHead";
 
 export interface SandboxesPageProps {
@@ -28,11 +28,13 @@ export default function SandboxesPage({
   onCreate,
   onCount,
 }: SandboxesPageProps) {
-  const [selected, setSelected] = useState<string | null>(null);
+  // undefined means no choice has been made yet; null is a deliberate
+  // deselect and must survive polling refreshes.
+  const [selected, setSelected] = useState<string | null | undefined>(undefined);
   const [connecting, setConnecting] = useState<SandboxInfo | null>(null);
   const [removing, setRemoving] = useState<SandboxInfo | null>(null);
   const [search, setSearch] = useState("");
-  const installed = !!status?.sbx_installed;
+  const installed = !!status?.sbxInstalled;
   const {
     sandboxes,
     error,
@@ -49,12 +51,15 @@ export default function SandboxesPage({
     // Keep the selection on a sandbox that still exists after a refresh, but
     // only while no explicit user choice (or a deliberate deselect) is in
     // force; polling must not reopen the inspector after "Close".
-    setSelected((current) =>
-      (sandboxes ?? []).some((item) => item.name === current)
-        ? current
-        : (sandboxes?.[0]?.name ?? null),
-    );
-  }, [sandboxes !== null]);
+    if (sandboxes === null) return;
+    setSelected((current) => {
+      if (current === null) return null;
+      if (current !== undefined && sandboxes.some((item) => item.name === current)) {
+        return current;
+      }
+      return sandboxes[0]?.name ?? null;
+    });
+  }, [sandboxes]);
 
   // A launch handed off from another page selects the new sandbox as soon as
   // the list confirms it exists — never assume state the CLI has not reported.
@@ -100,8 +105,7 @@ export default function SandboxesPage({
   const detailPending = detail ? pending.get(detail.name) : undefined;
   const detailRunning = detail !== null && stateKind(detail.state) === "running";
   const needsSetup =
-    status !== null &&
-    [status.sbx_installed, status.signed_in].some((value) => value === false);
+    status !== null && [status.sbxInstalled, status.signedIn].some((value) => value === false);
 
   const running = all.filter((sandbox) => stateKind(sandbox.state) === "running").length;
   const stopped = all.filter((sandbox) => stateKind(sandbox.state) === "stopped").length;
@@ -148,7 +152,7 @@ export default function SandboxesPage({
             error={error}
             refreshing={refreshing}
             installed={installed}
-            selected={selected}
+            selected={selected ?? null}
             pending={pending}
             search={search}
             onSearch={setSearch}
