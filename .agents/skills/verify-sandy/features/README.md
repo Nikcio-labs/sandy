@@ -82,4 +82,4 @@ Keep implementation details out of the map. Name only user paths, stable roles a
 - [Connect](./connect.md) covers opening a terminal, editor SSH instructions, connection information, and dialog close rules.
 - [Templates](./templates.md) covers browsing, launching (new and resume), editing, deleting, warnings, and list errors.
 - [Settings](./settings.md) covers kit providers, secrets, sandbox settings, the diagnostic log, and setup-check notices.
-- [Updates](./updates.md) covers the update offer, sanitized release notes, download/install/restart, and check failures.
+- [Updates](./updates.md) covers the rail shortcut, the update offer, sanitized release notes, download/install/restart, and check failures.

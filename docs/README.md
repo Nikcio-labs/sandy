@@ -20,7 +20,7 @@ Sandy is organized into feature slices. Each feature owns its components, hooks,
 | [Connect](features/connect.md) | Opening a sandbox in a terminal, or connecting an editor over SSH. |
 | [Templates](features/templates.md) | Saved environment templates: browsing, launching, editing, warnings, and deletion. |
 | [Settings](features/settings.md) | Kit providers, secrets, sandbox settings, and the diagnostic log. |
-| [Updates](features/updates.md) | Update checks, download and install flow, restart, and the rail's update marker. |
+| [Updates](features/updates.md) | Update checks, download and install flow, restart, and the rail's update shortcut. |
 
 ## Invariants shared by all features
 
