@@ -806,3 +806,82 @@ fn local_provider_rejects_relative_paths_and_warns_on_missing_folder() {
     assert!(catalog.kits.iter().any(|kit| kit.provider_id == "builtin"));
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn descriptor_accepts_every_argument_name_sbx_accepts() {
+    // `sbx kit validate` accepts these, including names that are also
+    // Object.prototype members, so discovery must not exclude such kits.
+    let descriptor = Descriptor::parse(
+        "schemaVersion: '2'\nkind: mixin\nname: names\nargs:\n  constructor: {}\n  __proto__: {}\n  toString: {}\n  API_KEY: {}\n  _private: {}\n  region2: {}\n  api-key: {}\n  two--hyphens: {}\n",
+    )
+    .unwrap();
+    let kit = option_from_descriptor(&descriptor, "source", "provider", "fallback", None).unwrap();
+    let names: Vec<&str> = kit
+        .arguments
+        .iter()
+        .map(|argument| argument.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "API_KEY",
+            "__proto__",
+            "_private",
+            "api-key",
+            "constructor",
+            "region2",
+            "toString",
+            "two--hyphens"
+        ]
+    );
+}
+
+#[test]
+fn descriptor_rejects_argument_names_outside_the_schema_v2_grammar() {
+    // `sbx kit validate` reports each of these as an invalid argument name, so
+    // a discovered kit using one would fail at launch.
+    for name in ["", "1abc", "-abc", "a.b", "api key", "api:key", "naïve"] {
+        let descriptor = Descriptor::parse(&format!(
+            "schemaVersion: '2'\nkind: mixin\nname: bad\nargs:\n  \"{name}\": {{}}\n"
+        ))
+        .unwrap();
+        let error = option_from_descriptor(&descriptor, "source", "provider", "fallback", None)
+            .expect_err("argument name outside the sbx grammar must be refused");
+        assert!(error.contains("argument name"), "{name}: {error}");
+    }
+}
+
+#[test]
+fn one_kit_with_an_invalid_argument_name_does_not_hide_the_catalog() {
+    let (github, worker) = fixture(vec![
+        ("/repos/team/kits/commits/v1.0", r#"{"sha":"abc123"}"#),
+        (
+            "/repos/team/kits/git/trees/abc123?recursive=1",
+            r#"{"tree":[{"type":"blob","path":"bad/spec.yaml"},{"type":"blob","path":"good/spec.yaml"}]}"#,
+        ),
+        (
+            "/team/kits/abc123/bad/spec.yaml",
+            "schemaVersion: '2'\nkind: mixin\nname: bad\nargs:\n  \"a.b\": {required: true}\n",
+        ),
+        (
+            "/team/kits/abc123/good/spec.yaml",
+            "schemaVersion: '2'\nkind: mixin\nname: good\nargs:\n  api-key: {required: true}\n",
+        ),
+    ]);
+    let provider = Provider {
+        id: "provider".into(),
+        label: "Test".into(),
+        kind: "github".into(),
+        repository: "team/kits".into(),
+        reference: "v1.0".into(),
+        enabled: true,
+    };
+    let catalog = discover_with(&github, &[provider]).unwrap();
+    assert_eq!(catalog.kits.len(), 1, "{:?}", catalog.warnings);
+    assert_eq!(catalog.kits[0].name, "good");
+    assert_eq!(catalog.kits[0].arguments[0].name, "api-key");
+    assert_eq!(catalog.warnings.len(), 1, "{:?}", catalog.warnings);
+    assert!(catalog.warnings[0].contains("bad/spec.yaml"));
+    assert!(catalog.warnings[0].contains("a.b"));
+    worker.join().unwrap();
+}
