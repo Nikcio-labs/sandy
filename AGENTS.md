@@ -14,9 +14,17 @@ Work in a git worktree placed under `.worktrees/`, and keep the base directory c
 
 ## Documentation
 
-Use based on your task:
-
+- Start with the [feature index](docs/README.md) and [architecture](docs/architecture.md). Read the relevant guides before changing behavior.
+- Every `src/features/<name>/` needs a public `index.ts` and a matching `docs/features/<name>.md` linked from `docs/README.md`. Create, rename, or remove all three together. A change to an existing feature must update its guide in the same PR whenever behavior, dependencies, constraints, or verification steps change. Document backend-only changes in the affected guides too.
+- Describe what users can do, edge cases and failures, which data is authoritative, dependencies, and how to verify the behavior. Document intended behavior, not a change log or a file inventory. Keep the installation README approachable for non-technical users.
+- Run `pnpm lint`, `pnpm build`, and `pnpm test`. For Rust changes also run the workspace checks in [docs/README.md](docs/README.md).
 - [Commit Messages](agent-guidance/commit-messages.md) defines the Conventional Commits style and types. Read when writing commit messages.
+
+## Module boundaries
+
+- Keep a feature's initialization, components, hooks, local styles, and workflow in its slice. Compose features through their public exports; use callbacks for handoffs. Shared code must not import a feature.
+- Keep clients, provider command syntax, and third-party wire types in `packages/external` (desktop SDK) or `src-tauri/external` (native clients). External code must not depend on app code. Map payloads to Sandy-owned models at the boundary, and test the mapping with representative provider data. Do not spread raw payloads into the UI.
+- Add native handlers under `src-tauri/src/commands/` and register them in `commands/mod.rs`. Keep business decisions out of handlers and adapters.
 
 ## Code comments
 

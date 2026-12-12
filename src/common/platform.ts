@@ -1,0 +1,55 @@
+import * as desktop from "@sandy/external/desktop";
+
+export const getVersion = () => desktop.getVersion();
+export const openPath = (path: string) => desktop.openPath(path);
+export const openUrl = (url: string) => desktop.openUrl(url);
+export const relaunch = () => desktop.relaunch();
+export const emit = (event: string) => desktop.emit(event);
+export const listen = (event: string, handler: () => void) => desktop.listen(event, handler);
+
+export function getCurrentWindow() {
+  const window = desktop.getCurrentWindow();
+  return {
+    label: window.label,
+    show: () => window.show(),
+    hide: () => window.hide(),
+    close: () => window.close(),
+    minimize: () => window.minimize(),
+    toggleMaximize: () => window.toggleMaximize(),
+    onFocusChanged: (handler: (event: { payload: boolean }) => void) =>
+      window.onFocusChanged(({ payload }) => handler({ payload })),
+  };
+}
+
+export const Window = {
+  async getByLabel(label: string) {
+    const window = await desktop.Window.getByLabel(label);
+    return window && { close: () => window.close() };
+  },
+};
+
+export type DownloadProgress =
+  | { phase: "started"; total: number | null }
+  | { phase: "progress"; bytes: number }
+  | { phase: "installing" };
+
+export async function check(options: { timeout: number }) {
+  const update = await desktop.check(options);
+  if (!update) return null;
+  return {
+    version: update.version,
+    notes: update.body ?? null,
+    downloadAndInstall(onProgress: (progress: DownloadProgress) => void) {
+      return update.downloadAndInstall((event) => {
+        switch (event.event) {
+          case "Started":
+            return onProgress({ phase: "started", total: event.data.contentLength ?? null });
+          case "Progress":
+            return onProgress({ phase: "progress", bytes: event.data.chunkLength });
+          case "Finished":
+            return onProgress({ phase: "installing" });
+        }
+      });
+    },
+  };
+}

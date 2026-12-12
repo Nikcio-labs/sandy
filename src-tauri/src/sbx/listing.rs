@@ -1,5 +1,6 @@
 //! `SandboxInfo` and parsing of `sbx ls --json` output (JSON only).
 
+use sandy_external::sbx::{commands, wire};
 use serde::Serialize;
 
 use super::cli::run_capture;
@@ -12,12 +13,24 @@ pub struct SandboxInfo {
     pub workspace: String,
 }
 
+impl From<wire::SandboxEntry> for SandboxInfo {
+    fn from(entry: wire::SandboxEntry) -> Self {
+        Self {
+            name: entry.name,
+            state: entry.status.unwrap_or_default(),
+            agent: entry.agent.unwrap_or_default(),
+            workspace: entry.workspaces.unwrap_or_default().join(", "),
+        }
+    }
+}
+
 /// List local sandboxes from `sbx ls --json` (stable, machine-readable).
 /// JSON-only: a human-table fallback would guess at CLI table layouts that
 /// can change between versions, so an unreadable report is an explicit
 /// error pointing at an upgrade instead of a silent misclassification.
 pub fn list_sandboxes() -> Result<Vec<SandboxInfo>, String> {
-    let out = run_capture(&["ls", "--json"])?;
+    let command = commands::list_sandboxes();
+    let out = run_capture(&command.arg_refs())?;
     // Tolerate individual bad entries instead of discarding the whole
     // payload: parse as raw values, keep the ones that deserialize.
     let values: Vec<serde_json::Value> = serde_json::from_str(&out)
@@ -25,13 +38,8 @@ pub fn list_sandboxes() -> Result<Vec<SandboxInfo>, String> {
     let total = values.len();
     let rows: Vec<SandboxInfo> = values
         .into_iter()
-        .filter_map(|v| serde_json::from_value::<SandboxJson>(v).ok())
-        .map(|s| SandboxInfo {
-            name: s.name,
-            state: s.status.unwrap_or_default(),
-            agent: s.agent.unwrap_or_default(),
-            workspace: s.workspaces.unwrap_or_default().join(", "),
-        })
+        .filter_map(|value| serde_json::from_value::<wire::SandboxEntry>(value).ok())
+        .map(SandboxInfo::from)
         .collect();
     // A non-empty payload where nothing deserializes means the CLI renamed
     // its fields, not that there are no sandboxes: reporting an empty list
@@ -45,15 +53,39 @@ pub fn list_sandboxes() -> Result<Vec<SandboxInfo>, String> {
     Ok(rows)
 }
 
-/// Schema of `sbx ls --json` entries. Unknown fields are ignored; optional
-/// fields degrade to empty so a schema addition never breaks the UI.
-#[derive(Debug, serde::Deserialize)]
-struct SandboxJson {
-    name: String,
-    #[serde(default)]
-    agent: Option<String>,
-    #[serde(default)]
-    status: Option<String>,
-    #[serde(default)]
-    workspaces: Option<Vec<String>>,
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn map(value: serde_json::Value) -> SandboxInfo {
+        serde_json::from_value::<wire::SandboxEntry>(value)
+            .expect("sandbox fixture")
+            .into()
+    }
+
+    #[test]
+    fn optional_fields_degrade_to_empty_domain_values() {
+        let sandbox = map(json!({"name": "bare"}));
+        assert_eq!(sandbox.name, "bare");
+        assert_eq!(sandbox.state, "");
+        assert_eq!(sandbox.agent, "");
+        assert_eq!(sandbox.workspace, "");
+    }
+
+    #[test]
+    fn wire_values_are_projected_into_the_domain_shape() {
+        let sandbox = map(json!({
+            "name": "multi-ws",
+            "status": "running",
+            "agent": "shell",
+            "workspaces": ["/home/me/first", "/home/me/second"],
+            "future_field": true
+        }));
+        assert_eq!(sandbox.name, "multi-ws");
+        assert_eq!(sandbox.state, "running");
+        assert_eq!(sandbox.agent, "shell");
+        assert_eq!(sandbox.workspace, "/home/me/first, /home/me/second");
+    }
 }

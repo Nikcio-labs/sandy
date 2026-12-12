@@ -1,45 +1,42 @@
-//! GitHub provider discovery: tags, repository trees, and raw kit
-//! descriptors fetched over the public HTTPS APIs.
+//! GitHub provider discovery: resolving the selected commit, then mapping raw
+//! kit descriptors into catalog entries. GitHub transport and wire types live
+//! in `sandy_external::github`; every filtering and mapping decision stays here.
 
 use std::collections::HashSet;
 
-use serde_json::Value;
+use sandy_external::github::{Github, Tag, git_source};
+use sandy_external::kit::{Descriptor, comment_descriptor};
 
-use super::descriptor::{comment_descriptor, option_from_descriptor, schema_version};
-use super::http::Api;
+use super::descriptor::{option_from_descriptor, schema_version};
 use super::store::github_repository;
 use super::types::{Catalog, Provider};
-use super::{METADATA_BATCH, encoded, encoded_path, repository_name};
+use super::{METADATA_BATCH, repository_name};
 
-pub(super) fn discover_github(api: &Api, provider: &Provider) -> Result<Catalog, String> {
+pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Catalog, String> {
     let repository = github_repository(&provider.repository)?;
     let commit = if provider.reference.is_empty() {
-        let tags = api.github_tags(&repository)?;
-        if let Some(sha) = tags.first().and_then(|tag| tag["commit"]["sha"].as_str()) {
+        let tags = github.tags(&repository)?;
+        if let Some(sha) = tags.first().and_then(tag_sha) {
             sha.to_string()
         } else {
-            let metadata = api.json(&format!("{}/repos/{repository}", api.github))?;
-            let branch = metadata["default_branch"]
-                .as_str()
+            let metadata = github.repository(&repository)?;
+            let branch = metadata
+                .default_branch
+                .as_deref()
                 .ok_or("GitHub repository has no default branch")?;
-            github_commit(api, &repository, branch)?
+            github_commit(github, &repository, branch)?
         }
     } else {
         // A manual branch, tag, or commit is independent of tag enumeration.
         // Resolve it directly even when listing tags is unavailable or rate-limited.
-        github_commit(api, &repository, &provider.reference)?
+        github_commit(github, &repository, &provider.reference)?
     };
-    let tree = api.json(&format!(
-        "{}/repos/{repository}/git/trees/{commit}?recursive=1",
-        api.github
-    ))?;
-    let entries = tree["tree"]
-        .as_array()
-        .ok_or("GitHub tree has no entries")?;
+    let tree = github.tree(&repository, &commit)?;
+    let entries = tree.tree.as_deref().ok_or("GitHub tree has no entries")?;
     let mut candidates: Vec<_> = entries
         .iter()
-        .filter(|entry| entry["type"] == "blob")
-        .filter_map(|entry| entry["path"].as_str())
+        .filter(|entry| entry.kind == "blob")
+        .filter_map(|entry| entry.path.as_deref())
         .filter(|path| {
             path.ends_with(".yaml")
                 || path.ends_with(".yml")
@@ -49,7 +46,7 @@ pub(super) fn discover_github(api: &Api, provider: &Provider) -> Result<Catalog,
         .map(String::from)
         .collect();
     let mut catalog = Catalog::default();
-    if tree["truncated"] == true {
+    if tree.truncated {
         catalog.warnings.push(format!(
             "{}: GitHub truncated the repository tree; some kits may be missing",
             provider.label
@@ -68,17 +65,7 @@ pub(super) fn discover_github(api: &Api, provider: &Provider) -> Result<Catalog,
         let results = std::thread::scope(|scope| {
             chunk
                 .iter()
-                .map(|path| {
-                    scope.spawn(move || {
-                        let encoded = path
-                            .split('/')
-                            .map(encoded_path)
-                            .collect::<Vec<_>>()
-                            .join("/");
-                        let url = format!("{}/{repository}/{commit}/{encoded}", api.raw);
-                        (path, api.text(&url))
-                    })
-                })
+                .map(|path| scope.spawn(move || (path, github.file(repository, commit, path))))
                 .collect::<Vec<_>>()
                 .into_iter()
                 .map(|job| {
@@ -99,8 +86,8 @@ pub(super) fn discover_github(api: &Api, provider: &Provider) -> Result<Catalog,
                 }
             };
             let text = comment_descriptor(&text).unwrap_or(text);
-            let value: Value = match serde_yaml_ng::from_str(&text) {
-                Ok(value) => value,
+            let descriptor = match Descriptor::parse(&text) {
+                Ok(descriptor) => descriptor,
                 Err(e) => {
                     if text.contains("schemaVersion:") && text.contains("kind:") {
                         catalog
@@ -110,26 +97,24 @@ pub(super) fn discover_github(api: &Api, provider: &Provider) -> Result<Catalog,
                     continue;
                 }
             };
-            if !matches!(schema_version(&value), Some(2 | 3)) || value["kind"].as_str().is_none() {
+            if !matches!(schema_version(&descriptor), Some(2 | 3)) || descriptor.kind.is_none() {
                 continue;
             }
             // V2's loader only accepts spec.yaml. Other YAML files may be
             // documentation examples rather than loadable directory artifacts.
-            if schema_version(&value) == Some(2) && path.rsplit('/').next() != Some("spec.yaml") {
+            if schema_version(&descriptor) == Some(2)
+                && path.rsplit('/').next() != Some("spec.yaml")
+            {
                 continue;
             }
             let directory = path.rsplit_once('/').map(|(dir, _)| dir).unwrap_or("");
-            let source = format!(
-                "git+https://github.com/{repository}.git#ref={}&dir={}",
-                encoded(commit),
-                encoded(directory)
-            );
+            let source = git_source(repository, commit, directory);
             let fallback = directory
                 .rsplit('/')
                 .next()
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| repository_name(repository).unwrap_or(repository));
-            match option_from_descriptor(&value, &source, &provider.id, fallback) {
+            match option_from_descriptor(&descriptor, &source, &provider.id, fallback) {
                 Ok(kit) if directories.insert(directory.to_string()) => catalog.kits.push(kit),
                 Ok(kit) => {
                     catalog
@@ -146,13 +131,13 @@ pub(super) fn discover_github(api: &Api, provider: &Provider) -> Result<Catalog,
     Ok(catalog)
 }
 
-fn github_commit(api: &Api, repository: &str, reference: &str) -> Result<String, String> {
-    api.json(&format!(
-        "{}/repos/{repository}/commits/{}",
-        api.github,
-        encoded_path(reference)
-    ))?["sha"]
-        .as_str()
-        .map(String::from)
+fn tag_sha(tag: &Tag) -> Option<&str> {
+    tag.commit.as_ref()?.sha.as_deref()
+}
+
+fn github_commit(github: &Github, repository: &str, reference: &str) -> Result<String, String> {
+    github
+        .commit(repository, reference)?
+        .sha
         .ok_or_else(|| "GitHub could not resolve the selected reference to a commit".into())
 }

@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { KitOption } from "../../../lib/catalog";
+import type { KitOption } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
 import { KitDetails } from "./KitDetails";
@@ -40,14 +40,17 @@ export function AgentStep({
         wide
       />
       {([2, 3] as const).map((version) => {
-        const items = agents.filter((kit) => kit.schema_version === version);
+        const items = agents.filter((kit) => kit.schemaVersion === version);
         return (
           items.length > 0 && (
             <fieldset className="catalog-unframed catalog-choice-group" key={version}>
               <legend>{version === 2 ? "Kit v2 agents" : "Kit v3 workloads"}</legend>
               <div className="options">
                 {items.map((kit) => (
-                  <label className={`option ${agent?.id === kit.id ? "selected" : ""}`} key={kit.id}>
+                  <label
+                    className={`option ${agent?.id === kit.id ? "selected" : ""}`}
+                    key={kit.id}
+                  >
                     <input
                       type="radio"
                       name={`${id}-agent`}
@@ -73,7 +76,11 @@ export function AgentStep({
               ? "Try a different search."
               : "Review the discovery notes, then check your enabled providers and references."}
           </p>
-          <button type="button" className="btn" onClick={() => (search ? onSearch("") : onReviewSources())}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => (search ? onSearch("") : onReviewSources())}
+          >
             {search ? "Clear search" : "Review providers"}
           </button>
         </div>

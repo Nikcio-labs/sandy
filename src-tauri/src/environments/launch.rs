@@ -5,16 +5,19 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
-use crate::catalog::{get_providers, github_repository, unique_id};
+use crate::catalog::{get_providers, github_repository};
 use crate::progress::LaunchProgress;
+use crate::storage::unique_id;
 
 use super::LIBRARY;
 use super::library::{read_template, records};
-use super::schema::{Workspace, escape};
 use super::source_policy::allow_source_with;
 use super::validation::{
     canonicalize, ensure_outside, path_string, selected, validate_name, workspace_path,
 };
+use sandy_external::environment::rewrite_yaml;
+use sandy_external::github::source_repository;
+use sandy_external::sbx::commands;
 
 pub fn launch_template(
     root: &Path,
@@ -110,12 +113,7 @@ pub(super) fn launch_with(
     let mut authorized = HashSet::new();
     let mut authorized_any = false;
     for kit in selected(&record.agent, &record.mixins) {
-        if let Some(url) = kit.source.strip_prefix("git+https://github.com/") {
-            let repository = url
-                .split('#')
-                .next()
-                .unwrap_or_default()
-                .trim_end_matches(".git");
+        if let Some(repository) = source_repository(&kit.source) {
             let provider = providers
                 .iter()
                 .find(|p| {
@@ -157,34 +155,13 @@ pub(super) fn launch_with(
     if let Some(workspace) = workspace.as_deref() {
         ensure_outside(&path, workspace)?;
     }
-    // Edit the decoded document so manually added environment settings survive.
-    // Removing workspace launches a mountless sandbox with no host bind mount.
-    let mut document: serde_yaml_ng::Value =
-        serde_yaml_ng::from_str(&saved.content).map_err(|e| e.to_string())?;
-    document["name"] = serde_yaml_ng::Value::String(name.clone());
-    match (&environment.workspace, workspace) {
-        (Some(Workspace::Object { path: _, clone }), Some(workspace)) => {
-            document["workspace"] = serde_yaml_ng::to_value(Workspace::Object {
-                path: escape(&path_string(workspace.as_path())?),
-                clone: *clone,
-            })
-            .map_err(|e| e.to_string())?;
-        }
-        (Some(_), Some(workspace)) => {
-            document["workspace"] =
-                serde_yaml_ng::Value::String(escape(&path_string(workspace.as_path())?));
-        }
-        (Some(_), None) => {
-            document
-                .as_mapping_mut()
-                .ok_or("Environment file is not a mapping")?
-                .remove("workspace");
-        }
-        // A mountless template cannot gain a workspace without re-saving:
-        // mountless is the recorded isolation choice for this launch.
-        (None, _) => {}
-    }
-    let content = serde_yaml_ng::to_string(&document).map_err(|e| e.to_string())?;
+    // A launch override cannot add a host mount to a mountless template.
+    let mount = environment
+        .workspace
+        .and(workspace.as_deref())
+        .map(path_string)
+        .transpose()?;
+    let content = rewrite_yaml(&saved.content, &name, mount.as_deref())?;
     let mut file = std::fs::OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -200,7 +177,7 @@ pub(super) fn launch_with(
         LaunchProgress::Preparing
     });
     let created = runtime
-        .create_streaming(&["env", "create", "--force", "--name", &name, &path], &mut |text| {
+        .create_streaming(&commands::create_environment(&name, &path).arg_refs(), &mut |text| {
             progress(LaunchProgress::Output {
                 line: text.to_string(),
             });

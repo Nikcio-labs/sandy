@@ -16,6 +16,8 @@ Docker Sandboxes are disposable development environments that AI coding agents w
 - **Templates** - save predefined environments and relaunch them later with a different name or workspace.
 - **Setup** - Guided setup process helping you get started.
 
+See the [feature guides](docs/README.md) for details on each part of Sandy.
+
 ## Installing Sandy
 
 Download the installer for your platform from the [releases page](https://github.com/Nikcio-labs/sandy/releases):

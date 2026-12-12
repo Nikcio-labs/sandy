@@ -1,0 +1,2 @@
+# This crate owns process creation; the parent application's restriction stops here.
+disallowed-methods = []

@@ -1,9 +1,9 @@
 //! Sandbox settings: read, set, and unset `sbx` user settings.
 //!
-//! The CLI's `settings ls --json` output is passed through to the frontend
-//! as-is: keys, types, defaults, sources, and restart requirements always
+//! Keys, types, defaults, sources, and restart requirements always
 //! come from the installed CLI, never from a Sandy-maintained key list.
 
+use sandy_external::sbx::{commands, wire};
 use serde::Serialize;
 
 /// One record from `sbx settings ls --json`.
@@ -31,41 +31,38 @@ pub struct SettingRecord {
     pub error: Option<String>,
 }
 
+impl TryFrom<wire::SettingEntry> for SettingRecord {
+    type Error = String;
+
+    fn try_from(entry: wire::SettingEntry) -> Result<Self, String> {
+        let key = entry
+            .key
+            .ok_or_else(|| "setting record without a key".to_string())?;
+        Ok(Self {
+            key,
+            setting_type: entry.setting_type.unwrap_or_else(|| "string".into()),
+            description: entry.description.unwrap_or_default(),
+            default: entry.default,
+            value: entry.value,
+            source: entry.source.unwrap_or_else(|| "default".into()),
+            env_var: entry.env_var,
+            requires_restart: entry.requires_restart,
+            options: entry.options,
+            error: entry.error,
+        })
+    }
+}
+
 pub fn list_settings() -> Result<Vec<SettingRecord>, String> {
-    let out = crate::sbx::run_capture(&["settings", "ls", "--json"])?;
-    let parsed: Vec<serde_json::Value> = serde_json::from_str(&out)
+    let command = commands::settings_list();
+    let out = crate::sbx::run_capture(&command.arg_refs())?;
+    let parsed: Vec<wire::SettingEntry> = serde_json::from_str(&out)
         .map_err(|e| format!("sbx settings ls --json did not return JSON: {e}"))?;
     // Field-by-field mapping (rather than a wholesale deserialize) keeps one
     // unusual record from hiding every other setting.
     let records = parsed
         .into_iter()
-        .map(|entry| {
-            let key = entry
-                .get("key")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| "setting record without a key".to_string())?;
-            let string = |name: &str| entry.get(name).and_then(|v| v.as_str()).map(String::from);
-            Ok(SettingRecord {
-                key: key.to_string(),
-                setting_type: string("type").unwrap_or_else(|| "string".into()),
-                description: string("description").unwrap_or_default(),
-                default: entry.get("default").cloned(),
-                value: entry.get("value").cloned(),
-                source: string("source").unwrap_or_else(|| "default".into()),
-                env_var: string("env_var"),
-                requires_restart: entry.get("requires_restart").and_then(|v| v.as_bool()),
-                options: entry
-                    .get("options")
-                    .and_then(|v| v.as_array())
-                    .map(|array| {
-                        array
-                            .iter()
-                            .filter_map(|v| v.as_str().map(String::from))
-                            .collect()
-                    }),
-                error: string("error"),
-            })
-        })
+        .map(SettingRecord::try_from)
         .collect::<Result<Vec<_>, String>>()?;
     records
         .iter()
@@ -79,25 +76,85 @@ pub fn list_settings() -> Result<Vec<SettingRecord>, String> {
 pub fn set_setting(key: &str, value_json: &str) -> Result<String, String> {
     // One CLI argument per side of the pair: keys and values are passed as
     // arguments, never through a shell.
-    crate::sbx::run_capture(&["settings", "set", key, value_json])
+    let command = commands::settings_set(key, value_json);
+    crate::sbx::run_capture(&command.arg_refs())
 }
 
 pub fn unset_setting(key: &str) -> Result<String, String> {
-    crate::sbx::run_capture(&["settings", "unset", key])
+    let command = commands::settings_unset(key);
+    crate::sbx::run_capture(&command.arg_refs())
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
-    // The test module matches the crate's test lint allowances (see mod.rs).
-    #[allow(clippy::unwrap_used)]
+    use super::SettingRecord;
+    use sandy_external::sbx::wire;
+
+    fn map(value: serde_json::Value) -> Result<SettingRecord, String> {
+        let entry: wire::SettingEntry = serde_json::from_value(value).expect("setting fixture");
+        SettingRecord::try_from(entry)
+    }
+
     #[test]
-    fn set_setting_passes_key_and_value_as_separate_arguments() {
-        // The test asserts through the command builder, not a live CLI.
-        let command =
-            crate::sbx::cli::sbx_command(&["settings", "set", "proxy", "http://p:1"]).unwrap();
+    fn wire_record_maps_into_the_domain_shape() {
+        let record = map(serde_json::json!({
+            "key": "clipboard.imagePaste",
+            "type": "boolean",
+            "description": "Paste images",
+            "default": false,
+            "value": true,
+            "source": "user",
+            "env_var": "SBX_PASTE",
+            "requires_restart": true,
+            "options": ["true", "false"],
+            "error": null
+        }))
+        .expect("valid setting maps");
+        assert_eq!(record.key, "clipboard.imagePaste");
+        assert_eq!(record.setting_type, "boolean");
+        assert_eq!(record.description, "Paste images");
+        assert_eq!(record.default, Some(serde_json::json!(false)));
+        assert_eq!(record.value, Some(serde_json::json!(true)));
+        assert_eq!(record.source, "user");
+        assert_eq!(record.env_var.as_deref(), Some("SBX_PASTE"));
+        assert_eq!(record.requires_restart, Some(true));
+        let ipc = serde_json::to_value(&record).unwrap();
+        assert_eq!(ipc["envVar"], "SBX_PASTE");
+        assert_eq!(ipc["requiresRestart"], true);
         assert_eq!(
-            command.get_args().collect::<Vec<_>>(),
-            ["settings", "set", "proxy", "http://p:1"]
+            record.options,
+            Some(vec!["true".to_string(), "false".to_string()])
+        );
+        assert_eq!(record.error, None);
+    }
+
+    #[test]
+    fn absent_optional_fields_get_the_documented_defaults() {
+        let record = map(serde_json::json!({"key": "proxy"})).expect("minimal setting maps");
+        assert_eq!(record.key, "proxy");
+        assert_eq!(record.setting_type, "string");
+        assert_eq!(record.description, "");
+        assert_eq!(record.default, None);
+        assert_eq!(record.value, None);
+        assert_eq!(record.source, "default");
+        assert_eq!(record.env_var, None);
+        assert_eq!(record.requires_restart, None);
+        assert_eq!(record.options, None);
+        assert_eq!(record.error, None);
+    }
+
+    #[test]
+    fn explicit_null_is_preserved_but_missing_key_is_an_error() {
+        let record =
+            map(serde_json::json!({"key": "proxy", "default": null})).expect("null default maps");
+        assert_eq!(record.default, Some(serde_json::Value::Null));
+
+        assert_eq!(
+            map(serde_json::json!({"value": true}))
+                .err()
+                .expect("missing key fails"),
+            "setting record without a key"
         );
     }
 }

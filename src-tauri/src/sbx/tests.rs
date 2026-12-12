@@ -1,7 +1,7 @@
 // Tests may unwrap/expect freely — a panic is exactly the failure mode we want.
 use std::path::PathBuf;
 
-use crate::sbx::cli::{SSH_SETUP_COMMAND, first_executable, is_sbx_installed, run_capture};
+use crate::sbx::cli::{first_executable, is_sbx_installed, run_capture, setup_ssh};
 use crate::sbx::install::open_installer_terminal;
 use crate::sbx::lifecycle::{
     connection_info, remove_sandbox, restart_sandbox, start_sandbox, stop_sandbox,
@@ -170,8 +170,14 @@ if [ "$2" = ls ] && [ "$3" = --json ]; then
     secrets) printf '%s\n' '{"secrets":[{"scope":"global","type":"service","name":"zeldoc","secret":"(stored)"},{"scope":"boxbox","type":"service","name":"github","secret":"abc1****"}],"custom_secrets":[],"shadowed_services":[],"env_only_count":8}' ;;
     *) printf '%s\n' '{"secrets":[],"custom_secrets":[],"shadowed_services":[],"env_only_count":0}' ;;
     esac
-elif [ "$2" = set ] || [ "$2" = rm ]; then
-    cat > /dev/null
+elif [ "$2" = set ]; then
+    IFS= read -r value
+    if [ "$3" = rejected ]; then
+        printf 'invalid credential: %s\n' "$value" >&2
+        exit 1
+    fi
+    printf 'Stored secret\n'
+elif [ "$2" = rm ]; then
     printf 'Removed secret\n'
 else
     printf '%s\n' 'sbx mock: only secret ls/set/rm are supported' >&2
@@ -263,10 +269,7 @@ fn cli_mock_success_paths() {
     assert_eq!(set_clipboard_image_paste(), Ok(()));
 
     // setup ssh: exit 0, no output.
-    assert_eq!(
-        run_capture(&["setup", SSH_SETUP_COMMAND]),
-        Ok(String::new())
-    );
+    assert_eq!(setup_ssh(), Ok(String::new()));
 
     // login with the mock (whoami exits 0, so "already signed in"
     // reports from the real CLI are treated as success, not failure).
@@ -921,6 +924,9 @@ fn secrets_list_set_and_remove_target_the_right_scope() {
     mock.clear_commands();
     assert!(set_secret("global", "github", "hunter2").is_ok());
     assert_eq!(mock.commands(), "secret set github -f\n");
+    let error = set_secret("global", "rejected", "hunter2").unwrap_err();
+    assert!(error.contains("invalid credential: [redacted]"));
+    assert!(!error.contains("hunter2"));
 
     // Invalid scopes are rejected before a CLI run.
     mock.clear_commands();

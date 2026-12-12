@@ -5,6 +5,7 @@
 //! the CLI reports only masked previews (`"(stored)"`, `"abc1****"`), and
 //! Sandy never reads or logs a stored value.
 
+use sandy_external::sbx::{commands, wire};
 use serde::Serialize;
 
 /// One service secret from `sbx secret ls --json`. `scope` is `global` or a
@@ -27,68 +28,75 @@ pub struct ServiceSecretRecord {
 #[serde(rename_all = "camelCase")]
 pub struct SecretList {
     pub secrets: Vec<ServiceSecretRecord>,
-    pub custom_secrets: Vec<serde_json::Value>,
+    pub custom_secrets: Vec<CustomSecret>,
     pub shadowed_services: Vec<String>,
     pub env_only_count: u32,
 }
 
-pub fn list_secrets() -> Result<SecretList, String> {
-    let out = crate::sbx::run_capture(&["secret", "ls", "--json"])?;
-    let parsed: serde_json::Value = serde_json::from_str(&out)
-        .map_err(|e| format!("sbx secret ls --json did not return JSON: {e}"))?;
-    let secrets = parsed
-        .get("secrets")
-        .and_then(|v| v.as_array())
-        .map(|array| {
-            array
-                .iter()
-                .map(|entry| {
-                    // Field-by-field mapping keeps one malformed record from
-                    // hiding every other secret.
-                    let string = |name: &str| -> Result<String, String> {
-                        entry
-                            .get(name)
-                            .and_then(|v| v.as_str())
-                            .map(String::from)
-                            .ok_or_else(|| format!("secret record without a {name}"))
-                    };
-                    Ok(ServiceSecretRecord {
-                        scope: string("scope")?,
-                        secret_type: string("type")?,
-                        name: string("name")?,
-                        secret: string("secret")?,
-                    })
-                })
-                .collect::<Result<Vec<_>, String>>()
+// Only display metadata crosses IPC. New CLI fields may contain sensitive data.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomSecret {
+    scope: Option<String>,
+    environment_variable: Option<String>,
+    placeholder: Option<String>,
+    targets: Vec<String>,
+}
+
+impl From<wire::CustomSecretEntry> for CustomSecret {
+    fn from(entry: wire::CustomSecretEntry) -> Self {
+        Self {
+            scope: entry.scope,
+            environment_variable: entry.env,
+            placeholder: entry.placeholder,
+            targets: entry.targets,
+        }
+    }
+}
+
+impl TryFrom<wire::SecretEntry> for ServiceSecretRecord {
+    type Error = String;
+
+    fn try_from(entry: wire::SecretEntry) -> Result<Self, String> {
+        let required = |name: &str, value: Option<String>| {
+            value.ok_or_else(|| format!("secret record without a {name}"))
+        };
+        Ok(Self {
+            scope: required("scope", entry.scope)?,
+            secret_type: required("type", entry.secret_type)?,
+            name: required("name", entry.name)?,
+            secret: required("secret", entry.secret)?,
         })
-        // An older CLI may omit the array entirely; that still means "none".
-        .unwrap_or(Ok(Vec::new()))?;
-    Ok(SecretList {
-        secrets,
-        // Custom secrets are passed through as opaque JSON: the CLI owns the
-        // schema (placeholder, targets, env), and Sandy only displays it.
-        custom_secrets: parsed
-            .get("custom_secrets")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default(),
-        shadowed_services: parsed
-            .get("shadowed_services")
-            .and_then(|v| v.as_array())
-            .map(|array| {
-                array
-                    .iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default(),
-        env_only_count: parsed
-            .get("env_only_count")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0)
-            .try_into()
-            .unwrap_or(0),
-    })
+    }
+}
+
+impl TryFrom<wire::SecretListReport> for SecretList {
+    type Error = String;
+
+    fn try_from(report: wire::SecretListReport) -> Result<Self, String> {
+        Ok(Self {
+            secrets: report
+                .secrets
+                .into_iter()
+                .map(ServiceSecretRecord::try_from)
+                .collect::<Result<Vec<_>, String>>()?,
+            custom_secrets: report
+                .custom_secrets
+                .into_iter()
+                .map(CustomSecret::from)
+                .collect(),
+            shadowed_services: report.shadowed_services,
+            env_only_count: u32::try_from(report.env_only_count).unwrap_or(0),
+        })
+    }
+}
+
+pub fn list_secrets() -> Result<SecretList, String> {
+    let command = commands::secret_list();
+    let out = crate::sbx::run_capture(&command.arg_refs())?;
+    let parsed: wire::SecretListReport = serde_json::from_str(&out)
+        .map_err(|e| format!("sbx secret ls --json did not return JSON: {e}"))?;
+    SecretList::try_from(parsed)
 }
 
 /// Secret names become positional CLI operands: a name starting with `-`
@@ -115,47 +123,38 @@ pub fn set_secret(scope: &str, name: &str, value: &str) -> Result<String, String
     if value.contains(['\n', '\r']) {
         return Err("Secret values cannot contain line breaks".to_string());
     }
-    let args = match scope {
-        "global" => vec!["secret", "set", name, "-f"],
+    let command = match scope {
+        "global" => commands::secret_set(name, None),
         sandbox => {
             super::lifecycle::validate_sandbox_name(sandbox)?;
-            vec!["secret", "set", name, "-f", "--sandbox", sandbox]
+            commands::secret_set(name, Some(sandbox))
         }
     };
-    crate::sbx::run_capture_stdin(&args, &format!("{value}\n"))
+    crate::sbx::run_capture_stdin(&command.arg_refs(), &format!("{value}\n"))
 }
 
 pub fn remove_secret(scope: &str, name: &str) -> Result<String, String> {
     validate_secret_name(name)?;
-    let args = match scope {
-        "global" => vec!["secret", "rm", name, "-f"],
+    let command = match scope {
+        "global" => commands::secret_remove(name, None),
         sandbox => {
             super::lifecycle::validate_sandbox_name(sandbox)?;
-            vec!["secret", "rm", name, "-f", "--sandbox", sandbox]
+            commands::secret_remove(name, Some(sandbox))
         }
     };
-    crate::sbx::run_capture(&args)
+    crate::sbx::run_capture(&command.arg_refs())
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
-    // The test module matches the crate's test lint allowances (see mod.rs).
-    use super::validate_secret_name;
-    use crate::sbx::cli::sbx_command;
+    use super::{SecretList, ServiceSecretRecord, validate_secret_name};
+    use sandy_external::sbx::wire;
 
-    // The value must travel over stdin, so argv carries only the selector
-    // flags; asserted through the command builder, not a live CLI.
-    #[allow(clippy::unwrap_used)]
-    #[test]
-    fn secret_set_argv_carries_only_the_selector() {
-        let command = sbx_command(&["secret", "set", "github", "-f", "--sandbox", "box"]).unwrap();
-        assert_eq!(
-            command.get_args().collect::<Vec<_>>(),
-            ["secret", "set", "github", "-f", "--sandbox", "box"]
-        );
+    fn report(value: serde_json::Value) -> wire::SecretListReport {
+        serde_json::from_value(value).expect("secret report fixture")
     }
 
-    #[allow(clippy::unwrap_used)]
     #[test]
     fn secret_names_cannot_escape_their_operand_position() {
         assert!(validate_secret_name("github").is_ok());
@@ -170,5 +169,57 @@ mod tests {
         assert!(validate_secret_name("a\tb").is_err());
         assert!(validate_secret_name("a;b").is_err());
         assert!(validate_secret_name("a$b").is_err());
+    }
+
+    #[test]
+    fn wire_records_map_to_the_domain_shape() {
+        let list = SecretList::try_from(report(serde_json::json!({
+            "secrets": [{
+                "scope": "global",
+                "type": "service",
+                "name": "zeldoc",
+                "secret": "(stored)"
+            }],
+            "custom_secrets": [{"env": "SERVICE_KEY", "targets": ["example.org", 42], "value": "private"}],
+            "shadowed_services": ["oauth", 7],
+            "env_only_count": 8
+        })))
+        .expect("valid report maps");
+        assert_eq!(list.secrets.len(), 1);
+        assert_eq!(list.secrets[0].scope, "global");
+        assert_eq!(list.secrets[0].secret_type, "service");
+        assert_eq!(list.secrets[0].name, "zeldoc");
+        assert_eq!(list.secrets[0].secret, "(stored)");
+        assert_eq!(list.custom_secrets.len(), 1);
+        let custom = serde_json::to_value(&list.custom_secrets[0]).unwrap();
+        assert_eq!(custom["environmentVariable"], "SERVICE_KEY");
+        assert_eq!(custom["targets"], serde_json::json!(["example.org"]));
+        assert!(custom.get("value").is_none());
+        assert_eq!(list.shadowed_services, ["oauth"]);
+        assert_eq!(list.env_only_count, 8);
+    }
+
+    #[test]
+    fn missing_secret_fields_name_the_record_problem() {
+        let err = SecretList::try_from(report(serde_json::json!({
+            "secrets": [{"scope": "global", "name": "github"}]
+        })))
+        .err()
+        .expect("missing type fails");
+        assert_eq!(err, "secret record without a type");
+
+        let err = ServiceSecretRecord::try_from(wire::SecretEntry::default())
+            .err()
+            .expect("empty record fails");
+        assert_eq!(err, "secret record without a scope");
+    }
+
+    #[test]
+    fn absent_secret_arrays_degrade_to_empty_lists() {
+        let list = SecretList::try_from(report(serde_json::json!({}))).expect("empty report maps");
+        assert!(list.secrets.is_empty());
+        assert!(list.custom_secrets.is_empty());
+        assert!(list.shadowed_services.is_empty());
+        assert_eq!(list.env_only_count, 0);
     }
 }

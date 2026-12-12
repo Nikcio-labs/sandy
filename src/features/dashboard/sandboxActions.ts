@@ -1,9 +1,4 @@
-import {
-  startSandbox,
-  stopSandbox,
-  restartSandbox,
-  openTerminal,
-} from "../../lib/sandbox";
+import { startSandbox, stopSandbox, restartSandbox, openTerminal } from "../../domain/sandbox";
 
 export type SandboxAction = "start" | "stop" | "restart" | "terminal";
 

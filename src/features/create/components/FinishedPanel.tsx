@@ -1,4 +1,4 @@
-import type { SavedTemplate } from "../../../lib/templates";
+import type { SavedTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 
 export function FinishedPanel({
@@ -54,7 +54,7 @@ export function FinishedPanel({
         <dt>Agent</dt>
         <dd>{saved.agent}</dd>
         <dt>Kit format</dt>
-        <dd>v{saved.kit_version}</dd>
+        <dd>v{saved.kitVersion}</dd>
         <dt>Workspace</dt>
         <dd>{saved.workspace || "None (mountless, isolated)"}</dd>
       </dl>

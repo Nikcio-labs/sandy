@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { KitArguments, KitOption } from "../../../lib/kit";
+import type { KitArguments, KitOption } from "../kit";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
 import { KitDetails } from "./KitDetails";
@@ -54,7 +54,7 @@ export function MixinStep({
         <div>
           <h2>Make it your own</h2>
           <p className="help intro">
-            Showing only kit v{agent.schema_version} mixins compatible with {agent.name}, including
+            Showing only kit v{agent.schemaVersion} mixins compatible with {agent.name}, including
             each mixin’s required agent.
           </p>
         </div>
@@ -75,24 +75,25 @@ export function MixinStep({
           value={providerFilter}
           onChange={(event) => onProviderFilter(event.target.value)}
         >
-            <option value="">All providers</option>
-            {[...new Set(compatible.map((kit) => kit.provider_id))].map((providerId) => (
-              <option key={providerId} value={providerId}>
-                {providerLabel(providerId)}
-              </option>
-            ))}
-          </select>
-        </label>
+          <option value="">All providers</option>
+          {[...new Set(compatible.map((kit) => kit.providerId))].map((providerId) => (
+            <option key={providerId} value={providerId}>
+              {providerLabel(providerId)}
+            </option>
+          ))}
+        </select>
+      </label>
       {mixinGroups.map((providerId) => (
         <fieldset className="catalog-unframed catalog-choice-group" key={providerId}>
           <legend>{providerLabel(providerId)}</legend>
           <div className="options">
             {matchingMixins
-              .filter((kit) => kit.provider_id === providerId)
+              .filter((kit) => kit.providerId === providerId)
               .map((kit) => {
                 const selected = mixins.some((item) => item.id === kit.id);
                 const duplicateName =
-                  !selected && (agent.name === kit.name || mixins.some((item) => item.name === kit.name));
+                  !selected &&
+                  (agent.name === kit.name || mixins.some((item) => item.name === kit.name));
                 return (
                   <label className={`option ${selected ? "selected" : ""}`} key={kit.id}>
                     <input
@@ -103,9 +104,7 @@ export function MixinStep({
                     />
                     <KitDetails kit={kit} />
                     {duplicateName && (
-                      <span className="help">
-                        Another kit with this name is already selected.
-                      </span>
+                      <span className="help">Another kit with this name is already selected.</span>
                     )}
                   </label>
                 );
@@ -154,12 +153,7 @@ export function MixinStep({
           </ol>
         </div>
       )}
-      <KitInputs
-        kits={selectedKits}
-        values={values}
-        disabled={false}
-        onChange={onArgumentChange}
-      />
+      <KitInputs kits={selectedKits} values={values} disabled={false} onChange={onArgumentChange} />
       <div className="actionbar">
         <button type="button" className="btn" onClick={onBack}>
           Back

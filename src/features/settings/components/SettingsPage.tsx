@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
-import type { SetupStatus } from "../../../lib/sandbox";
+import { useState } from "react";
+import type { SetupStatus } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { Pane } from "../../../common/components/Pane";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Providers from "./Providers";
 import Advanced from "./Advanced";
-import Updates from "./Updates";
+import { Updates } from "../../updates";
 import SandboxSettings from "./SandboxSettings";
 import Secrets from "./Secrets";
 import { PageHead } from "../../../common/components/PageHead";
@@ -22,7 +22,12 @@ export interface SettingsPageProps {
 
 type PaneId = "providers" | "secrets" | "sandbox" | "advanced";
 
-const PANES: { id: PaneId; icon: "kit" | "key" | "settings" | "terminal"; label: string; description: string }[] = [
+const PANES: {
+  id: PaneId;
+  icon: "kit" | "key" | "settings" | "terminal";
+  label: string;
+  description: string;
+}[] = [
   {
     id: "providers",
     icon: "kit",
@@ -51,8 +56,8 @@ const PANES: { id: PaneId; icon: "kit" | "key" | "settings" | "terminal"; label:
 
 /**
  * The Settings area: updates and nested panes (home list → back-navigated
- * pane). First-run setup lives in its own window; state orchestration
- * stays in `App`.
+ * pane). First-run setup lives in its own window; the setup lifecycle stays
+ * in the setup feature and reaches this page through props.
  */
 export default function SettingsPage({
   status,
@@ -62,13 +67,8 @@ export default function SettingsPage({
   onCheckSetup,
 }: SettingsPageProps) {
   const [pane, setPane] = useState<PaneId | null>(null);
-
-  // The page stays mounted while hidden; a leaked open pane would keep
-  // .main in its pane layout (clipping the visible page) after navigating
-  // away, so the pane closes whenever Settings stops being visible.
-  useEffect(() => {
-    if (!active) setPane(null);
-  }, [active]);
+  // A hidden pane would keep .main in its pane layout, clipping the visible page.
+  if (!active && pane !== null) setPane(null);
 
   const paneMeta = PANES.find((item) => item.id === pane) ?? null;
 

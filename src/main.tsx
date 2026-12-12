@@ -1,9 +1,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "./common/platform";
 import App from "./App";
 import BootSplash from "./common/components/BootSplash";
-import SetupWindow from "./common/components/SetupWindow";
+import { SetupWindow } from "./features/setup";
 import "./styles/index.css";
 
 // Window-specific roots: the splash is a transparent, frameless boot

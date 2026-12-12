@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use tauri_plugin_log::log;
 
 use super::types::{Catalog, Provider};
-use super::write_json;
+use crate::storage::write_json;
 
 /// Cache files live in their own directory, matching the `templates/`
 /// precedent for app-data subdirectories.

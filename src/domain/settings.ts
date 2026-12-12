@@ -1,0 +1,46 @@
+import { shareInFlight } from "./inFlight";
+import * as settingsIpc from "./ipc/settings";
+import type { SettingRecordDto } from "./ipc/settings";
+
+/**
+ * `value`/`default` are raw JSON values; `error` marks a setting the CLI
+ * could not read (e.g. an administrator-managed key) — the value is
+ * unknown, not false or empty.
+ */
+export interface SettingRecord {
+  key: string;
+  type: string;
+  description: string;
+  default?: unknown;
+  value?: unknown;
+  source: string;
+  environmentVariable?: string;
+  requiresRestart?: boolean;
+  options?: string[];
+  error?: string;
+}
+
+export function toSettingRecord(dto: SettingRecordDto): SettingRecord {
+  return {
+    key: dto.key,
+    type: dto.type,
+    description: dto.description,
+    source: dto.source,
+    ...(dto.default !== undefined ? { default: dto.default } : {}),
+    ...(dto.value !== undefined ? { value: dto.value } : {}),
+    ...(dto.envVar !== undefined ? { environmentVariable: dto.envVar } : {}),
+    ...(dto.requiresRestart !== undefined ? { requiresRestart: dto.requiresRestart } : {}),
+    ...(dto.options !== undefined ? { options: [...dto.options] } : {}),
+    ...(dto.error !== undefined ? { error: dto.error } : {}),
+  };
+}
+
+// Same dedupe as sandbox.ts's checkSetup: StrictMode double mounts must not
+// read the whole settings list twice.
+export const listSettings = shareInFlight(async () =>
+  (await settingsIpc.listSettings()).map(toSettingRecord),
+);
+/** Set a user override; the CLI parses the raw JSON value by setting type. */
+export const setSetting = (key: string, value: unknown) => settingsIpc.setSetting(key, value);
+/** Remove a user override; the setting evaluates from env/default again. */
+export const unsetSetting = (key: string) => settingsIpc.unsetSetting(key);

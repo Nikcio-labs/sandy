@@ -1,0 +1,146 @@
+import {
+  toKitArguments,
+  toKitOption,
+  toKitOptionDto,
+  type KitArguments,
+  type KitOption,
+} from "./catalog";
+import * as templatesIpc from "./ipc/templates";
+import type {
+  LaunchProgressDto,
+  LaunchTemplateRequestDto,
+  SaveTemplateRequestDto,
+  SavedTemplateDto,
+  TemplateDetailsDto,
+  UpdateTemplateRequestDto,
+} from "./ipc/templates";
+
+export interface LaunchTemplateRequest {
+  id: string;
+  name?: string;
+  workspace?: string;
+}
+
+/** Phases and console lines reported while a template launch runs. */
+export type LaunchProgress =
+  | { kind: "preparing" }
+  | { kind: "authorizing" }
+  | { kind: "creating" }
+  | { kind: "starting" }
+  | { kind: "ready" }
+  | { kind: "output"; text: string };
+
+export interface SaveTemplateRequest {
+  name: string;
+  /** Empty for a mountless sandbox, isolated from the host file system. */
+  workspace: string;
+  agent: KitOption;
+  mixins: KitOption[];
+  arguments: KitArguments;
+  savePath?: string;
+}
+
+export interface SavedTemplate {
+  id: string;
+  name: string;
+  path: string;
+  agent: string;
+  /** Empty for mountless templates: the sandbox has no host workspace. */
+  workspace: string;
+  kitVersion: number;
+  content: string;
+}
+
+export interface UpdateTemplateRequest {
+  name: string;
+  /** Empty for a mountless sandbox, isolated from the host file system. */
+  workspace: string;
+  agent: KitOption;
+  mixins: KitOption[];
+  arguments: KitArguments;
+}
+
+/** A template plus the kit metadata and arguments recorded at save time. */
+export interface TemplateDetails {
+  template: SavedTemplate;
+  agent: KitOption;
+  mixins: KitOption[];
+  arguments: KitArguments;
+}
+
+const requiredKitOption = (dto: Parameters<typeof toKitOption>[0], context: string): KitOption => {
+  const kit = toKitOption(dto);
+  if (!kit) throw new Error(`The saved template contains invalid kit metadata (${context}).`);
+  return kit;
+};
+
+export function toSavedTemplate(dto: SavedTemplateDto): SavedTemplate {
+  return {
+    id: dto.id,
+    name: dto.name,
+    path: dto.path,
+    agent: dto.agent,
+    workspace: dto.workspace,
+    kitVersion: dto.kit_version,
+    content: dto.content,
+  };
+}
+
+export function toTemplateDetails(dto: TemplateDetailsDto): TemplateDetails {
+  return {
+    template: toSavedTemplate(dto.template),
+    agent: requiredKitOption(dto.agent, "agent"),
+    mixins: dto.mixins.map((mixin, index) => requiredKitOption(mixin, `mixin ${index + 1}`)),
+    arguments: toKitArguments(dto.arguments),
+  };
+}
+
+export function toSaveTemplateRequestDto(request: SaveTemplateRequest): SaveTemplateRequestDto {
+  return {
+    name: request.name,
+    workspace: request.workspace,
+    agent: toKitOptionDto(request.agent),
+    mixins: request.mixins.map(toKitOptionDto),
+    arguments: toKitArguments(request.arguments),
+    ...(request.savePath !== undefined ? { save_path: request.savePath } : {}),
+  };
+}
+
+export function toUpdateTemplateRequestDto(
+  request: UpdateTemplateRequest,
+): UpdateTemplateRequestDto {
+  return {
+    name: request.name,
+    workspace: request.workspace,
+    agent: toKitOptionDto(request.agent),
+    mixins: request.mixins.map(toKitOptionDto),
+    arguments: toKitArguments(request.arguments),
+  };
+}
+
+const toLaunchTemplateRequestDto = (request: LaunchTemplateRequest): LaunchTemplateRequestDto => ({
+  id: request.id,
+  ...(request.name !== undefined ? { name: request.name } : {}),
+  ...(request.workspace !== undefined ? { workspace: request.workspace } : {}),
+});
+
+export function toLaunchProgress(dto: LaunchProgressDto): LaunchProgress {
+  return dto.kind === "output" ? { kind: "output", text: dto.text } : { kind: dto.kind };
+}
+
+export const saveTemplate = async (request: SaveTemplateRequest) =>
+  toSavedTemplate(await templatesIpc.saveTemplate(toSaveTemplateRequestDto(request)));
+export const listTemplates = async () => (await templatesIpc.listTemplates()).map(toSavedTemplate);
+export const readTemplateDetails = async (id: string) =>
+  toTemplateDetails(await templatesIpc.readTemplateDetails(id));
+export const updateTemplate = async (id: string, request: UpdateTemplateRequest) =>
+  toSavedTemplate(await templatesIpc.updateTemplate(id, toUpdateTemplateRequestDto(request)));
+export const launchTemplate = (
+  request: LaunchTemplateRequest,
+  onProgress?: (progress: LaunchProgress) => void,
+) =>
+  templatesIpc.launchTemplate(toLaunchTemplateRequestDto(request), (progress) =>
+    onProgress?.(toLaunchProgress(progress)),
+  );
+
+export { templateWarnings, deleteTemplate } from "./ipc/templates";

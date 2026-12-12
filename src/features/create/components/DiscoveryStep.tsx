@@ -1,10 +1,5 @@
 import Icon from "../../../common/components/Icon";
 
-/**
- * The discovery trigger below the provider editor: the cached "Discover kits"
- * action and the "Fetch fresh" cache bypass. Unsaved provider changes are
- * persisted by discovery itself, so they don't block the action.
- */
 export function DiscoveryStep({
   providers,
   busy,
@@ -39,7 +34,7 @@ export function DiscoveryStep({
       </button>
       <span className="help">
         Discovery reuses the last result for these sources without calling GitHub. Use Fetch fresh
-        to bypass that cache. Unsaved provider changes are saved when you discover.
+        to bypass that cache. Save provider changes before discovering kits.
       </span>
     </div>
   );

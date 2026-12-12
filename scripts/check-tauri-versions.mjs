@@ -4,9 +4,22 @@
 // lockfiles so the drift fails CI at pull-request time.
 import { readFileSync } from "node:fs";
 
-const apiVersion = JSON.parse(
-  readFileSync(new URL("../node_modules/@tauri-apps/api/package.json", import.meta.url), "utf8"),
-).version;
+/** @type {unknown} */
+const manifest = JSON.parse(
+  readFileSync(
+    new URL("../packages/external/node_modules/@tauri-apps/api/package.json", import.meta.url),
+    "utf8",
+  ),
+);
+if (
+  !manifest ||
+  typeof manifest !== "object" ||
+  !("version" in manifest) ||
+  typeof manifest.version !== "string"
+) {
+  throw new Error("Missing version in the installed Tauri API manifest");
+}
+const apiVersion = manifest.version;
 
 const cargoLock = readFileSync(new URL("../src-tauri/Cargo.lock", import.meta.url), "utf8");
 // The name and version lines sit together inside the crate's [[package]]

@@ -1,53 +1,27 @@
-//! Kit descriptor parsing: turning v2/v3 YAML descriptors into kit options.
+//! Mapping kit descriptor wire types into catalog options: schema support,
+//! kind classification, defaults, and the source identity presented by Sandy.
 
-use std::collections::BTreeMap;
-
-use serde_json::Value;
+use sandy_external::kit::{Descriptor, SchemaVersion};
 
 use super::types::{KitArgument, KitOption};
 
-pub(super) fn comment_descriptor(text: &str) -> Option<String> {
-    let mut in_block = false;
-    let mut lines = Vec::new();
-    for line in text.lines() {
-        if line.trim() == "# kit:" {
-            in_block = true;
-            continue;
-        }
-        if in_block {
-            if let Some(line) = line.strip_prefix("#   ") {
-                lines.push(line);
-            } else if line.trim() == "#" {
-                lines.push("");
-            } else {
-                break;
-            }
-        }
+pub(super) fn schema_version(descriptor: &Descriptor) -> Option<u8> {
+    match descriptor.schema_version.as_ref()? {
+        SchemaVersion::Text(value) => value.parse().ok(),
+        SchemaVersion::Number(value) => (*value).try_into().ok(),
     }
-    in_block.then(|| lines.join("\n"))
-}
-
-pub(super) fn schema_version(value: &Value) -> Option<u8> {
-    value["schemaVersion"]
-        .as_str()
-        .and_then(|s| s.parse().ok())
-        .or_else(|| {
-            value["schemaVersion"]
-                .as_u64()
-                .and_then(|n| n.try_into().ok())
-        })
 }
 
 pub(super) fn option_from_descriptor(
-    value: &Value,
+    descriptor: &Descriptor,
     source: &str,
     provider_id: &str,
     fallback: &str,
 ) -> Result<KitOption, String> {
-    let schema_version = schema_version(value)
+    let schema_version = schema_version(descriptor)
         .filter(|v| *v == 2 || *v == 3)
         .ok_or("Only kit schemas 2 and 3 are supported")?;
-    let kind = match (schema_version, value["kind"].as_str()) {
+    let kind = match (schema_version, descriptor.kind.as_deref()) {
         (2, Some("sandbox")) => "agent",
         (3, Some("sandbox" | "workload")) => "workload",
         (_, Some("mixin")) => "mixin",
@@ -55,40 +29,26 @@ pub(super) fn option_from_descriptor(
         _ => return Err("Unsupported kit kind".into()),
     };
     let name = if schema_version == 2 {
-        value["name"]
-            .as_str()
+        descriptor
+            .name
+            .as_deref()
             .ok_or("V2 kit descriptor must declare its name")?
     } else {
-        value["name"].as_str().unwrap_or(fallback)
+        descriptor.name.as_deref().unwrap_or(fallback)
     }
     .to_string();
     if name.is_empty() {
         return Err("Kit has no identity".into());
     }
-    let args: BTreeMap<String, Value> = value
-        .get("args")
-        .and_then(Value::as_object)
-        .map(|args| {
-            args.iter()
-                .map(|(name, arg)| (name.clone(), arg.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-    let arguments = args
-        .into_iter()
-        .map(|(name, arg)| KitArgument {
-            name,
-            description: arg["description"].as_str().unwrap_or_default().into(),
-            required: arg["required"].as_bool().unwrap_or(false),
-            default: arg["default"].as_str().map(String::from),
-            choices: arg["enum"]
-                .as_array()
-                .map(|v| {
-                    v.iter()
-                        .filter_map(|v| v.as_str().map(String::from))
-                        .collect()
-                })
-                .unwrap_or_default(),
+    let arguments = descriptor
+        .args
+        .iter()
+        .map(|(name, argument)| KitArgument {
+            name: name.clone(),
+            description: argument.description.clone().unwrap_or_default(),
+            required: argument.required.unwrap_or(false),
+            default: argument.default.clone(),
+            choices: argument.choices.clone(),
         })
         .collect();
     Ok(KitOption {
@@ -98,12 +58,16 @@ pub(super) fn option_from_descriptor(
         schema_version,
         kind: kind.into(),
         provider_id: provider_id.into(),
-        description: value["description"]
-            .as_str()
-            .or_else(|| value["displayName"].as_str())
+        description: descriptor
+            .description
+            .as_deref()
+            .or(descriptor.display_name.as_deref())
             .unwrap_or_default()
             .into(),
-        required_agent: value["requires"]["agent"].as_str().map(String::from),
+        required_agent: descriptor
+            .requires
+            .as_ref()
+            .and_then(|requires| requires.agent.clone()),
         arguments,
     })
 }

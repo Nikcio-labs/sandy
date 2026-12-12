@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SandboxInfo } from "../../../lib/sandbox";
-import { listSandboxes } from "../../../lib/sandbox";
+import type { SandboxInfo } from "../../../domain/sandbox";
+import { listSandboxes } from "../../../domain/sandbox";
 import { SandboxActions } from "../sandboxActions";
 import type { ActionSource, PendingAction, SandboxAction } from "../sandboxActions";
 
@@ -138,4 +138,3 @@ export function useSandboxDashboard({
     isActionInFlight: (name: string) => busySandboxes.current.has(name),
   };
 }
-

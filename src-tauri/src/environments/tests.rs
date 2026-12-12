@@ -10,11 +10,12 @@ use super::library::{
     SaveTemplateRequest, TemplateRecord, UpdateTemplateRequest, delete_template, list_templates,
     read_template_details, save_template, template_warnings, update_template,
 };
-use super::schema::Environment;
 use super::source_policy::{allow_source_with, prefix_matches};
 use super::validation::path_string;
-use crate::catalog::{KitArgument, KitOption, Provider, unique_id};
+use crate::catalog::{KitArgument, KitOption, Provider};
 use crate::progress::LaunchProgress;
+use crate::storage::unique_id;
+use sandy_external::environment::Environment;
 
 /// Collects the phases reported during a launch so tests can assert on the
 /// progress sequence the frontend will render.
@@ -747,7 +748,7 @@ fn source_authorization_merges_and_rejects_managed_policy() {
     allow_source_with(&provider, &mut |args| {
         calls.push(args.iter().map(|a| a.to_string()).collect::<Vec<_>>());
         Ok(match calls.len() {
-            1 => r#"{"source":"override","value":["docker.io/","ghcr.io/trusted/"]}"#.into(),
+            1 => r#"{"source":"override","value":"[\"docker.io/\",\"ghcr.io/trusted/\"]"}"#.into(),
             2 => String::new(),
             _ => r#"{"source":"override","value":["docker.io/","ghcr.io/trusted/","github.com/team/kits","github.com/team/kits.git"]}"#.into(),
         })
@@ -769,6 +770,16 @@ fn source_authorization_merges_and_rejects_managed_policy() {
         .unwrap_err()
         .contains("administrator")
     );
+    for flag in ["managed", "locked", "read_only"] {
+        let error = allow_source_with(&provider, &mut |args| {
+            assert_eq!(args[1], "get");
+            Ok(format!(
+                r#"{{"source":"override","value":[],"{flag}":true}}"#
+            ))
+        })
+        .unwrap_err();
+        assert!(error.contains("administrator"));
+    }
     assert!(!prefix_matches(
         "github.com/team/kits",
         "github.com/team/kits-evil"

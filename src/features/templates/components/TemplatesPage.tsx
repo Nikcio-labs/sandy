@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SavedTemplate } from "../../../lib/templates";
-import { listTemplates, templateWarnings } from "../../../lib/templates";
+import type { SavedTemplate } from "../../../domain/templates";
+import { listTemplates, templateWarnings } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
@@ -240,7 +240,7 @@ export default function TemplatesPage({
                       <span>
                         <strong>{template.name}</strong>
                         <small>
-                          {template.agent} · Kit v{template.kit_version} ·{" "}
+                          {template.agent} · Kit v{template.kitVersion} ·{" "}
                           {template.workspace || "mountless"}
                         </small>
                       </span>

@@ -1,0 +1,61 @@
+//! Tauri command handlers, grouped by the app feature they serve.
+//!
+//! Each command is a thin wrapper that moves blocking work onto Tauri's
+//! blocking worker pool; the domain logic lives in `sbx`, `catalog`,
+//! `environments`, and `setup`. [`helpers`] holds the plumbing shared by the
+//! feature modules, and [`handlers`] is the single composition root.
+//!
+//! Registration is one explicit compile-time list: Tauri's handler macro
+//! cannot be extended at runtime, so feature modules cannot append their
+//! commands to it themselves.
+
+mod connect;
+mod create;
+mod dashboard;
+mod helpers;
+mod settings;
+mod setup;
+mod templates;
+
+pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
+    Box::new(tauri::generate_handler![
+        setup::check_setup,
+        setup::reveal_main,
+        setup::close_splash,
+        setup::open_setup_window,
+        setup::quit_app,
+        setup::open_installer_terminal,
+        setup::enable_image_paste,
+        setup::setup_ssh,
+        setup::login,
+        dashboard::sandboxes,
+        dashboard::start_sandbox,
+        dashboard::stop_sandbox,
+        dashboard::restart_sandbox,
+        dashboard::remove_sandbox,
+        connect::open_terminal,
+        connect::connection_info,
+        settings::list_settings,
+        settings::set_setting,
+        settings::unset_setting,
+        settings::list_secrets,
+        settings::set_secret,
+        settings::remove_secret,
+        settings::read_debug_log,
+        settings::clear_debug_log,
+        settings::debug_log_dir,
+        create::get_providers,
+        create::save_providers,
+        create::provider_versions,
+        create::discover_kits,
+        create::pick_workspace,
+        create::pick_template_path,
+        templates::save_template,
+        templates::list_templates,
+        templates::template_warnings,
+        templates::read_template_details,
+        templates::update_template,
+        templates::delete_template,
+        templates::launch_template,
+    ])
+}

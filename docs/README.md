@@ -1,0 +1,58 @@
+# Sandy documentation
+
+These documents describe how Sandy behaves and what each part of the app is responsible for. They are written for people changing the app: they focus on user-visible behavior, invariants that must survive refactors, and where the important edge cases live.
+
+The [project README](../README.md) is the starting point for people installing and using Sandy.
+
+## Architecture
+
+[Architecture](architecture.md) covers the overall shape of the app: the React frontend, the Tauri desktop shell, the boundary to the `sbx` CLI and GitHub, and how features communicate. Feature documents deliberately describe behavior rather than file layout.
+
+Sandy is organized into feature slices. Each feature owns its components, hooks, and local styles, and exposes a small public API from its feature folder (`src/features/<name>/index.ts`) for other features and the app shell. Shared domain types and the clients that talk to the outside world live outside the slices; features depend on those APIs rather than on each other's internals.
+
+## Feature guides
+
+| Guide | What it covers |
+| ----- | -------------- |
+| [Setup](features/setup.md) | First-run setup window, installing the CLI, signing in, SSH access, and the optional image-paste step. |
+| [Dashboard](features/dashboard.md) | The sandbox list, polling and refresh, lifecycle actions, removal, and the setup banner. |
+| [Create](features/create.md) | The four-step sandbox/template wizard: kit sources, agent choice, mixins and inputs, then project details. |
+| [Connect](features/connect.md) | Opening a sandbox in a terminal, or connecting an editor over SSH. |
+| [Templates](features/templates.md) | Saved environment templates: browsing, launching, editing, warnings, and deletion. |
+| [Settings](features/settings.md) | Kit providers, secrets, sandbox settings, and the diagnostic log. |
+| [Updates](features/updates.md) | Update checks, download and install flow, restart, and the rail's update marker. |
+
+## Invariants shared by all features
+
+- **The `sbx` CLI is the source of truth.** Sandbox names, states, agents, workspaces, settings, and secrets come from the installed CLI. The catalog combines configured providers with Sandy's built-in agent shortcuts.
+- **Setup and dashboard refresh independently.** The dashboard refreshes its list every five seconds and on focus. Setup checks run at startup, on setup-window focus, after setup actions and on request.
+- **Destructive actions are confirmed.** Removing a sandbox deletes its internal files; deleting a template removes its saved file. Both dialogs say exactly what survives.
+- **Write-only secrets stay write-only.** Stored credential values are replaced, never displayed, and values never reach command-line arguments or the diagnostic log.
+- **Creating a template never overwrites a file.** Editing rewrites the template's existing file in place.
+- **A failed check is not an empty result.** For example, an unreadable sandbox list reports an error, and an unavailable sign-in check is distinct from a confirmed sign-out. Optional metadata can be absent, and a malformed kit does not hide the rest of the catalog.
+
+## Testing
+
+`pnpm test` runs the import-boundary tests in Node and the model mapping and UI tests in Chromium. The browser harness mounts the real app with Tauri commands answered by fixtures for WCAG 2.1 AA scans, interaction tests, and failure cases.
+
+```bash
+pnpm test
+```
+
+Check module boundaries, feature documentation, lint, types, and the production build:
+
+```bash
+pnpm lint
+pnpm build
+```
+
+Rust checks run from `src-tauri`. Parser and validation modules keep unit tests beside them; use the same lint gate as CI:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo check --workspace --all-targets --locked
+cargo test --workspace --locked
+```
+
+Each feature guide ends with scenarios worth covering. Behavior that depends on a real daemon, browser OAuth, a platform terminal, or a signed update should also be smoke-tested manually on macOS, Windows, and Linux.

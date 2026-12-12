@@ -1,8 +1,8 @@
 import { useId } from "react";
 import type { FormEvent } from "react";
-import type { KitOption } from "../../../lib/kit";
-import { previewTemplate } from "../../../lib/kit";
-import type { SaveTemplateRequest } from "../../../lib/templates";
+import type { KitOption } from "../kit";
+import { previewTemplate } from "../kit";
+import type { SaveTemplateRequest } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 
 export function ReviewStep({
@@ -148,9 +148,7 @@ export function ReviewStep({
             <dt>Agent</dt>
             <dd>{agent.name}</dd>
             <dt>Kit format</dt>
-            <dd>
-              v{agent.schema_version} · environment schema v1
-            </dd>
+            <dd>v{agent.schemaVersion} · environment schema v1</dd>
             <dt>Mixins</dt>
             <dd>{mixins.length} selected</dd>
             <dt>Workspace</dt>

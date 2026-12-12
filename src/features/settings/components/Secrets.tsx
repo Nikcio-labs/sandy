@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { ServiceSecretRecord } from "../../../lib/secrets";
-import { listSecrets, removeSecret, setSecret } from "../../../lib/secrets";
-import { listSandboxes, type SandboxInfo } from "../../../lib/sandbox";
+import type { CustomSecret, ServiceSecretRecord } from "../../../domain/secrets";
+import { listSecrets, removeSecret, setSecret } from "../../../domain/secrets";
+import { listSandboxes, type SandboxInfo } from "../../../domain/sandbox";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { Combobox } from "../../../common/components/Combobox";
 import Icon from "../../../common/components/Icon";
@@ -26,10 +26,7 @@ function normalizeScope(raw: string) {
  * operands (sandbox scopes and secret names alike).
  */
 function charsetError(value: string, subject: string): string | null {
-  if (
-    !/^[a-zA-Z0-9]/.test(value) ||
-    ![...value].every((character) => /[a-zA-Z0-9._-]/.test(character))
-  ) {
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(value)) {
     return `${subject} start with a letter or digit and use only letters, digits, '.', '_' and '-'.`;
   }
   return null;
@@ -66,7 +63,6 @@ interface ScopeGroup {
 interface PendingSecret {
   scope: string;
   name: string;
-  secret: string;
 }
 
 /**
@@ -90,9 +86,7 @@ export default function Secrets() {
     | { kind: "add" }
   >(null);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async () => {
     try {
       setList(await listSecrets());
     } catch (failure) {
@@ -102,11 +96,17 @@ export default function Secrets() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    await load();
+  }, [load]);
 
-  const secrets = list?.secrets ?? [];
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const secrets = useMemo(() => list?.secrets ?? [], [list]);
   // Scope groups preserve the CLI's first-seen order; a group's header row
   // is what shows where each secret lives, so grouping is by scope, not a
   // rebuilt service list.
@@ -313,7 +313,7 @@ function SecretRow({
       <div className="settinginfo">
         <strong>{secret.name}</strong>
         <p>
-          {secret.secret}
+          {secret.preview}
           {shadowed && " — shadowed: another stored credential takes precedence"}
         </p>
         <div className="actions settingbadges">
@@ -536,7 +536,7 @@ function RemoveSecretDialog({
           <button type="button" className="btn" onClick={close} disabled={removing}>
             Cancel
           </button>
-          <button type="button" className="btn danger" onClick={remove} disabled={removing}>
+          <button type="button" className="btn danger" onClick={() => void remove()} disabled={removing}>
             {removing ? (
               <>
                 <span className="spinner" /> Removing…
@@ -764,19 +764,13 @@ function AddSecretDialog({
   );
 }
 
-/** Opaque passthrough of one CLI custom-secret record; schema owned by sbx. */
-function CustomSecretRow({ entry }: { entry: unknown }) {
-  const record = (entry ?? {}) as Record<string, unknown>;
-  const text = (name: string) => (typeof record[name] === "string" ? (record[name] as string) : "");
-  const scope = text("scope") || "global";
-  const targets = Array.isArray(record.targets)
-    ? record.targets.filter((target): target is string => typeof target === "string")
-    : [];
+function CustomSecretRow({ entry }: { entry: CustomSecret }) {
+  const { scope, targets, placeholder, environmentVariable } = entry;
   return (
     <article className="secret">
       <div className="settinginfo">
-        <strong>{targets.join(", ") || text("placeholder") || "Custom secret"}</strong>
-        <p>{text("env") && `Sandbox env var: ${text("env")}`}</p>
+        <strong>{targets.join(", ") || placeholder || "Custom secret"}</strong>
+        <p>{environmentVariable && `Sandbox env var: ${environmentVariable}`}</p>
         <div className="actions settingbadges">
           <span className="badge violet">
             {scope === "global" ? "global scope" : `sandbox: ${scope}`}

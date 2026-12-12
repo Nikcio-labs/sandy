@@ -1,16 +1,16 @@
 /**
- * Fixture data shaped exactly like the backend's serialized command results
- * (`sbx` output passed through, serde struct shapes for app-owned data).
- * Keeping the shapes backend-true means rendered surfaces exercise the same
- * code paths as against the real CLI.
+ * Raw IPC responses for the browser test bridge, shaped exactly like the
+ * backend's serialized command results. Tests mount the real app, so these
+ * fixtures exercise the same domain mappings as the desktop client.
  */
 
-import type { SandboxInfo, SetupStatus, ConnectionInfo } from "../lib/sandbox";
-import type { Provider, Catalog, DebugLogEntry } from "../lib/catalog";
-import type { SavedTemplate, TemplateDetails } from "../lib/templates";
-import type { SettingRecord } from "../lib/settings";
+import type { DebugLogEntry } from "../domain/diagnostics";
+import type { CatalogDto, ProviderDto } from "../domain/ipc/catalog";
+import type { ConnectionInfoDto, SandboxInfoDto, SetupStatusDto } from "../domain/ipc/sandbox";
+import type { SavedTemplateDto, TemplateDetailsDto } from "../domain/ipc/templates";
+import type { SettingRecordDto } from "../domain/ipc/settings";
 
-export const setupComplete: SetupStatus = {
+export const setupCompleteResponse: SetupStatusDto = {
   sbx_installed: true,
   signed_in: true,
   image_paste_on: true,
@@ -21,7 +21,29 @@ export const setupComplete: SetupStatus = {
   issues: [],
 };
 
-export const providers: Provider[] = [
+export const setupLoginPendingResponse: SetupStatusDto = {
+  sbx_installed: true,
+  signed_in: false,
+  image_paste_on: false,
+  ssh_set_up: false,
+  auth_explanation: null,
+  ssh_explanation: null,
+  warnings: [],
+  issues: [],
+};
+
+export const setupCliMissingResponse: SetupStatusDto = {
+  sbx_installed: false,
+  signed_in: false,
+  image_paste_on: false,
+  ssh_set_up: false,
+  auth_explanation: null,
+  ssh_explanation: null,
+  warnings: [],
+  issues: [],
+};
+
+export const providersResponse: ProviderDto[] = [
   {
     id: "nikcio-docker-sandboxing",
     label: "nikcio/docker-sandboxing",
@@ -38,7 +60,7 @@ const baseKit = {
   arguments: [],
 };
 
-export const catalog: Catalog = {
+export const catalogResponse: CatalogDto = {
   kits: [
     {
       ...baseKit,
@@ -108,7 +130,7 @@ const yamlFor = (name: string, agent: string, workspace: string) =>
     `  - ${agent.toLowerCase()}`,
   ].join("\n");
 
-export const templates: SavedTemplate[] = [
+export const templatesResponse: SavedTemplateDto[] = [
   {
     id: "tpl-1",
     name: "Web app",
@@ -129,14 +151,14 @@ export const templates: SavedTemplate[] = [
   },
 ];
 
-export const templateDetails = (template: SavedTemplate): TemplateDetails => ({
+export const templateDetailsResponse = (template: SavedTemplateDto): TemplateDetailsDto => ({
   template,
-  agent: catalog.kits[0],
+  agent: catalogResponse.kits[0],
   mixins: [],
   arguments: {},
 });
 
-export const sandboxes: SandboxInfo[] = [
+export const sandboxRows: SandboxInfoDto[] = [
   {
     name: "web",
     state: "running",
@@ -151,13 +173,13 @@ export const sandboxes: SandboxInfo[] = [
   },
 ];
 
-export const connectionInfo = (name: string): ConnectionInfo => ({
+export const connectionInfoResponse = (name: string): ConnectionInfoDto => ({
   host: `${name}.sbx`,
   user: "_default_user_",
   command: `ssh ${name}.sbx`,
 });
 
-export const settings: SettingRecord[] = [
+export const settingsResponse: SettingRecordDto[] = [
   {
     key: "clipboard.imagePaste",
     type: "bool",
@@ -218,21 +240,21 @@ export const debugLog: string = (
   .join("\n");
 
 export const defaultHandlers: Record<string, (args: Record<string, unknown>) => unknown> = {
-  check_setup: () => setupComplete,
-  sandboxes: () => sandboxes,
+  check_setup: () => setupCompleteResponse,
+  sandboxes: () => sandboxRows,
   start_sandbox: () => "Started",
   stop_sandbox: () => "Stopped",
   restart_sandbox: () => "Restarted",
   open_terminal: () => {},
-  connection_info: (args) => connectionInfo(args.name as string),
-  list_templates: () => templates,
+  connection_info: (args) => connectionInfoResponse(args.name as string),
+  list_templates: () => templatesResponse,
   template_warnings: () => [],
-  read_template_details: () => templateDetails(templates[0]),
-  get_providers: () => providers,
+  read_template_details: () => templateDetailsResponse(templatesResponse[0]),
+  get_providers: () => providersResponse,
   save_providers: (args) => args.providers,
   provider_versions: () => ["v1.2.0", "v1.1.0", "v1.0.0"],
-  discover_kits: () => catalog,
-  list_settings: () => settings,
+  discover_kits: () => catalogResponse,
+  list_settings: () => settingsResponse,
   read_debug_log: () => debugLog,
   clear_debug_log: () => {},
   debug_log_dir: () => "/home/user/.local/share/sandy/logs",

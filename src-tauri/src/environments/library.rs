@@ -7,14 +7,15 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{KitOption, unique_id, write_json};
+use crate::catalog::KitOption;
+use crate::storage::{unique_id, write_json};
 
 use super::LIBRARY;
-use super::schema::{Environment, KitEntry, Workspace, escape};
 use super::validation::{
     builtin, canonicalize, ensure_outside, path_string, selected, upgrade_legacy_builtin,
     validate_arguments, validate_name, validate_selection, workspace_path,
 };
+use sandy_external::environment::{Environment, KitEntry, Workspace, escape};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedTemplate {
@@ -111,7 +112,8 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
         Some(workspace_path(&request.workspace)?)
     };
     let environment = build_environment(&request, workspace.as_deref())?;
-    let content = serde_yaml_ng::to_string(&environment)
+    let content = environment
+        .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
     let id = unique_id();
     let mut library = records(root)?;
@@ -203,7 +205,7 @@ pub(super) fn parse_template(
 ) -> Result<(SavedTemplate, Environment), String> {
     let content =
         std::fs::read_to_string(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
-    let environment: Environment = serde_yaml_ng::from_str(&content)
+    let environment = Environment::from_yaml(&content)
         .map_err(|e| format!("{}: invalid environment YAML: {e}", record.path))?;
     Ok((summary(record, &environment, content), environment))
 }
@@ -304,10 +306,9 @@ pub fn update_template(
         ensure_outside(Path::new(&record.path), workspace)?;
     }
     let environment = build_environment(&save, workspace.as_deref())?;
-    let content = serde_yaml_ng::to_string(&environment)
+    let content = environment
+        .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
-    // The file is rewritten, not replaced: an interrupted write must never
-    // destroy the previous template.
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .truncate(true)

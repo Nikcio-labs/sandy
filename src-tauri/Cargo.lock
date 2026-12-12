@@ -3293,7 +3293,7 @@ name = "sandy"
 version = "0.1.0"
 dependencies = [
  "dunce",
- "reqwest",
+ "sandy-external",
  "serde",
  "serde_json",
  "serde_yaml_ng",
@@ -3306,6 +3306,17 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
  "time",
+]
+
+[[package]]
+name = "sandy-external"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
  "which",
 ]
 

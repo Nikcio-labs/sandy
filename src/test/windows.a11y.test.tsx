@@ -6,9 +6,10 @@
 
 import { expect, describe, it, beforeAll, afterAll } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
-import SetupWindow from "../common/components/SetupWindow";
+import { SetupWindow } from "../features/setup";
 import App from "../App";
 import { installTauri, mountApp, type Mounted } from "./mount";
+import { setupCliMissingResponse, setupCompleteResponse, setupLoginPendingResponse } from "./fixtures";
 import { runAxe, formatViolations } from "./axe";
 import { settle } from "./wait";
 import type { TauriMock } from "./tauri-mock";
@@ -31,16 +32,7 @@ const expectNoViolations = async (label: string) => {
 
 describe("Setup window", () => {
   it("setup wizard with pending steps has no violations", async () => {
-    tauri.handle("check_setup", () => ({
-      sbx_installed: true,
-      signed_in: false,
-      image_paste_on: false,
-      ssh_set_up: false,
-      auth_explanation: null,
-      ssh_explanation: null,
-      warnings: [],
-      issues: [],
-    }));
+    tauri.handle("check_setup", () => setupLoginPendingResponse);
     mounted = mountApp(<SetupWindow />, tauri);
     await settle();
     await expectNoViolations("setup wizard");
@@ -48,16 +40,7 @@ describe("Setup window", () => {
 
   it("setup wizard terminal step has no violations", async () => {
     mounted?.unmount();
-    tauri.handle("check_setup", () => ({
-      sbx_installed: false,
-      signed_in: false,
-      image_paste_on: false,
-      ssh_set_up: false,
-      auth_explanation: null,
-      ssh_explanation: null,
-      warnings: [],
-      issues: [],
-    }));
+    tauri.handle("check_setup", () => setupCliMissingResponse);
     mounted = mountApp(<SetupWindow />, tauri);
     await settle();
     await expectNoViolations("setup wizard install step");
@@ -68,6 +51,7 @@ describe("Narrow layout", () => {
   it("dashboard at phone width has no violations", async () => {
     mounted?.unmount();
     await page.viewport(414, 896);
+    tauri.handle("check_setup", () => setupCompleteResponse);
     mounted = mountApp(<App />, tauri);
     await settle();
     await expectNoViolations("dashboard narrow");

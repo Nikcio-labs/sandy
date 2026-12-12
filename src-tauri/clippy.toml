@@ -1,0 +1,3 @@
+disallowed-methods = [
+  { path = "std::process::Command::new", reason = "Put process adapters in sandy-external and map their results into application models." },
+]

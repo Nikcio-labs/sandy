@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import type { SetupStatus } from "../../../lib/sandbox";
-import { setupSsh } from "../../../lib/sandbox";
+import type { SetupStatus } from "../../../domain/sandbox";
+import { setupSsh } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
-import { SETUP_STEPS, REQUIRED_STEPS } from "../../setup/setupSteps";
-import type { SetupStep } from "../../setup/setupSteps";
+import { SETUP_STEPS, REQUIRED_STEPS } from "../setupSteps";
+import type { SetupStep } from "../setupSteps";
 import "./SetupWizard.css";
 
 interface Props {
   status: SetupStatus | null;
   onCheckSetup: () => Promise<SetupStatus | null>;
   onDone: () => void;
-  onBusyChange: (busy: boolean) => void;
-  onStepDone?: (step: string) => void;
 }
 
-export default function SetupWizard({ status, onCheckSetup, onDone, onBusyChange, onStepDone }: Props) {
+export default function SetupWizard({
+  status,
+  onCheckSetup,
+  onDone,
+}: Props) {
   const [current, setCurrent] = useState(() =>
     Math.max(
       0,
@@ -39,16 +41,12 @@ export default function SetupWizard({ status, onCheckSetup, onDone, onBusyChange
   const runsInTerminal = step.id === "install";
   const terminalOpened = states[step.id] === "opened";
   // `sbx` commands only work once the user has signed in (step 2).
-  const signedIn = !!status?.signed_in || states.login === "done";
+  const signedIn = !!status?.signedIn || states.login === "done";
   const needsCli = current > 0 && !isDone(SETUP_STEPS[0]);
   const loginStep = SETUP_STEPS.find((item) => item.id === "login")!;
   const loginDone = isDone(loginStep);
 
-  // SSH setup is not a wizard step: it needs an authenticated CLI (so it
-  // cannot run in the install terminal), but it needs no decisions from
-  // the user. Once sign-in completes, run it once, quietly in the
-  // background; a failure only surfaces in Settings, where it can be
-  // retried.
+  // SSH needs authentication but no user input. A failure must not block setup.
   const sshAttempted = useRef(false);
   useEffect(() => {
     if (!loginDone || sshAttempted.current) return;
@@ -76,17 +74,13 @@ export default function SetupWizard({ status, onCheckSetup, onDone, onBusyChange
       return;
     }
     setStates((previous) => ({ ...previous, [step.id]: "running" }));
-    onBusyChange(true);
     try {
       await step.run();
       await onCheckSetup();
-      onStepDone?.(step.id);
       setStates((previous) => ({ ...previous, [step.id]: "done" }));
     } catch (error) {
       setStates((previous) => ({ ...previous, [step.id]: "error" }));
       setErrorOutput(String(error));
-    } finally {
-      onBusyChange(false);
     }
   };
 
@@ -97,7 +91,6 @@ export default function SetupWizard({ status, onCheckSetup, onDone, onBusyChange
     setErrorOutput(null);
     try {
       const next = await onCheckSetup();
-      onStepDone?.(step.id);
       if (next && step.isDone(next)) {
         setStates((previous) => ({ ...previous, [step.id]: "done" }));
       }
@@ -126,7 +119,10 @@ export default function SetupWizard({ status, onCheckSetup, onDone, onBusyChange
         {SETUP_STEPS.map((item, index) => (
           <li key={item.id}>
             <button
-              className={`${current === index && !finished ? "current" : ""} ${isDone(item) ? "complete" : ""}`.trim() || undefined}
+              className={
+                `${current === index && !finished ? "current" : ""} ${isDone(item) ? "complete" : ""}`.trim() ||
+                undefined
+              }
               aria-current={current === index && !finished ? "step" : undefined}
               aria-label={`Step ${index + 1}: ${item.label}`}
               disabled={busy || checking}
@@ -175,9 +171,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone, onBusyChange
           )}
           <div className="step-feedback" aria-live="polite">
             {failed ? (
-              <p className="step-note failure">
-                Something didn’t go through. You can try again.
-              </p>
+              <p className="step-note failure">Something didn’t go through. You can try again.</p>
             ) : done ? (
               <p className="step-note success">
                 <Icon name="check" size={18} />
@@ -202,7 +196,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone, onBusyChange
                   <Icon name="info" size={16} /> SSH setup couldn’t finish. You can run
                   <code> sbx setup ssh</code> later.
                 </>
-              ) : isDone(loginStep) && status?.ssh_set_up ? (
+              ) : isDone(loginStep) && status?.sshSetUp ? (
                 <>
                   <Icon name="check" size={16} /> SSH access is set up.
                 </>
@@ -232,16 +226,12 @@ export default function SetupWizard({ status, onCheckSetup, onDone, onBusyChange
               <>
                 <button
                   className={`btn ${terminalOpened ? "" : "primary"}`}
-                  onClick={run}
+                  onClick={() => void run()}
                 >
                   {terminalOpened ? "Reopen install" : step.action}
                   <Icon name="terminal" size={16} />
                 </button>
-                <button
-                  className="btn"
-                  disabled={checking}
-                  onClick={() => void checkNow()}
-                >
+                <button className="btn" disabled={checking} onClick={() => void checkNow()}>
                   {checking ? <span className="spinner" /> : <Icon name="refresh" size={16} />}
                   {checking ? "Checking…" : "Check install"}
                 </button>
@@ -252,7 +242,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone, onBusyChange
                   {current === SETUP_STEPS.length - 1 ? "Finish setup" : "Continue"}
                   <Icon name="arrow" size={17} />
                 </button>
-                <button className="textbtn" disabled={busy || checking} onClick={run}>
+                <button className="textbtn" disabled={busy || checking} onClick={() => void run()}>
                   Run again
                 </button>
               </>
@@ -261,17 +251,13 @@ export default function SetupWizard({ status, onCheckSetup, onDone, onBusyChange
                 <button
                   className="btn primary"
                   disabled={busy || checking || needsCli || (step.requiresLogin && !signedIn)}
-                  onClick={run}
+                  onClick={() => void run()}
                 >
                   {busy ? <span className="spinner" /> : null}
                   {failed ? "Try again" : step.action}
                   {!busy && <Icon name="arrow" size={17} />}
                 </button>
-                <button
-                  className="textbtn"
-                  disabled={busy || checking}
-                  onClick={next}
-                >
+                <button className="textbtn" disabled={busy || checking} onClick={next}>
                   {step.optional ? "Skip for now" : "Decide later"}
                 </button>
               </>

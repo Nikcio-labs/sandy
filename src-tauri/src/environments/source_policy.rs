@@ -1,17 +1,34 @@
 //! Source authorization: extending the sbx kit.allowedSources policy for
 //! enabled GitHub providers.
 use crate::catalog::{Provider, github_repository};
+use sandy_external::environment::{AllowedSources, SourceList};
+use sandy_external::sbx::commands;
 
 use super::SOURCE_POLICY;
 
-fn allowed_prefixes(record: &serde_json::Value) -> Result<Vec<String>, String> {
-    let value = if let Some(text) = record["value"].as_str() {
-        serde_json::from_str(text).map_err(|e| format!("Invalid kit.allowedSources value: {e}"))?
-    } else {
-        record["value"].clone()
+const SOURCES: &str = "kit.allowedSources";
+
+struct SourcePolicy {
+    prefixes: Vec<String>,
+    source: Option<String>,
+    writable: bool,
+}
+
+fn source_policy(output: &str) -> Result<SourcePolicy, String> {
+    let record: AllowedSources = serde_json::from_str(output)
+        .map_err(|e| format!("Cannot read source policy metadata: {e}"))?;
+    let prefixes = match record.value {
+        SourceList::List(values) => values,
+        SourceList::Encoded(text) => serde_json::from_str(&text)
+            .map_err(|e| format!("Invalid kit.allowedSources value: {e}"))?,
     };
-    serde_json::from_value(value)
-        .map_err(|e| format!("Cannot read kit.allowedSources as a string array: {e}"))
+    let writable = matches!(record.source.as_deref(), Some("default" | "override"))
+        && ![record.locked, record.managed, record.read_only].contains(&Some(true));
+    Ok(SourcePolicy {
+        prefixes,
+        source: record.source,
+        writable,
+    })
 }
 
 pub(super) fn prefix_matches(prefix: &str, source: &str) -> bool {
@@ -33,24 +50,19 @@ pub(super) fn allow_source_with(
     // Cover both canonical spellings of this repository, without granting the
     // entire owner's repositories. sbx releases may retain or strip .git.
     let spellings = [prefix.clone(), format!("{prefix}.git")];
-    let output = run(&["settings", "get", "kit.allowedSources", "--json"])?;
-    let record: serde_json::Value = serde_json::from_str(&output)
-        .map_err(|e| format!("Cannot read source policy metadata: {e}"))?;
-    let mut prefixes = allowed_prefixes(&record)?;
+    let get = commands::settings_get(SOURCES);
+    let policy = source_policy(&run(&get.arg_refs())?)?;
+    let mut prefixes = policy.prefixes;
     if spellings
         .iter()
         .all(|source| prefixes.iter().any(|p| prefix_matches(p, source)))
     {
         return Ok(format!("{prefix} is already allowed"));
     }
-    if !matches!(record["source"].as_str(), Some("default" | "override"))
-        || record["locked"] == true
-        || record["managed"] == true
-        || record["read_only"] == true
-    {
+    if !policy.writable {
         return Err(format!(
             "{prefix} is blocked by kit.allowedSources (source: {}). Ask the administrator or update the controlling environment policy; Sandy will not replace it",
-            record["source"]
+            policy.source.as_deref().unwrap_or("unknown")
         ));
     }
     for source in &spellings {
@@ -59,13 +71,10 @@ pub(super) fn allow_source_with(
         }
     }
     let value = serde_json::to_string(&prefixes).map_err(|e| e.to_string())?;
-    run(&["settings", "set", "kit.allowedSources", &value]).map_err(|e| {
+    run(&commands::settings_set(SOURCES, &value).arg_refs()).map_err(|e| {
         format!("Cannot authorize {prefix}; the source policy may be administrator-controlled: {e}")
     })?;
-    let output = run(&["settings", "get", "kit.allowedSources", "--json"])?;
-    let updated =
-        serde_json::from_str(&output).map_err(|e| format!("Cannot verify source policy: {e}"))?;
-    let evaluated = allowed_prefixes(&updated)?;
+    let evaluated = source_policy(&run(&get.arg_refs())?)?.prefixes;
     if !spellings
         .iter()
         .all(|source| evaluated.iter().any(|p| prefix_matches(p, source)))
