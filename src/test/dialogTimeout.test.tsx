@@ -17,6 +17,7 @@ import type { SandboxInfo } from "../domain/sandbox";
 import type { SavedTemplate } from "../domain/templates";
 import { installTauri, mountApp, type Mounted } from "./mount";
 import { applyOverrides, parseOverrides } from "./mode/overrides";
+import { waitFor } from "./wait";
 
 let mounted: Mounted | null = null;
 
@@ -91,11 +92,9 @@ describe("dialogs waiting on a hung CLI call", () => {
     await act(async () => {
       button("Cancel")?.click();
     });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(onClose).toHaveBeenCalled();
-    expect(document.querySelector("dialog[open]")).toBeNull();
+    await waitFor(
+      () => onClose.mock.calls.length > 0 && document.querySelector("dialog[open]") === null,
+    );
   });
 
   it("re-enables the launch dialog when progress stops", async () => {
@@ -129,11 +128,9 @@ describe("dialogs waiting on a hung CLI call", () => {
     await act(async () => {
       button("Cancel")?.click();
     });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(onClose).toHaveBeenCalled();
-    expect(document.querySelector("dialog[open]")).toBeNull();
+    await waitFor(
+      () => onClose.mock.calls.length > 0 && document.querySelector("dialog[open]") === null,
+    );
   });
 
   it("keeps a streaming launch alive while progress keeps arriving", async () => {
