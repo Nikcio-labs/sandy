@@ -47,6 +47,7 @@ This pane is a generic editor over every setting the installed `sbx` CLI reports
 - **Reset** removes a user override and lets the setting evaluate from its environment variable or default again. It is only enabled when the setting's source is an override.
 - The editor respects the reported type: strings and numbers use a text/number input, enumerated options use a select, and JSON uses a textarea that must contain a JSON object or array. Invalid numbers or JSON are rejected with a clear message.
 - A setting the CLI could not read (for example an administrator-managed key) shows the CLI's error instead of a control. Its value is unknown, not false or empty.
+- A record the CLI returns without a usable key is skipped, with the skip written to the diagnostic log, so the remaining settings still load. If the CLI returns settings but none of them can be read — a sign its JSON schema changed — the pane reports an error instead of showing an empty list.
 - Badges show the type, source, environment variable, and whether a daemon restart is required. Environment variables take precedence over user overrides.
 - Search filters by key and description. A change applies one setting at a time, reads the whole list again on success, and leaves the draft in place on failure so it can be corrected.
 
@@ -72,4 +73,4 @@ Advanced shows Sandy's diagnostic log: every CLI call, discovery HTTP request, c
 
 - The accessibility suite scans the Settings root, kit-provider pane, sandbox-settings pane, and Advanced pane with fixtures.
 - Fixture tests should cover: provider validation and save failure, cached vs refreshed versions, manual reference entry, secrets grouping and write-only dialogs, invalid scope/name, a managed setting with an error, boolean apply and reset, invalid JSON/number input, log filtering and the render limit, and copy/open/clear failures.
-- Rust tests cover tolerant CLI parsing, setting value redaction, secret output withholding, secret scope/name validation, and source-policy merging and managed-policy rejection. Run `cargo test --all-targets` from `src-tauri`.
+- Rust tests cover tolerant CLI parsing (including skipping settings records without a key and failing when no record maps), setting value redaction, secret output withholding, secret scope/name validation, and source-policy merging and managed-policy rejection. Run `cargo test --all-targets` from `src-tauri`.
