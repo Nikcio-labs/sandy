@@ -20,6 +20,8 @@ Sandy updates itself from signed GitHub releases. The update feature owns the Up
 
 There is no cancel action: once a download starts it runs to completion, and an interrupted install could leave a half-applied update. Starting a download twice is prevented even if a second click arrives before the UI updates. The updater verifies the release signature before installing anything.
 
+The update manifest itself is fetched over TLS but is not signed; the installer signature only covers the artifact. Sandy requires the version announced by the manifest to match the version recorded in the signature's signed trusted comment (`requireSignedVersion` in `src-tauri/tauri.conf.json`), so a crafted manifest cannot pair a newer version with an older, genuinely signed installer to force a downgrade. A release whose signature records no version is rejected instead of installed, and the download fails in the card like any other install error. Releases therefore have to be built with a Tauri CLI that records the app version in the signature (2.12.0 and later); `pnpm tauri build` does this automatically.
+
 Leaving the Updates card does not cancel an in-flight download, but the progress display and the final restart prompt only exist while the card is mounted. If relaunching fails, the failure is reported but cannot be retried from the card; on Windows the installer may already have exited the app. Restarting is the only way into the new version.
 
 ## Release notes

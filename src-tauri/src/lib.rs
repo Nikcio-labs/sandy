@@ -132,3 +132,22 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running Sandy");
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    // The manifest is fetched over TLS but not signed, so its `version` only
+    // proves which release was announced, not which artifact the `url` and
+    // `signature` point at. Requiring the signed version makes the plugin
+    // compare the two; without it a crafted manifest can pair a newer version
+    // with an older, genuinely signed installer and force a downgrade.
+    #[test]
+    fn updater_requires_the_manifest_version_to_match_the_signed_version() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let updater: tauri_plugin_updater::Config =
+            serde_json::from_value(config["plugins"]["updater"].clone()).unwrap();
+
+        assert!(updater.require_signed_version);
+    }
+}
