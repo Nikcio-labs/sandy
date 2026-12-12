@@ -40,6 +40,7 @@ The artifact flow closes the gap between building and signing: a leaked release-
 
 The real key is the `UPDATER_SIGNING_KEY` repository secret; `UPDATER_SIGNING_KEY_PASSWORD` holds its password. To rotate the key, generate a pair, replace the secret, and update `plugins.updater.pubkey`; an installed copy that still embeds the previous public key only accepts updates signed with the previous key.
 
+
 ## Dependencies
 
 - The Tauri updater plugin and the signed release manifest.
