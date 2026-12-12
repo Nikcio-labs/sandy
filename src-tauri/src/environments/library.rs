@@ -301,6 +301,51 @@ fn update_path(path: &Path) -> Result<(PathBuf, std::fs::Permissions), String> {
     Ok((parent.join(name), metadata.permissions()))
 }
 
+/// Starts the temporary template owner-only, so a briefly existing empty file
+/// is never readable by other users while its recorded mode is applied.
+fn create_private(options: &mut std::fs::OpenOptions) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = options;
+}
+
+/// Writes through a same-directory temporary file and renames over `path`. A
+/// rename replaces the directory entry itself, so it can never truncate a
+/// target reached through a link planted after the caller's checks. The
+/// recorded mode is applied through the open handle: a path-based chmod could
+/// follow a symlink planted at the temporary name.
+pub(super) fn write_template(
+    path: &Path,
+    content: &str,
+    permissions: std::fs::Permissions,
+) -> Result<(), String> {
+    let temporary = path.with_file_name(format!(".{}.tmp", unique_id()));
+    let result = (|| {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        create_private(&mut options);
+        let mut file = options
+            .open(&temporary)
+            .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
+        file.set_permissions(permissions)
+            .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
+        file.write_all(content.as_bytes())
+            .and_then(|_| file.sync_all())
+            .map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+        drop(file);
+        std::fs::rename(&temporary, path)
+            .map_err(|e| format!("Cannot update {}: {e}", path.display()))
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result
+}
+
 /// Rewrites the saved file and its library record in place. The file location
 /// never moves: launches may have written snapshots next to it, and moving a
 /// custom-located file out from under the user would be surprising.
@@ -343,29 +388,7 @@ pub fn update_template(
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
-    // Rewrite through a same-directory temporary file and rename over the
-    // template. A rename replaces the directory entry itself, so it can never
-    // truncate a target reached through a link planted after the checks above.
-    let temporary = path.with_file_name(format!(".{}.tmp", unique_id()));
-    let result = (|| {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
-            .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
-        file.write_all(content.as_bytes())
-            .and_then(|_| file.sync_all())
-            .map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
-        drop(file);
-        std::fs::set_permissions(&temporary, permissions)
-            .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
-        std::fs::rename(&temporary, &path)
-            .map_err(|e| format!("Cannot update {}: {e}", path.display()))
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-    }
-    result?;
+    write_template(&path, &content, permissions)?;
     let updated = TemplateRecord {
         id: record.id,
         path: record.path,
