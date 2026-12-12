@@ -1,6 +1,6 @@
 # Setup
 
-Setup gets a computer ready to run Docker Sandboxes: it installs the `sbx` CLI, signs the user in to Docker, configures SSH access, and offers to turn on clipboard image pasting. It runs in its own window, separate from the app shell, so the main window is never shown half-configured. The setup feature owns that window and the setup-status state the app shell and Settings use.
+Setup gets a computer ready to run Docker Sandboxes: it installs the `sbx` CLI, signs the user in to Docker, and configures SSH access in the background. It runs in its own window, separate from the app shell, so the main window is never shown half-configured. The setup feature owns that window and the setup-status state the app shell and Settings use.
 
 ## First run
 
@@ -15,21 +15,26 @@ The splash is always-on-top, so the setup window must close it before showing th
 
 The wizard starts at the first unfinished step and lets the user move back to review earlier ones.
 
-| Step | Required | What happens |
-| ---- | -------- | ------------ |
-| Install `sbx` | Yes | Opens a visible terminal running the platform installer. The user answers password, Homebrew, or WinGet prompts there; Sandy cannot capture that terminal. The user then clicks **Check install**, which re-runs the setup check. |
-| Sign in to Docker | Yes | Runs `sbx login`, which opens the browser OAuth flow and returns when it completes. A zero exit counts as success, including the CLI's "already signed in" case. |
-| Enable image pasting | No | Sets `clipboard.imagePaste` through the CLI. It is offered only after sign-in because the CLI command requires authentication. |
+| Step | What happens |
+| ---- | ------------ |
+| Install `sbx` | Opens a visible terminal running the platform installer. The user answers password, Homebrew, or WinGet prompts there; Sandy cannot capture that terminal. The user then clicks **Check install**, which re-runs the setup check. |
+| Sign in to Docker | Runs `sbx login`, which opens the browser OAuth flow and returns when it completes. A zero exit counts as success, including the CLI's "already signed in" case. |
 
 Installing through a visible terminal is deliberate: sudo and WinGet prompts need a real console. Platforms the installer does not support get an explicit message pointing at Docker's manual instructions rather than a failed silent install.
 
 SSH setup is not a wizard step. It needs an authenticated CLI but no decisions, so it runs once in the background as soon as sign-in completes. Success appears as "SSH access is set up". Failure is a quiet note telling the user they can run `sbx setup ssh` later; it never blocks setup or traps the user on a step they cannot finish.
 
-Every step can be skipped for later (`Set up later`, `Decide later`, or `Skip for now`). Only install and sign-in count as required for "ready": they decide first-run routing and the dashboard's setup banner. The optional image-paste step is never allowed to block the app. When the wizard finishes with required work left, the summary says how many steps remain and still offers **Start using Sandy**.
+Every step can be deferred: `Decide later` passes a pending step and `Set up later` leaves the wizard at any point. Install and sign-in decide first-run routing and the dashboard's setup banner. When the wizard finishes with work left, the summary says how many steps remain and still offers **Start using Sandy**.
+
+## Clipboard image-paste tip
+
+Clipboard image pasting is not a setup step. Once setup has confirmed the CLI is installed and the user is signed in, the main window shows a one-time tip in the lower-left corner when the CLI reports `clipboard.imagePaste` as off. The tip explains where to turn it on: **Open Settings** goes to Settings, where **Sandbox settings** has the switch.
+
+Dismissing the tip, or choosing **Open Settings**, records the decision in `preferences.json` in the app data directory, so it is not shown again. The tip appears only after setup is complete and the CLI reports (or last reported) the setting as off. A missing or corrupt preferences file is treated as not yet dismissed, so the tip can appear again on later launches until it is dismissed, which rewrites the file; a failed dismissal write likewise only means it may return on a later launch. If the preferences command itself fails, the tip stays hidden for that session.
 
 ## Reopening setup
 
-The setup window stays alive after its first pass. The dashboard's setup banner reopens it when the CLI is missing or the user is not signed in. On focus, the setup window re-runs the check rather than replaying a stale verdict. If required setup is complete but the optional step is still open, the window may show that last step; if everything is done, it hands straight back to the main window.
+The setup window stays alive after its first pass. The dashboard's setup banner reopens it when the CLI is missing or the user is not signed in. On focus, the setup window re-runs the check rather than replaying a stale verdict. A check that finds nothing to do before the wizard is shown hands straight back to the main window; a reopened window also tells it to re-check. Once the wizard has been shown, leaving it (**Start using Sandy** or **Set up later**) hands off and tells the main window to re-check.
 
 ## Setup status
 
@@ -42,15 +47,17 @@ The setup window stays alive after its first pass. The dashboard's setup banner 
 ## Dependencies
 
 - The sandbox status and command services for installation checks, diagnose, login, settings, and SSH setup.
+- Sandy's preferences store, which records a dismissed clipboard tip.
 - Platform terminal launchers for the installer (macOS Terminal, Windows Terminal or PowerShell, Linux terminal emulators).
-- The app shell, which decides when setup owns the screen, and the dashboard, which reopens setup from its banner.
-- Settings, which displays setup-check failures and retries on request.
+- The app shell, which decides when setup owns the screen, renders the one-time tip, and navigates it to Settings.
+- The dashboard, which reopens setup from its banner.
+- Settings, which displays setup-check failures and has the `clipboard.imagePaste` switch the tip points at.
 
 ## Testing notes
 
 - In [browser testing mode](../testing-mode.md), start at `?testing=login&window=main`, select **Finish setup**, sign in, and finish the wizard. The same tab returns to the dashboard with the setup banner gone.
-
-- The browser-mode accessibility suite mounts the setup window with mocked setup statuses for both the install step and a wizard with pending steps.
-- Cover at least: CLI missing, CLI installed but signed out, optional step incomplete with required complete, a failed check, and a check that returns unknown values after a previously successful one. Verify that unknown is not rendered as signed out.
-- Backend mock-CLI tests cover diagnose parsing, daemon startup and the reuse window, the SSH false-alarm downgrade, missing CLI short-circuiting, and platform executable discovery. Run them from `src-tauri` with `cargo test --all-targets`.
+- Open `?testing=clipboard` to see the one-time tip against a ready dashboard. Dismissing it hides the tip and calls `dismiss_clipboard_tip`; the browser mock keeps the preference for the session only, so a reload shows the tip again by design.
+- The browser-mode accessibility suite mounts the setup window with mocked setup statuses for the install step and a wizard with pending steps, and scans the clipboard tip in the main window.
+- Cover at least: CLI missing, CLI installed but signed out, the tip with image pasting off, the tip hidden while the setting is on or signed out, a failed check, and a check that returns unknown values after a previously successful one. Verify that unknown is not rendered as signed out.
+- Backend preference tests cover a missing file, a persisted dismissal, the exact IPC key, a corrupt file, an unreadable path, and a failed write. Backend mock-CLI tests cover diagnose parsing, daemon startup and the reuse window, the SSH false-alarm downgrade, missing CLI short-circuiting, and platform executable discovery. Run them from `src-tauri` with `cargo test --all-targets`.
 - Smoke-test the installer and the browser sign-in on each platform; neither can run meaningfully in CI.

@@ -12,6 +12,7 @@ import type { SetupStatusDto } from "./ipc/sandbox";
 import type { SecretListDto } from "./ipc/secrets";
 import type { SettingRecordDto } from "./ipc/settings";
 import type { TemplateDetailsDto } from "./ipc/templates";
+import { toPreferences } from "./preferences";
 import { toSandboxInfo, toSetupStatus } from "./sandbox";
 import { toSecretList } from "./secrets";
 import { toSettingRecord } from "./settings";
@@ -254,6 +255,15 @@ describe("setup and secret mappings", () => {
     expect(status.sshExplanation).toBeUndefined();
     expect(status.warnings).toBeUndefined();
     expect(status.issues).toBeUndefined();
+  });
+
+  it("maps the dismissed clipboard tip preference", () => {
+    expect(toPreferences({ clipboard_tip_dismissed: true })).toEqual({
+      clipboardTipDismissed: true,
+    });
+    expect(toPreferences({ clipboard_tip_dismissed: false })).toEqual({
+      clipboardTipDismissed: false,
+    });
   });
 
   it("maps nested secret records and list arrays", () => {

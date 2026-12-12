@@ -4,6 +4,7 @@ import {
   sandboxRows,
   setupCliMissingResponse,
   setupCompleteResponse,
+  setupImagePasteOffResponse,
   setupLoginPendingResponse,
 } from "../fixtures";
 import type { TauriMock } from "../tauri-mock";
@@ -31,7 +32,9 @@ export function sandboxHandlers(mock: TauriMock, preset: string) {
       ? setupCliMissingResponse
       : preset === "login"
         ? setupLoginPendingResponse
-        : setupCompleteResponse,
+        : preset === "clipboard"
+          ? setupImagePasteOffResponse
+          : setupCompleteResponse,
   );
   const rows = (preset === "empty" ? [] : sandboxRows).map((row) => ({ ...row }));
 
@@ -112,13 +115,6 @@ export function sandboxHandlers(mock: TauriMock, preset: string) {
     await pause(ACTION_DELAY_MS);
     setup.ssh_set_up = true;
     return "";
-  });
-
-  mock.handle("enable_image_paste", async () => {
-    requireInstalled();
-    if (!setup.signed_in) throw new Error("Sign in to Docker before changing this setting.");
-    await pause(ACTION_DELAY_MS);
-    setup.image_paste_on = true;
   });
 
   for (const command of [

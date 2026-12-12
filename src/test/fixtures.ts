@@ -21,6 +21,11 @@ export const setupCompleteResponse: SetupStatusDto = {
   issues: [],
 };
 
+export const setupImagePasteOffResponse: SetupStatusDto = {
+  ...setupCompleteResponse,
+  image_paste_on: false,
+};
+
 export const setupLoginPendingResponse: SetupStatusDto = {
   sbx_installed: true,
   signed_in: false,
@@ -255,6 +260,8 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
   provider_versions: () => ["v1.2.0", "v1.1.0", "v1.0.0"],
   discover_kits: () => catalogResponse,
   list_settings: () => settingsResponse,
+  get_preferences: () => ({ clipboard_tip_dismissed: false }),
+  dismiss_clipboard_tip: () => ({ clipboard_tip_dismissed: true }),
   read_debug_log: () => debugLog,
   clear_debug_log: () => {},
   debug_log_dir: () => "/home/user/.local/share/sandy/logs",

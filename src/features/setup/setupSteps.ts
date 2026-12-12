@@ -1,5 +1,5 @@
 import type { SetupStatus } from "../../domain/sandbox";
-import { login, enableImagePaste, openInstallerTerminal } from "../../domain/sandbox";
+import { login, openInstallerTerminal } from "../../domain/sandbox";
 
 export interface SetupStep {
   id: string;
@@ -16,16 +16,6 @@ export interface SetupStep {
   action: string;
   isDone: (status: SetupStatus | null) => boolean;
   run: () => Promise<string | void>;
-  /**
-   * Optional host-access extras the user can defer. Only required steps
-   * gate "ready" routing and the dashboard's setup banner.
-   */
-  optional?: boolean;
-  /**
-   * The step's command is an `sbx` call, which only works once the user has
-   * signed in; the wizard blocks running it before the sign-in step.
-   */
-  requiresLogin?: boolean;
 }
 
 export const SETUP_STEPS: SetupStep[] = [
@@ -55,22 +45,8 @@ export const SETUP_STEPS: SetupStep[] = [
     isDone: (status) => !!status?.signedIn,
     run: login,
   },
-  {
-    id: "imagepaste",
-    label: "Image paste",
-    title: "Enable image pasting",
-    description: "Paste screenshots from your clipboard straight into agent chats.",
-    action: "Enable pasting",
-    isDone: (status) => !!status?.imagePasteOn,
-    run: enableImagePaste,
-    optional: true,
-    requiresLogin: true,
-  },
 ];
 
-/** Required steps decide first-open routing; optional ones never block. */
-export const REQUIRED_STEPS = SETUP_STEPS.filter((step) => !step.optional);
-
 export function isSetupComplete(status: SetupStatus | null) {
-  return REQUIRED_STEPS.every((step) => step.isDone(status));
+  return SETUP_STEPS.every((step) => step.isDone(status));
 }

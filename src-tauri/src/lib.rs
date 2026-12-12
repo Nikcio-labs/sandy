@@ -2,6 +2,7 @@ mod catalog;
 mod commands;
 mod environments;
 mod logging;
+mod preferences;
 mod progress;
 mod sbx;
 mod setup;

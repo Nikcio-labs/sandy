@@ -2,8 +2,9 @@
 //!
 //! Each command is a thin wrapper that moves blocking work onto Tauri's
 //! blocking worker pool; the domain logic lives in `sbx`, `catalog`,
-//! `environments`, and `setup`. [`helpers`] holds the plumbing shared by the
-//! feature modules, and [`handlers`] is the single composition root.
+//! `environments`, `preferences`, and `setup`. [`helpers`] holds the plumbing
+//! shared by the feature modules, and [`handlers`] is the single composition
+//! root.
 //!
 //! Registration is one explicit compile-time list: Tauri's handler macro
 //! cannot be extended at runtime, so feature modules cannot append their
@@ -13,6 +14,7 @@ mod connect;
 mod create;
 mod dashboard;
 mod helpers;
+mod preferences;
 mod settings;
 mod setup;
 mod templates;
@@ -25,7 +27,6 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         setup::open_setup_window,
         setup::quit_app,
         setup::open_installer_terminal,
-        setup::enable_image_paste,
         setup::setup_ssh,
         setup::login,
         dashboard::sandboxes,
@@ -35,6 +36,8 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         dashboard::remove_sandbox,
         connect::open_terminal,
         connect::connection_info,
+        preferences::get_preferences,
+        preferences::dismiss_clipboard_tip,
         settings::list_settings,
         settings::set_setting,
         settings::unset_setting,

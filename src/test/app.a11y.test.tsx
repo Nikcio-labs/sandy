@@ -12,7 +12,8 @@ import { expect, describe, it, beforeAll, afterAll } from "vite-plus/test";
 import App from "../App";
 import { installTauri, mountApp, desktopViewport, type Mounted } from "./mount";
 import { runAxe, formatViolations } from "./axe";
-import { settle } from "./wait";
+import { settle, waitFor } from "./wait";
+import { setupImagePasteOffResponse } from "./fixtures";
 import type { TauriMock } from "./tauri-mock";
 
 let tauri: TauriMock;
@@ -47,5 +48,15 @@ describe("App (shell + dashboard)", () => {
     mounted = mountApp(<App />, tauri);
     await settle(300);
     await expectNoViolations("dashboard error");
+  }, 90_000);
+
+  it("clipboard tip has no violations", async () => {
+    mounted?.unmount();
+    tauri.handle("sandboxes", () => []);
+    tauri.handle("check_setup", () => setupImagePasteOffResponse);
+    tauri.handle("get_preferences", () => ({ clipboard_tip_dismissed: false }));
+    mounted = mountApp(<App />, tauri);
+    await waitFor(() => document.querySelector(".clipboard-tip") !== null);
+    await expectNoViolations("clipboard tip");
   }, 90_000);
 });

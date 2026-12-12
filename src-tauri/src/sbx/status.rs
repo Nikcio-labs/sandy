@@ -316,15 +316,6 @@ fn normalize_setting(key: &str, out: &str) -> Result<String, String> {
     }
 }
 
-/// `sbx settings set clipboard.imagePaste true`
-pub fn set_clipboard_image_paste() -> Result<(), String> {
-    let command = commands::settings_set("clipboard.imagePaste", "true");
-    ensure_daemon()
-        .and_then(|_| run_capture(&command.arg_refs()))
-        .map(|_| ())
-        .map_err(|e| format!("could not enable image paste:\n{}", e))
-}
-
 /// Open the browser for Docker OAuth and wait for completion. `sbx login`
 /// exits 0 both when the flow completes and when the user is already
 /// signed in (printing "You are signed in [username: …]") — so a zero exit

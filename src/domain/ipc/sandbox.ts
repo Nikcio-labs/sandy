@@ -37,7 +37,6 @@ export const closeSplash = () => invoke<void>("close_splash");
 export const quitApp = () => invoke<void>("quit_app");
 export const openSetupWindow = () => invoke<void>("open_setup_window");
 export const openInstallerTerminal = () => invoke<void>("open_installer_terminal");
-export const enableImagePaste = () => invoke<void>("enable_image_paste");
 export const setupSsh = () => invoke<string>("setup_ssh");
 export const login = () => invoke<string>("login");
 export const listSandboxes = () => invoke<SandboxInfoDto[]>("sandboxes");

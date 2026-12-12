@@ -33,7 +33,7 @@ Remove is a confirmed, destructive action. The dialog states that it deletes the
 
 ## Setup banner
 
-When the setup status is known and either the CLI is not installed or the user is not signed in, a banner says setup must be finished before creating sandboxes. Existing sandboxes remain listed, so the banner never hides the page. **Finish setup** reopens the dedicated setup window.
+When the setup status is known and either the CLI is not installed or the user is not signed in, a banner says setup must be finished before creating sandboxes. Existing sandboxes remain listed, so the banner never hides the page. **Finish setup** reopens the dedicated setup window. With setup complete but clipboard image pasting off, the main window shows a one-time lower-left tip pointing at Settings; see [Setup](setup.md#clipboard-image-paste-tip).
 
 ## Errors and empty states
 

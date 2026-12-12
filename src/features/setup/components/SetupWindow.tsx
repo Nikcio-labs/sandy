@@ -5,7 +5,7 @@ import { checkSetup, closeSplash, quitApp, revealMain } from "../../../domain/sa
 import Icon from "../../../common/components/Icon";
 import logo from "../../../assets/logo.png";
 import { announceSetupDone } from "../handoff";
-import { SETUP_STEPS, isSetupComplete } from "../setupSteps";
+import { isSetupComplete } from "../setupSteps";
 import SetupWizard from "./SetupWizard";
 import "./SetupWindow.css";
 
@@ -35,16 +35,16 @@ export default function SetupWindow() {
   }, []);
 
   const decide = useCallback(
-    (next: SetupStatus | null) => {
+    (next: SetupStatus | null, announce: boolean) => {
       setStatus(next);
       setDecided(true);
       if (next && isSetupComplete(next)) {
-        // Boot with nothing to do: hand straight off. After a wizard pass
-        // (or a reopened window), only hand off when no unfinished step is
-        // left to show — the optional last step deserves its screen time.
-        if (!wizardShown.current || SETUP_STEPS.every((step) => step.isDone(next))) {
-          handOff(false);
-        }
+        // A boot check with nothing to do hands off silently. A later check
+        // (the window was reopened) announces so the main window refreshes a
+        // status it may have copied at boot. Once the wizard is on screen,
+        // its Finish setup or Set up later action owns the handoff: taking
+        // over here would skip the summary.
+        if (!wizardShown.current) handOff(announce);
         return;
       }
       wizardShown.current = true;
@@ -61,7 +61,7 @@ export default function SetupWindow() {
     let active = true;
     void checkSetup()
       .then((next) => {
-        if (active) decide(next);
+        if (active) decide(next, false);
       })
       .catch(() => {
         // The check failed (e.g. a CLI crash): let the main window's error
@@ -82,7 +82,7 @@ export default function SetupWindow() {
       setHandedOff(false);
       // Time has passed since the last verdict (the user may have run setup
       // commands themselves); always re-check on focus.
-      void checkSetup().then(decide).catch(() => handOff(true));
+      void checkSetup().then((next) => decide(next, true)).catch(() => handOff(true));
     });
     void registered.catch(() => {});
     return () => {

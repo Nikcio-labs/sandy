@@ -8,9 +8,7 @@ use crate::sbx::lifecycle::{
 };
 use crate::sbx::listing::list_sandboxes;
 use crate::sbx::secrets::{list_secrets, remove_secret, set_secret};
-use crate::sbx::status::{
-    diagnose_setup_checks, get_setting, run_login, set_clipboard_image_paste,
-};
+use crate::sbx::status::{diagnose_setup_checks, get_setting, run_login};
 
 use crate::sbx::terminal::{applescript_quote, open_terminal, powershell_quote, shell_quote};
 
@@ -265,9 +263,6 @@ fn cli_mock_success_paths() {
     assert_eq!(get_setting("clipboard.imagePaste"), Ok("true".to_string()));
     crate::sbx::test_env::remove_var("SBX_MOCK_PASTE");
 
-    // settings set: exit 0.
-    assert_eq!(set_clipboard_image_paste(), Ok(()));
-
     // setup ssh: exit 0, no output.
     assert_eq!(setup_ssh(), Ok(String::new()));
 
@@ -417,14 +412,6 @@ fn cli_mock_failure_paths() {
     // list_sandboxes propagates the error instead of inventing rows.
     let err = list_sandboxes().unwrap_err();
     assert!(err.contains("failed (exit 1)"), "got: {err}");
-    assert!(err.contains("simulated failure"), "got: {err}");
-
-    // set_clipboard_image_paste wraps the failure.
-    let err = set_clipboard_image_paste().unwrap_err();
-    assert!(
-        err.starts_with("could not enable image paste:"),
-        "got: {err}"
-    );
     assert!(err.contains("simulated failure"), "got: {err}");
 
     // get_setting propagates the failure.

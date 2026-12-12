@@ -14,7 +14,7 @@ Sandy is organized into feature slices. Each feature owns its components, hooks,
 
 | Guide | What it covers |
 | ----- | -------------- |
-| [Setup](features/setup.md) | First-run setup window, installing the CLI, signing in, SSH access, and the optional image-paste step. |
+| [Setup](features/setup.md) | First-run setup window, installing the CLI, signing in, SSH access, and the one-time clipboard image-paste tip. |
 | [Dashboard](features/dashboard.md) | The sandbox list, polling and refresh, lifecycle actions, removal, and the setup banner. |
 | [Create](features/create.md) | The four-step sandbox/template wizard: kit sources, agent choice, mixins and inputs, then project details. |
 | [Connect](features/connect.md) | Opening a sandbox in a terminal, or connecting an editor over SSH. |
