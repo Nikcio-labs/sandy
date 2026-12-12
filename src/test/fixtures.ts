@@ -37,6 +37,22 @@ export const setupLoginPendingResponse: SetupStatusDto = {
   issues: [],
 };
 
+/** Daemon unreachable: the CLI reports an issue and leaves the checks unknown. */
+export const setupUnavailableAuthResponse: SetupStatusDto = {
+  sbx_installed: true,
+  signed_in: null,
+  image_paste_on: null,
+  ssh_set_up: null,
+  auth_explanation: {
+    message: "Could not verify your Docker sign-in.",
+    detail: "The daemon did not answer.",
+    hint: "Start Docker and check again.",
+  },
+  ssh_explanation: null,
+  warnings: [],
+  issues: ["sbx diagnose could not reach the sandbox daemon"],
+};
+
 export const setupCliMissingResponse: SetupStatusDto = {
   sbx_installed: false,
   signed_in: false,

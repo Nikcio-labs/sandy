@@ -61,6 +61,16 @@
   translate: 0 -2px;
 }
 
+/* The CLI's failure text stays visible: an unavailable check needs its raw
+   reason and the issues list, not a sign-in prompt. */
+.step-issues {
+  margin: 14px 0 0;
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
 .step-card {
   padding: 25px;
 }

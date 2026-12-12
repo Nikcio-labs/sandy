@@ -36,6 +36,10 @@ export default function SetupWizard({
   const allDone = SETUP_STEPS.every(isDone);
   const done = isDone(step);
   const failed = states[step.id] === "error" || errorOutput !== null;
+  // An unavailable check is not a sign-in prompt: show what the CLI reported
+  // and offer another check instead of asking the user to redo the step.
+  const unavailable = !done && (step.isUnavailable?.(status) ?? false);
+  const explanation = step.unavailable?.explanation(status) ?? null;
   // The install step hands off to a terminal and returns immediately, so
   // its button never reports busy; the check decides when it flips done.
   const runsInTerminal = step.id === "install";
@@ -158,14 +162,33 @@ export default function SetupWizard({
         </div>
       ) : (
         <div className="panel step-card" aria-busy={busy || checking}>
-          <h3>{step.title}</h3>
-          <p className="step-description">{step.description}</p>
-          {step.guide && (
-            <ul className="step-guide">
-              {step.guide.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
+          <h3>{unavailable ? step.unavailable?.title : step.title}</h3>
+          {unavailable ? (
+            <>
+              <p className="step-description">
+                {explanation?.message ?? "Sandy couldn’t complete this check."}
+              </p>
+              {explanation?.detail && <p className="step-note">{explanation.detail}</p>}
+              {explanation?.hint && <p className="step-note">{explanation.hint}</p>}
+              {!!status?.issues?.length && (
+                <ul className="step-issues">
+                  {status.issues.map((issue) => (
+                    <li key={issue}>{issue}</li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="step-description">{step.description}</p>
+              {step.guide && (
+                <ul className="step-guide">
+                  {step.guide.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
           <div className="step-feedback" aria-live="polite">
             {failed ? (
@@ -220,7 +243,21 @@ export default function SetupWizard({
                 Back
               </button>
             )}
-            {runsInTerminal ? (
+            {unavailable ? (
+              <>
+                <button
+                  className="btn primary"
+                  disabled={busy || checking}
+                  onClick={() => void checkNow()}
+                >
+                  {checking ? <span className="spinner" /> : <Icon name="refresh" size={16} />}
+                  {checking ? "Checking…" : "Check again"}
+                </button>
+                <button className="textbtn" disabled={busy || checking} onClick={next}>
+                  Decide later
+                </button>
+              </>
+            ) : runsInTerminal ? (
               <>
                 <button
                   className={`btn ${terminalOpened ? "" : "primary"}`}

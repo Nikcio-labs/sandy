@@ -7,7 +7,7 @@ Setup gets a computer ready to run Docker Sandboxes: it installs the `sbx` CLI, 
 1. The boot splash is the only visible window while the first setup check runs.
 2. If the required steps are already complete, the setup window hands control to the main window and hides itself.
 3. If work is outstanding, the setup window closes the splash and shows the wizard. The main window stays hidden underneath.
-4. If the setup check itself fails (for example the CLI crashes), the main window is revealed instead of trapping the user in setup. Settings owns the error and retry path.
+4. If the setup check itself fails (for example the CLI crashes), or it returns an unavailable verdict instead of a confirmed outstanding step, the main window is revealed instead of trapping the user in setup. Settings owns the error and retry path.
 
 The splash is always-on-top, so the setup window must close it before showing the wizard. Closing the setup window with its own close button quits Sandy; the app intentionally does not reveal a main window that the user just tried to dismiss. If the window is destroyed by the OS instead, the app falls back to revealing the main window so it cannot remain invisibly running.
 
@@ -19,6 +19,8 @@ The wizard starts at the first unfinished step and lets the user move back to re
 | ---- | ------------ |
 | Install `sbx` | Opens a visible terminal running the platform installer. The user answers password, Homebrew, or WinGet prompts there; Sandy cannot capture that terminal. The user then clicks **Check install**, which re-runs the setup check. |
 | Sign in to Docker | Runs `sbx login`, which opens the browser OAuth flow and returns when it completes. A zero exit counts as success, including the CLI's "already signed in" case. |
+
+A step whose check could not answer is not treated as incomplete. The sign-in step's `null` verdict renders as **Couldn’t check your Docker sign-in**, showing the CLI's message, detail, and hint plus the setup issues list, and **Check again** replaces **Sign in**. This card appears when the wizard is already open and a later check cannot reach the daemon; at boot the same verdict hands off to the main window instead. Only an explicit `true` marks a step done.
 
 Installing through a visible terminal is deliberate: sudo and WinGet prompts need a real console. Platforms the installer does not support get an explicit message pointing at Docker's manual instructions rather than a failed silent install.
 
@@ -38,7 +40,7 @@ The setup window stays alive after its first pass. The dashboard's setup banner 
 
 ## Setup status
 
-- A check whose answer is temporarily unavailable is reported as unknown, never as "signed out" or "disabled". In the main window's shared status, an unavailable check keeps its previously verified value while the CLI remains installed.
+- A check whose answer is temporarily unavailable is reported as unknown, never as "signed out" or "disabled". Unknown is not done, but it is also not a confirmed miss: it does not block the boot handoff and it never prompts sign-in. The open wizard shows the unavailable card instead. In the main window's shared status, an unavailable check keeps its previously verified value while the CLI remains installed.
 - The CLI's `Authentication` diagnose result is the only non-interactive sign-in detector; Sandy does not probe `login` because that would block on the browser flow.
 - A failing SSH client-config check is treated as set up and downgraded to a warning. The check has a known false alarm when the user has other `.ssh` host entries, so it must not become an unfinishable setup step.
 - Check failures that do affect setup appear in Settings as "Some setup checks are temporarily unavailable", not as a forced sign-out.
@@ -58,6 +60,7 @@ The setup window stays alive after its first pass. The dashboard's setup banner 
 - In [browser testing mode](../testing-mode.md), start at `?testing=login&window=main`, select **Finish setup**, sign in, and finish the wizard. The same tab returns to the dashboard with the setup banner gone.
 - Open `?testing=clipboard` to see the one-time tip against a ready dashboard. Dismissing it hides the tip and calls `dismiss_clipboard_tip`; the browser mock keeps the preference for the session only, so a reload shows the tip again by design.
 - The browser-mode accessibility suite mounts the setup window with mocked setup statuses for the install step and a wizard with pending steps, and scans the clipboard tip in the main window.
+- The setup-status browser tests mount the setup window with a signed-in verdict of `true`, `false`, and `null`. `true` and `null` hand off (reveal the main window); `false` shows the sign-in step. They also drive install → unavailable auth check and assert the CLI message, detail, hint, and issues list render with **Check again**, not **Sign in**, and that a later confirmed `false` restores the sign-in step.
 - Cover at least: CLI missing, CLI installed but signed out, the tip with image pasting off, the tip hidden while the setting is on or signed out, a failed check, and a check that returns unknown values after a previously successful one. Verify that unknown is not rendered as signed out.
 - Backend preference tests cover a missing file, a persisted dismissal, the exact IPC key, a corrupt file, an unreadable path, and a failed write. Backend mock-CLI tests cover diagnose parsing, daemon startup and the reuse window, the SSH false-alarm downgrade, missing CLI short-circuiting, and platform executable discovery. Run them from `src-tauri` with `cargo test --all-targets`.
 - Smoke-test the installer and the browser sign-in on each platform; neither can run meaningfully in CI.

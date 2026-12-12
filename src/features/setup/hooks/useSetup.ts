@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { listen } from "../../../common/platform";
 import { SETUP_DONE_EVENT, revealMainWindow } from "../handoff";
-import { isSetupComplete } from "../setupSteps";
+import { needsSetup } from "../setupSteps";
 import { useSetupStatus, type SetupStatusState } from "./useSetupStatus";
 
 export interface SetupOptions {
@@ -24,10 +24,12 @@ export function useSetup({ onNeedsSettings }: SetupOptions): SetupStatusState {
   useEffect(() => {
     if (loading || bootHandled.current) return;
     bootHandled.current = true;
-    // While first-run setup is pending the dedicated setup window owns the
-    // screen (it reveals this window when the wizard finishes), so the main
-    // window only reveals itself when there is nothing to set up.
-    if (status && !isSetupComplete(status)) return;
+    // While confirmed first-run work is pending the dedicated setup window
+    // owns the screen (it reveals this window when the wizard finishes), so
+    // the main window only reveals itself when nothing confirmed is left. An
+    // unavailable check must not keep it hidden: that would look like a
+    // sign-out and bury the Settings error banner.
+    if (status && needsSetup(status)) return;
     void revealMainWindow();
     if (statusError && !status) onNeedsSettings();
   }, [loading, status, statusError, onNeedsSettings]);

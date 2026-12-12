@@ -5,7 +5,7 @@ import { checkSetup, closeSplash, quitApp, revealMain } from "../../../domain/sa
 import Icon from "../../../common/components/Icon";
 import logo from "../../../assets/logo.png";
 import { announceSetupDone } from "../handoff";
-import { isSetupComplete } from "../setupSteps";
+import { needsSetup } from "../setupSteps";
 import SetupWizard from "./SetupWizard";
 import "./SetupWindow.css";
 
@@ -38,12 +38,13 @@ export default function SetupWindow() {
     (next: SetupStatus | null, announce: boolean) => {
       setStatus(next);
       setDecided(true);
-      if (next && isSetupComplete(next)) {
-        // A boot check with nothing to do hands off silently. A later check
-        // (the window was reopened) announces so the main window refreshes a
-        // status it may have copied at boot. Once the wizard is on screen,
-        // its Finish setup or Set up later action owns the handoff: taking
-        // over here would skip the summary.
+      if (next && !needsSetup(next)) {
+        // A boot check with no confirmed work (complete, or an unavailable
+        // verdict) hands off silently. A later check (the window was
+        // reopened) announces so the main window refreshes a status it may
+        // have copied at boot. Once the wizard is on screen, its Finish setup
+        // or Set up later action owns the handoff: taking over here would
+        // skip the summary.
         if (!wizardShown.current) handOff(announce);
         return;
       }
@@ -56,6 +57,17 @@ export default function SetupWindow() {
     },
     [handOff],
   );
+
+  /**
+   * Re-run the check and keep the wizard's status in sync with the verdict:
+   * a retry can confirm the step, confirm it is still outstanding, or find
+   * the check still unavailable.
+   */
+  const recheck = useCallback(async () => {
+    const next = await checkSetup();
+    if (next) setStatus(next);
+    return next;
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -111,7 +123,7 @@ export default function SetupWindow() {
       <div className="setupwindow-body">
         <SetupWizard
           status={status}
-          onCheckSetup={checkSetup}
+          onCheckSetup={recheck}
           onDone={() => handOff(wizardShown.current)}
         />
       </div>
