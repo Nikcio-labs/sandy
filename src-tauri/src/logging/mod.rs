@@ -174,37 +174,56 @@ fn withholds_output(args: &[&str]) -> bool {
     args.first() == Some(&"secret")
 }
 
+/// Metadata of an `sbx settings` record that may reach the log: it describes
+/// the setting without carrying the evaluated value or anything the CLI
+/// derived from it. Everything else is replaced with [`REDACTED`] so a new
+/// CLI field cannot leak just because the redactor does not know its name.
+const SETTING_METADATA: [&str; 6] = [
+    "key",
+    "type",
+    "description",
+    "source",
+    "env_var",
+    "requires_restart",
+];
+
 /// `settings ls/get --json` echoes the values set through the Settings page
-/// (API keys, endpoints, ...) back to Sandy. Redact every `value` field in
-/// the logged copy; output that does not parse as JSON is a failure path and
-/// is left to [`redact_text`].
+/// (API keys, endpoints, ...) back to Sandy. The parser accepts a list of
+/// records, a single record, a map indexed by the requested key, or a bare
+/// scalar, so reduce every shape to metadata plus redacted values. Output
+/// that does not parse as JSON is a failure path and is left to
+/// [`redact_text`].
 fn redact_setting_values(text: &str) -> String {
-    let Ok(mut json) = serde_json::from_str::<serde_json::Value>(text) else {
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(text) else {
         return text.to_string();
     };
-    redact_json_field(&mut json, "value");
-    json.to_string()
+    sanitize_setting_payload(json).to_string()
 }
 
-fn redact_json_field(json: &mut serde_json::Value, field: &str) {
-    match json {
-        serde_json::Value::Object(map) => {
-            if map.contains_key(field) {
-                map.insert(
-                    field.to_string(),
-                    serde_json::Value::String(REDACTED.into()),
-                );
-            }
-            for value in map.values_mut() {
-                redact_json_field(value, field);
-            }
-        }
+/// A record is recognized by its string `key`. Any other object is the
+/// key-indexed `settings get` shape: keep the setting names for context and
+/// redact every value. A bare scalar is all value.
+fn sanitize_setting_payload(value: serde_json::Value) -> serde_json::Value {
+    match value {
         serde_json::Value::Array(items) => {
-            for item in items {
-                redact_json_field(item, field);
-            }
+            serde_json::Value::Array(items.into_iter().map(sanitize_setting_payload).collect())
         }
-        _ => {}
+        serde_json::Value::Object(mut fields) => {
+            let record = fields
+                .get("key")
+                .and_then(serde_json::Value::as_str)
+                .is_some();
+            for (name, value) in &mut fields {
+                let keep = record && SETTING_METADATA.contains(&name.as_str());
+                let scalar =
+                    value.is_string() || value.is_boolean() || value.is_number() || value.is_null();
+                if !keep || !scalar {
+                    *value = serde_json::Value::String(REDACTED.into());
+                }
+            }
+            serde_json::Value::Object(fields)
+        }
+        _ => serde_json::Value::String(REDACTED.into()),
     }
 }
 

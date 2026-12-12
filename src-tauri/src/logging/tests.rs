@@ -118,16 +118,56 @@ fn secret_output_is_withheld_but_errors_keep_their_detail() {
 }
 
 #[test]
-fn settings_json_values_are_redacted_but_keys_and_defaults_survive() {
+fn settings_list_keeps_only_setting_metadata() {
     let listing = redact_setting_values(
-        r#"[{"key":"proxy","type":"string","default":null,"value":"http://p:1"},
-            {"key":"kit.allowedSources","type":"json","value":["github.com/a/b"]}]"#,
+        r#"[{"key":"proxy","type":"string","description":"Proxy URL","default":"http://default","value":"http://p:1","source":"user","env_var":"SBX_PROXY","requires_restart":true,"options":["a","b"],"error":"cannot parse http://p:1"}]"#,
     );
     assert!(!listing.contains("http://p:1"), "{listing}");
-    assert!(listing.contains("\"proxy\""), "{listing}");
-    assert!(!listing.contains("github.com/a/b"), "{listing}");
-    let record = redact_setting_values(r#"{"key":"k","value":true,"source":"user"}"#);
-    assert!(record.contains(r#""value":"[redacted]""#), "{record}");
+    assert!(!listing.contains("http://default"), "{listing}");
+    let value = parse(&listing);
+    let record = &value[0];
+    assert_eq!(record["key"], "proxy");
+    assert_eq!(record["type"], "string");
+    assert_eq!(record["description"], "Proxy URL");
+    assert_eq!(record["source"], "user");
+    assert_eq!(record["env_var"], "SBX_PROXY");
+    assert_eq!(record["requires_restart"], true);
+    for field in ["value", "default", "options", "error"] {
+        assert_eq!(record[field], REDACTED, "{field}: {listing}");
+    }
+}
+
+#[test]
+fn settings_record_values_and_errors_are_redacted() {
+    let record = redact_setting_values(
+        r#"{"key":"k","value":true,"source":"user","error":"cannot parse s3cret"}"#,
+    );
+    assert!(!record.contains("s3cret"), "{record}");
+    let value = parse(&record);
+    assert_eq!(value["key"], "k");
+    assert_eq!(value["source"], "user");
+    assert_eq!(value["value"], REDACTED);
+    assert_eq!(value["error"], REDACTED);
+}
+
+#[test]
+fn settings_get_map_and_scalar_shapes_are_redacted() {
+    let indexed = redact_setting_values(r#"{"kit.allowedSources":"s3cret-prefix"}"#);
+    assert!(!indexed.contains("s3cret-prefix"), "{indexed}");
+    assert_eq!(parse(&indexed)["kit.allowedSources"], REDACTED);
+    // The parser also accepts a bare value; it has no metadata to keep.
+    assert_eq!(redact_setting_values(r#""s3cret""#), r#""[redacted]""#);
+    assert_eq!(redact_setting_values("true"), r#""[redacted]""#);
     // Non-JSON output (a failure path) passes through untouched.
     assert_eq!(redact_setting_values("not json"), "not json");
+}
+
+#[test]
+fn settings_fields_outside_the_metadata_allow_list_are_redacted() {
+    let listing = redact_setting_values(r#"[{"key":"k","newField":"s3cret","value":7}]"#);
+    assert!(!listing.contains("s3cret"), "{listing}");
+    let value = parse(&listing);
+    assert_eq!(value[0]["key"], "k");
+    assert_eq!(value[0]["newField"], REDACTED);
+    assert_eq!(value[0]["value"], REDACTED);
 }
