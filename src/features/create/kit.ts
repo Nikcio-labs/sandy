@@ -77,6 +77,25 @@ export function transferInputs(values: KitArguments, from: KitOption, to: KitOpt
   return next;
 }
 
+/** The built-in shell workload, offered as the most flexible starting point. */
+const RECOMMENDED_AGENT = "shell";
+
+export function isRecommendedAgent(kit: KitOption): boolean {
+  return (
+    kit.providerId === "builtin" &&
+    kit.kind === "workload" &&
+    kit.name === RECOMMENDED_AGENT &&
+    kit.source === RECOMMENDED_AGENT
+  );
+}
+
+/** Keep discovery order but lead with shell so the recommendation is found first. */
+export function sortAgents(agents: KitOption[]): KitOption[] {
+  return [...agents].sort(
+    (left, right) => Number(isRecommendedAgent(right)) - Number(isRecommendedAgent(left)),
+  );
+}
+
 export function isCompatibleMixin(mixin: KitOption, agent: KitOption): boolean {
   return (
     agent.kind !== "mixin" &&

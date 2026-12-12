@@ -1,7 +1,12 @@
 import { useId } from "react";
 import type { KitOption } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
+import InfoTip from "../../../common/components/InfoTip";
 import { SearchField } from "../../../common/components/SearchField";
+import { isRecommendedAgent } from "../kit";
+
+const SHELL_RECOMMENDATION =
+  "Shell is recommended because it gives you the most freedom to choose the exact tools for your environment.";
 
 export function AgentStep({
   agents,
@@ -54,6 +59,7 @@ export function AgentStep({
                 <span className="option-body">
                   <span className="option-title">
                     <strong>{kit.name}</strong>
+                    {isRecommendedAgent(kit) && <span className="badge green">Recommended</span>}
                     <span className="badge violet">
                       {kit.kind === "workload" ? "Workload" : "Agent"}
                       {kit.reference && ` · ${kit.reference}`}
@@ -63,6 +69,9 @@ export function AgentStep({
                     {kit.description || "No description provided."}
                   </span>
                 </span>
+                {isRecommendedAgent(kit) && (
+                  <InfoTip className="option-infotip" label={SHELL_RECOMMENDATION} />
+                )}
               </label>
             ))}
           </div>

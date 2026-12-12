@@ -207,6 +207,20 @@ export function providerCatalog(reference?: string | null): CatalogDto {
           },
         ],
       }),
+      // Discovery always appends the built-in workloads, even when the
+      // provider itself returns no kits.
+      {
+        id: "builtin:shell",
+        name: "shell",
+        description: "Built-in shell agent (v3)",
+        source: "shell",
+        schema_version: 3,
+        kind: "workload",
+        provider_id: "builtin",
+        required_agent: null,
+        reference: null,
+        arguments: [],
+      },
     ],
     warnings: [],
   };
