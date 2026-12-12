@@ -70,7 +70,7 @@ pub fn run(
         return Err("no command was provided".to_string());
     }
 
-    let mut process = launcher_process(command, args);
+    let mut process = launcher_process(command, args, dir);
     process
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
@@ -128,45 +128,33 @@ pub fn run(
 /// as `npx` are `.cmd` shims, which CreateProcess cannot execute directly;
 /// resolve them through PATH/PATHEXT and run those through `cmd.exe`.
 #[cfg(not(windows))]
-fn launcher_process(command: &str, args: &[String]) -> Command {
+fn launcher_process(command: &str, args: &[String], _dir: Option<&str>) -> Command {
     let mut process = Command::new(command);
     process.args(args);
     process
 }
 
 #[cfg(windows)]
-fn launcher_process(command: &str, args: &[String]) -> Command {
-    let resolved = windows_command_path(command);
-    let is_batch = resolved
-        .as_ref()
-        .and_then(|path| path.extension())
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat")
-        });
-    let program = resolved.as_ref().map_or_else(
+fn launcher_process(command: &str, args: &[String], dir: Option<&str>) -> Command {
+    // Rust's Windows process builder recognizes an absolute .cmd/.bat path and
+    // routes it through cmd.exe with hardened argument quoting. Resolve package
+    // runner shims first so the child cannot pick a same-named file from the
+    // sandbox's working directory instead of PATH.
+    let program = windows_command_path(command, dir).map_or_else(
         || command.to_string(),
         |path| path.to_string_lossy().into_owned(),
     );
-    if is_batch {
-        let shell = std::env::var_os("COMSPEC").unwrap_or_else(|| "cmd.exe".into());
-        let mut process = Command::new(shell);
-        process
-            .arg("/D")
-            .arg("/V:OFF")
-            .arg("/C")
-            .arg(&program)
-            .args(args);
-        process
-    } else {
-        let mut process = Command::new(program);
-        process.args(args);
-        process
-    }
+    let mut process = Command::new(program);
+    process.args(args);
+    process
 }
 
 #[cfg(windows)]
-fn windows_command_path(command: &str) -> Option<PathBuf> {
+fn windows_command_path(command: &str, dir: Option<&str>) -> Option<PathBuf> {
+    let command = command
+        .strip_prefix('"')
+        .and_then(|value| value.strip_suffix('"'))
+        .unwrap_or(command);
     let path = Path::new(command);
     let extensions = std::env::var_os("PATHEXT")
         .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into())
@@ -185,13 +173,19 @@ fn windows_command_path(command: &str) -> Option<PathBuf> {
                     .eq_ignore_ascii_case(extension)
             })
         });
+    let working = dir.filter(|dir| !dir.is_empty()).map(Path::new);
     if path.is_absolute() || command.contains(['\\', '/']) {
-        if path.is_file() && has_extension {
-            return Some(path.to_path_buf());
+        let base = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            working.unwrap_or(Path::new(".")).join(path)
+        };
+        if base.is_file() && has_extension {
+            return Some(base);
         }
         return extensions
             .iter()
-            .map(|extension| PathBuf::from(format!("{command}{extension}")))
+            .map(|extension| PathBuf::from(format!("{}{extension}", base.display())))
             .find(|candidate| candidate.is_file());
     }
     let search = std::env::var_os("PATH")?;
