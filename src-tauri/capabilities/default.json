@@ -21,13 +21,7 @@
       "allow": [{ "path": "$APPDATA" }]
     },
     "allow-check-setup",
-    "allow-reveal-main",
-    "allow-close-splash",
     "allow-open-setup-window",
-    "allow-quit-app",
-    "allow-open-installer-terminal",
-    "allow-setup-ssh",
-    "allow-login",
     "allow-sandboxes",
     "allow-start-sandbox",
     "allow-stop-sandbox",
