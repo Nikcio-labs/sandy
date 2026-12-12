@@ -18,7 +18,7 @@ export type TauriMock = {
   handlers: Map<string, Handler>;
 };
 
-export function installTauriMock(label = "main"): TauriMock {
+export function installTauriMock(label = "main", onInvoke?: (command: string) => void): TauriMock {
   const handlers = new Map<string, Handler>();
   const listeners: {
     event: string;
@@ -30,6 +30,7 @@ export function installTauriMock(label = "main"): TauriMock {
   const internals = {
     metadata: { currentWindow: { label }, currentWebview: { label } },
     invoke: (command: string, args: Record<string, unknown> = {}) => {
+      onInvoke?.(command);
       const handler = handlers.get(command);
       if (!handler) {
         return Promise.reject(new Error(`unmocked command: ${command}`));

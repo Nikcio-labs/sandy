@@ -38,6 +38,8 @@ export function useUpdater(): UpdaterHook {
   useEffect(
     () => () => {
       if (frame.current !== null) cancelAnimationFrame(frame.current);
+      // StrictMode replays effects with the same ref; a cancelled frame cannot flush again.
+      frame.current = null;
     },
     [],
   );

@@ -18,6 +18,7 @@ Work in a git worktree placed under `.worktrees/`, and keep the base directory c
 - Every `src/features/<name>/` needs a public `index.ts` and a matching `docs/features/<name>.md` linked from `docs/README.md`. Create, rename, or remove all three together. A change to an existing feature must update its guide in the same PR whenever behavior, dependencies, constraints, or verification steps change. Document backend-only changes in the affected guides too.
 - Describe what users can do, edge cases and failures, which data is authoritative, dependencies, and how to verify the behavior. Document intended behavior, not a change log or a file inventory. Keep the installation README approachable for non-technical users.
 - Run `pnpm lint`, `pnpm build`, and `pnpm test`. For Rust changes also run the workspace checks in [docs/README.md](docs/README.md).
+- For UI changes, use [verify-sandy](.agents/skills/verify-sandy/SKILL.md) to exercise the affected journeys in [browser testing mode](docs/testing-mode.md). Keep the skill's feature map in sync with navigation, labels, and expected results.
 - [Commit Messages](agent-guidance/commit-messages.md) defines the Conventional Commits style and types. Read when writing commit messages.
 
 ## Module boundaries

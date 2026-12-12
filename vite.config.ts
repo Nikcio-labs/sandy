@@ -4,6 +4,21 @@ import { playwright } from "vite-plus/test/browser-playwright";
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
+  plugins: [
+    {
+      name: "sandy-browser-testing",
+      apply: "serve",
+      transformIndexHtml: {
+        order: "pre",
+        handler(html, { originalUrl }) {
+          // Keep the mock bridge out of the production module graph entirely.
+          if (new URL(originalUrl ?? "/", "http://localhost").searchParams.has("testing")) {
+            return html.replace("/src/main.tsx", "/src/test/mode/start.tsx");
+          }
+        },
+      },
+    },
+  ],
   fmt: {},
   lint: {
     plugins: ["typescript", "unicorn", "oxc", "react", "import"],

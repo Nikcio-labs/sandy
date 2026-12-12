@@ -6,19 +6,20 @@ import BootSplash from "./common/components/BootSplash";
 import { SetupWindow } from "./features/setup";
 import "./styles/index.css";
 
-// Window-specific roots: the splash is a transparent, frameless boot
-// screen; the setup window is the first-run wizard (see tauri.conf.json).
-// Each renders on its own; only the main window runs the full app.
-const windowLabel = getCurrentWindow().label;
+const root = ReactDOM.createRoot(document.getElementById("root")!);
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    {windowLabel === "splash" ? (
-      <BootSplash transparent />
-    ) : windowLabel === "setup" ? (
-      <SetupWindow />
-    ) : (
-      <App />
-    )}
-  </React.StrictMode>,
-);
+export function renderWindow(windowLabel: string) {
+  root.render(
+    <React.StrictMode>
+      {windowLabel === "splash" ? (
+        <BootSplash transparent />
+      ) : windowLabel === "setup" ? (
+        <SetupWindow />
+      ) : (
+        <App />
+      )}
+    </React.StrictMode>,
+  );
+}
+
+renderWindow(getCurrentWindow().label);
