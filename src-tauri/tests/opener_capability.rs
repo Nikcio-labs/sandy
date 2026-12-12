@@ -218,7 +218,7 @@ fn resolver_expands_the_default_permission_set() {
 }
 
 #[test]
-fn main_window_can_open_http_links_from_release_notes() {
+fn main_window_can_open_https_links_from_release_notes() {
     let grants = resolve("main", &capabilities(), &acl_manifests());
 
     assert!(
@@ -228,13 +228,14 @@ fn main_window_can_open_http_links_from_release_notes() {
     );
     assert!(!grants.denied_commands.contains("open_url"));
     assert!(grants.urls.contains("https://*"), "urls: {:?}", grants.urls);
-    assert!(grants.urls.contains("http://*"), "urls: {:?}", grants.urls);
     assert!(
-        grants
-            .urls
-            .iter()
-            .all(|url| url.starts_with("https://") || url.starts_with("http://")),
-        "only http(s) URLs may be opened; urls: {:?}",
+        !grants.urls.iter().any(|url| url.starts_with("http://")),
+        "plain http URLs must not be opened; urls: {:?}",
+        grants.urls
+    );
+    assert!(
+        grants.urls.iter().all(|url| url.starts_with("https://")),
+        "only https URLs may be opened; urls: {:?}",
         grants.urls
     );
     assert!(grants.denied_urls.is_empty());
