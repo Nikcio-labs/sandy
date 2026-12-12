@@ -125,8 +125,8 @@ pub fn run(
 }
 
 /// Build the process for a registered command. Windows package runners such
-/// as `npx` are `.cmd` shims, which CreateProcess cannot execute directly;
-/// resolve them through PATH/PATHEXT and run those through `cmd.exe`.
+/// as `npx` are `.cmd` shims; resolve them through PATH/PATHEXT first, then let
+/// Rust's process builder apply its hardened batch-file invocation.
 #[cfg(not(windows))]
 fn launcher_process(command: &str, args: &[String], _dir: Option<&str>) -> Command {
     let mut process = Command::new(command);
