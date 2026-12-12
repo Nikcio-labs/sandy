@@ -8,6 +8,7 @@ use crate::sbx::lifecycle::{
 };
 use crate::sbx::listing::list_sandboxes;
 use crate::sbx::secrets::{list_secrets, remove_secret, set_secret};
+use crate::sbx::settings::list_settings;
 use crate::sbx::status::{diagnose_setup_checks, get_setting, run_login};
 
 use crate::sbx::terminal::{applescript_quote, open_terminal, powershell_quote, shell_quote};
@@ -58,6 +59,9 @@ impl MockCli {
             "SBX_MOCK_FAIL_JSON",
             "SBX_MOCK_LS_EMPTY",
             "SBX_MOCK_JSON",
+            "SBX_MOCK_SECRET_PARTIAL_FAIL",
+            "SBX_MOCK_SETTINGS_PARTIAL_FAIL",
+            "SBX_MOCK_STDOUT_ONLY_FAIL",
             "SBX_MOCK_DIAGNOSE",
             "SBX_MOCK_DIAGNOSE_EXIT",
             "SBX_MOCK_AUTH_MESSAGE",
@@ -124,6 +128,14 @@ if [ "$SBX_MOCK_FAIL" = 1 ]; then
 printf '%s\n' "sbx mock: simulated failure for $4" >&2
 exit 1
 fi
+if [ "$SBX_MOCK_SECRET_PARTIAL_FAIL" = 1 ] && [ "$1" = secret ] && [ "$2" = ls ]; then
+printf '%s\n' '{"secrets":[{"scope":"global","type":"service","name":"github","secret":"hunt****"}],"custom_secrets":[{"env":"SERVICE_TOKEN","placeholder":"tok_live_123","targets":["api.example"]}],"shadowed_services":[],"env_only_count":1}'
+exit 1
+fi
+if [ "$SBX_MOCK_SETTINGS_PARTIAL_FAIL" = 1 ] && [ "$1" = settings ] && [ "$2" = ls ]; then
+printf '%s\n' '[{"key":"proxy","type":"string","value":"http://user:sup3rsecret@proxy.example:8080","source":"user"}]'
+exit 1
+fi
 case "$1" in
 daemon)
 if [ "$2" = start ]; then
@@ -183,6 +195,7 @@ else
 fi
 ;;
 ls)
+if [ "$SBX_MOCK_STDOUT_ONLY_FAIL" = 1 ]; then printf '%s\n' 'partial listing'; exit 1; fi
 if [ "$SBX_MOCK_LS_EMPTY" = 1 ]; then printf '%s\n' '[]'; exit 0; fi
 if [ "$2" = --json ]; then
     if [ "$SBX_MOCK_FAIL_JSON" = 1 ]; then printf '%s\n' 'bad json'; exit 0; fi
@@ -421,6 +434,78 @@ fn cli_mock_failure_paths() {
     assert!(is_signed_in().is_err());
 
     crate::sbx::test_env::remove_var("SBX_MOCK_FAIL");
+}
+
+/// A CLI that prints its JSON payload and then exits nonzero with nothing on
+/// stderr must not turn the withheld secret report or the value-bearing
+/// settings listing into the returned error or the diagnostic log. Sequential
+/// + env-locked.
+#[test]
+#[cfg(unix)]
+fn failure_path_never_echoes_withheld_or_value_bearing_stdout() {
+    let _guard = env_lock();
+    let _mock = MockCli::new();
+    crate::logging::capture::install();
+
+    crate::sbx::test_env::set_var("SBX_MOCK_SECRET_PARTIAL_FAIL", "1");
+    let error = match list_secrets() {
+        Ok(_) => panic!("partial secret failure must be an error"),
+        Err(error) => error,
+    };
+    crate::sbx::test_env::remove_var("SBX_MOCK_SECRET_PARTIAL_FAIL");
+    assert!(
+        error.contains("sbx secret ls --json failed (exit 1)"),
+        "got: {error}"
+    );
+    assert!(error.contains("output withheld"), "got: {error}");
+    for leaked in ["hunt****", "tok_live_123", "custom_secrets"] {
+        assert!(!error.contains(leaked), "{leaked} leaked into: {error}");
+    }
+
+    crate::sbx::test_env::set_var("SBX_MOCK_SETTINGS_PARTIAL_FAIL", "1");
+    let error = match list_settings() {
+        Ok(_) => panic!("partial settings failure must be an error"),
+        Err(error) => error,
+    };
+    crate::sbx::test_env::remove_var("SBX_MOCK_SETTINGS_PARTIAL_FAIL");
+    assert!(
+        error.contains("sbx settings ls --json failed (exit 1)"),
+        "got: {error}"
+    );
+    assert!(error.contains("output withheld"), "got: {error}");
+    for leaked in ["sup3rsecret", "proxy", "\"value\""] {
+        assert!(!error.contains(leaked), "{leaked} leaked into: {error}");
+    }
+
+    let log = crate::logging::capture::messages();
+    assert!(
+        log.contains("sbx secret ls --json"),
+        "cli call logged: {log}"
+    );
+    assert!(
+        log.contains("sbx settings ls --json"),
+        "cli call logged: {log}"
+    );
+    for leaked in ["hunt****", "tok_live_123", "sup3rsecret"] {
+        assert!(!log.contains(leaked), "{leaked} leaked into the log: {log}");
+    }
+}
+
+/// Ordinary commands keep the stdout fallback when the CLI exits nonzero
+/// without stderr: stdout is their only explanation. Sequential + env-locked.
+#[test]
+#[cfg(unix)]
+fn failure_path_keeps_stdout_fallback_for_ordinary_commands() {
+    let _guard = env_lock();
+    let _mock = MockCli::new();
+    crate::sbx::test_env::set_var("SBX_MOCK_STDOUT_ONLY_FAIL", "1");
+    let error = run_capture(&["ls", "--json"]).unwrap_err();
+    crate::sbx::test_env::remove_var("SBX_MOCK_STDOUT_ONLY_FAIL");
+    assert!(
+        error.contains("sbx ls --json failed (exit 1)"),
+        "got: {error}"
+    );
+    assert!(error.contains("partial listing"), "got: {error}");
 }
 
 /// Installation checks against the mock on PATH.

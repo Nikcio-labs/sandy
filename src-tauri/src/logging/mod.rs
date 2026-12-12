@@ -12,6 +12,9 @@
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests;
 
+#[cfg(test)]
+pub(crate) mod capture;
+
 use std::path::{Path, PathBuf};
 
 use tauri_plugin_log::log;
@@ -174,6 +177,34 @@ fn withholds_output(args: &[&str]) -> bool {
     args.first() == Some(&"secret")
 }
 
+/// Commands whose stdout carries the values set through the Settings page.
+fn is_settings_command(args: &[&str]) -> bool {
+    args.first() == Some(&"settings")
+}
+
+/// Body of a command that exited nonzero. The CLI's stderr is its diagnostic
+/// and is used whenever it has any text. With nothing on stderr, stdout is the
+/// only body, but for `sbx secret` it is withheld even on success and for
+/// `sbx settings` it is the value-bearing listing rather than a diagnostic, so
+/// neither may become an error message. Ordinary commands keep the stdout
+/// fallback: there it is the CLI's only explanation of the failure.
+pub(crate) fn failure_body(args: &[&str], stderr: &str, stdout: &str) -> String {
+    let body = if stderr.trim().is_empty() {
+        if withholds_output(args) || is_settings_command(args) {
+            WITHHELD.to_string()
+        } else {
+            stdout.trim().to_string()
+        }
+    } else {
+        stderr.trim().to_string()
+    };
+    if is_settings_command(args) {
+        redact_setting_values(&body)
+    } else {
+        body
+    }
+}
+
 /// `settings ls/get --json` echoes the values set through the Settings page
 /// (API keys, endpoints, ...) back to Sandy. Redact every `value` field in
 /// the logged copy; output that does not parse as JSON is a failure path and
@@ -210,9 +241,10 @@ fn redact_json_field(json: &mut serde_json::Value, field: &str) {
 
 /// Record a CLI invocation and its result. Redacted output and error text
 /// become the detail part of the entry; nothing a user typed into an input
-/// field and no `sbx secret` success output reaches the log. `sbx secret`
-/// failure text is kept: the CLI reads secret values from stdin, so its
-/// errors should not echo them.
+/// field, no `sbx secret` success output, and no stdout-derived failure body
+/// of a withheld or value-bearing command reaches the log. A `sbx secret`
+/// failure's stderr is kept: the CLI reads secret values from stdin, so its
+/// errors do not echo them.
 pub(crate) fn cli_call(args: &[&str], result: &Result<String, String>) {
     let summary = format!("sbx {}", redact_args(args).join(" "));
     match result {
@@ -221,7 +253,7 @@ pub(crate) fn cli_call(args: &[&str], result: &Result<String, String>) {
         }
         Ok(output) => {
             let text = redact_text(args, output);
-            let text = if args.first() == Some(&"settings") {
+            let text = if is_settings_command(args) {
                 redact_setting_values(&text)
             } else {
                 text

@@ -1,8 +1,8 @@
 // Tests may unwrap/expect freely — a panic is exactly the failure mode we want.
 #[allow(unused_imports)]
 use super::{
-    REDACTED, civil_from_days, file_line, log_path, redact_args, redact_setting_values,
-    redact_text, rfc3339_now, withholds_output,
+    REDACTED, civil_from_days, failure_body, file_line, log_path, redact_args,
+    redact_setting_values, redact_text, rfc3339_now, withholds_output,
 };
 use tauri_plugin_log::log;
 
@@ -115,6 +115,34 @@ fn secret_output_is_withheld_but_errors_keep_their_detail() {
     assert!(withholds_output(&["secret", "set", "github", "-f"]));
     assert!(!withholds_output(&["settings", "ls", "--json"]));
     assert!(!withholds_output(&["ls", "--json"]));
+}
+
+#[test]
+fn failure_bodies_do_not_echo_withheld_or_value_bearing_stdout() {
+    assert_eq!(
+        failure_body(&["secret", "ls", "--json"], "", r#"{"secrets":[]}"#),
+        super::WITHHELD
+    );
+    let settings = failure_body(
+        &["settings", "ls", "--json"],
+        "",
+        r#"[{"key":"proxy","value":"http://p:1"}]"#,
+    );
+    assert!(!settings.contains("http://p:1"), "{settings}");
+    // A CLI diagnostic on stderr is still the failure body, and keys stay
+    // readable while values are redacted.
+    let stderr = failure_body(
+        &["settings", "get", "proxy", "--json"],
+        r#"{"key":"proxy","value":"http://p:1"}"#,
+        "",
+    );
+    assert!(!stderr.contains("http://p:1"), "{stderr}");
+    assert!(stderr.contains("\"proxy\""), "{stderr}");
+    // Ordinary commands keep their stdout fallback.
+    assert_eq!(
+        failure_body(&["ls", "--json"], "", "partial listing\n"),
+        "partial listing"
+    );
 }
 
 #[test]
