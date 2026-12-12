@@ -1,13 +1,23 @@
 // Tests may unwrap/expect freely — a panic is exactly the failure mode we want.
 #[allow(unused_imports)]
 use super::{
-    REDACTED, civil_from_days, failure_body, file_line, log_path, redact_args,
+    LogFile, REDACTED, civil_from_days, clear_log, failure_body, file_line, log_path, redact_args,
     redact_setting_values, redact_text, rfc3339_now, withholds_output,
 };
+use std::io::Write;
 use tauri_plugin_log::log;
 
 fn parse(line: &str) -> serde_json::Value {
     serde_json::from_str(line).unwrap_or_else(|e| panic!("line is JSON: {e} in {line:.100}"))
+}
+
+/// A fresh directory per test: the log tests run in parallel and each one
+/// writes its own `sandy-debug.log`.
+fn temp_log_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("sandy-log-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
 }
 
 #[test]
@@ -74,6 +84,87 @@ fn parts_are_sanitized_and_bounded() {
     assert!(detail.starts_with('…'), "kept the tail: {detail}");
     assert!(detail.len() < 4_200, "detail bounded, got {}", detail.len());
     assert!(line.len() < 8_000, "line stays small, got {}", line.len());
+}
+
+/// The append handle opened before the clear must keep working afterwards, and
+/// the new entry must be visible through the path the viewer reads rather than
+/// an unlinked file.
+#[test]
+fn clear_log_keeps_the_writer_and_later_entries_visible() {
+    let dir = temp_log_dir("clear-visible");
+    let mut writer = LogFile::open(&dir).unwrap();
+    writer.write_all(b"entry one\n").unwrap();
+
+    clear_log(&dir).unwrap();
+    let path = log_path(&dir);
+    // Clearing is immediate: the path survives and reads as empty.
+    assert!(path.exists(), "clear must not unlink the log file");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
+
+    writer.write_all(b"entry two (after clear)\n").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "entry two (after clear)\n"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Rotation follows the length of the file, not a count cached in memory: after
+/// a clear the writer has the whole cap again, so the records written since the
+/// clear survive instead of being rotated away almost immediately.
+#[test]
+fn clearing_restores_the_whole_rotation_cap() {
+    let dir = temp_log_dir("clear-cap");
+    let mut writer = LogFile::with_cap(&dir, 100).unwrap();
+    writer.write_all(&[b'a'; 90]).unwrap();
+
+    clear_log(&dir).unwrap();
+    writer.write_all(b"post-clear one\n").unwrap();
+    writer.write_all(b"post-clear two\n").unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(log_path(&dir)).unwrap(),
+        "post-clear one\npost-clear two\n"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_log_stays_within_its_cap_by_dropping_the_oldest_records() {
+    let dir = temp_log_dir("cap");
+    let mut writer = LogFile::with_cap(&dir, 100).unwrap();
+    writer.write_all(&[b'a'; 90]).unwrap();
+    writer.write_all(&[b'b'; 90]).unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(log_path(&dir)).unwrap(),
+        "b".repeat(90)
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_log_that_reached_the_cap_in_an_earlier_session_starts_over() {
+    let dir = temp_log_dir("full");
+    std::fs::write(log_path(&dir), vec![b'x'; 100]).unwrap();
+
+    let _writer = LogFile::with_cap(&dir, 100).unwrap();
+
+    assert_eq!(std::fs::read_to_string(log_path(&dir)).unwrap(), "");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn clearing_a_missing_log_succeeds_and_creates_nothing() {
+    let dir = temp_log_dir("missing");
+    clear_log(&dir).unwrap();
+    assert!(!log_path(&dir).exists());
+
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

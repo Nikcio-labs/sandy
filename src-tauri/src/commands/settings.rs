@@ -103,17 +103,18 @@ pub(super) async fn debug_log_dir(app: tauri::AppHandle) -> Result<String, Strin
     Ok(root.to_string_lossy().into_owned())
 }
 
-/// Delete the diagnostic log. The next write recreates it.
+/// Empty the diagnostic log in place, so the open writer and the viewer stay
+/// on the same file and later entries remain visible.
 #[tauri::command]
 pub(super) async fn clear_debug_log(app: tauri::AppHandle) -> Result<(), String> {
     let root = data_dir(&app)?;
     blocking(move || {
-        let path = logging::log_path(&root);
-        match std::fs::remove_file(&path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(format!("Cannot clear {}: {error}", path.display())),
-        }
+        logging::clear_log(&root).map_err(|error| {
+            format!(
+                "Cannot clear {}: {error}",
+                logging::log_path(&root).display()
+            )
+        })
     })
     .await
 }

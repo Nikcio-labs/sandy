@@ -10,7 +10,7 @@ mod setup;
 mod storage;
 
 use tauri::Manager;
-use tauri_plugin_log::{Target, TargetKind, log};
+use tauri_plugin_log::{Target, TargetKind, fern, log};
 use tauri_plugin_window_state::{Builder as WindowStateBuilder, StateFlags};
 use time::OffsetDateTime;
 use time::format_description::FormatItem;
@@ -59,19 +59,16 @@ pub fn run() {
             // `.plugin()` chain because attaching the global logger needs the
             // app handle, and a logging failure must degrade to stdout-only
             // rather than abort startup the way `plugin()` propagation would.
-            // The diagnostic file target must match `read_debug_log` and
-            // `clear_debug_log`, which resolve the app data dir themselves:
-            // the plugin's own LogDir lives elsewhere (and differs per OS),
-            // so the file is pinned here next to providers.json and the
-            // template library.
-            let file_targets = app.path().app_data_dir().map_or_else(
-                |_| Vec::new(),
-                |root| {
-                    vec![
-                        Target::new(TargetKind::Folder {
-                            path: root,
-                            file_name: Some(logging::LOG_STEM.into()),
-                        })
+            // The diagnostic file is written by `logging::LogFile` rather than
+            // the plugin's own file target because Settings can clear it; see
+            // that type for why the plugin's target cannot support a clear.
+            let mut log_warning = None;
+            let file_target = match app.path().app_data_dir() {
+                Ok(root) => match logging::LogFile::open(&root) {
+                    Ok(file) => Some(
+                        Target::new(TargetKind::Dispatch(
+                            fern::Dispatch::new().chain(fern::Output::writer(Box::new(file), "\n")),
+                        ))
                         .format(|out, message, record| {
                             out.finish(format_args!(
                                 "{}",
@@ -82,9 +79,18 @@ pub fn run() {
                                 )
                             ))
                         }),
-                    ]
+                    ),
+                    Err(error) => {
+                        log_warning = Some(format!("cannot open the diagnostic log: {error}"));
+                        None
+                    }
                 },
-            );
+                Err(_) => {
+                    log_warning =
+                        Some("app data dir unavailable; diagnostic log disabled".to_string());
+                    None
+                }
+            };
             let stdout_target = Target::new(TargetKind::Stdout).format(|out, message, record| {
                 out.finish(format_args!(
                     "{}[{}][{}] {}",
@@ -97,13 +103,12 @@ pub fn run() {
                 ))
             });
             let mut targets = vec![stdout_target];
-            targets.extend(file_targets);
+            targets.extend(file_target);
             let log_builder = tauri_plugin_log::Builder::new()
                 .targets(targets)
                 // Dependency crates (reqwest, hyper, ...) log at Info and
                 // would bury the app's own records without this.
                 .level(log::LevelFilter::Info)
-                .max_file_size(10 * 1024 * 1024)
                 // The plugin formats each record once at the builder level,
                 // prefix included, so every target's formatter would receive
                 // the prose header instead of the raw message.
@@ -115,8 +120,8 @@ pub fn run() {
             // Only after the logger is attached can a warning reach stdout;
             // release builds on Windows have no console, so it may still be
             // invisible there.
-            if app.path().app_data_dir().is_err() {
-                log::warn!("app data dir unavailable; diagnostic log disabled");
+            if let Some(warning) = log_warning {
+                log::warn!("{warning}");
             }
             log::info!(target: "app", "Sandy started");
             Ok(())

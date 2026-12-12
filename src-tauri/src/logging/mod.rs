@@ -1,6 +1,7 @@
 //! Application logging. All diagnostics flow through the `log` facade; the
 //! Tauri log plugin (registered in `lib.rs`) fans each record out to stdout
-//! and to the diagnostic file shown in Settings → Advanced.
+//! and to the diagnostic file [Sandy writes itself](file) for Settings →
+//! Advanced.
 //!
 //! The diagnostic file holds one JSON object per line so the frontend viewer
 //! can parse entries individually; `file_line` produces those lines.
@@ -15,17 +16,44 @@ mod tests;
 #[cfg(test)]
 pub(crate) mod capture;
 
+mod file;
+
+pub(crate) use file::LogFile;
+
 use std::path::{Path, PathBuf};
 
 use tauri_plugin_log::log;
 
-/// File name (without extension) the plugin's log target writes to. The
-/// read/clear commands share it so they never disagree with the target on
-/// the file's location.
-pub(crate) const LOG_STEM: &str = "sandy-debug";
+/// File name (without extension) of the diagnostic log. The writer, the reader
+/// and the clear command share it so they never disagree on the file's
+/// location.
+const LOG_STEM: &str = "sandy-debug";
 
 pub(crate) fn log_path(root: &Path) -> PathBuf {
     root.join(LOG_STEM).with_extension("log")
+}
+
+/// Empty the diagnostic log without unlinking it.
+///
+/// The viewer reads this path and [`LogFile`] appends to it, so truncating the
+/// same file empties what both see; removing it would leave the writer
+/// appending to a path the viewer can no longer resolve. The writer reads the
+/// length from the file before every write, so the clear also hands it a full
+/// rotation cap instead of letting it rotate away the records written after the
+/// clear. Both handles come from `std::fs`, which opens files with shared write
+/// access on Windows, so truncating while the writer is open works there too.
+pub(crate) fn clear_log(root: &Path) -> std::io::Result<()> {
+    let path = log_path(root);
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(&path)
+    {
+        Ok(_) => Ok(()),
+        // Nothing has been logged yet: the log is already empty.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 /// One JSON line in the diagnostic log; mirrors `DebugLogEntry` in
