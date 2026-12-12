@@ -261,7 +261,7 @@ describe("untrusted display strings", () => {
       rid: 1,
       currentVersion: "0.1.0",
       version: `${RLO}9.9.9`,
-      body: `## Fixed ${RLO}bew\n\nRelease notes.`,
+      body: `## Fixed &#x202E;bew &rlm;and &#8238;code\n\nRelease notes.`,
     }));
     mounted.push(mountApp(<Updates />, mock));
 
@@ -281,7 +281,10 @@ describe("untrusted display strings", () => {
     await waitFor(() => document.querySelector(".changelog-body") !== null);
     const changelog = document.querySelector(".changelog-body")?.textContent ?? "";
     expect(changelog).toContain("[U+202E]bew");
+    expect(changelog).toContain("[U+200F]and");
+    expect(changelog).toContain("[U+202E]code");
     expect(changelog).not.toContain(RLO);
+    expect(changelog).not.toContain("\u200F");
     expect(
       document.querySelector(".appdialog h2")?.textContent ?? "",
     ).toContain("[U+202E]9.9.9");

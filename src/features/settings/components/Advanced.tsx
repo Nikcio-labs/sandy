@@ -11,7 +11,7 @@ type LevelFilter = "all" | "errors";
 
 function formatTimestamp(timestamp: string): string {
   const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return timestamp;
+  if (Number.isNaN(date.getTime())) return displayText(timestamp);
   return date.toLocaleString();
 }
 
@@ -197,9 +197,7 @@ export default function Advanced() {
                       <span className={entry.outcome === "error" ? "debug-log-failed" : undefined}>
                         {displayText(entry.summary)}
                       </span>
-                      <span className="debug-log-time">
-                        {displayText(formatTimestamp(entry.timestamp))}
-                      </span>
+                      <span className="debug-log-time">{formatTimestamp(entry.timestamp)}</span>
                     </summary>
                     {entry.detail && <pre>{displayText(entry.detail)}</pre>}
                   </details>

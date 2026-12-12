@@ -31,7 +31,7 @@ export function ChangelogDialog({
     }
   }, []);
 
-  const html = useMemo(() => renderReleaseNotes(displayText(notes)), [notes]);
+  const html = useMemo(() => renderReleaseNotes(notes), [notes]);
 
   // The notes are link-heavy and this is the app's only rendered HTML. Any
   // anchor that keeps its default action replaces the running app, so every

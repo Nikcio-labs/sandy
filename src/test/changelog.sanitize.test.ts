@@ -48,6 +48,25 @@ describe("release notes sanitizer", () => {
     expect(body.querySelector("[onerror]")).toBeNull();
   });
 
+  it("escapes bidi controls that arrive as HTML character references", () => {
+    const body = render(
+      renderReleaseNotes(
+        [
+          "## Fixed &#x202E;bew",
+          "",
+          "Decimal &#8238;reverse and named &rlm;mark.",
+        ].join("\n"),
+      ),
+    );
+    const text = body.textContent ?? "";
+
+    expect(text).toContain("[U+202E]bew");
+    expect(text).toContain("[U+202E]reverse");
+    expect(text).toContain("[U+200F]mark");
+    expect(text).not.toContain("\u202E");
+    expect(text).not.toContain("\u200F");
+  });
+
   it("keeps the markdown the dialog renders", () => {
     const body = render(renderReleaseNotes(notes));
 
