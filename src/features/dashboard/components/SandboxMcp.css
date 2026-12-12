@@ -1,8 +1,8 @@
 /*
- * The sandbox inspector's MCP gateway section and the picker for loading an
- * existing host registration into the selected sandbox. Panel, badge, button,
- * banner, search, and dialog chrome stay shared; this file only adds the
- * compact composition used inside the inspector.
+ * The sandbox inspector's MCP section and the picker for adding an existing
+ * host registration to the selected sandbox. Panel, badge, button, banner,
+ * search, and dialog chrome stay shared; this file only adds the compact
+ * composition used inside the inspector.
  */
 
 .insmcp {
@@ -28,11 +28,6 @@
   margin: 0;
   font-size: 15px;
   letter-spacing: -0.2px;
-}
-
-.insmcp-head h3 > .icon {
-  flex: none;
-  color: var(--brand-dark);
 }
 
 .insmcp-actions {
@@ -68,27 +63,8 @@
   margin-top: 10px;
 }
 
-.insmcp-mode {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.insmcp-count {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.insmcp-help {
-  margin: 4px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
 .insmcp-empty {
-  margin: 10px 0 0;
+  margin: 0;
   padding: 9px 10px;
   border: 1px dashed var(--line-strong);
   border-radius: 8px;
@@ -111,7 +87,7 @@
 
 .insmcp-list {
   list-style: none;
-  margin: 9px 0 0;
+  margin: 0;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -158,16 +134,12 @@
   height: 10px;
 }
 
-.appdialog.mcp-picker-dialog {
-  width: min(520px, calc(100vw - 36px));
-}
-
 .mcp-picker-dialog .actionbar {
   margin-top: 18px;
 }
 
 .mcp-picker-note {
-  margin: -10px 0 12px;
+  margin: 0 0 12px;
   font-size: 13px;
   line-height: 1.5;
 }

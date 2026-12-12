@@ -106,7 +106,7 @@ export default function McpServersPage() {
 
   const handleAdded = (name: string) => {
     setAdding(false);
-    setNotice({ kind: "success", text: `${name} added. Authorize or load it when you’re ready.` });
+    setNotice({ kind: "success", text: `${name} added.` });
     void (async () => {
       const next = await refresh();
       if (next?.some((server) => server.name === name)) setSelected(name);
@@ -116,7 +116,7 @@ export default function McpServersPage() {
   const handleRemoved = (name: string) => {
     setRemoving(null);
     setSelected(null);
-    setNotice({ kind: "success", text: `${name} removed from this computer.` });
+    setNotice({ kind: "success", text: `${name} removed.` });
     void refresh();
     window.requestAnimationFrame(() => addButton.current?.focus());
   };
@@ -140,7 +140,7 @@ export default function McpServersPage() {
         <>
           <PageHead
             title="MCP servers"
-            subtitle="Model Context Protocol servers configured on this computer."
+            subtitle="Extra tools for your sandboxes."
             action={
               <button
                 ref={addButton}
@@ -148,32 +148,24 @@ export default function McpServersPage() {
                 className="btn primary"
                 onClick={() => setAdding(true)}
               >
-                <Icon name="plus" size={16} /> <span>Add MCP server</span>
+                <Icon name="plus" size={16} /> <span>Add server</span>
               </button>
             }
           />
-          <div className="banner mcp-trustbanner">
-            <strong>Only add MCP servers you trust.</strong>
-            <p>
-              Registering makes a server available to dynamic gateways that can discover it, even
-              before you load it into a sandbox. Its tools use the server’s own host or remote
-              account access, not the sandbox’s permissions.
-            </p>
-          </div>
           <section className="panel" aria-busy={loading}>
             <div className="listhead">
-              <h2>Configured here</h2>
+              <h2>Saved on this computer</h2>
               {servers !== null && <span className="badge">{servers.length}</span>}
               <SearchField
                 value={search}
                 onChange={setSearch}
-                placeholder="Search MCP servers…"
-                label="Search MCP servers"
+                placeholder="Search servers…"
+                label="Search servers"
               />
               <button
                 type="button"
                 className="iconbtn"
-                aria-label="Refresh MCP servers"
+                aria-label="Refresh servers"
                 disabled={loading}
                 onClick={() => void refresh()}
               >
@@ -184,7 +176,7 @@ export default function McpServersPage() {
               {error && (
                 <div className="panelnotice">
                   <ErrorBanner
-                    title="Couldn’t load MCP servers."
+                    title="Couldn’t load servers."
                     actionLabel="Try again"
                     disabled={loading}
                     onAction={() => void refresh()}
@@ -196,7 +188,7 @@ export default function McpServersPage() {
               {loading && servers === null && (
                 <div className="empty" role="status">
                   <p className="help">
-                    <span className="spinner" /> Reading MCP servers…
+                    <span className="spinner" /> Loading servers…
                   </p>
                 </div>
               )}
@@ -205,13 +197,10 @@ export default function McpServersPage() {
                   <span className="avatar">
                     <Icon name="mcp" size={22} />
                   </span>
-                  <h3>No MCP servers yet</h3>
-                  <p>
-                    Add a hosted endpoint, a manifest, or a local command to give your sandboxes
-                    extra tools.
-                  </p>
+                  <h3>No servers yet</h3>
+                  <p>Add one to give your sandboxes extra tools.</p>
                   <button type="button" className="btn primary" onClick={() => setAdding(true)}>
-                    Add MCP server
+                    Add server
                   </button>
                 </div>
               )}
@@ -222,8 +211,8 @@ export default function McpServersPage() {
                       <span className="avatar sand">
                         <Icon name="search" size={22} />
                       </span>
-                      <h3>No matching MCP servers</h3>
-                      <p>Try a name, transport, or status.</p>
+                      <h3>No matches</h3>
+                      <p>Try a name.</p>
                       <button type="button" className="btn" onClick={() => setSearch("")}>
                         Clear search
                       </button>
@@ -251,7 +240,7 @@ export default function McpServersPage() {
                   ))}
                   {search && (
                     <p className="resultcount" role="status">
-                      Showing {visible.length} of {servers.length} MCP servers
+                      Showing {visible.length} of {servers.length} servers
                     </p>
                   )}
                 </>

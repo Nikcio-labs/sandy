@@ -105,20 +105,20 @@ describe("MCP servers", () => {
     const mock = await openMcpPage();
 
     expect(document.querySelectorAll("[data-mcp-row]")).toHaveLength(3);
-    expect(row("notion")?.textContent).toContain("Remote HTTP");
-    expect(row("linear")?.textContent).toContain("Authorization required");
-    expect(row("filesystem")?.textContent).toContain("Local command");
+    expect(row("notion")?.textContent).toContain("Web server");
+    expect(row("linear")?.textContent).toContain("Sign-in needed");
+    expect(row("filesystem")?.textContent).toContain("Local app");
 
-    await clickButton("Add MCP server");
-    await openDialog();
-    const local = [...document.querySelectorAll<HTMLLabelElement>(".mcp-kindoptions label")].find(
-      (candidate) => candidate.textContent?.includes("Local executable"),
+    await clickButton("Add server");
+    const dialog = await openDialog();
+    const local = [...document.querySelectorAll<HTMLLabelElement>(".options.three label.option")].find(
+      (candidate) => candidate.textContent?.includes("Local app"),
     );
-    await click(local?.querySelector("input"), "Local executable");
-    await waitFor(() => field("Executable") !== null);
+    await click(local?.querySelector("input"), "Local app");
+    await waitFor(() => field("Program") !== null);
 
-    await setValue(field("Server name"), "local-tools", "Server name");
-    await setValue(field("Executable"), "/usr/local/bin/local-tools", "Executable");
+    await setValue(field("Name"), "local-tools", "Name");
+    await setValue(field("Program"), "/usr/local/bin/local-tools", "Program");
     await setValue(field("Arguments"), "--stdio\n--profile\nlocal", "Arguments");
     await clickButton("Add variable");
     await waitFor(() => document.querySelectorAll(".mcp-envrow input").length === 2);
@@ -136,7 +136,7 @@ describe("MCP servers", () => {
       return add(args);
     });
 
-    await clickButton("Add server");
+    await clickButton("Add server", dialog);
     await waitFor(
       () => document.querySelector(".pane")?.textContent?.includes("local-tools") ?? false,
     );
@@ -154,12 +154,12 @@ describe("MCP servers", () => {
 
     await clickButton("Back to local-tools");
     await waitFor(() => row("local-tools") !== null);
-    expect(row("local-tools")?.textContent).toContain("Local command");
+    expect(row("local-tools")?.textContent).toContain("Local app");
     expect(document.body.textContent).not.toContain("token-value-123");
     expect(document.body.textContent).not.toContain("GITHUB_TOKEN");
   }, 90_000);
 
-  it("reloads authorization state and loads into the selected running sandbox", async () => {
+  it("signs in and uses the server in the selected running sandbox", async () => {
     const mock = await openMcpPage();
     let reads = 0;
     const list = mock.handlers.get("mcp_servers")!;
@@ -170,7 +170,7 @@ describe("MCP servers", () => {
 
     await openServer("linear");
     expect(document.querySelector(".pane .mcp-status")?.textContent).toContain(
-      "Authorization required",
+      "Sign-in needed",
     );
 
     const authorize = mock.handlers.get("authorize_mcp_server")!;
@@ -179,8 +179,8 @@ describe("MCP servers", () => {
       authorized.push(String(args.name));
       return authorize(args);
     });
-    await clickButton("Authorize");
-    await waitFor(() => document.body.innerText.includes("Authorization finished for linear."));
+    await clickButton("Sign in");
+    await waitFor(() => document.body.innerText.includes("Signed in to linear."));
     await waitFor(
       () => document.querySelector(".pane .mcp-status")?.textContent?.includes("Ready") ?? false,
     );
@@ -196,81 +196,15 @@ describe("MCP servers", () => {
       loaded.push({ name: String(args.name), sandbox: String(args.sandbox) });
       return load(args);
     });
-    await clickButton("Load into sandbox");
+    await clickButton("Use in sandbox");
     await waitFor(() => loaded.length === 1);
     expect(loaded[0]).toEqual({ name: "linear", sandbox: "web" });
-    await waitFor(() => document.body.innerText.includes("Loaded linear into web."));
+    await waitFor(() => document.body.innerText.includes("Added linear to web."));
     await waitFor(() => reads >= 2);
 
     await clickButton("Back to linear");
     await waitFor(() => row("linear") !== null);
     expect(row("linear")?.textContent).toContain("Ready");
-  }, 90_000);
-
-  it("imports a local Azure DevOps JSON configuration into masked fields", async () => {
-    const mock = await openMcpPage();
-
-    await clickButton("Add MCP server");
-    await openDialog();
-    const local = [...document.querySelectorAll<HTMLLabelElement>(".mcp-kindoptions label")].find(
-      (candidate) => candidate.textContent?.includes("Local executable"),
-    );
-    await click(local?.querySelector("input"), "Local executable");
-    await waitFor(() => field("Executable") !== null);
-
-    await clickButton("Import JSON configuration");
-    await setValue(
-      field("MCP configuration JSON"),
-      JSON.stringify({
-        servers: {
-          ado: {
-            type: "stdio",
-            command: "npx",
-            args: ["-y", "@azure-devops/mcp", "{organization}", "--authentication", "azcli"],
-            env: { ado_mcp_project: "Contoso", ado_mcp_team: "Fabrikam Team" },
-          },
-        },
-      }),
-      "MCP configuration JSON",
-    );
-    await clickButton("Use configuration");
-
-    expect((field("Server name") as HTMLInputElement).value).toBe("ado");
-    expect((field("Executable") as HTMLInputElement).value).toBe("npx");
-    expect((field("Arguments (one per line)") as HTMLTextAreaElement).value).toBe(
-      "-y\n@azure-devops/mcp\n{organization}\n--authentication\nazcli",
-    );
-    const envInputs = [...document.querySelectorAll<HTMLInputElement>(".mcp-envrow input")];
-    expect(envInputs.map((input) => input.value)).toEqual([
-      "ado_mcp_project",
-      "Contoso",
-      "ado_mcp_team",
-      "Fabrikam Team",
-    ]);
-    expect(envInputs[1].type).toBe("password");
-    expect(envInputs[3].type).toBe("password");
-
-    const add = mock.handlers.get("add_mcp_server")!;
-    let added: McpInputDto | null = null;
-    mock.handle("add_mcp_server", (args) => {
-      added = args.input as McpInputDto;
-      return add(args);
-    });
-    await clickButton("Add server");
-    await waitFor(
-      () => document.querySelector(".pane")?.textContent?.includes("ado") ?? false,
-    );
-    expect(added).toMatchObject({
-      name: "ado",
-      kind: "command",
-      command: "npx",
-      args: ["-y", "@azure-devops/mcp", "{organization}", "--authentication", "azcli"],
-      env: [
-        { key: "ado_mcp_project", value: "Contoso" },
-        { key: "ado_mcp_team", value: "Fabrikam Team" },
-      ],
-    });
-    expect(document.body.textContent).not.toContain("Fabrikam Team");
   }, 90_000);
 
   it("shows which sandboxes have the server attached and refreshes after load", async () => {
@@ -284,16 +218,18 @@ describe("MCP servers", () => {
     await clickButton("Back to notion");
     await waitFor(() => row("linear") !== null);
     await openServer("linear");
-    await waitFor(() => document.body.innerText.includes("Not attached to any sandbox."));
+    await waitFor(() => document.body.innerText.includes("Not used in any sandbox."));
+    await clickButton("Sign in");
+    await waitFor(() => document.body.innerText.includes("Signed in to linear."));
 
-    await clickButton("Load into sandbox");
-    await waitFor(() => document.body.innerText.includes("Loaded linear into web."));
+    await clickButton("Use in sandbox");
+    await waitFor(() => document.body.innerText.includes("Added linear to web."));
     await waitFor(() => document.querySelector('[data-mcp-attached="web"]') !== null);
     expect(document.querySelector('[data-mcp-attached="web"]')?.textContent).toContain("Running");
 
-    await clickButton("Unload from sandbox");
-    await waitFor(() => document.body.innerText.includes("Unloaded linear from web."));
-    await waitFor(() => document.body.innerText.includes("Not attached to any sandbox."));
+    await clickButton("Stop using");
+    await waitFor(() => document.body.innerText.includes("Removed linear from web."));
+    await waitFor(() => document.body.innerText.includes("Not used in any sandbox."));
   }, 90_000);
 
   it("does not report unreadable sandboxes as detached", async () => {
@@ -303,17 +239,17 @@ describe("MCP servers", () => {
 
     await waitFor(() =>
       document.body.innerText.includes(
-        "No attachments found in the sandboxes that could be checked.",
+        "Not used in any sandbox that could be checked.",
       ),
     );
-    expect(document.body.innerText).toContain("2 sandboxes could not be checked.");
-    expect(document.body.innerText).not.toContain("Not attached to any sandbox.");
+    expect(document.body.innerText).toContain("Couldn’t check 2 sandboxes.");
+    expect(document.body.innerText).not.toContain("Not used in any sandbox.");
 
     mock.handle("mcp_server_sandboxes", () => {
       throw new Error("sbx inspect failed");
     });
-    await clickButton("Refresh attached sandboxes");
-    await waitFor(() => document.body.innerText.includes("Couldn’t check attached sandboxes."));
+    await clickButton("Refresh sandboxes");
+    await waitFor(() => document.body.innerText.includes("Couldn’t check sandboxes."));
     expect(document.body.innerText).toContain("sbx inspect failed");
 
     mock.handle("mcp_server_sandboxes", () => ({
@@ -334,17 +270,17 @@ describe("MCP servers", () => {
       }
     });
 
-    await openServer("notion");
-    await clickButton("Load into sandbox");
-    await waitFor(() => document.body.innerText.includes("Couldn’t load this server"));
+    await openServer("filesystem");
+    await clickButton("Use in sandbox");
+    await waitFor(() => document.body.innerText.includes("Couldn’t add this server"));
     expect(document.body.innerText).toContain("cannot reach the sandbox daemon");
     expect(document.querySelector(".pane")).not.toBeNull();
-    expect(button("Load into sandbox")?.disabled).toBe(false);
+    expect(button("Use in sandbox")?.disabled).toBe(false);
 
-    await clickButton("Load into sandbox");
+    await clickButton("Use in sandbox");
     await waitFor(() => attempts === 2);
-    await waitFor(() => document.body.innerText.includes("Loaded notion into web."));
-    expect(document.body.innerText).not.toContain("Couldn’t load this server");
+    await waitFor(() => document.body.innerText.includes("Added filesystem to web."));
+    expect(document.body.innerText).not.toContain("Couldn’t add this server");
   }, 90_000);
 
   it("asks before removing a server and reloads the list after", async () => {
@@ -357,7 +293,7 @@ describe("MCP servers", () => {
     });
 
     await openServer("notion");
-    await clickButton("Remove server");
+    await clickButton("Remove");
     let dialog = await openDialog();
     expect(dialog.textContent).toContain("Remove notion?");
     expect(removed).toEqual([]);
@@ -367,7 +303,7 @@ describe("MCP servers", () => {
     expect(removed).toEqual([]);
     expect(document.querySelector(".pane")?.textContent).toContain("notion");
 
-    await clickButton("Remove server");
+    await clickButton("Remove");
     dialog = await openDialog();
     await clickButton("Remove server", dialog);
     await waitFor(() => removed.length === 1);
@@ -375,7 +311,7 @@ describe("MCP servers", () => {
     await waitFor(() => row("notion") === null);
     expect(row("linear")).not.toBeNull();
     expect(row("filesystem")).not.toBeNull();
-    await waitFor(() => document.body.innerText.includes("notion removed from this computer."));
-    await waitFor(() => button("Add MCP server") === document.activeElement);
+    await waitFor(() => document.body.innerText.includes("notion removed."));
+    await waitFor(() => button("Add server") === document.activeElement);
   }, 90_000);
 });

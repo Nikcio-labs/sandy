@@ -10,18 +10,16 @@ import {
   actionErrorMessage,
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
+import { serverMeta, statusLabel } from "../../mcp";
 import "./SandboxMcp.css";
 
-function serverMeta(server: McpServer): string {
-  const transport = server.transport.trim();
-  const authorization = /needs?-auth|authorization required/i.test(server.status)
-    ? "Authorization required"
-    : "";
-  return [transport, authorization].filter(Boolean).join(" · ") || "Registered on this computer";
-}
+const pickerMeta = (server: McpServer): string => {
+  const meta = serverMeta(server);
+  return statusLabel(server.status) === "Sign-in needed" ? `${meta} · Sign in needed` : meta;
+};
 
 /**
- * Picks one of the CLI's existing registrations and loads it into the running
+ * Picks one of the CLI's existing registrations and adds it to the running
  * sandbox. The host-wide list is read only while this dialog is open; the
  * inspector's own list read stays independent.
  */
@@ -32,7 +30,7 @@ export function AddSandboxMcpDialog({
   onClose,
 }: {
   sandbox: string;
-  /** Names already attached, or null when the inspector could not read them. */
+  /** Names already added, or null when the inspector could not read them. */
   attached: string[] | null;
   onAdded: (name: string) => void;
   onClose: () => void;
@@ -57,7 +55,7 @@ export function AddSandboxMcpDialog({
     try {
       const list = await withActionTimeout(
         ACTION_TIMEOUT_MS,
-        "Reading registered MCP servers did not finish. Try again.",
+        "Loading servers took too long. Try again.",
         () => listMcpServers(),
       );
       if (!mounted.current || requestId !== request.current) return;
@@ -98,7 +96,7 @@ export function AddSandboxMcpDialog({
     try {
       await withActionTimeout(
         ACTION_TIMEOUT_MS,
-        `Loading ${name} into ${sandbox} did not finish. Try again.`,
+        `Adding ${name} to ${sandbox} didn’t finish. Try again.`,
         () => loadMcpServer(name, sandbox),
       );
       if (!mounted.current) return;
@@ -117,7 +115,7 @@ export function AddSandboxMcpDialog({
   const available = (servers ?? []).filter((server) => !attachedNames.has(server.name));
   const query = search.trim().toLowerCase();
   const visible = available.filter((server) =>
-    `${server.name} ${server.transport} ${server.status}`.toLowerCase().includes(query),
+    `${server.name} ${server.status}`.toLowerCase().includes(query),
   );
 
   return (
@@ -125,7 +123,6 @@ export function AddSandboxMcpDialog({
       ref={dialog}
       className="appdialog mcp-picker-dialog"
       aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-description`}
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -138,26 +135,20 @@ export function AddSandboxMcpDialog({
     >
       <div aria-busy={busy !== null || loading}>
         <div className="sectionhead">
-          <div>
-            <h2 id={`${id}-title`}>Add MCP server to {sandbox}</h2>
-          </div>
+          <h2 id={`${id}-title`}>Add server to {sandbox}</h2>
           <button
             type="button"
             className="iconbtn"
-            aria-label="Close add MCP server dialog"
+            aria-label="Close add server dialog"
             disabled={busy !== null}
             onClick={close}
           >
             <Icon name="close" size={20} />
           </button>
         </div>
-        <p className="help intro" id={`${id}-description`}>
-          Choose a server registered on this computer. Its tools become available in this sandbox
-          right away.
-        </p>
         {error && (
           <ErrorBanner
-            title="Couldn’t read registered MCP servers."
+            title="Couldn’t load servers."
             actionLabel="Try again"
             disabled={loading}
             onAction={() => void read()}
@@ -166,13 +157,13 @@ export function AddSandboxMcpDialog({
           </ErrorBanner>
         )}
         {actionError && (
-          <ErrorBanner title="Couldn’t load this server into the sandbox.">
+          <ErrorBanner title="Couldn’t add this server.">
             <p>{actionError}</p>
           </ErrorBanner>
         )}
         {loading && servers === null && (
           <p className="statusline" role="status">
-            <span className="spinner" aria-hidden="true" /> Reading registered MCP servers…
+            <span className="spinner" aria-hidden="true" /> Loading servers…
           </p>
         )}
         {servers !== null && servers.length > 0 && (
@@ -180,30 +171,29 @@ export function AddSandboxMcpDialog({
             <SearchField
               value={search}
               onChange={setSearch}
-              placeholder="Search registered servers…"
-              label="Search registered MCP servers"
+              placeholder="Search servers…"
+              label="Search servers"
               wide
             />
             {attached === null && (
               <p className="help mcp-picker-note">
-                Current attachments are unavailable, so every registration is listed.
+                Can’t check what’s already added, so all servers are shown.
               </p>
             )}
             {available.length === 0 ? (
               <div className="mcp-picker-empty">
-                <strong>Every registered MCP server is already attached.</strong>
-                <p>Register another server on the MCP servers page, then come back.</p>
+                <strong>All servers added.</strong>
+                <p>Add more on the MCP servers page.</p>
               </div>
             ) : visible.length === 0 ? (
               <div className="mcp-picker-empty">
-                <strong>No matching MCP servers.</strong>
-                <p>Try a name or transport.</p>
+                <strong>No matches.</strong>
                 <button type="button" className="textbtn" onClick={() => setSearch("")}>
                   Clear search
                 </button>
               </div>
             ) : (
-              <div className="mcp-picker" role="group" aria-label="Registered MCP servers">
+              <div className="mcp-picker" role="group" aria-label="Saved MCP servers">
                 {visible.map((server) => (
                   <button
                     key={server.name}
@@ -217,7 +207,7 @@ export function AddSandboxMcpDialog({
                     <Icon name="mcp" size={18} />
                     <span>
                       <strong>{server.name}</strong>
-                      <small>{serverMeta(server)}</small>
+                      <small>{pickerMeta(server)}</small>
                     </span>
                     <span className="mcp-picker-action">
                       {busy === server.name ? (
@@ -238,8 +228,8 @@ export function AddSandboxMcpDialog({
         )}
         {servers !== null && servers.length === 0 && (
           <div className="mcp-picker-empty">
-            <strong>No MCP servers are registered on this computer.</strong>
-            <p>Add one on the MCP servers page, then come back.</p>
+            <strong>No servers yet.</strong>
+            <p>Add one on the MCP servers page.</p>
           </div>
         )}
         <div className="actionbar end">

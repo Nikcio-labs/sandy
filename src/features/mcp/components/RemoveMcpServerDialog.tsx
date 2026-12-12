@@ -9,7 +9,7 @@ import {
   actionErrorMessage,
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
-import { serverKind, trustCopy } from "../labels";
+import { cleanupCopy, serverKind } from "../labels";
 
 /** Confirms removal of the host-wide server configuration. */
 export function RemoveMcpServerDialog({
@@ -53,7 +53,7 @@ export function RemoveMcpServerDialog({
     try {
       await withActionTimeout(
         ACTION_TIMEOUT_MS,
-        `Removing ${server.name} did not finish. The server CLI may be stuck; try again.`,
+        `Removing ${server.name} didn’t finish. Try again.`,
         () => removeMcpServer(server.name),
       );
       if (!mounted.current) return;
@@ -68,8 +68,6 @@ export function RemoveMcpServerDialog({
       }
     }
   };
-
-  const copy = trustCopy(serverKind(server));
 
   return (
     <dialog
@@ -94,7 +92,7 @@ export function RemoveMcpServerDialog({
           <button
             type="button"
             className="iconbtn"
-            aria-label="Close remove MCP server dialog"
+            aria-label="Close remove server dialog"
             disabled={busy}
             onClick={close}
           >
@@ -102,18 +100,11 @@ export function RemoveMcpServerDialog({
           </button>
         </div>
         <p className="help intro" id={`${id}-remove-description`}>
-          This deletes the server’s saved configuration on this computer. It does not disconnect
-          sandboxes that already discovered or loaded the server; unload it from those sandboxes
-          separately if they should stop using it.
+          {cleanupCopy(serverKind(server))} Sandboxes already using it keep it.
         </p>
-        <div className="banner">
-          <strong>What is removed</strong>
-          <p>{copy.cleanup}</p>
-        </div>
         {removeError && (
-          <ErrorBanner title="Couldn’t remove this MCP server.">
+          <ErrorBanner title="Couldn’t remove this server.">
             <p>{removeError}</p>
-            <span>Try removing it again.</span>
           </ErrorBanner>
         )}
         <div className="actionbar end">
@@ -130,8 +121,6 @@ export function RemoveMcpServerDialog({
               <>
                 <span className="spinner" /> Removing…
               </>
-            ) : removeError ? (
-              "Retry remove"
             ) : (
               <>
                 <Icon name="trash" size={16} /> Remove server
@@ -139,11 +128,6 @@ export function RemoveMcpServerDialog({
             )}
           </button>
         </div>
-        {busy && (
-          <p className="statusline" role="status">
-            Removing the MCP server…
-          </p>
-        )}
       </div>
     </dialog>
   );

@@ -11,6 +11,18 @@
   gap: 9px;
 }
 
+/* Three short choices fit side by side in a wide dialog; the copy stays one
+   or two lines so the cards keep the same height. */
+.options.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .options.three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .option {
   /* Anchor for the card's hidden input below: without it the input's
      containing block is the nearest positioned ancestor (e.g. the dialog),

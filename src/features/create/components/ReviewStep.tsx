@@ -68,9 +68,9 @@ export function ReviewStep({
   const unregisteredHelp =
     mcpServers === null
       ? mcpServersError
-        ? "Registration could not be checked."
-        : "Saved selection. Checking registration…"
-      : "Not registered on this computer.";
+        ? "Can’t check this server."
+        : "Checking…"
+      : "Not on this computer.";
   return (
     <form
       className="panel catalog-panel"
@@ -173,16 +173,13 @@ export function ReviewStep({
           <div className="sectionhead">
             <div>
               <h3 id={`${id}-mcp`}>MCP servers</h3>
-              <p className="help intro">
-                Optional tools from servers registered on this computer. New sandboxes load
-                them by name; a resumed sandbox keeps its current servers.
-              </p>
+              <p className="help intro">Optional tools from servers on this computer.</p>
             </div>
             <span className="badge pill">{selectedMcpServers.length} selected</span>
           </div>
           {mcpServersError && (
             <p className="help" role="status">
-              Couldn’t read registered MCP servers. Saved selections can still be removed.{" "}
+              Couldn’t load servers. Saved choices can still be removed.{" "}
               <button type="button" className="textbtn" onClick={onReloadMcpServers}>
                 Try again
               </button>
@@ -190,13 +187,12 @@ export function ReviewStep({
           )}
           {!mcpServersError && mcpServersLoading && mcpServers === null && (
             <p className="help" role="status">
-              <span className="spinner" /> Checking registered MCP servers…
+              <span className="spinner" /> Loading servers…
             </p>
           )}
           {mcpServers !== null && mcpServers.length === 0 && (
             <p className="help">
-              No MCP servers are registered on this computer. Add one from MCP servers to use it
-              here.
+              No servers on this computer yet. Add one on the MCP servers page.
             </p>
           )}
           {mcpRows.length > 0 && (

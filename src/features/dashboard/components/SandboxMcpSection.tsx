@@ -13,26 +13,10 @@ import { useSandboxMcp } from "../hooks/useSandboxMcp";
 import { AddSandboxMcpDialog } from "./AddSandboxMcpDialog";
 import "./SandboxMcp.css";
 
-function modeLabel(mode: string): string {
-  const normalized = mode.toLowerCase();
-  if (normalized === "static") return "Static";
-  if (normalized === "dynamic") return "Dynamic";
-  return mode;
-}
-
-function modeHelp(mode: string | null): string {
-  const normalized = mode?.toLowerCase();
-  if (normalized === "static") return "Only the servers attached here are exposed to the agent.";
-  if (normalized === "dynamic") return "The agent can discover and attach registered servers.";
-  return mode === null
-    ? "The CLI did not report the gateway mode."
-    : `The CLI reported the mode “${mode}”.`;
-}
-
 /**
- * The selected sandbox's MCP gateway: its mode, the registrations attached to
- * it, and direct add/unload controls. Loading into and unloading from a
- * sandbox is a running-only change; the read itself also works while stopped.
+ * The selected sandbox's MCP servers: the registrations added to it and
+ * direct add/remove controls. Changing the list is a running-only action; the
+ * read itself also works while stopped.
  */
 export function SandboxMcpSection({
   sandbox,
@@ -61,11 +45,11 @@ export function SandboxMcpSection({
     try {
       await withActionTimeout(
         ACTION_TIMEOUT_MS,
-        `Unloading ${name} from ${sandbox} did not finish. Try again.`,
+        `Removing ${name} from ${sandbox} didn’t finish. Try again.`,
         () => unloadMcpServer(name, sandbox),
       );
       if (!mounted.current) return;
-      onNotice({ kind: "success", text: `Unloaded ${name} from ${sandbox}.` });
+      onNotice({ kind: "success", text: `Removed ${name} from ${sandbox}.` });
       await refresh(true);
     } catch (failure) {
       if (!mounted.current) return;
@@ -78,19 +62,17 @@ export function SandboxMcpSection({
 
   const handleAdded = (name: string) => {
     setAdding(false);
-    onNotice({ kind: "success", text: `Loaded ${name} into ${sandbox}.` });
+    onNotice({ kind: "success", text: `Added ${name} to ${sandbox}.` });
     void refresh(true);
   };
 
   const busy = unloading !== null;
   const attached = snapshot?.servers ?? null;
-  const mode = snapshot?.mode?.trim() || null;
 
   return (
     <section className="insmcp" aria-labelledby={headingId} aria-busy={busy}>
       <div className="insmcp-head">
         <h3 id={headingId}>
-          <Icon name="mcp" size={16} />
           <span>MCP servers</span>
           {attached !== null && attached.length > 0 && (
             <span className="badge">{attached.length}</span>
@@ -100,8 +82,8 @@ export function SandboxMcpSection({
           <button
             type="button"
             className="iconbtn insmcp-refresh"
-            aria-label="Refresh MCP servers"
-            title="Refresh MCP servers"
+            aria-label="Refresh servers"
+            title="Refresh servers"
             disabled={loading || busy || !installed}
             onClick={() => void refresh(true)}
           >
@@ -120,16 +102,11 @@ export function SandboxMcpSection({
         </div>
       </div>
 
-      {!running && (
-        <p className="help insmcp-stopped">
-          Start the sandbox to add or remove servers. Attachments stay with the sandbox across
-          restarts.
-        </p>
-      )}
+      {!running && <p className="help insmcp-stopped">Start the sandbox to change its servers.</p>}
 
       {loading && snapshot === null && !error && (
         <p className="statusline insmcp-status" role="status">
-          <span className="spinner" aria-hidden="true" /> Reading the MCP gateway…
+          <span className="spinner" aria-hidden="true" /> Loading servers…
         </p>
       )}
 
@@ -137,47 +114,33 @@ export function SandboxMcpSection({
         <div className="insmcp-banner">
           <ErrorBanner
             title={
-              snapshot
-                ? "Couldn’t refresh MCP servers."
-                : "Couldn’t read the sandbox’s MCP gateway."
+              snapshot ? "Couldn’t refresh servers." : "Couldn’t read this sandbox’s servers."
             }
             actionLabel="Try again"
             disabled={loading || !installed}
             onAction={() => void refresh(true)}
           >
             <p>{error}</p>
-            {snapshot && <p>Showing the last successful read.</p>}
+            {snapshot && <p>Showing the last read.</p>}
           </ErrorBanner>
         </div>
       )}
 
       {snapshot && (
         <div className="insmcp-state">
-          <div className="insmcp-mode">
-            <span className={`badge ${mode?.toLowerCase() === "dynamic" ? "violet" : ""}`.trim()}>
-              {mode === null ? "Mode unavailable" : modeLabel(mode)}
-            </span>
-            {attached !== null && attached.length > 0 && (
-              <span className="insmcp-count">{attached.length} attached</span>
-            )}
-          </div>
-          <p className="help insmcp-help">{modeHelp(mode)}</p>
           {attached === null ? (
-            <p className="insmcp-empty">
-              <strong>Attached servers unavailable.</strong>
-              <span>The CLI did not report which servers are attached.</span>
-            </p>
+            <p className="insmcp-empty">Can’t show the server list.</p>
           ) : attached.length === 0 ? (
             <p className="insmcp-empty">
-              <strong>No MCP servers attached.</strong>
+              <strong>No servers added.</strong>
               <span>
                 {running
-                  ? "Add a registered server to give the agent its tools."
-                  : "Start the sandbox to add or remove servers."}
+                  ? "Add one to give the agent its tools."
+                  : "Start the sandbox to add one."}
               </span>
             </p>
           ) : (
-            <ul className="insmcp-list" aria-label="Attached MCP servers">
+            <ul className="insmcp-list" aria-label="MCP servers in this sandbox">
               {attached.map((name) => (
                 <li className="insmcp-row" key={name} data-sandbox-mcp={name}>
                   <Icon name="mcp" size={15} />
@@ -186,18 +149,18 @@ export function SandboxMcpSection({
                     <button
                       type="button"
                       className="btn small insmcp-unload"
-                      aria-label={`Unload ${name}`}
-                      title={`Unload ${name} from ${sandbox}`}
+                      aria-label={`Stop using ${name}`}
+                      title={`Stop using ${name} in ${sandbox}`}
                       disabled={busy || !installed}
                       onClick={() => void unload(name)}
                     >
                       {unloading === name ? (
                         <>
-                          <span className="spinner" aria-hidden="true" /> Unloading…
+                          <span className="spinner" aria-hidden="true" /> Removing…
                         </>
                       ) : (
                         <>
-                          <Icon name="stop" size={12} /> Unload
+                          <Icon name="stop" size={12} /> Stop using
                         </>
                       )}
                     </button>
@@ -212,7 +175,7 @@ export function SandboxMcpSection({
       {unloadError && (
         <div className="insmcp-banner">
           <ErrorBanner
-            title={`Couldn’t unload ${unloadError.name}.`}
+            title={`Couldn’t remove ${unloadError.name}.`}
             actionLabel="Try again"
             disabled={busy || !running || !installed}
             onAction={() => void unload(unloadError.name)}

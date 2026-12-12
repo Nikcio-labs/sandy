@@ -60,7 +60,7 @@ export function useSandboxMcp({
         try {
           const next = await withActionTimeout(
             ACTION_TIMEOUT_MS,
-            "Reading the sandbox’s MCP gateway did not finish. Try again.",
+            "Loading servers took too long. Try again.",
             () => inspectSandboxMcp(name),
           );
           if (requestGeneration !== generation.current || request !== sequence.current) return;

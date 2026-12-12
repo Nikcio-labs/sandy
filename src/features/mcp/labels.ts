@@ -19,21 +19,12 @@ const words = (value: string) =>
     .split(/\s+/)
     .filter(Boolean);
 
-/** The CLI's transport identifiers are terse; title-casing keeps them readable. */
-export function transportLabel(transport: string): string {
-  const parts = words(transport);
-  if (!parts.length) return "Unknown transport";
-  return parts
-    .map((part) => ACRONYMS[part.toLowerCase()] ?? part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
 /**
  * Status strings come from the CLI and may be renamed by its releases, so the
  * page presents them as reported instead of mapping them to a fixed list.
  */
 export function statusLabel(status: string): string {
-  if (status === "needs-auth") return "Authorization required";
+  if (status === "needs-auth") return "Sign-in needed";
   const parts = words(status);
   if (!parts.length) return "Unknown";
   const sentence = parts
@@ -58,8 +49,8 @@ export function statusTone(status: string): McpStatusTone {
 
 /**
  * Transport names are the only kind signal the CLI list exposes. Unknown
- * values fall back to a local process, because offering a browser OAuth flow
- * for a server that does not speak HTTP would be misleading.
+ * values fall back to a local process, because offering a browser sign-in
+ * flow for a server that does not speak HTTP would be misleading.
  */
 export function serverKind(server: McpServer): McpServerKind {
   const transport = server.transport.toLowerCase();
@@ -90,44 +81,39 @@ export function serverIcon(server: McpServer): IconName {
 export function kindLabel(kind: McpServerKind): string {
   switch (kind) {
     case "remote":
-      return "Remote HTTP";
+      return "Web server";
     case "manifest":
-      return "Local manifest";
+      return "Docker package";
     case "command":
-      return "Local command";
+      return "Local app";
   }
 }
 
-/** The list row's type plus its transport when that adds information. */
+/** The list and picker rows show the plain server type, not the CLI transport. */
 export function serverMeta(server: McpServer): string {
-  const kind = kindLabel(serverKind(server));
-  const transport = transportLabel(server.transport);
-  return kind.toLowerCase().includes(transport.toLowerCase()) ? kind : `${kind} · ${transport}`;
+  return kindLabel(serverKind(server));
 }
 
-/** Trust and cleanup language shared by the detail pane and add dialog. */
-export function trustCopy(kind: McpServerKind): { trust: string; cleanup: string } {
+/** The short consequence shown where a server is added or removed. */
+export function riskCopy(kind: McpServerKind): string {
   switch (kind) {
     case "remote":
-      return {
-        trust:
-          "Remote servers use the access their endpoint or OAuth account grants, not the sandbox's permissions. Dynamic gateways can discover registered servers themselves, so registering one can make it available before you load it. Only authorize and load endpoints you trust.",
-        cleanup:
-          "Unloading detaches it from that sandbox. Removing deletes the saved configuration and any OAuth token the CLI keeps for it, but it does not disconnect sandboxes already using the server.",
-      };
+      return "Uses the server’s own account access.";
     case "manifest":
-      return {
-        trust:
-          "The CLI fetches the manifest URL and runs the OCI-packaged server on this computer through Docker, outside sandbox isolation. Dynamic gateways can discover registered servers themselves, so registration can make one available before you load it. Only add a manifest from a publisher you trust.",
-        cleanup:
-          "Unloading detaches it from that sandbox. Removing deletes the saved manifest reference on this computer, but it does not disconnect sandboxes already using the server.",
-      };
+      return "Runs with Docker outside the sandbox.";
     case "command":
-      return {
-        trust:
-          "The executable runs on this computer with your account's permissions and receives its saved environment values. Only run code you trust.",
-        cleanup:
-          "Unloading detaches it from that sandbox. Removing deletes the saved command, its stored environment values, arguments, and working directory reference from this computer, but it does not disconnect sandboxes already using the server.",
-      };
+      return "Runs on this computer with your access.";
+  }
+}
+
+/** What removal deletes; the remove dialog adds what survives. */
+export function cleanupCopy(kind: McpServerKind): string {
+  switch (kind) {
+    case "remote":
+      return "Deletes its saved setup and sign-in.";
+    case "manifest":
+      return "Deletes its saved setup.";
+    case "command":
+      return "Deletes its saved command, values, and folder.";
   }
 }

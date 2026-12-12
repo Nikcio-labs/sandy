@@ -175,8 +175,7 @@ export function LaunchDialog({
             <dd>
               {mcpServers.join(", ")}
               <span className="help">
-                Loaded from this computer by name when a new sandbox starts. Resuming keeps the
-                sandbox’s existing servers.
+                Added when a new sandbox starts. Resuming keeps its current servers.
               </span>
             </dd>
           </dl>

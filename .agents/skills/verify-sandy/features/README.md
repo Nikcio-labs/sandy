@@ -81,6 +81,6 @@ Keep implementation details out of the map. Name only user paths, stable roles a
 - [Create](./create.md) covers kit discovery, agent and mixin selection, project details, save, save-and-launch, and edit mode.
 - [Connect](./connect.md) covers opening a terminal, editor SSH instructions, connection information, and dialog close rules.
 - [Templates](./templates.md) covers browsing, launching (new and resume), editing, deleting, warnings, and list errors.
-- [MCP servers](./mcp.md) covers the host-wide server list, adding remote/manifest/command servers, authorization, loading and unloading, removal, refresh failures, and empty states.
+- [MCP servers](./mcp.md) covers the saved server list, adding web/package/local servers, sign-in, use and stop, removal, refresh failures, and empty states.
 - [Settings](./settings.md) covers kit providers, secrets, sandbox settings, the diagnostic log, and setup-check notices.
 - [Updates](./updates.md) covers the rail shortcut, the update offer, sanitized release notes, download/install/restart, and check failures.

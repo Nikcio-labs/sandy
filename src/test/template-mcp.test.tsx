@@ -248,10 +248,10 @@ describe("template MCP servers", () => {
       () =>
         document
           .querySelector(".catalog-mcp")
-          ?.textContent?.includes("Saved selections can still be removed") ?? false,
+          ?.textContent?.includes("Saved choices can still be removed") ?? false,
     );
     expect(document.querySelector(".catalog-mcp")?.textContent).toContain(
-      "Registration could not be checked.",
+      "Can’t check this server.",
     );
     expect(mcpCheckbox("notion")?.checked).toBe(true);
     expect(document.querySelector(".catalog-page .banner.error")).toBeNull();
@@ -283,7 +283,7 @@ describe("template MCP servers", () => {
       () =>
         document
           .querySelector(".catalog-mcp")
-          ?.textContent?.includes("No MCP servers are registered on this computer.") ?? false,
+          ?.textContent?.includes("No servers on this computer yet.") ?? false,
     );
     expect(document.querySelectorAll(".catalog-mcp input[type='checkbox']")).toHaveLength(0);
     expect(document.querySelector(".catalog-mcp .badge.pill")?.textContent?.trim()).toBe(
@@ -318,7 +318,6 @@ describe("template MCP servers", () => {
       element.getAttribute("data-sandbox-mcp"),
     );
     expect(attached).toEqual(["notion"]);
-    expect(document.querySelector(".insmcp-count")?.textContent?.trim()).toBe("1 attached");
     expect(await inspectSandboxMcp("fresh")).toEqual({ mode: "dynamic", servers: ["notion"] });
   }, 90_000);
 
@@ -337,7 +336,7 @@ describe("template MCP servers", () => {
 
     await waitFor(() => document.querySelector(".inspector h2")?.textContent === "web");
     await waitFor(() => document.querySelector(".insmcp-state") !== null);
-    expect(document.body.innerText).toContain("No MCP servers attached.");
+    expect(document.body.innerText).toContain("No servers added.");
     expect(document.querySelectorAll("[data-sandbox-mcp]")).toHaveLength(0);
     expect(await inspectSandboxMcp("web")).toEqual({ mode: "dynamic", servers: [] });
   }, 90_000);

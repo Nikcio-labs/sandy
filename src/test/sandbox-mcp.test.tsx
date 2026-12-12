@@ -205,17 +205,15 @@ const openPicker = async () => {
 };
 
 describe("sandbox inspector MCP gateway", () => {
-  it("shows the mode and attachments, then loads a registration from the inspector", async () => {
+  it("shows attachments, then adds a registration from the inspector", async () => {
     const harness = gatewayHarness();
     await openDashboard(harness);
 
-    await waitFor(() => mcpText().includes("Static"));
+    await waitFor(() => attachedNames().includes("notion"));
     expect(attachedNames()).toEqual(["notion"]);
-    expect(mcpSection()?.querySelector(".insmcp-count")?.textContent).toBe("1 attached");
-    expect(mcpText()).toContain("Only the servers attached here are exposed to the agent.");
 
     const dialog = await openPicker();
-    expect(dialog.textContent).toContain("Add MCP server to web");
+    expect(dialog.textContent).toContain("Add server to web");
     // The registered server already attached to this sandbox is not a candidate.
     expect(picks()).toEqual(["linear", "filesystem"]);
     expect(harness.calls.some((call) => call.command === "mcp_servers")).toBe(true);
@@ -223,7 +221,7 @@ describe("sandbox inspector MCP gateway", () => {
     await click(pick("linear"), "linear candidate");
     await waitFor(() => openDialog() === null);
     await waitFor(() => attachedNames().includes("linear"));
-    await waitFor(() => document.body.innerText.includes("Loaded linear into web."));
+    await waitFor(() => document.body.innerText.includes("Added linear to web."));
 
     expect(attachedNames()).toEqual(["notion", "linear"]);
     const loads = harness.calls.filter((call) => call.command === "load_mcp_server");
@@ -251,13 +249,13 @@ describe("sandbox inspector MCP gateway", () => {
       },
     });
     await openDashboard(harness);
-    await waitFor(() => mcpText().includes("Static"));
+    await waitFor(() => attachedNames().includes("notion"));
 
     await openPicker();
     await click(pick("linear"), "linear candidate");
     await waitFor(
       () =>
-        openDialog()?.textContent?.includes("Couldn’t load this server into the sandbox.") ?? false,
+        openDialog()?.textContent?.includes("Couldn’t add this server.") ?? false,
     );
     expect(openDialog()?.textContent).toContain("gateway refused the connection");
     expect(attachedNames()).toEqual(["notion"]);
@@ -266,12 +264,12 @@ describe("sandbox inspector MCP gateway", () => {
     await click(pick("linear"), "linear candidate");
     await waitFor(() => openDialog() === null);
     await waitFor(() => attachedNames().includes("linear"));
-    await waitFor(() => document.body.innerText.includes("Loaded linear into web."));
+    await waitFor(() => document.body.innerText.includes("Added linear to web."));
     expect(attempts).toBe(2);
     expect(harness.calls.filter((call) => call.command === "load_mcp_server")).toHaveLength(2);
   }, 90_000);
 
-  it("shows a stopped sandbox's attachments without add or unload controls", async () => {
+  it("shows a stopped sandbox's attachments without add or stop controls", async () => {
     const harness = gatewayHarness({
       states: {
         web: { mode: "static", servers: ["notion"] },
@@ -279,18 +277,15 @@ describe("sandbox inspector MCP gateway", () => {
       },
     });
     await openDashboard(harness);
-    await waitFor(() => mcpText().includes("Static"));
+    await waitFor(() => attachedNames().includes("notion"));
 
     await click(sandboxRow("experiments"), "experiments row");
     await waitFor(() => inspectorName() === "experiments" && mcpText().includes("filesystem"));
 
-    expect(mcpSection()?.querySelector(".insmcp-mode .badge")?.textContent).toBe("Static");
     expect(attachedNames()).toEqual(["filesystem"]);
     expect(document.querySelectorAll(".insmcp-unload")).toHaveLength(0);
     expect(button("Add server", mcpSection()!)).toBeUndefined();
-    expect(mcpText()).toContain(
-      "Start the sandbox to add or remove servers. Attachments stay with the sandbox across restarts.",
-    );
+    expect(mcpText()).toContain("Start the sandbox to change its servers.");
   }, 90_000);
 
   it("distinguishes an empty attachment list from an unavailable gateway", async () => {
@@ -305,29 +300,24 @@ describe("sandbox inspector MCP gateway", () => {
       ],
     });
     await openDashboard(harness);
-    await waitFor(() => mcpText().includes("Static"));
+    await waitFor(() => attachedNames().includes("notion"));
 
     await click(sandboxRow("scratch"), "scratch row");
     await waitFor(
-      () => inspectorName() === "scratch" && mcpText().includes("No MCP servers attached."),
+      () => inspectorName() === "scratch" && mcpText().includes("No servers added."),
     );
     expect(attachedNames()).toEqual([]);
     expect(button("Add server", mcpSection()!)).not.toBeUndefined();
-    expect(mcpText()).toContain("Add a registered server to give the agent its tools.");
-    expect(mcpText()).not.toContain("Attached servers unavailable.");
+    expect(mcpText()).toContain("Add one to give the agent its tools.");
+    expect(mcpText()).not.toContain("Can’t show the server list.");
 
     await click(sandboxRow("experiments"), "experiments row");
     // The switch must not carry the previous sandbox's attachment list.
     expect(attachedNames()).toEqual([]);
     expect(mcpText()).not.toContain("notion");
-    await waitFor(() => mcpText().includes("Attached servers unavailable."));
-    expect(mcpSection()?.querySelector(".insmcp-mode .badge")?.textContent).toBe(
-      "Mode unavailable",
-    );
-    expect(mcpText()).toContain("The CLI did not report the gateway mode.");
-    expect(mcpText()).toContain("The CLI did not report which servers are attached.");
+    await waitFor(() => mcpText().includes("Can’t show the server list."));
     expect(button("Add server", mcpSection()!)).toBeUndefined();
-    expect(button("Unload notion", mcpSection()!)).toBeUndefined();
+    expect(button("Stop using notion", mcpSection()!)).toBeUndefined();
   }, 90_000);
 
   it("keeps the last successful snapshot when a refresh fails", async () => {
@@ -338,25 +328,24 @@ describe("sandbox inspector MCP gateway", () => {
       },
     });
     await openDashboard(harness);
-    await waitFor(() => mcpText().includes("Static"));
+    await waitFor(() => attachedNames().includes("notion"));
     const readsBefore = harness.calls.filter(
       (call) => call.command === "inspect_sandbox_mcp",
     ).length;
 
     failInspect = true;
-    await clickButton("Refresh MCP servers");
-    await waitFor(() => mcpText().includes("Couldn’t refresh MCP servers."));
-    expect(mcpText()).toContain("Showing the last successful read.");
+    await clickButton("Refresh servers");
+    await waitFor(() => mcpText().includes("Couldn’t refresh servers."));
+    expect(mcpText()).toContain("Showing the last read.");
     expect(mcpText()).toContain("sandbox daemon unreachable");
     expect(attachedNames()).toEqual(["notion"]);
-    expect(mcpSection()?.querySelector(".insmcp-mode .badge")?.textContent).toBe("Static");
     expect(
       harness.calls.filter((call) => call.command === "inspect_sandbox_mcp").length,
     ).toBeGreaterThan(readsBefore);
 
     failInspect = false;
     await clickButton("Try again", mcpSection()!);
-    await waitFor(() => !mcpText().includes("Couldn’t refresh MCP servers."));
+    await waitFor(() => !mcpText().includes("Couldn’t refresh servers."));
     expect(attachedNames()).toEqual(["notion"]);
   }, 90_000);
 
@@ -369,16 +358,16 @@ describe("sandbox inspector MCP gateway", () => {
       },
     });
     await openDashboard(harness);
-    await waitFor(() => mcpText().includes("Static"));
+    await waitFor(() => attachedNames().includes("notion"));
     const readsBefore = harness.calls.filter(
       (call) => call.command === "inspect_sandbox_mcp",
     ).length;
 
-    await clickButton("Unload notion");
-    await waitFor(() => mcpText().includes("Couldn’t unload notion."));
+    await clickButton("Stop using notion");
+    await waitFor(() => mcpText().includes("Couldn’t remove notion."));
     expect(mcpText()).toContain("gateway is shutting down");
     expect(attachedNames()).toEqual(["notion"]);
-    expect(document.body.innerText).not.toContain("Unloaded notion from web.");
+    expect(document.body.innerText).not.toContain("Removed notion from web.");
     await waitFor(
       () => harness.calls.filter((call) => call.command === "unload_mcp_server").length === 1,
     );
@@ -388,9 +377,9 @@ describe("sandbox inspector MCP gateway", () => {
     allowUnload = true;
     await clickButton("Try again", mcpSection()!);
     await waitFor(() => attachedNames().length === 0);
-    await waitFor(() => mcpText().includes("No MCP servers attached."));
-    await waitFor(() => document.body.innerText.includes("Unloaded notion from web."));
-    expect(mcpText()).not.toContain("Couldn’t unload notion.");
+    await waitFor(() => mcpText().includes("No servers added."));
+    await waitFor(() => document.body.innerText.includes("Removed notion from web."));
+    expect(mcpText()).not.toContain("Couldn’t remove notion.");
 
     expect(
       harness.calls.filter((call) => call.command === "inspect_sandbox_mcp").length,
@@ -411,7 +400,7 @@ describe("sandbox inspector MCP gateway", () => {
   it("reads only the selected sandbox and issues no MCP mutations", async () => {
     const harness = gatewayHarness();
     await openDashboard(harness);
-    await waitFor(() => mcpText().includes("Static"));
+    await waitFor(() => attachedNames().includes("notion"));
 
     const reads = harness.calls.filter((call) => call.command === "inspect_sandbox_mcp");
     expect(reads.map((call) => call.args)).toContainEqual({ sandbox: "web" });
@@ -420,7 +409,7 @@ describe("sandbox inspector MCP gateway", () => {
 
     await click(sandboxRow("experiments"), "experiments row");
     expect(mcpText()).not.toContain("notion");
-    await waitFor(() => mcpText().includes("Attached servers unavailable."));
+    await waitFor(() => mcpText().includes("Can’t show the server list."));
 
     const afterSwitch = harness.calls.filter(
       (call) => MCP_COMMANDS.has(call.command) && call.command !== "inspect_sandbox_mcp",
