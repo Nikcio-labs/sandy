@@ -1,11 +1,12 @@
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 // The release workflow cannot be executed by the test suite, so these checks
 // guard the property that no build-time code can read the updater key: the
 // secret may only appear in the isolated signing job, and that job must not run
-// the project's build, test or dependency lifecycle scripts.
+// the project's build, test or dependency lifecycle scripts, nor load the
+// workspace's pnpm hooks or config dependencies.
 const source = readFileSync(new URL("../.github/workflows/release-build.yml", import.meta.url), "utf8");
 
 /**
@@ -65,9 +66,56 @@ await test("build jobs sign with a throwaway key generated on the runner", () =>
   assert.doesNotMatch(build, /UPDATER_SIGNING_KEY/);
 });
 
+await test("the signing job installs the CLI outside the checkout", () => {
+  const sign = body("sign");
+  // pnpm loads `.pnpmfile.cjs` and configDependencies from the workspace even
+  // under --ignore-scripts, so the install must happen where none of the
+  // released commit's pnpm configuration applies.
+  assert.match(sign, /cli_dir="\$\{RUNNER_TEMP\}\/tauri-cli"/);
+  assert.match(sign, /cd "\$cli_dir"/);
+  assert.match(
+    sign,
+    /pnpm add --save-exact --ignore-scripts --ignore-pnpmfile --ignore-workspace/,
+  );
+  // The install no longer reads pnpm-workspace.yaml, so it must carry the
+  // repository's release-age policy on the command line.
+  assert.match(sign, /--config\.minimumReleaseAge=1440/);
+  assert.ok(
+    sign.indexOf("pnpm add --save-exact") > sign.indexOf('cd "$cli_dir"'),
+    "the CLI must be installed after changing out of the checkout",
+  );
+  assert.doesNotMatch(sign, /pnpm install/);
+  assert.match(
+    sign,
+    /cli="\$\{RUNNER_TEMP\}\/tauri-cli\/node_modules\/@tauri-apps\/cli\/tauri\.js"/,
+  );
+  assert.match(sign, /node "\$cli" signer sign/);
+});
+
+await test("the signing job's Tauri CLI pin matches the repository dependency", () => {
+  const pin = /@tauri-apps\/cli@(\d+\.\d+\.\d+)/.exec(body("sign"));
+  assert.ok(pin, "the signing job must install an exact Tauri CLI version");
+  /** @type {unknown} */
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.ok(manifest && typeof manifest === "object", "package.json must be an object");
+  const dependencies = "devDependencies" in manifest ? manifest.devDependencies : undefined;
+  assert.ok(dependencies && typeof dependencies === "object", "package.json must declare devDependencies");
+  const dependency = "@tauri-apps/cli" in dependencies ? dependencies["@tauri-apps/cli"] : undefined;
+  assert.equal(pin[1], dependency);
+});
+
+await test("the released tree declares no pnpm hooks or config dependencies", () => {
+  const root = new URL("../", import.meta.url);
+  // pnpm loads these during an install from the workspace root. The signing
+  // job installs elsewhere, and the repository must not reintroduce either.
+  assert.equal(existsSync(new URL(".pnpmfile.cjs", root)), false);
+  assert.equal(existsSync(new URL(".pnpmfile.mjs", root)), false);
+  const workspace = readFileSync(new URL("pnpm-workspace.yaml", root), "utf8");
+  assert.doesNotMatch(workspace, /^configDependencies:/m);
+});
+
 await test("the signing job executes no project build", () => {
   const sign = body("sign");
-  assert.match(sign, /pnpm install --frozen-lockfile --ignore-scripts/);
   assert.match(sign, /signer sign/);
   assert.match(sign, /--app-version/);
   // The build used to warn when the key did not match the app's pubkey; the

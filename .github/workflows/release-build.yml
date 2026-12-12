@@ -186,11 +186,12 @@ jobs:
           retention-days: 3
 
   # Signing runs after every build, on a fresh runner, and executes no project
-  # code: the pinned CLI is installed without dependency lifecycle scripts. That
-  # is what keeps the long-lived key out of reach of a compromised build-time
-  # dependency while still producing signatures for the exact bytes the builds
-  # produced. Build outputs arrive through this run's workflow artifacts, not
-  # the draft release, so release-asset write access is not signing authority.
+  # code: the pinned CLI is installed outside the checkout without lifecycle
+  # scripts or pnpm hooks. That is what keeps the long-lived key out of reach of
+  # a compromised build-time dependency while still producing signatures for
+  # the exact bytes the builds produced. Build outputs arrive through this run's
+  # workflow artifacts, not the draft release, so release-asset write access is
+  # not signing authority.
   sign:
     name: Sign updater artifacts
     needs: sandy
@@ -214,11 +215,22 @@ jobs:
         with:
           node-version: 26
 
-      # Dependency scripts are the attack surface this job exists to avoid, so
-      # nothing in the project may run here. The CLI ships a prebuilt binary and
-      # needs no build step of its own.
+      # `--ignore-scripts` does not stop pnpm from loading the workspace's
+      # `.pnpmfile.cjs` or config dependencies, both of which the released
+      # commit controls. The CLI is therefore installed in an empty directory
+      # outside the checkout, where there is no project configuration to load;
+      # the pnpmfile flag is a second barrier. Its exact version must match the
+      # repository pin, which the release-signing test enforces.
       - name: Install pinned Tauri CLI
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cli_dir="${RUNNER_TEMP}/tauri-cli"
+          mkdir -p "$cli_dir"
+          cd "$cli_dir"
+          printf '{"private":true}\n' > package.json
+          pnpm add --save-exact --ignore-scripts --ignore-pnpmfile --ignore-workspace \
+            --config.minimumReleaseAge=1440 @tauri-apps/cli@2.13.0
 
       - name: Download build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -263,10 +275,11 @@ jobs:
             printf '%s' "$1" | base64 -d | sed -n '2p' | base64 -d | od -An -tx1 -j2 -N8 | tr -d ' \n'
           }
           expected="$(key_id "$pubkey")"
+          cli="${RUNNER_TEMP}/tauri-cli/node_modules/@tauri-apps/cli/tauri.js"
           for bundle in "${bundles[@]}"; do
             # The signature is bound to the version in latest.json, exactly as
             # `tauri build` would have bound it while bundling.
-            node node_modules/@tauri-apps/cli/tauri.js signer sign \
+            node "$cli" signer sign \
               --app-version "$version" "$bundle"
             if [ "$(key_id "$(cat "$bundle.sig")")" != "$expected" ]; then
               echo "The signing key does not match plugins.updater.pubkey; ${TAG_NAME} would ship an unverifiable update" >&2
