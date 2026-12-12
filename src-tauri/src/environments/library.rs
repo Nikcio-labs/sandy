@@ -2,7 +2,7 @@
 //! environment templates against their selected kits.
 
 use std::collections::BTreeMap;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,7 @@ use super::validation::{
 use sandy_external::environment::{
     AdditionalWorkspace, Environment, KitEntry, Workspace, escape, mcp_lifecycle,
 };
+use sandy_external::yaml;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceMount {
@@ -333,10 +334,8 @@ pub fn add_local_template(root: &Path, path: &str) -> Result<SavedTemplate, Stri
             canonical.display()
         ));
     }
-    let content =
-        std::fs::read_to_string(&canonical).map_err(|e| format!("{}: {e}", canonical.display()))?;
-    let environment = Environment::from_yaml(&content)
-        .map_err(|e| format!("{}: invalid environment YAML: {e}", canonical.display()))?;
+    let content = read_template_file(&canonical_str)?;
+    let environment = parse_environment_file(&canonical_str, &content)?;
     validate_local_environment(&canonical, &environment)?;
     let record = TemplateRecord {
         id: unique_id(),
@@ -468,15 +467,20 @@ pub(super) fn parse_template(
 }
 
 fn read_file(record: &TemplateRecord) -> Result<String, String> {
-    std::fs::read_to_string(&record.path).map_err(|e| format!("{}: {e}", record.path))
+    read_template_file(&record.path)
+}
+
+/// A staged body is as author-controlled as the file it replaces, so it is read
+/// through the same cap before it is parsed.
+fn read_staged(staged: &Path) -> Option<String> {
+    read_bounded_file(staged.to_str()?).ok()
 }
 
 fn parse_content(
     record: &TemplateRecord,
     content: String,
 ) -> Result<(SavedTemplate, Environment), String> {
-    let environment = Environment::from_yaml(&content)
-        .map_err(|e| format!("{}: invalid environment YAML: {e}", record.path))?;
+    let environment = parse_environment_file(&record.path, &content)?;
     Ok((summary(record, &environment, content), environment))
 }
 
@@ -495,12 +499,15 @@ fn resolve_content(record: &TemplateRecord) -> Result<String, String> {
     if !staged_is_file {
         return read_file(record);
     }
-    let Ok(text) = std::fs::read_to_string(&staged) else {
+    let Some(text) = read_staged(&staged) else {
         return read_file(record);
     };
     match (record.source, record.agent.as_ref()) {
         (TemplateSource::Managed, Some(agent)) => {
-            let Ok(environment) = Environment::from_yaml(&text) else {
+            // A staged body must clear the same bound the file itself is read
+            // under; one that does not was not written by a successful update,
+            // so it is dropped and the previous file stays authoritative.
+            let Ok(environment) = parse_environment_file(&record.path, &text) else {
                 let _ = std::fs::remove_file(&staged);
                 return read_file(record);
             };
@@ -512,10 +519,10 @@ fn resolve_content(record: &TemplateRecord) -> Result<String, String> {
         }
         // The YAML editor can stage a body for a managed template whose wizard
         // metadata was cleared by the same edit, and for a linked local file.
-        // Their records carry no kit selection to compare, so a parseable body
+        // Their records carry no kit selection to compare, so a bounded body
         // that still passes local validation is the committed one.
         (TemplateSource::Managed, None) | (TemplateSource::LocalFile, _) => {
-            let Ok(environment) = Environment::from_yaml(&text) else {
+            let Ok(environment) = parse_environment_file(&record.path, &text) else {
                 let _ = std::fs::remove_file(&staged);
                 return read_file(record);
             };
@@ -540,6 +547,104 @@ fn kits_match(expected: &[&KitOption], environment: &Environment) -> bool {
         .iter()
         .map(KitEntry::source)
         .eq(expected.iter().map(|kit| kit.source.as_str()))
+}
+
+/// Templates are a few KiB of user-editable YAML. This cap only stops a
+/// runaway or hostile file from being read and parsed at all; it is far above
+/// a real template because a pinned kit argument value can be megabytes.
+pub(super) const MAX_TEMPLATE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// `serde_yaml_ng`/libyaml rejects deeply nested flow collections in
+/// superlinear time: a 100 KB file of `[` takes about 35 seconds before it
+/// fails, and 6,250 openers take about 200 ms in a debug build. Flow depth is
+/// what the scanner tracks per token, and counting every `[` and `{` byte —
+/// including ones inside quoted scalars, comments, and block scalars, with
+/// closers ignored — is a strict upper bound on that depth, so a closer hidden
+/// in a `"` or a comment cannot cancel a real opener. 4,096 keeps a small
+/// hostile file's worst case near 0.1 s. Real templates contain a handful;
+/// the limit leaves room for argument values that contain some brackets.
+pub(super) const MAX_TEMPLATE_FLOW_OPENERS: usize = 4096;
+
+/// The scanner walks the flow stack for every token, so its work grows with
+/// the file length too: a large document can keep a moderate depth open for
+/// many tokens and stay slow while passing the opener count. 128 MiB equals
+/// the worst case the kit-descriptor limits already allow (128 KiB times 1,000
+/// openers), which bounds a template parse to well under a second in a debug
+/// build. A multi-megabyte template therefore has room for only a few flow
+/// collections; a single large pinned value contains none.
+const MAX_TEMPLATE_FLOW_WORK: usize = 128 * 1024 * 1024;
+
+/// Alias expansion replays an anchored subtree, so a small file can make the
+/// typed deserializer materialize far more than its own bytes. The budget
+/// matches the kit-descriptor guard. A large pinned value is a single node, so
+/// the node limit only constrains alias-amplified documents, and the scalar
+/// budget allows one full-size value while refusing a fan-out that multiplies
+/// it.
+const MAX_TEMPLATE_NODES: usize = 100_000;
+const MAX_TEMPLATE_EXPANDED_BYTES: usize = MAX_TEMPLATE_BYTES as usize;
+
+const TEMPLATE_LIMITS: yaml::Limits = yaml::Limits {
+    bytes: MAX_TEMPLATE_BYTES as usize,
+    flow_openers: MAX_TEMPLATE_FLOW_OPENERS,
+    flow_work: MAX_TEMPLATE_FLOW_WORK,
+};
+
+fn read_template_file(path: &str) -> Result<String, String> {
+    let metadata = std::fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
+    if metadata.len() > MAX_TEMPLATE_BYTES {
+        return Err(format!(
+            "{path}: template file is {} bytes; the limit is {MAX_TEMPLATE_BYTES} bytes",
+            metadata.len()
+        ));
+    }
+    read_bounded_file(path)
+}
+
+/// The metadata check can race with a file that grows before it is opened, so
+/// the read itself stops one byte past the cap and rejects that byte.
+pub(super) fn read_bounded_file(path: &str) -> Result<String, String> {
+    let mut file = std::fs::File::open(path)
+        .map_err(|e| format!("{path}: {e}"))?
+        .take(MAX_TEMPLATE_BYTES + 1);
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)
+        .map_err(|e| format!("{path}: {e}"))?;
+    if bytes.len() as u64 > MAX_TEMPLATE_BYTES {
+        return Err(format!(
+            "{path}: template file is larger than {MAX_TEMPLATE_BYTES} bytes"
+        ));
+    }
+    String::from_utf8(bytes).map_err(|e| format!("{path}: {e}"))
+}
+
+/// The library lists every saved or linked file, so a file this parser refuses
+/// becomes a warning that names it instead of stalling the whole page.
+fn parse_environment_file(path: &str, content: &str) -> Result<Environment, String> {
+    check_template_content(path, content)?;
+    Environment::from_yaml(content)
+        .map_err(|error| format!("{path}: invalid environment YAML: {error}"))
+}
+
+fn check_template_content(path: &str, content: &str) -> Result<(), String> {
+    yaml::check_text(content, &TEMPLATE_LIMITS)
+        .and_then(|()| {
+            if content.contains('*') {
+                yaml::check_expanded_size(
+                    content,
+                    MAX_TEMPLATE_NODES,
+                    MAX_TEMPLATE_EXPANDED_BYTES,
+                )
+            } else {
+                // Without a '*' there can be no alias, and a document cannot
+                // expand beyond its own bytes.
+                Ok(())
+            }
+        })
+        .map_err(|error| {
+            format!(
+                "{path}: template file {error}; reduce the file size or replace deeply nested flow collections and aliases with plain values before using it as a template"
+            )
+        })
 }
 
 pub(super) fn read_template(
@@ -924,8 +1029,7 @@ pub(super) fn update_template_yaml_with(
         .position(|record| record.id == id)
         .ok_or("Unknown saved template")?;
     let mut record = library[index].clone();
-    let environment = Environment::from_yaml(content)
-        .map_err(|e| format!("{}: invalid environment YAML: {e}", record.path))?;
+    let environment = parse_environment_file(&record.path, content)?;
     validate_local_environment(Path::new(&record.path), &environment)?;
     let (path, permissions) = update_path(Path::new(&record.path))?;
     if let Some(workspace) = environment.workspace.as_ref() {

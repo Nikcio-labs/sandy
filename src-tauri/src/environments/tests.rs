@@ -7,10 +7,11 @@ use super::LIBRARY;
 use super::launch::launch_template;
 use super::launch::{SandboxRuntime, launch_with};
 use super::library::{
-    SaveTemplateRequest, StagedTemplate, TemplateRecord, TemplateSource, UpdateTemplateRequest,
-    WorkspaceMount, add_local_template, delete_template, list_templates, read_template_details,
-    save_template, save_template_with, staged_path, template_warnings, update_template,
-    update_template_with, update_template_yaml, update_template_yaml_with,
+    MAX_TEMPLATE_BYTES, MAX_TEMPLATE_FLOW_OPENERS, SaveTemplateRequest, StagedTemplate,
+    TemplateRecord, TemplateSource, UpdateTemplateRequest, WorkspaceMount, add_local_template,
+    delete_template, list_templates, read_bounded_file, read_template_details, save_template,
+    save_template_with, staged_path, template_warnings, update_template, update_template_with,
+    update_template_yaml, update_template_yaml_with,
 };
 use super::source_policy::{
     ensure_source_trusted_with, prefix_matches, trust_source_with, trusted_sources_with,
@@ -334,6 +335,333 @@ fn stale_template_does_not_hide_readable_library_entries() {
     assert_eq!(warnings.len(), 1);
     assert!(warnings[0].contains(&invalid.path));
     assert!(warnings[0].contains("invalid environment YAML"));
+}
+
+#[test]
+fn pathological_flow_nesting_is_rejected_without_parsing() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let mut hostile = String::from("schemaVersion: '1'\nname: x\nagent: a\nworkspace: ");
+    hostile.extend(std::iter::repeat_n('[', 100_000));
+    std::fs::write(&saved.path, hostile).unwrap();
+
+    // Parsing this document to the ordinary YAML error takes half a minute;
+    // the bound must reject it before libyaml sees it.
+    let start = std::time::Instant::now();
+    let templates = list_templates(&fixture.root).unwrap();
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(5),
+        "took {:?}",
+        start.elapsed()
+    );
+    assert!(templates.is_empty());
+    let warnings = template_warnings(&fixture.root).unwrap();
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains(&saved.path), "{}", warnings[0]);
+    assert!(
+        warnings[0].contains("flow-collection openers"),
+        "{}",
+        warnings[0]
+    );
+}
+
+#[test]
+fn quoted_and_comment_closers_cannot_hide_flow_nesting() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let levels = 25_000;
+
+    // N nested sequences, each holding the scalar "]" before the next level.
+    // A scanner that treats every `]` as a closer sees depth 1 while libyaml
+    // still parses N real levels.
+    let prefix = "schemaVersion: '1'\nname: x\nagent: a\n";
+    let mut quoted = format!("{prefix}extra: ");
+    for _ in 0..levels - 1 {
+        quoted.push_str("[\"]\",");
+    }
+    quoted.push_str("[\"]\"]");
+    quoted.extend(std::iter::repeat_n(']', levels - 1));
+    quoted.push('\n');
+
+    // The same nesting with each level's `]` hidden in a comment line.
+    let mut commented = format!("{prefix}extra: [");
+    for _ in 0..levels - 1 {
+        commented.push_str("\n# ]\n[");
+    }
+    commented.push_str("\n# ]\n");
+    commented.extend(std::iter::repeat_n(']', levels));
+    commented.push('\n');
+
+    for document in [quoted, commented] {
+        std::fs::write(&saved.path, &document).unwrap();
+        let start = std::time::Instant::now();
+        assert!(
+            list_templates(&fixture.root).unwrap().is_empty(),
+            "{} bytes listed instead of rejected",
+            document.len()
+        );
+        let warnings = template_warnings(&fixture.root).unwrap();
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(5),
+            "took {:?}",
+            start.elapsed()
+        );
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains(&saved.path), "{}", warnings[0]);
+        assert!(
+            warnings[0].contains("flow-collection openers"),
+            "{}",
+            warnings[0]
+        );
+    }
+}
+
+#[test]
+fn flow_openers_at_the_limit_remain_a_valid_template() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    // A flat sequence keeps the parse shallow while using the exact boundary
+    // number of `[` bytes.
+    let flat_flow = |openers: usize| {
+        let mut value = String::from("[");
+        for index in 1..openers {
+            if index > 1 {
+                value.push(',');
+            }
+            value.push_str("[]");
+        }
+        value.push(']');
+        value
+    };
+
+    let legal = format!(
+        "{}\nextra: {}\n",
+        saved.content.trim_end(),
+        flat_flow(MAX_TEMPLATE_FLOW_OPENERS)
+    );
+    std::fs::write(&saved.path, legal).unwrap();
+    let templates = list_templates(&fixture.root).unwrap();
+    assert_eq!(templates.len(), 1);
+    assert_eq!(templates[0].id, saved.id);
+    assert!(template_warnings(&fixture.root).unwrap().is_empty());
+
+    let over_limit = format!(
+        "{}\nextra: {}\n",
+        saved.content.trim_end(),
+        flat_flow(MAX_TEMPLATE_FLOW_OPENERS + 1)
+    );
+    std::fs::write(&saved.path, over_limit).unwrap();
+    assert!(list_templates(&fixture.root).unwrap().is_empty());
+    let warnings = template_warnings(&fixture.root).unwrap();
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains(&saved.path), "{}", warnings[0]);
+    assert!(
+        warnings[0].contains("flow-collection openers"),
+        "{}",
+        warnings[0]
+    );
+}
+
+#[test]
+fn large_documents_with_flow_nesting_are_rejected_for_parse_work() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    // 500 openers stay under the count limit and the file stays under the size
+    // cap, but a flow collection that stays open across hundreds of thousands
+    // of tokens is what makes the scanner walk its stack for every token.
+    let mut document = String::from("schemaVersion: '1'\nname: x\nagent: a\nextra: ");
+    document.push_str(&"[".repeat(500));
+    document.push_str(&"0,".repeat(300_000));
+    document.push('0');
+    document.push_str(&"]".repeat(500));
+    document.push('\n');
+    assert!(document.len() < MAX_TEMPLATE_BYTES as usize);
+
+    std::fs::write(&saved.path, &document).unwrap();
+    let start = std::time::Instant::now();
+    assert!(list_templates(&fixture.root).unwrap().is_empty());
+    let warnings = template_warnings(&fixture.root).unwrap();
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(5),
+        "took {:?}",
+        start.elapsed()
+    );
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains(&saved.path), "{}", warnings[0]);
+    assert!(
+        warnings[0].contains("too large to parse"),
+        "{}",
+        warnings[0]
+    );
+}
+
+#[test]
+fn alias_expansion_is_bounded_before_it_materializes() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    // A 100 KiB anchored scalar repeated 300 times is about 30 MB of scalar
+    // text for the typed deserializer, while the file itself stays near
+    // 103 KB. A document cannot grow past that without an alias.
+    let mut document = String::from("schemaVersion: '1'\nname: x\nagent: a\npayload: &big \"");
+    document.push_str(&"x".repeat(100 * 1024));
+    document.push_str("\"\nkits:\n");
+    for _ in 0..300 {
+        document.push_str("  - *big\n");
+    }
+    std::fs::write(&saved.path, &document).unwrap();
+
+    let start = std::time::Instant::now();
+    assert!(list_templates(&fixture.root).unwrap().is_empty());
+    let warnings = template_warnings(&fixture.root).unwrap();
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(5),
+        "took {:?}",
+        start.elapsed()
+    );
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains(&saved.path), "{}", warnings[0]);
+    assert!(
+        warnings[0].contains("expands to more than"),
+        "{}",
+        warnings[0]
+    );
+    assert!(warnings[0].contains("bytes"), "{}", warnings[0]);
+}
+
+#[test]
+fn ordinary_anchors_still_list() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let content = format!(
+        "{}\nshared: &shared hello\ncopy: *shared\n",
+        saved.content.trim_end()
+    );
+    std::fs::write(&saved.path, content).unwrap();
+
+    let templates = list_templates(&fixture.root).unwrap();
+    assert_eq!(templates.len(), 1);
+    assert_eq!(templates[0].id, saved.id);
+    assert!(template_warnings(&fixture.root).unwrap().is_empty());
+}
+
+#[test]
+fn linking_a_local_file_applies_the_same_bounds() {
+    let fixture = Fixture::new();
+    let path = fixture.base.join("local.yaml");
+    let path = path_string(&path).unwrap();
+    let mut hostile = String::from("schemaVersion: '1'\nname: local\nagent: a\nworkspace: ");
+    hostile.extend(std::iter::repeat_n('[', 100_000));
+    std::fs::write(&path, hostile).unwrap();
+
+    // Add local file is a second intake path: it parses the file before the
+    // library ever lists it, so it needs the same bound.
+    let start = std::time::Instant::now();
+    let error = add_local_template(&fixture.root, &path).unwrap_err();
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(5),
+        "took {:?}",
+        start.elapsed()
+    );
+    assert!(error.contains(&path), "{error}");
+    assert!(error.contains("flow-collection openers"), "{error}");
+    assert!(list_templates(&fixture.root).unwrap().is_empty());
+
+    std::fs::write(
+        &path,
+        format!(
+            "schemaVersion: '1'\nname: local\nagent: a\nextra: {}\n",
+            "x".repeat(MAX_TEMPLATE_BYTES as usize)
+        ),
+    )
+    .unwrap();
+    let error = add_local_template(&fixture.root, &path).unwrap_err();
+    assert!(error.contains(&path), "{error}");
+    assert!(error.contains("limit"), "{error}");
+
+    std::fs::write(&path, "schemaVersion: '1'\nname: local\nagent: a\n").unwrap();
+    let linked = add_local_template(&fixture.root, &path).unwrap();
+    let listed = list_templates(&fixture.root).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, linked.id);
+}
+
+#[test]
+fn yaml_editor_applies_the_same_bounds() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let mut hostile = String::from("schemaVersion: '1'\nname: edited\nagent: shell\nworkspace: ");
+    hostile.extend(std::iter::repeat_n('[', 100_000));
+
+    // Save YAML is a third intake path: it must not be able to store a body the
+    // list would refuse to parse.
+    let start = std::time::Instant::now();
+    let error =
+        update_template_yaml(&fixture.root, &saved.id, &hostile, &saved.content).unwrap_err();
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(5),
+        "took {:?}",
+        start.elapsed()
+    );
+    assert!(error.contains("flow-collection openers"), "{error}");
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), saved.content);
+    assert!(!staged_path(Path::new(&saved.path), &saved.id).exists());
+}
+
+#[test]
+fn oversized_template_files_are_rejected_without_reading() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    // A single flat scalar just past the cap is cheap to parse, so only the
+    // file-size bound can reject it before the parser runs.
+    std::fs::write(
+        &saved.path,
+        format!("name: {}\n", "x".repeat(MAX_TEMPLATE_BYTES as usize)),
+    )
+    .unwrap();
+
+    let start = std::time::Instant::now();
+    let warnings = template_warnings(&fixture.root).unwrap();
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(5),
+        "took {:?}",
+        start.elapsed()
+    );
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains(&saved.path), "{}", warnings[0]);
+    assert!(warnings[0].contains("template file"), "{}", warnings[0]);
+
+    // Call the bounded read directly to exercise the `take(cap + 1)` guard
+    // rather than the metadata check, which normally sees the file first.
+    let error = read_bounded_file(&saved.path).unwrap_err();
+    assert!(error.contains("larger than"), "{error}");
+}
+
+#[test]
+fn large_pinned_argument_values_still_list() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    request.agent = kit("custom", "agent", 2, "hub");
+    request.agent.arguments.push(KitArgument {
+        name: "message".into(),
+        description: String::new(),
+        required: true,
+        default: None,
+        choices: vec![],
+        pattern: None,
+    });
+    let value = "x".repeat(5 * 1024 * 1024);
+    request.arguments.insert(
+        "custom".into(),
+        BTreeMap::from([("message".into(), value.clone())]),
+    );
+    let saved = save_template(&fixture.root, request).unwrap();
+    assert!(saved.content.len() > value.len());
+    assert!(std::fs::metadata(&saved.path).unwrap().len() > value.len() as u64);
+
+    let listed = list_templates(&fixture.root).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, saved.id);
+    assert!(template_warnings(&fixture.root).unwrap().is_empty());
 }
 
 #[test]
