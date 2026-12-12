@@ -106,7 +106,7 @@ export function SandboxInspector({
         </strong>
         {detail.workspace
           ? "Agent edits change the files on your computer directly."
-          : "Stopping keeps internal files. Removing the sandbox deletes them."}
+          : "Stopping keeps internal files. Removing the sandbox deletes them, apart from shared folders and persistent kit volumes."}
       </div>
     </aside>
   );
