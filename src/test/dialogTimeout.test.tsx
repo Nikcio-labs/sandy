@@ -112,7 +112,6 @@ describe("dialogs waiting on a hung CLI call", () => {
       button("Launch sandbox")?.click();
     });
     await flush();
-    // The form fieldset disables Cancel and the close icon while launching.
     expect(button("Cancel")?.matches(":disabled"), "Cancel is locked while launching").toBe(true);
     expect(document.querySelector("dialog[open]")).not.toBeNull();
 
@@ -180,6 +179,10 @@ describe("dialogs waiting on a hung CLI call", () => {
       finish("Created");
     });
     await flush();
+    expect(launched).not.toHaveBeenCalled();
+    await act(async () => {
+      button("View sandbox")?.click();
+    });
     expect(launched).toHaveBeenCalledWith("web2 launched from web2.", "web2");
   });
 });

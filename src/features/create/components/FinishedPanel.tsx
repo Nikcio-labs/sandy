@@ -1,9 +1,11 @@
-import type { SavedTemplate } from "../../../domain/templates";
+import type { LaunchProgress, SavedTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
+import { LaunchConsole } from "../../../common/components/LaunchConsole";
 
 export function FinishedPanel({
   saved,
   launched,
+  launchPhase,
   launchOutput,
   busy,
   error,
@@ -17,6 +19,7 @@ export function FinishedPanel({
 }: {
   saved: SavedTemplate;
   launched: boolean;
+  launchPhase: LaunchProgress | null;
   launchOutput: string;
   busy: boolean;
   error: string | null;
@@ -29,6 +32,8 @@ export function FinishedPanel({
   onClose: () => void;
   onLaunched?: (sandbox: string) => void;
 }) {
+  const launchLines = launchOutput ? launchOutput.split("\n") : [];
+  const attempted = launched || busy || error !== null || launchLines.length > 0;
   return (
     <div className="panel catalog-panel catalog-finished">
       <span className={`empty-icon ${launched ? "green" : ""}`}>
@@ -58,26 +63,30 @@ export function FinishedPanel({
         <dt>Workspace</dt>
         <dd>{saved.workspace || "None (mountless, isolated)"}</dd>
       </dl>
+      {attempted && (
+        <LaunchConsole
+          phase={busy || launched ? launchPhase : null}
+          lines={launchLines}
+          emptyText={busy ? "Waiting for sbx output…" : "The CLI reported no console output."}
+        />
+      )}
+      {copyNotice && (
+        <p className="help" role="status">
+          {copyNotice}
+        </p>
+      )}
       <div className="sectionhead">
         <h3>Saved YAML</h3>
         <button type="button" className="btn" disabled={busy} onClick={onCopy}>
           <Icon name="clipboard" size={16} /> Copy YAML
         </button>
       </div>
-      <pre className="catalog-yaml" aria-label="Saved template YAML">
-        <code>{saved.content}</code>
-      </pre>
-      {copyNotice && (
-        <p className="help" role="status">
-          {copyNotice}
-        </p>
-      )}
-      {launchOutput && (
-        <details className="catalog-output">
-          <summary>Launch output</summary>
-          <pre>{launchOutput}</pre>
-        </details>
-      )}
+      <details className="catalog-yaml-details">
+        <summary>Show saved YAML</summary>
+        <pre className="catalog-yaml" aria-label="Saved template YAML">
+          <code>{saved.content}</code>
+        </pre>
+      </details>
       <div className="actionbar">
         {!launched && (
           <button type="button" className="btn primary" disabled={busy} onClick={onRetryLaunch}>
@@ -95,21 +104,21 @@ export function FinishedPanel({
         {onTemplates && (
           <button
             type="button"
-            className={launched ? "btn primary" : "btn"}
+            className={launched && !onLaunched ? "btn primary" : "btn"}
             disabled={busy}
             onClick={onTemplates}
           >
             View saved templates
           </button>
         )}
-        {launched && onLaunched && !onTemplates && (
+        {launched && onLaunched && (
           <button
             type="button"
             className="btn primary"
             disabled={busy}
             onClick={() => onLaunched(saved.name)}
           >
-            Show sandbox
+            View sandbox
           </button>
         )}
         <button type="button" className="btn" disabled={busy} onClick={onClose}>

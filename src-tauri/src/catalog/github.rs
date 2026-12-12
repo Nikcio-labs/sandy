@@ -14,22 +14,35 @@ use super::{METADATA_BATCH, repository_name};
 
 pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Catalog, String> {
     let repository = github_repository(&provider.repository)?;
-    let commit = if provider.reference.is_empty() {
+    // Stamp the version the commit was resolved from on every kit found, so
+    // callers can rediscover a specific version later instead of guessing it
+    // back from the pinned commit sha.
+    let (commit, reference) = if provider.reference.is_empty() {
         let tags = github.tags(&repository)?;
-        if let Some(sha) = tags.first().and_then(tag_sha) {
-            sha.to_string()
+        if let Some(tag) = tags.first()
+            && let Some(sha) = tag_sha(tag)
+        {
+            (
+                sha.to_string(),
+                tag.name.clone().filter(|name| !name.is_empty()),
+            )
         } else {
+            // A default-branch fallback is not a tag and no reference was
+            // configured, so the version stays unknown.
             let metadata = github.repository(&repository)?;
             let branch = metadata
                 .default_branch
                 .as_deref()
                 .ok_or("GitHub repository has no default branch")?;
-            github_commit(github, &repository, branch)?
+            (github_commit(github, &repository, branch)?, None)
         }
     } else {
         // A manual branch, tag, or commit is independent of tag enumeration.
         // Resolve it directly even when listing tags is unavailable or rate-limited.
-        github_commit(github, &repository, &provider.reference)?
+        (
+            github_commit(github, &repository, &provider.reference)?,
+            Some(provider.reference.clone()),
+        )
     };
     let tree = github.tree(&repository, &commit)?;
     let entries = tree.tree.as_deref().ok_or("GitHub tree has no entries")?;
@@ -114,7 +127,13 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
                 .next()
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| repository_name(repository).unwrap_or(repository));
-            match option_from_descriptor(&descriptor, &source, &provider.id, fallback) {
+            match option_from_descriptor(
+                &descriptor,
+                &source,
+                &provider.id,
+                fallback,
+                reference.as_deref(),
+            ) {
                 Ok(kit) if directories.insert(directory.to_string()) => catalog.kits.push(kit),
                 Ok(kit) => {
                     catalog

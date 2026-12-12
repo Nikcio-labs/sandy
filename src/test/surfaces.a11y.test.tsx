@@ -51,6 +51,13 @@ const openAgentStep = async () => {
   await waitFor(() => document.querySelector(".rail button") !== null);
   await clickButton("Create sandbox");
   await waitFor(() => document.querySelector("dialog[open]") !== null);
+  // The sources step is read-only, so discovery starts as soon as the saved
+  // providers load; no editor save is involved.
+  await waitFor(() => document.querySelector(".provider-list") !== null);
+  const discover = [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
+    accessibleName(button).includes("Discover kits"),
+  );
+  await waitFor(() => discover !== undefined && !discover.disabled);
   await clickButton("Discover kits");
   await waitFor(() => document.querySelector('.option input[type="radio"]') !== null);
 };

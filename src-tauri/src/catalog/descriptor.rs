@@ -17,6 +17,7 @@ pub(super) fn option_from_descriptor(
     source: &str,
     provider_id: &str,
     fallback: &str,
+    reference: Option<&str>,
 ) -> Result<KitOption, String> {
     let schema_version = schema_version(descriptor)
         .filter(|v| *v == 2 || *v == 3)
@@ -68,6 +69,7 @@ pub(super) fn option_from_descriptor(
             .requires
             .as_ref()
             .and_then(|requires| requires.agent.clone()),
+        reference: reference.map(str::to_owned),
         arguments,
     })
 }

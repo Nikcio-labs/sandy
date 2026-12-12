@@ -2,7 +2,6 @@ import { useEffect, useId, useRef } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
-import { Providers } from "../../settings";
 import { useCreateFlow } from "../hooks/useCreateFlow";
 import { DiscoveryStep } from "./DiscoveryStep";
 import { AgentStep } from "./AgentStep";
@@ -13,6 +12,7 @@ import { RecipeAside } from "./RecipeAside";
 import "./CreatePage.css";
 
 export interface CreatePageProps {
+  creatingTemplate?: boolean;
   onClose: () => void;
   onTemplates?: () => void;
   onBusyChange?: (busy: boolean) => void;
@@ -26,9 +26,10 @@ export interface CreatePageProps {
   inDialog?: boolean;
 }
 
-const STEPS = ["Providers", "Agent or workload", "Mixins & inputs", "Project & review"];
+const STEPS = ["Kit sources", "Agent or workload", "Mixins & inputs", "Project & review"];
 
 export default function CreatePage({
+  creatingTemplate,
   onClose,
   onTemplates,
   onBusyChange,
@@ -38,7 +39,7 @@ export default function CreatePage({
   inDialog = false,
 }: CreatePageProps) {
   const id = useId();
-  const flow = useCreateFlow({ onBusyChange, templateId, onLaunched, onSaved });
+  const flow = useCreateFlow({ onBusyChange, templateId, onSaved });
   const sectionRef = useRef<HTMLElement>(null);
   const {
     editing,
@@ -47,8 +48,9 @@ export default function CreatePage({
     busy,
     error,
     providers,
+    providersLoading,
+    reloadProviders,
     catalog,
-    onProvidersChange,
     discover,
     agents,
     agent,
@@ -81,6 +83,7 @@ export default function CreatePage({
     browse,
     saved,
     launched,
+    launchPhase,
     launchOutput,
     copyNotice,
     retryLaunch,
@@ -105,6 +108,16 @@ export default function CreatePage({
     scroller?.scrollTo({ top: 0, behavior: "smooth" });
   }, [step]);
 
+  if (editing && !flow.loaded) {
+    return error ? (
+      <ErrorBanner title="Couldn’t open this template." actionLabel="Close" onAction={onClose}>
+        <p>{error}</p>
+      </ErrorBanner>
+    ) : (
+      <p role="status">Opening your template…</p>
+    );
+  }
+
   return (
     <section
       ref={sectionRef}
@@ -114,17 +127,15 @@ export default function CreatePage({
     >
       <header className="pagehead sectionhead catalog-page-heading">
         <div>
-          <span className="eyebrow">{editing ? "EDIT SAVED TEMPLATE" : "YOUR NEXT WORKSPACE"}</span>
           <h1 id={`${id}-title`} className={inDialog ? "catalog-dialog-title" : undefined}>
-            {saved ? "Your template is ready" : editing ? "Edit template" : "Create a sandbox"}
-          </h1>
-          <p className="help">
             {saved
-              ? "A reusable starting point, saved on your computer."
+              ? "Your template is ready"
               : editing
-                ? "Change the kits, inputs, or project, then save the same template again."
-                : "Choose your tools. Bring your project. Make it yours."}
-          </p>
+                ? "Edit template"
+                : creatingTemplate
+                  ? "Create template"
+                  : "Create a sandbox"}
+          </h1>
         </div>
         {!inDialog && (
           <button type="button" className="btn" disabled={busy !== null} onClick={onClose}>
@@ -173,9 +184,13 @@ export default function CreatePage({
       {error && (
         <ErrorBanner
           title={saved ? "Launch needs attention." : "We couldn’t complete that step."}
-          actionLabel={step === 0 && !saved ? "Retry discovery" : undefined}
-          disabled={busy !== null || !providers}
-          onAction={step === 0 && !saved ? () => void discover() : undefined}
+          actionLabel={
+            step === 0 && !saved ? (providers ? "Retry discovery" : "Try again") : undefined
+          }
+          disabled={busy !== null}
+          onAction={
+            step === 0 && !saved ? (providers ? () => void discover() : reloadProviders) : undefined
+          }
         >
           <p>{error}</p>
         </ErrorBanner>
@@ -184,6 +199,7 @@ export default function CreatePage({
         <FinishedPanel
           saved={saved}
           launched={launched}
+          launchPhase={launchPhase}
           launchOutput={launchOutput}
           busy={busy !== null}
           error={error}
@@ -201,18 +217,17 @@ export default function CreatePage({
             <div className="panel catalog-panel">
               <h2>Start with your kit sources</h2>
               <p className="help intro">
-                Enable the providers you want to use and choose their versions. Discovery reads kit
-                descriptors from those saved references.
+                These sources come from Settings → Kit providers. Review them, then discover the
+                agents, workloads, and add-ons they contain.
               </p>
-              <Providers disabled={busy !== null} onChange={onProvidersChange} />
-              {providers && (
-                <DiscoveryStep
-                  providers={providers}
-                  busy={busy !== null}
-                  onDiscover={() => void discover()}
-                  onDiscoverRefresh={() => void discover(true)}
-                />
-              )}
+              <DiscoveryStep
+                providers={providers}
+                loading={providersLoading}
+                busy={busy !== null}
+                discovering={busy === "discover"}
+                onDiscover={() => void discover()}
+                onDiscoverRefresh={() => void discover(true)}
+              />
             </div>
           )}
           {step > 0 && !catalog && (
@@ -233,8 +248,8 @@ export default function CreatePage({
           {step > 0 && catalog && (
             <>
               {catalog.warnings.length > 0 && (
-                <details className="warnings" open>
-                  <summary>Discovery notes ({catalog.warnings.length})</summary>
+                <details className="warnings">
+                  <summary>Some sources need attention ({catalog.warnings.length})</summary>
                   <ul>
                     {catalog.warnings.map((warning, index) => (
                       <li key={index}>{warning}</li>
@@ -267,6 +282,8 @@ export default function CreatePage({
                   {step === 2 && agent && (
                     <MixinStep
                       agent={agent}
+                      providers={providers ?? []}
+                      onReplaceMixin={flow.replaceMixin}
                       compatible={compatible}
                       matchingMixins={matchingMixins}
                       mixinGroups={mixinGroups}

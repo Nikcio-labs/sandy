@@ -3,6 +3,34 @@ import type { SaveTemplateRequest } from "../../domain/templates";
 
 export type { KitArgument, KitArguments, KitOption, SaveTemplateRequest };
 
+// A provider can publish multiple directories with the same display name.
+// Only the revision may change when replacing a selected mixin.
+export function sameMixin(left: KitOption, right: KitOption): boolean {
+  const location = (kit: KitOption) => kit.source.replace(/#ref=[^&]*/, "#ref=");
+  return (
+    left.kind === "mixin" &&
+    right.kind === "mixin" &&
+    left.providerId === right.providerId &&
+    left.name === right.name &&
+    location(left) === location(right)
+  );
+}
+
+export function transferInputs(values: KitArguments, from: KitOption, to: KitOption): KitArguments {
+  const entered = values[from.id] ?? {};
+  const next = { ...values };
+  delete next[from.id];
+  next[to.id] = Object.fromEntries(
+    to.arguments.flatMap(({ name, choices }) => {
+      const value = entered[name];
+      return typeof value === "string" && (!choices.length || choices.includes(value))
+        ? [[name, value]]
+        : [];
+    }),
+  );
+  return next;
+}
+
 export function isCompatibleMixin(mixin: KitOption, agent: KitOption): boolean {
   return (
     agent.kind !== "mixin" &&

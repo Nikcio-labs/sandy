@@ -33,6 +33,12 @@ pub struct KitOption {
     pub kind: String,
     pub provider_id: String,
     pub required_agent: Option<String>,
+    /// The GitHub tag or configured provider reference the pinned source
+    /// commit was resolved from. `None` for built-in shortcuts and when an
+    /// unconfigured provider could only fall back to its default branch, so
+    /// callers never mistake an unknown version for a resolved one.
+    #[serde(default)]
+    pub reference: Option<String>,
     #[serde(default)]
     pub arguments: Vec<KitArgument>,
 }

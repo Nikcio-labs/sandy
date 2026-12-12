@@ -5,7 +5,7 @@ Settings is the app's configuration area: kit providers, stored secrets, the gen
 ## Sub-features
 
 - `settings-navigation` — the home list opens one pane at a time; **Back to …** returns to the list, and leaving Settings closes the pane.
-- `settings-providers` — edit, enable, version, save, and validate GitHub kit providers; shared with the Create wizard.
+- `settings-providers` — edit, enable, version, save, and validate GitHub kit providers; this is the only place they are edited, while Create lists the saved sources read-only.
 - `settings-secrets` — list secrets by scope, add a secret, replace a write-only value, and remove it.
 - `settings-sandbox` — edit every CLI setting by its reported type; booleans apply immediately, other values use **Apply** and **Reset**.
 - `settings-managed` — a setting the CLI could not read shows its error instead of a control.
@@ -41,6 +41,7 @@ Preconditions:
 ## Gotchas
 
 - The provider version fetch auto-selects `v1.2.0` and marks the editor dirty. Wait for it before saving; otherwise the dirty/version state can race the click.
+- `save_providers` belongs to this pane. Create reads the saved list without writing it, so a Create journey must not produce a provider save.
 - Secrets are write-only. The fixture preview is `(stored)`; never paste a real credential, and never expect to read the value back.
 - The Add secret comboboxes accept free text. Filling `global` and `github` is enough; the popup does not need an option click.
 - The `clipboard.imagePaste` fixture starts as `true` with source `override`, but its default is `false`. **Reset** removes the override and the switch evaluates `false`; do not assert that reset restores `true`. A boolean click applies immediately; other types need **Apply**.

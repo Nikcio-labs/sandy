@@ -47,6 +47,61 @@
   }
 }
 
+/* Read-only saved sources on step 1; provider management lives in Settings. */
+.provider-sources {
+  margin-top: 4px;
+}
+
+.provider-list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  gap: 8px;
+}
+
+.provider-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-soft);
+}
+
+.provider-list li > svg {
+  flex-shrink: 0;
+  color: var(--brand-dark);
+}
+
+.provider-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.provider-copy strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.provider-copy .help {
+  margin: 0;
+  font-size: 13px;
+}
+
+.provider-version {
+  display: inline-block;
+  flex-shrink: 0;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .catalog-choice-group {
   margin-top: 24px;
 }
@@ -138,24 +193,121 @@
   max-width: 650px;
 }
 
-.catalog-selected ol {
+.mixin-selected {
   padding-left: 24px;
+  margin: 12px 0 0;
   font-size: 14px;
 }
 
-.catalog-selected li {
-  margin: 8px 0;
+.mixin-selected > li {
+  margin: 9px 0;
   padding-left: 5px;
 }
 
-.catalog-selected li > span {
-  display: inline-block;
-  min-width: 130px;
+.mixin-selected > li::marker {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.mixin-selected-card {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  padding: 12px 14px;
+}
+
+.mixin-selected-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mixin-selected-head > strong {
+  font: 600 16px var(--display);
   overflow-wrap: anywhere;
 }
 
-.catalog-selected li > button {
-  margin-left: 18px;
+.mixin-current {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.mixin-selected-head > .textbtn {
+  margin-left: auto;
+}
+
+/* The selected tools come before search and options so edit mode opens on
+   the saved choices instead of the catalog. */
+.catalog-selected + .search.wide {
+  margin-top: 24px;
+}
+
+.mixin-update {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 9px;
+  padding: 8px 11px;
+  border-radius: 7px;
+  background: var(--brand-faint);
+  font-size: 14px;
+}
+
+.mixin-update .help {
+  margin: 0;
+  color: var(--brand-dark);
+}
+
+.mixin-update .textbtn {
+  padding: 0;
+  font-weight: 600;
+}
+
+.mixin-version-details {
+  margin-top: 7px;
+}
+
+.mixin-version-details > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--brand-dark);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mixin-version-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 9px;
+}
+
+.mixin-version-body > .help,
+.mixin-version-body > .statusline {
+  margin: 0;
+}
+
+.mixin-version-body .inline-error {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.mixin-version-controls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+
+.mixin-version-controls .field {
+  flex: 1;
+  min-width: 190px;
+  max-width: 320px;
+  margin: 0;
 }
 
 .catalog-required {
@@ -167,7 +319,7 @@
 /* The review grid is the shared .details dl with wider columns; dd text is
    selectable so the composed environment can be copied. */
 .catalog-review-grid {
-  grid-template-columns: 110px minmax(0, 1fr);
+  grid-template-columns: 132px minmax(0, 1fr);
   gap: 12px 18px;
   margin: 18px 0 23px;
   line-height: 1.7;
@@ -175,6 +327,37 @@
 
 .catalog-review-grid dd {
   user-select: text;
+}
+
+/* The exact references and file preview stay available without dominating
+   the review; the summary above carries the user-facing choices. */
+.catalog-technical {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.catalog-technical summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.catalog-technical[open] summary {
+  margin-bottom: 10px;
+}
+
+.catalog-technical h4 {
+  margin: 18px 0 6px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.catalog-technical .catalog-reference-list {
+  margin: 10px 0 0;
+}
+
+.catalog-technical pre {
+  margin: 10px 0;
 }
 
 .catalog-reference-list {
@@ -209,12 +392,17 @@ pre.catalog-yaml {
   tab-size: 2;
 }
 
-.catalog-output {
-  font-size: 14px;
-  color: var(--muted);
-  margin: 15px 0;
+.catalog-yaml-details {
+  margin: 8px 0 15px;
 }
 
-.catalog-output summary {
+.catalog-yaml-details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 14px;
   font-weight: 550;
+}
+
+.catalog-yaml-details[open] summary {
+  margin-bottom: 8px;
 }

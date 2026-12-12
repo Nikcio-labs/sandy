@@ -1,0 +1,13 @@
+/*
+ * The shared launch console: the phase status line and the .console output
+ * block. Used by the templates launch dialog and the create wizard's finished
+ * panel so both launch routes present CLI output the same way.
+ */
+
+.launch-console {
+  margin-top: 16px;
+}
+
+.launch-console .console {
+  margin-bottom: 0;
+}

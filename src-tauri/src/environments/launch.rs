@@ -32,7 +32,7 @@ pub fn launch_template(
 pub(super) trait SandboxRuntime {
     fn run(&mut self, args: &[&str]) -> Result<String, String>;
     fn exists(&mut self, name: &str) -> Result<bool, String>;
-    fn start(&mut self, name: &str) -> Result<String, String>;
+    fn start(&mut self, name: &str, line: &mut dyn FnMut(&str)) -> Result<String, String>;
     fn create_streaming(
         &mut self,
         args: &[&str],
@@ -53,8 +53,8 @@ impl SandboxRuntime for SbxRuntime {
             .any(|sandbox| sandbox.name == name))
     }
 
-    fn start(&mut self, name: &str) -> Result<String, String> {
-        crate::sbx::start_sandbox(name)
+    fn start(&mut self, name: &str, line: &mut dyn FnMut(&str)) -> Result<String, String> {
+        crate::sbx::start_sandbox_streaming(name, line)
     }
 
     fn create_streaming(
@@ -92,9 +92,16 @@ pub(super) fn launch_with(
         .map_err(|error| format!("Cannot check whether sandbox {name} already exists:\n{error}"))?
     {
         progress(LaunchProgress::Starting);
-        let output = runtime.start(&name).map_err(|error| {
-            format!("Existing sandbox {name} could not be started. Retry with sbx run --detach --name {name}:\n{error}")
-        })?;
+        let output = runtime
+            .start(&name, &mut |text| {
+                progress(LaunchProgress::Output {
+                    line: text.to_string(),
+                });
+            })
+            .map_err(|error| {
+                format!("Existing sandbox {name} could not be started. Retry with sbx run --detach --name {name}:\n{error}")
+            })?;
+        progress(LaunchProgress::Ready);
         return Ok(format!(
             "Started existing sandbox {name} in the background using its existing agent, kits, and workspace.\n{output}"
         ));
@@ -184,9 +191,15 @@ pub(super) fn launch_with(
         })
         .map_err(|e| format!("Environment creation failed. Launch file retained at {path} for diagnostics and retry:\n{e}"))?;
     progress(LaunchProgress::Starting);
-    let started = runtime.start(&name).map_err(|error| {
-        format!("Environment {name} was created, but it could not be started. Retry with sbx run --detach --name {name}; launching this name again will resume it without recreating it.\nLaunch file: {path}\nCreate output: {created}\n{error}")
-    })?;
+    let started = runtime
+        .start(&name, &mut |text| {
+            progress(LaunchProgress::Output {
+                line: text.to_string(),
+            });
+        })
+        .map_err(|error| {
+            format!("Environment {name} was created, but it could not be started. Retry with sbx run --detach --name {name}; launching this name again will resume it without recreating it.\nLaunch file: {path}\nCreate output: {created}\n{error}")
+        })?;
     progress(LaunchProgress::Ready);
     Ok(format!(
         "Created and started sandbox {name} in the background without attaching an interactive session.\nLaunch file: {path}\n{created}\n{started}"

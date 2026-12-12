@@ -13,7 +13,7 @@ Both trigger a fresh setup check; nothing polls setup state in the background.
 
 ## Kit providers
 
-Kit providers define where Create and Settings find agents, workloads, and mixins. Only GitHub repositories are supported.
+Kit providers define where Create finds agents, workloads, and mixins. This pane is the only place provider configuration is edited; Create lists the saved providers read-only. Only GitHub repositories are supported.
 
 - Each provider has a display name, an enabled switch, and a repository written as `owner/repository` or a GitHub URL. A saved provider must have a name and a valid repository; all entries, enabled or not, are validated before saving.
 - When no configuration exists, a default GitHub provider is used. Old Docker Hub entries are no longer supported and are dropped when an old configuration is read.
@@ -21,9 +21,7 @@ Kit providers define where Create and Settings find agents, workloads, and mixin
 - An empty reference resolves to the first tag GitHub returns, falling back to the default branch if that tag has no commit or there are no tags. **Enter reference manually** accepts a branch, tag or commit even if loading tags failed.
 - An enabled provider with an incomplete repository is called out before saving; saving and discovery reject any invalid entry.
 - Enabling a GitHub repository authorizes Sandy to add a repository-scoped entry to `sbx kit.allowedSources` when a template using that kit is launched. Existing policy entries are preserved. Managed or administrator-locked policy is reported rather than overridden.
-- Saving writes the configuration to disk. Provider changes invalidate a Create wizard's discovery snapshot; the wizard must discover again before its kits can be used.
-
-This same editor is embedded in step 1 of the Create wizard.
+- Saving writes the configuration to disk. Discovery never writes provider settings. Create lists the saved providers and discovers from enabled ones only. Reopen Create after changing providers here to use the new configuration.
 
 ## Secrets
 

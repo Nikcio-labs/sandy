@@ -26,6 +26,8 @@ export interface KitOptionDto {
   kind: string;
   provider_id: string;
   required_agent: string | null;
+  /** The tag or configured reference discovery resolved the pinned commit from. Older records omit it. */
+  reference?: string | null;
   arguments: KitArgumentDto[];
 }
 

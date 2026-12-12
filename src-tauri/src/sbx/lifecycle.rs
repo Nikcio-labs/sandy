@@ -4,7 +4,7 @@
 use sandy_external::sbx::commands;
 use serde::Serialize;
 
-use super::cli::run_capture;
+use super::cli::{run_capture, run_capture_lines};
 use super::listing::list_sandboxes;
 
 /// Names that reach `sbx` as positional operands must remain safe argv
@@ -34,12 +34,21 @@ pub(crate) fn validate_sandbox_name(name: &str) -> Result<(), String> {
 /// Resume an existing sandbox with its saved agent, kit and workspace data.
 /// sbx has no `start` command. Do not supply an agent or workspace to `run`.
 pub fn start_sandbox(name: &str) -> Result<String, String> {
+    start_sandbox_streaming(name, &mut |_| {})
+}
+
+/// Like [`start_sandbox`], but forwards each CLI output line while it runs so a
+/// launch can show startup progress and diagnostics.
+pub(crate) fn start_sandbox_streaming(
+    name: &str,
+    line: &mut dyn FnMut(&str),
+) -> Result<String, String> {
     validate_sandbox_name(name)?;
     if !list_sandboxes()?.iter().any(|s| s.name == name) {
         return Err(format!("Local sandbox {name} does not exist"));
     }
     let command = commands::sandbox_start(name);
-    run_capture(&command.arg_refs())
+    run_capture_lines(&command.arg_refs(), line)
 }
 
 pub fn stop_sandbox(name: &str) -> Result<String, String> {

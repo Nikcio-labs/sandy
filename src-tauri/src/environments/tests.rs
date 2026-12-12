@@ -64,7 +64,7 @@ impl SandboxRuntime for MockRuntime {
         Ok(self.existing)
     }
 
-    fn start(&mut self, name: &str) -> Result<String, String> {
+    fn start(&mut self, name: &str, line: &mut dyn FnMut(&str)) -> Result<String, String> {
         assert_library_available();
         self.calls.push(vec![
             "run".into(),
@@ -72,6 +72,7 @@ impl SandboxRuntime for MockRuntime {
             "--name".into(),
             name.into(),
         ]);
+        line("starting sandbox");
         if self.fail_start {
             return Err("start failed".into());
         }
@@ -138,6 +139,7 @@ fn kit(name: &str, kind: &str, version: u8, provider: &str) -> KitOption {
         kind: kind.into(),
         provider_id: provider.into(),
         required_agent: None,
+        reference: None,
         arguments: vec![],
     }
 }
@@ -366,6 +368,9 @@ fn launches_noninteractively_with_name_workspace_override_and_no_mutation() {
                 line: "pulling docker.io/team/claude:1.0".into(),
             },
             LaunchProgress::Starting,
+            LaunchProgress::Output {
+                line: "starting sandbox".into(),
+            },
             LaunchProgress::Ready,
         ]
     );
@@ -386,13 +391,14 @@ fn existing_sandbox_is_resumed_without_recreating_environment() {
         existing: true,
         ..Default::default()
     };
+    let mut progress = ProgressLog::default();
     let result = launch_with(
         &fixture.root,
         &saved.id,
         None,
         None,
         &mut runtime,
-        &mut |_| {},
+        &mut progress.sink(),
     )
     .unwrap();
     assert!(result.contains("Started existing sandbox example"));
@@ -401,6 +407,17 @@ fn existing_sandbox_is_resumed_without_recreating_environment() {
         [
             vec!["exists", "example"],
             vec!["run", "--detach", "--name", "example"]
+        ]
+    );
+    // A resume runs the CLI too, so its startup output must reach the log.
+    assert_eq!(
+        progress.0,
+        [
+            LaunchProgress::Starting,
+            LaunchProgress::Output {
+                line: "starting sandbox".into(),
+            },
+            LaunchProgress::Ready,
         ]
     );
     assert!(!fixture.root.join("launches").exists());

@@ -15,15 +15,10 @@ export function KitInputs({
 }) {
   const id = useId();
   const configurable = kits.filter((kit) => kit.arguments.length > 0);
-  if (!configurable.length) {
-    return <p className="help">The selected kits don’t require any inputs.</p>;
-  }
+  if (!configurable.length) return null;
   return (
     <div className="catalog-kit-inputs">
-      <h3>Kit inputs</h3>
-      <p className="help intro">
-        Required inputs are marked. Defaults come from each kit’s metadata.
-      </p>
+      <h3>Tool settings</h3>
       {configurable.map((kit, kitIndex) => (
         <fieldset className="fieldset" key={kit.id} disabled={disabled}>
           <legend className="legend">{kit.name}</legend>
@@ -47,7 +42,15 @@ export function KitInputs({
                       value={value}
                       required={argument.required}
                       aria-describedby={`${inputId}-help`}
-                      onChange={(event) => onChange(kit.id, argument.name, event.target.value)}
+                      onChange={(event) =>
+                        onChange(
+                          kit.id,
+                          argument.name,
+                          argument.choices.includes("")
+                            ? event.target.value
+                            : event.target.value || argument.default || "",
+                        )
+                      }
                     >
                       {!argument.choices.includes("") && (
                         <option value="">
@@ -65,6 +68,7 @@ export function KitInputs({
                       id={inputId}
                       value={value}
                       required={argument.required}
+                      pattern={argument.required ? ".*\\S.*" : undefined}
                       placeholder="Value"
                       aria-describedby={`${inputId}-help`}
                       onChange={(event) => onChange(kit.id, argument.name, event.target.value)}
