@@ -78,7 +78,39 @@ await test("the signing job executes no project build", () => {
   assert.doesNotMatch(sign, /pnpm (?:build|dev|test)/);
 });
 
+await test("build jobs transfer outputs through run-scoped workflow artifacts", () => {
+  const build = body("sandy");
+  assert.match(build, /uses: actions\/upload-artifact@[0-9a-f]{40} # v4\./);
+  assert.match(build, /name: sandy-\$\{\{ matrix\.target \}\}\$\{\{ matrix\.suffix \}\}/);
+  assert.match(build, /path: artifacts\//);
+  assert.match(build, /if-no-files-found: error/);
+  assert.match(build, /retention-days: \d+/);
+  assert.doesNotMatch(build, /gh release upload/);
+  assert.doesNotMatch(build, /GH_TOKEN/);
+});
+
+await test("the build job cannot write draft-release assets", () => {
+  const build = body("sandy");
+  assert.doesNotMatch(build, /permissions:/);
+  assert.doesNotMatch(build, /contents:\s*write/);
+  assert.match(source, /^permissions:\n {2}contents: read$/m);
+});
+
+await test("the signing job downloads run artifacts and uploads only after signing", () => {
+  const sign = body("sign");
+  assert.match(sign, /uses: actions\/download-artifact@[0-9a-f]{40} # v4\./);
+  assert.match(sign, /pattern: sandy-\*/);
+  assert.match(sign, /path: artifacts/);
+  assert.match(sign, /merge-multiple: true/);
+  assert.doesNotMatch(sign, /gh release download/);
+  const signed = sign.search(/signer sign/);
+  const uploaded = sign.search(/gh release upload/);
+  assert.ok(signed !== -1, "the signing command must run");
+  assert.ok(uploaded > signed, "signatures and bundles must upload after signing");
+  assert.match(sign, /--app-version/);
+});
+
 await test("the manifest waits until the signing job has uploaded signatures", () => {
-  assert.match(body("sign"), /gh release upload "\$\{TAG_NAME\}" --clobber "\$dir"\/\*\.sig/);
+  assert.match(body("sign"), /gh release upload "\$\{TAG_NAME\}" --clobber artifacts\/\*/);
   assert.match(body("manifest"), /needs: \[sandy, sign\]/);
 });

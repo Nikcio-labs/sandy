@@ -27,11 +27,13 @@ Leaving the Updates card does not cancel an in-flight download, but the progress
 
 ## Release signing
 
-Every release must carry updater signatures made with the long-lived key whose public half is in `plugins.updater.pubkey`. The release workflow keeps that key away from code that runs during the build:
+Every release must carry updater signatures made with the long-lived key whose public half is in `plugins.updater.pubkey`. The release workflow keeps that key away from code that runs during the build and keeps release-asset writes away from the build:
 
-- Each platform build signs its updater bundles with a throwaway key generated on the runner. `createUpdaterArtifacts` requires a key to produce the bundles, but those signatures are never published, and the Microsoft Store build only ever sees the throwaway key.
-- A separate signing job runs after every build on a fresh runner. It installs the pinned Tauri CLI with dependency lifecycle scripts disabled, downloads the published bundles, and signs each one with `tauri signer sign --app-version <version>`. The version comes from the release tag and must match the manifest's `version`, because the signature is bound to it. A signature made by a key that does not match `plugins.updater.pubkey` fails the job instead of being published.
+- Each platform build signs its updater bundles with a throwaway key generated on the runner. `createUpdaterArtifacts` requires a key to produce the bundles, but those signatures are never published, and the Microsoft Store build only ever sees the throwaway key. Build jobs have read-only repository access and upload their outputs as this workflow run's artifacts, never to the draft release.
+- A separate signing job runs after every build on a fresh runner. It installs the pinned Tauri CLI with dependency lifecycle scripts disabled, downloads the run's build artifacts (not the draft release), and signs each updater bundle with `tauri signer sign --app-version <version>`. The version comes from the release tag and must match the manifest's `version`, because the signature is bound to it. A signature made by a key that does not match `plugins.updater.pubkey` fails the job instead of being published. Only after signing does this job upload the bundles, their `.sig` files, and the per-target checksums to the draft release.
 - The manifest job starts only after the signing job has uploaded the `.sig` files. It reads each signature from the release, so a missing, empty, or stale signature fails the release instead of publishing an update the app cannot verify.
+
+The artifact flow closes the gap between building and signing: a leaked release-write token or a compromised later step cannot swap a bundle for the signing job to sign. It does not make a compromised build trustworthy — the signing job still signs the bytes that build produced — so the build environment and pinned dependencies remain part of the trust boundary.
 
 The real key is the `UPDATER_SIGNING_KEY` repository secret; `UPDATER_SIGNING_KEY_PASSWORD` holds its password. To rotate the key, generate a pair, replace the secret, and update `plugins.updater.pubkey`; an installed copy that still embeds the previous public key only accepts updates signed with the previous key.
 
