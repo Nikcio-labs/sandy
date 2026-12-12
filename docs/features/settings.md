@@ -58,6 +58,7 @@ Advanced shows Sandy's diagnostic log: every CLI call, discovery HTTP request, c
 - At most 300 entries are rendered initially; **Show older entries** reveals the rest. The log file is capped at 10 MB and keeps the newest records.
 - **Refresh** reloads the file. **Copy log** copies the raw log, **Copy log folder** copies the directory path, **Open log folder** opens it in the file manager, and **Clear log** deletes it. A missing log file is treated as an empty log, not a failure.
 - Sensitive material stays out of the log: user-typed `settings set` values are redacted wherever they appear (including in CLI errors), `sbx secret` success output is withheld, and stored secret values never reach argv in the first place. CLI failures still report useful text without echoing secret values.
+- A nonzero exit with nothing on stderr does not turn stdout into the error body for these commands: `sbx secret` and `sbx settings` report `(output withheld)` instead, so a payload printed before a trailing failure cannot reach the error banner or the log. Other commands keep the stdout fallback, where it is the CLI's only explanation.
 - The viewer skips malformed lines. Read, clipboard and file-manager errors stay local to Advanced.
 
 ## Dependencies

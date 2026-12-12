@@ -45,20 +45,19 @@ fn run_capture_inner(args: &[&str]) -> Result<String, String> {
 /// with the exit code on failure. Both the command line and the CLI's stderr
 /// in the failure message are redacted: these strings are logged again by
 /// `command_call` when a command wraps them, and the log must not carry
-/// user-typed setting values.
+/// user-typed setting values. A stdout-only failure body goes through the
+/// command's output policy in [`crate::logging::failure_body`], so withheld
+/// secret reports and value-bearing settings payloads never become an error.
 fn finish_capture(args: &[&str], captured: Captured) -> Result<String, String> {
     let text = captured.stdout;
     if !captured.status.success() {
-        let mut message = captured.stderr;
-        if message.trim().is_empty() {
-            message = text;
-        }
+        let body = crate::logging::failure_body(args, &captured.stderr, &text);
         return Err(format!(
             "{} {} failed (exit {}):\n{}",
             SBX_COMMAND,
             crate::logging::redact_args(args).join(" "),
             captured.status.code().unwrap_or(-1),
-            crate::logging::redact_text(args, message.trim())
+            crate::logging::redact_text(args, &body)
         ));
     }
     Ok(text.trim().to_string())
