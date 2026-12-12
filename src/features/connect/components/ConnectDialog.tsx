@@ -4,6 +4,11 @@ import { connectionInfo } from "../../../domain/sandbox";
 import { stateKind } from "../../../common/lib/sandboxState";
 import Icon from "../../../common/components/Icon";
 import { copyText } from "../../../common/lib/clipboard";
+import {
+  ACTION_TIMEOUT_MS,
+  actionErrorMessage,
+  withActionTimeout,
+} from "../../../common/lib/actionTimeout";
 import { ConnectionMethods } from "./ConnectionMethods";
 import { EditorSteps } from "./EditorSteps";
 import { ServerInfo } from "./ServerInfo";
@@ -69,13 +74,20 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
     setBusy("terminal");
     setFeedback(null);
     try {
-      await onOpenTerminal();
+      await withActionTimeout(
+        ACTION_TIMEOUT_MS,
+        "Opening the terminal did not finish. Try again.",
+        () => onOpenTerminal(),
+      );
       setFeedback({
         kind: "success",
         text: `Opened your computer’s terminal for ${sandbox.name}.`,
       });
     } catch (failure) {
-      setFeedback({ kind: "error", text: `Couldn’t open a terminal: ${String(failure)}` });
+      setFeedback({
+        kind: "error",
+        text: `Couldn’t open a terminal: ${actionErrorMessage(failure)}`,
+      });
     } finally {
       operation.current = false;
       setBusy(null);

@@ -26,7 +26,7 @@ Leaving the Updates card does not cancel an in-flight download, but the progress
 
 ## Release notes
 
-**See changes** renders the release notes as markdown. The notes are metadata from the update manifest and are not covered by the installer signature, so the rendered HTML is sanitized before display. The sanitizer is restricted to the markdown subset the dialog renders — headings, paragraphs, lists, emphasis, code, blockquotes, tables, rules and links. Forms, form controls, `<style>` elements and `style` attributes, images, SVG and other interactive or embedded content are removed, so release notes cannot draw a credential prompt or restyle the dialog. Scripts, event-handler attributes, and unsafe link schemes are removed as well. In packaged builds the app's Content Security Policy also sets `form-action 'none'`, so even a missed form could not submit. Links in the notes open in the system browser rather than navigating the app away. If the notes are empty, the button is not shown.
+**See changes** renders the release notes as markdown. The notes are metadata from the update manifest and are not covered by the installer signature, so the rendered HTML is sanitized before display. The sanitizer is restricted to the markdown subset the dialog renders — headings, paragraphs, lists, emphasis, code, blockquotes, tables, rules and links. Forms, form controls, `<style>` elements and `style` attributes, images, SVG and other interactive or embedded content are removed, so release notes cannot draw a credential prompt or restyle the dialog. Scripts, event-handler attributes, and unsafe link schemes are removed as well. In packaged builds the app's Content Security Policy also sets `form-action 'none'`, so even a missed form could not submit. No link in the notes can navigate the app away from the running window: only absolute `https` links leave for the system browser, while `http`, relative, protocol-relative, fragment, empty, and `mailto:` links do nothing. If the notes are empty, the button is not shown.
 
 ## Release signing
 
@@ -39,6 +39,7 @@ Every release must carry updater signatures made with the long-lived key whose p
 The artifact flow closes the gap between building and signing: a leaked release-write token or a compromised later step cannot swap a bundle for the signing job to sign. It does not make a compromised build trustworthy — the signing job still signs the bytes that build produced — so the build environment and pinned dependencies remain part of the trust boundary.
 
 The real key is the `UPDATER_SIGNING_KEY` repository secret; `UPDATER_SIGNING_KEY_PASSWORD` holds its password. To rotate the key, generate a pair, replace the secret, and update `plugins.updater.pubkey`; an installed copy that still embeds the previous public key only accepts updates signed with the previous key.
+
 
 ## Dependencies
 
@@ -54,6 +55,7 @@ The real key is the `UPDATER_SIGNING_KEY` repository secret; `UPDATER_SIGNING_KE
 - The accessibility suite uses a mocked available update to check that the rail shortcut opens the Updates card from a settings pane and that the label stays inert when no update exists.
 - The same suite opens the changelog from a mocked available update and verifies in real Chromium that markdown renders while scripts, event-handler images, and `javascript:` links do not survive sanitization.
 - `src/test/changelog.sanitize.test.ts` runs the changelog sanitizer on a payload containing a password form, a `<style>` block, an inline `style` attribute and a tracking image, and asserts the interactive markup is gone while headings, lists, tables, code and normal links remain.
+- A component regression test clicks fragment, relative, protocol-relative, empty (`[text]()` and `<a href="">`), `mailto:`, and `https:` links: every click must be intercepted and only the `https:` link may reach the opener.
 - A component test holds a simulated download at a partial byte count and asserts the bar is a native progress element with the matching value, no inline `style` attribute, and the unchanged label; it fails on markup that drives the fill with an inline transform. A second case covers an unknown content length.
 - Fixture tests should cover: no update, update available with and without notes, a retryable check failure, a non-retryable configuration failure, **Not now**, the download/installing/ready states, and a failed relaunch.
 - The download, installer, and relaunch paths need a manual smoke test against a signed release on each packaged platform; they cannot be meaningfully exercised in CI.

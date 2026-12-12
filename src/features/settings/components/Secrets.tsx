@@ -7,6 +7,11 @@ import { Combobox } from "../../../common/components/Combobox";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import {
+  ACTION_TIMEOUT_MS,
+  actionErrorMessage,
+  withActionTimeout,
+} from "../../../common/lib/actionTimeout";
 import "./Secrets.css";
 
 /** The scope string the CLI uses for secrets every sandbox can use. */
@@ -135,10 +140,14 @@ export default function Secrets() {
     setBusyKey(key);
     setError(null);
     try {
-      await action();
+      await withActionTimeout(
+        ACTION_TIMEOUT_MS,
+        "The secret change did not finish. The sandbox CLI may be stuck; try again.",
+        () => action(),
+      );
       await refresh();
     } catch (failure) {
-      setError(String(failure));
+      setError(actionErrorMessage(failure));
     } finally {
       setBusyKey(null);
     }
