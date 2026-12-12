@@ -42,8 +42,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.diff.outputs.frontend }}
+      rust: ${{ steps.diff.outputs.rust }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Classify changed files
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          # Manual runs and unresolved diffs validate everything.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] ||
+             ! files="$(git diff --name-only --no-renames "$BASE_SHA" "$GITHUB_SHA")"; then
+            frontend=true
+            rust=true
+          else
+            frontend=false
+            rust=false
+            while IFS= read -r file; do
+              case "$file" in
+                src/*|packages/*|scripts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|vite.config.ts|tsconfig.json|index.html|.github/workflows/ci.yml)
+                  frontend=true
+                  ;;
+              esac
+              case "$file" in
+                src-tauri/*|.github/workflows/ci.yml)
+                  rust=true
+                  ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+
   frontend:
     name: Frontend (lint, typecheck, build)
+    needs: changes
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -73,10 +118,13 @@ jobs:
         run: pnpm lint
 
       - name: Typecheck and build frontend
+        if: needs.changes.outputs.frontend == 'true'
         run: pnpm build
 
   a11y:
     name: A11y (axe, WCAG 2.1 AA)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -99,10 +147,9 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      # The browser bundle is ~150 MB and only changes with the Playwright
-      # version in the lockfile; without the cache every run redownloads it.
-      - name: Cache the browser test runner's Chromium
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore the browser test runner's Chromium
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -113,8 +160,18 @@ jobs:
       - name: Run frontend and axe accessibility checks
         run: pnpm test
 
+      # PR-scoped caches are never reused after merge.
+      - name: Save the browser test runner's Chromium
+        if: github.ref == 'refs/heads/main' && steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
+
   rust:
     name: Rust (${{ matrix.label }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -126,15 +183,14 @@ jobs:
           - os: windows-latest
             label: Windows
     runs-on: ${{ matrix.os }}
+    env:
+      CARGO_INCREMENTAL: '0'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # cfg-gated code (terminal spawning, installers) only compiles on its
-      # own platform, so Linux checks cannot catch breakage in the Windows
-      # and macOS paths.
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
         run: |
@@ -147,8 +203,9 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy --component rustfmt
           rustup default stable
 
-      - name: Rust cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore Rust cache
+        id: rust-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -158,17 +215,16 @@ jobs:
           restore-keys: |
             rust-ci-${{ runner.os }}-
 
-      # Lints stay on Linux only: platform-specific lint findings are rare
-      # compared to the compile time each extra clippy pass costs.
       - name: rustfmt
         if: runner.os == 'Linux'
         working-directory: src-tauri
         run: cargo fmt --all -- --check
 
+      # Clippy type-checks every target, so Linux skips the separate check.
       - name: clippy
         if: runner.os == 'Linux'
         working-directory: src-tauri
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Rust tests
         if: runner.os == 'Linux'
@@ -176,5 +232,22 @@ jobs:
         run: cargo test --workspace --locked
 
       - name: cargo check
+        if: runner.os != 'Linux'
         working-directory: src-tauri
         run: cargo check --workspace --all-targets --locked
+
+      # Drop incremental artifacts carried by caches saved before they were disabled.
+      - name: Prune incremental Rust artifacts
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: rm -rf src-tauri/target/debug/incremental
+
+      - name: Save Rust cache
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
