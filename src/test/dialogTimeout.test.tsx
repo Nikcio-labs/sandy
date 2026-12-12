@@ -53,6 +53,7 @@ const template: SavedTemplate = {
   workspace: "/home/user/projects/web",
   kitVersion: 2,
   content: "name: web2\n",
+  custom: false,
 };
 
 describe("action timeout", () => {

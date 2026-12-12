@@ -27,6 +27,9 @@ pub struct SavedTemplate {
     pub workspace: String,
     pub kit_version: u8,
     pub content: String,
+    /// True when the file was saved at a location the user chose. Library-owned
+    /// records derive their path from the id instead.
+    pub custom: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,6 +61,10 @@ pub struct UpdateTemplateRequest {
     /// Keys are KitOption.id, never an ambiguous display name.
     #[serde(default)]
     pub arguments: BTreeMap<String, BTreeMap<String, String>>,
+    /// The location the user picked for a custom-location template. Library-owned
+    /// records ignore it; a custom record is not rewritten unless it matches.
+    #[serde(default)]
+    pub confirm_path: Option<String>,
 }
 
 /// Everything the editor needs to prefill the wizard: the saved summary, the
@@ -77,6 +84,48 @@ pub(super) struct TemplateRecord {
     pub(super) path: String,
     pub(super) agent: KitOption,
     pub(super) mixins: Vec<KitOption>,
+    /// Missing in libraries written before locations were recorded; those
+    /// records are library-owned, because a recorded path must never be the
+    /// authority for its own location.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) custom: bool,
+}
+
+/// Library-owned files live at `templates/<id>/sbxenv.yaml`. Ids are generated
+/// by this app as lowercase hex and hyphens; anything else in a record is not
+/// something the app wrote and is refused before it reaches a path join.
+fn managed_directory(root: &Path, id: &str) -> Result<PathBuf, String> {
+    if id.is_empty()
+        || id.len() > 64
+        || !id
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+    {
+        return Err(format!("Invalid saved template id: {id}"));
+    }
+    Ok(root.join("templates").join(id))
+}
+
+fn managed_path(root: &Path, id: &str) -> Result<PathBuf, String> {
+    Ok(managed_directory(root, id)?.join("sbxenv.yaml"))
+}
+
+/// The only place a record becomes a filesystem location. A library-owned
+/// record's `path` is legacy display data and is never used; a custom location
+/// is honored only when the record explicitly says the user chose one.
+pub(super) fn record_path(root: &Path, record: &TemplateRecord) -> Result<PathBuf, String> {
+    if record.custom {
+        let path = Path::new(&record.path);
+        if !path.is_absolute() {
+            return Err(format!(
+                "Saved template location is not an absolute path: {}",
+                record.path
+            ));
+        }
+        Ok(path.to_path_buf())
+    } else {
+        managed_path(root, &record.id)
+    }
 }
 
 pub(super) fn records(root: &Path) -> Result<Vec<TemplateRecord>, String> {
@@ -171,20 +220,26 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
         path: path_string(&path)?,
         agent: request.agent,
         mixins: request.mixins,
+        custom: request.save_path.is_some(),
     };
     library.push(record.clone());
     if let Err(error) = write_json(&root.join("templates.json"), &library) {
         let _ = std::fs::remove_file(&path);
         return Err(format!("Template library could not be saved: {error}"));
     }
-    Ok(summary(&record, &environment, content))
+    Ok(summary(&record, &record.path, &environment, content))
 }
 
-fn summary(record: &TemplateRecord, environment: &Environment, content: String) -> SavedTemplate {
+fn summary(
+    record: &TemplateRecord,
+    path: &str,
+    environment: &Environment,
+    content: String,
+) -> SavedTemplate {
     SavedTemplate {
         id: record.id.clone(),
         name: environment.name.clone(),
-        path: record.path.clone(),
+        path: path.to_string(),
         agent: environment.agent_name(),
         workspace: environment
             .workspace
@@ -193,6 +248,7 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
             .unwrap_or_default(),
         kit_version: record.agent.schema_version,
         content,
+        custom: record.custom,
     }
 }
 
@@ -201,25 +257,39 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
 /// of hiding them as warnings. Launch and editing go through read_template,
 /// which validates the decoded environment strictly.
 pub(super) fn parse_template(
+    root: &Path,
     record: &TemplateRecord,
 ) -> Result<(SavedTemplate, Environment), String> {
-    let content =
-        std::fs::read_to_string(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
+    let path = record_path(root, record)?;
+    let display = path_string(&path)?;
+    let metadata =
+        std::fs::symlink_metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if metadata.file_type().is_symlink() {
+        return Err(format!(
+            "{}: the template file is a symlink; save a new template instead",
+            path.display()
+        ));
+    }
+    let content = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let environment = Environment::from_yaml(&content)
-        .map_err(|e| format!("{}: invalid environment YAML: {e}", record.path))?;
-    Ok((summary(record, &environment, content), environment))
+        .map_err(|e| format!("{}: invalid environment YAML: {e}", path.display()))?;
+    Ok((
+        summary(record, &display, &environment, content),
+        environment,
+    ))
 }
 
 pub(super) fn read_template(
+    root: &Path,
     record: &TemplateRecord,
 ) -> Result<(SavedTemplate, Environment), String> {
-    let (template, environment) = parse_template(record)?;
+    let (template, environment) = parse_template(root, record)?;
     validate_selection(&record.agent, &record.mixins)?;
     validate_name(&environment.name)?;
     if environment.schema_version != "1" || environment.agent_name() != record.agent.name {
         return Err(format!(
             "{}: environment schema or agent changed; save a new template with the selected kits",
-            record.path
+            template.path
         ));
     }
     let expected = selected(&record.agent, &record.mixins);
@@ -231,7 +301,7 @@ pub(super) fn read_template(
     {
         return Err(format!(
             "{}: kit sources changed on disk; save a new template to validate their metadata and compatibility",
-            record.path
+            template.path
         ));
     }
     for (entry, kit) in environment.kits.iter().zip(expected) {
@@ -256,7 +326,7 @@ pub fn read_template_details(root: &Path, id: &str) -> Result<TemplateDetails, S
         .iter()
         .find(|record| record.id == id)
         .ok_or("Unknown saved template")?;
-    let (template, environment) = read_template(record)?;
+    let (template, environment) = read_template(root, record)?;
     let expected = selected(&record.agent, &record.mixins);
     let mut arguments: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for (kit, entry) in expected.iter().zip(&environment.kits) {
@@ -270,26 +340,12 @@ pub fn read_template_details(root: &Path, id: &str) -> Result<TemplateDetails, S
     })
 }
 
-/// Resolves the template file without following a final symlink. A link's
+/// Resolves a template location without following a final symlink. A link's
 /// name can sit outside the workspace while its target is anywhere, so an
 /// updated template is refused rather than followed or replaced. Canonicalizing
 /// the parent makes both the workspace check and the later rename use the
 /// directory that really holds the file.
-fn update_path(path: &Path) -> Result<(PathBuf, std::fs::Permissions), String> {
-    let metadata = std::fs::symlink_metadata(path)
-        .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
-    if metadata.file_type().is_symlink() {
-        return Err(format!(
-            "Cannot update {}: the template file is a symlink; save a new template instead",
-            path.display()
-        ));
-    }
-    if !metadata.is_file() {
-        return Err(format!(
-            "Cannot update {}: the template path is not a regular file",
-            path.display()
-        ));
-    }
+fn resolve_path(path: &Path) -> Result<PathBuf, String> {
     let parent = path
         .parent()
         .ok_or_else(|| format!("Template path has no parent directory: {}", path.display()))?;
@@ -298,7 +354,26 @@ fn update_path(path: &Path) -> Result<(PathBuf, std::fs::Permissions), String> {
     let name = path
         .file_name()
         .ok_or_else(|| format!("Choose a template filename: {}", path.display()))?;
-    Ok((parent.join(name), metadata.permissions()))
+    Ok(parent.join(name))
+}
+
+fn update_path(path: &Path) -> Result<(PathBuf, std::fs::Permissions), String> {
+    let resolved = resolve_path(path)?;
+    let metadata = std::fs::symlink_metadata(&resolved)
+        .map_err(|e| format!("Cannot update {}: {e}", resolved.display()))?;
+    if metadata.file_type().is_symlink() {
+        return Err(format!(
+            "Cannot update {}: the template file is a symlink; save a new template instead",
+            resolved.display()
+        ));
+    }
+    if !metadata.is_file() {
+        return Err(format!(
+            "Cannot update {}: the template path is not a regular file",
+            resolved.display()
+        ));
+    }
+    Ok((resolved, metadata.permissions()))
 }
 
 /// Starts the temporary template owner-only, so a briefly existing empty file
@@ -361,12 +436,20 @@ pub fn update_template(
         .position(|record| record.id == id)
         .ok_or("Unknown saved template")?;
     let record = library.remove(index);
+    let UpdateTemplateRequest {
+        name,
+        workspace,
+        agent,
+        mixins,
+        arguments,
+        confirm_path,
+    } = request;
     let save = SaveTemplateRequest {
-        name: request.name,
-        workspace: request.workspace,
-        agent: request.agent,
-        mixins: request.mixins,
-        arguments: request.arguments,
+        name,
+        workspace,
+        agent,
+        mixins,
+        arguments,
         // Only file placement uses save_path; updating rewrites the existing
         // file via its record instead.
         save_path: None,
@@ -376,7 +459,25 @@ pub fn update_template(
     } else {
         Some(workspace_path(&save.workspace)?)
     };
-    let (path, permissions) = update_path(Path::new(&record.path))?;
+    let location = record_path(root, &record)?;
+    let (path, permissions) = if record.custom {
+        // The location in the library file is not a user gesture: require the
+        // caller to name the file the user picked in the OS dialog.
+        let confirmed = confirm_path
+            .as_deref()
+            .ok_or("Locate this template file to confirm its location before editing it")?;
+        let (confirmed, permissions) = update_path(Path::new(confirmed))?;
+        let (recorded, _) = update_path(&location)?;
+        if confirmed != recorded {
+            return Err(format!(
+                "The located file does not match this template: {}",
+                recorded.display()
+            ));
+        }
+        (recorded, permissions)
+    } else {
+        update_path(&location)?
+    };
     // A new workspace must not swallow the existing template file, exactly
     // like saving a template into a workspace. Check the resolved path: a
     // symlinked parent directory can point into the workspace while the
@@ -391,19 +492,20 @@ pub fn update_template(
     write_template(&path, &content, permissions)?;
     let updated = TemplateRecord {
         id: record.id,
-        path: record.path,
+        path: path_string(&path)?,
         agent: save.agent,
         mixins: save.mixins,
+        custom: record.custom,
     };
     library.insert(index, updated.clone());
     write_json(&root.join("templates.json"), &library)
         .map_err(|error| format!("Template library could not be saved: {error}"))?;
-    Ok(summary(&updated, &environment, content))
+    Ok(summary(&updated, &updated.path, &environment, content))
 }
 
 /// Removes a saved template: its file and the library record. Sandboxes
 /// created from the template keep their own copies of the environment.
-pub fn delete_template(root: &Path, id: &str) -> Result<(), String> {
+pub fn delete_template(root: &Path, id: &str, confirm_path: Option<&str>) -> Result<(), String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
     let mut library = records(root)?;
     let index = library
@@ -411,16 +513,54 @@ pub fn delete_template(root: &Path, id: &str) -> Result<(), String> {
         .position(|record| record.id == id)
         .ok_or("Unknown saved template")?;
     let record = library.remove(index);
-    // The template file is deleted wherever it lives. A missing file is
-    // already gone: deleting the stale record still helps.
-    match std::fs::remove_file(&record.path) {
-        Ok(()) => {
-            // Library-owned templates live in an empty templates/<id>/ folder;
-            // custom locations never have one, and remove_dir keeps files.
-            let _ = std::fs::remove_dir(root.join("templates").join(&record.id));
+    let target = match record_path(root, &record) {
+        // A record whose id or location no longer resolves has nothing safe to
+        // unlink; removing the record still cleans the library.
+        Err(_) => None,
+        Ok(path) if record.custom => {
+            let present = std::fs::symlink_metadata(&path)
+                .map(|_| true)
+                .or_else(|error| {
+                    if error.kind() == std::io::ErrorKind::NotFound {
+                        Ok(false)
+                    } else {
+                        Err(format!("Cannot delete {}: {error}", path.display()))
+                    }
+                })?;
+            if present {
+                let recorded = resolve_path(&path)?;
+                // The location in the library file is not a user gesture:
+                // require the file the user picked in the OS dialog.
+                let confirmed = confirm_path.ok_or(
+                    "Locate this template file to confirm its location before deleting it",
+                )?;
+                let confirmed = resolve_path(Path::new(confirmed))?;
+                if confirmed != recorded {
+                    return Err(format!(
+                        "The located file does not match this template: {}",
+                        recorded.display()
+                    ));
+                }
+                Some(recorded)
+            } else {
+                None
+            }
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(format!("Cannot delete {}: {e}", record.path)),
+        Ok(path) => Some(path),
+    };
+    if let Some(path) = &target {
+        match std::fs::remove_file(path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Cannot delete {}: {e}", path.display())),
+        }
+    }
+    // Library-owned templates live in an empty templates/<id>/ folder;
+    // custom locations never have one, and remove_dir keeps files.
+    if !record.custom
+        && let Ok(directory) = managed_directory(root, &record.id)
+    {
+        let _ = std::fs::remove_dir(directory);
     }
     write_json(&root.join("templates.json"), &library)
         .map_err(|error| format!("Template library could not be saved: {error}"))
@@ -431,6 +571,31 @@ pub fn template_warnings(root: &Path) -> Result<Vec<String>, String> {
     read_library(root).map(|(_, warnings)| warnings)
 }
 
+fn unconfirmed_legacy_location(root: &Path, record: &TemplateRecord) -> bool {
+    if record.custom {
+        return false;
+    }
+    let Ok(managed) = managed_path(root, &record.id) else {
+        return true;
+    };
+    // The managed file exists (or is the recorded location): the id-derived
+    // path is authoritative, whatever the legacy path field says.
+    if Path::new(&record.path) == managed || managed.exists() {
+        return false;
+    }
+    // A managed record saved before app-data canonicalization may differ only
+    // by a symlinked prefix; compare the real locations when both parents
+    // exist, including when the file itself was deleted.
+    !real_location(Path::new(&record.path))
+        .zip(real_location(&managed))
+        .is_some_and(|(recorded, managed)| recorded == managed)
+}
+
+fn real_location(path: &Path) -> Option<PathBuf> {
+    let parent = canonicalize(path.parent()?).ok()?;
+    Some(parent.join(path.file_name()?))
+}
+
 fn read_library(root: &Path) -> Result<(Vec<SavedTemplate>, Vec<String>), String> {
     let records = {
         let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
@@ -439,10 +604,20 @@ fn read_library(root: &Path) -> Result<(Vec<SavedTemplate>, Vec<String>), String
     let mut templates = Vec::new();
     let mut warnings = Vec::new();
     for record in records {
+        // Libraries written before locations were marked may name a custom
+        // file without saying so. Its path is not trusted and the managed
+        // location does not exist, so relinking is a user action.
+        if unconfirmed_legacy_location(root, &record) {
+            warnings.push(format!(
+                "{}: this template was saved outside Sandy’s library before locations were confirmed; save a new template to manage it again",
+                record.path
+            ));
+            continue;
+        }
         // Only a file that cannot be read or decoded is a warning. An edited
         // but valid environment stays listed; launch and editing surface any
         // drift from the recorded kits when the template is actually used.
-        match parse_template(&record) {
+        match parse_template(root, &record) {
             Ok((template, _)) => templates.push(template),
             Err(error) => warnings.push(error),
         }

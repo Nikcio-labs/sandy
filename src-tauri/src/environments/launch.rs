@@ -9,7 +9,7 @@ use crate::progress::LaunchProgress;
 use crate::storage::unique_id;
 
 use super::LIBRARY;
-use super::library::{read_template, records};
+use super::library::{read_template, record_path, records};
 use super::source_policy::ensure_source_trusted_with;
 use super::validation::{
     canonicalize, ensure_outside, path_string, selected, validate_name, workspace_path,
@@ -79,7 +79,7 @@ pub(super) fn launch_with(
             .into_iter()
             .find(|r| r.id == id)
             .ok_or_else(|| format!("Unknown saved template: {id}"))?;
-        let (saved, environment) = read_template(&record)?;
+        let (saved, environment) = read_template(root, &record)?;
         (record, saved, environment)
     };
     let name = name.unwrap_or_else(|| saved.name.clone());
@@ -111,7 +111,8 @@ pub(super) fn launch_with(
         "" => None,
         path => Some(workspace_path(path)?),
     };
-    let original = canonicalize(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
+    let original =
+        canonicalize(record_path(root, &record)?).map_err(|e| format!("{}: {e}", record.path))?;
     if let Some(workspace) = workspace.as_deref() {
         ensure_outside(&original, workspace)?;
     }

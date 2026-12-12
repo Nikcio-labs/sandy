@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
 import { deleteTemplate } from "../../../domain/templates";
+import { pickExistingTemplatePath } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
@@ -45,10 +46,27 @@ export function DeleteTemplateDialog({
     setBusy(true);
     setDeleteError(null);
     try {
+      let confirmPath: string | undefined;
+      if (template.custom) {
+        // The recorded location is not a user gesture: ask for the file again
+        // before unlinking something outside Sandy's own storage.
+        const located = await pickExistingTemplatePath(template.path);
+        if (!located) {
+          if (mounted.current) {
+            setDeleteError(
+              "The template file location was not confirmed, so the template was not deleted.",
+            );
+            actionLock.current = false;
+            setBusy(false);
+          }
+          return;
+        }
+        confirmPath = located;
+      }
       await withActionTimeout(
         ACTION_TIMEOUT_MS,
         `Deleting ${template.name} did not finish. Try again.`,
-        () => deleteTemplate(template.id),
+        () => deleteTemplate(template.id, confirmPath),
       );
       if (!mounted.current) return;
       onDeleted();
@@ -90,8 +108,10 @@ export function DeleteTemplateDialog({
           </button>
         </div>
         <p className="help intro" id={`${id}-delete-description`}>
-          This permanently removes the saved template file <code>{template.path}</code>. Sandboxes
-          already created from it keep working.
+          This permanently removes the saved template file <code>{template.path}</code>.
+          {template.custom &&
+            " Because it is stored outside Sandy’s library, you’ll locate the file to confirm it first."}{" "}
+          Sandboxes already created from it keep working.
         </p>
         {deleteError && (
           <ErrorBanner title="Couldn’t delete this template.">
@@ -117,14 +137,17 @@ export function DeleteTemplateDialog({
               "Retry delete"
             ) : (
               <>
-                <Icon name="trash" size={16} /> Delete template
+                <Icon name="trash" size={16} />{" "}
+                {template.custom ? "Locate and delete" : "Delete template"}
               </>
             )}
           </button>
         </div>
         {busy && (
           <p className="statusline" role="status">
-            Removing the saved template file…
+            {template.custom
+              ? "Waiting for the template file location…"
+              : "Removing the saved template file…"}
           </p>
         )}
       </div>

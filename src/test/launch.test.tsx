@@ -24,6 +24,7 @@ const template: SavedTemplate = {
   workspace: "/home/user/projects/web",
   kitVersion: 2,
   content: 'schemaVersion: "1"\nname: web-app\nagent: claude-code',
+  custom: false,
 };
 
 const savedDto: SavedTemplateDto = {
@@ -34,6 +35,7 @@ const savedDto: SavedTemplateDto = {
   workspace: template.workspace,
   kit_version: template.kitVersion,
   content: template.content,
+  custom: false,
 };
 
 const agentDto: KitOptionDto = {

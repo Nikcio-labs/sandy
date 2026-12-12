@@ -49,6 +49,8 @@ export interface SavedTemplate {
   workspace: string;
   kitVersion: number;
   content: string;
+  /** True when the file lives at a location the user chose when saving. */
+  custom: boolean;
 }
 
 export interface UpdateTemplateRequest {
@@ -58,6 +60,8 @@ export interface UpdateTemplateRequest {
   agent: KitOption;
   mixins: KitOption[];
   arguments: KitArguments;
+  /** The file the user located to confirm a custom template's location. */
+  confirmPath?: string;
 }
 
 /** A template plus the kit metadata and arguments recorded at save time. */
@@ -83,6 +87,7 @@ export function toSavedTemplate(dto: SavedTemplateDto): SavedTemplate {
     workspace: dto.workspace,
     kitVersion: dto.kit_version,
     content: dto.content,
+    custom: dto.custom,
   };
 }
 
@@ -115,6 +120,7 @@ export function toUpdateTemplateRequestDto(
     agent: toKitOptionDto(request.agent),
     mixins: request.mixins.map(toKitOptionDto),
     arguments: toKitArguments(request.arguments),
+    ...(request.confirmPath !== undefined ? { confirm_path: request.confirmPath } : {}),
   };
 }
 

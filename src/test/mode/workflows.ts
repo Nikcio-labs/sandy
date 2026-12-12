@@ -31,7 +31,12 @@ const TEMPLATES_DIR = "/home/user/.local/share/sandy/templates";
 
 type TemplateRequest = SaveTemplateRequestDto | UpdateTemplateRequestDto;
 
-const templateRecord = (id: string, path: string, request: TemplateRequest): TemplateDetailsDto => {
+const templateRecord = (
+  id: string,
+  path: string,
+  request: TemplateRequest,
+  custom = false,
+): TemplateDetailsDto => {
   const template: SavedTemplateDto = {
     id,
     path,
@@ -54,6 +59,7 @@ const templateRecord = (id: string, path: string, request: TemplateRequest): Tem
       mixins: request.mixins,
       arguments: request.arguments,
     }),
+    custom,
   };
   return copy({
     template,
@@ -110,7 +116,7 @@ export function workflowHandlers(
     if ([...templates.values()].some(({ template }) => template.path === path)) {
       throw new Error(`A template already exists at ${path}.`);
     }
-    const record = templateRecord(id, path, request);
+    const record = templateRecord(id, path, request, Boolean(request.save_path?.trim()));
     templates.set(id, record);
     return copy(record.template);
   });
@@ -130,13 +136,26 @@ export function workflowHandlers(
     const existing = templates.get(id);
     if (!existing) throw new Error(`Unknown saved template: ${id}`);
     const request = args.request as UpdateTemplateRequestDto;
-    const record = templateRecord(id, existing.template.path, request);
+    if (existing.template.custom && !request.confirm_path) {
+      throw new Error("Locate this template file to confirm its location before editing it");
+    }
+    const record = templateRecord(
+      id,
+      existing.template.path,
+      request,
+      existing.template.custom,
+    );
     templates.set(id, record);
     return copy(record.template);
   });
 
   mock.handle("delete_template", (args) => {
-    templates.delete(args.id as string);
+    const id = args.id as string;
+    const existing = templates.get(id);
+    if (existing?.template.custom && !args.confirmPath) {
+      throw new Error("Locate this template file to confirm its location before deleting it");
+    }
+    templates.delete(id);
   });
 
   mock.handle("launch_template", (args) => {
@@ -228,6 +247,11 @@ export function workflowHandlers(
   mock.handle("pick_workspace", () => templatesResponse[0].workspace);
 
   mock.handle("pick_template_path", () => `${TEMPLATES_DIR}/custom.yaml`);
+
+  mock.handle("pick_existing_template_path", (args) => {
+    const current = args.current as string | undefined;
+    return current ?? `${TEMPLATES_DIR}/custom.yaml`;
+  });
 
   mock.handle("read_debug_log", () => debugLog);
 

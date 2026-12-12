@@ -11,6 +11,8 @@ Templates are reusable environment definitions saved on the computer. A template
 - Selecting a row opens a detail pane with the agent and kit badges, workspace, template file path, the saved YAML, a copy action, and **Launch**, **Edit**, and **Delete**.
 - Copying YAML reports success; if clipboard access fails, the message tells the user to select the preview and copy it manually.
 
+Sandy owns the location of the templates it stores itself: the file is always read from `<app data>/templates/<id>/sbxenv.yaml`, derived from the record id, and the path stored in the library is never used to reach it. A library record whose id contains anything other than lowercase letters, numbers, and hyphens is refused before any file operation. Templates saved at a custom location carry an explicit location marker and are read from the recorded path.
+
 The page loads readable templates and warnings independently. A broken template file becomes a warning and never hides the other templates. If the list itself cannot be read, an error banner offers a retry. A failed warnings check is also shown separately, with its own retry.
 
 ## Launching
@@ -33,10 +35,12 @@ For a new name, launch runs in the background, reports its phases (preparing, ch
 ## Editing and deleting
 
 - **Edit** opens the Create wizard in edit mode. Saving rewrites the template's existing file in place and keeps its location; the list reloads when the wizard reports a save.
-- Editing refuses a template file that has been replaced by a symlink: Sandy never follows the link, so both the link and the file it points at are left untouched. The error asks the user to save a new template instead. A symlinked template directory that resolves inside the selected workspace is rejected by the same outside-the-workspace rule as a direct path.
+- A template stored at a custom location is confirmed again before it is changed: **Update template** and **Delete** open a file picker at the recorded path, and the operation proceeds only when the chosen file is that path. Cancelling or choosing another file leaves the template and its file untouched. The OS picker is the user gesture; the path stored in the library is not enough on its own.
+- Editing refuses a template file that has been replaced by a symlink: Sandy never follows the link, so both the link and the file it points at are left untouched. The list reports the same file as a warning instead of displaying its contents. The error asks the user to save a new template instead. A symlinked template directory that resolves inside the selected workspace is rejected by the same outside-the-workspace rule as a direct path.
 - **Delete** asks for confirmation, then permanently removes the saved template file and its library record. Existing sandboxes created from it keep working because they already have their own environment data.
-- A template file that is already missing can still be cleaned out of the library.
+- A library-owned template file that is already missing can still be cleaned out of the library.
 - Delete failures keep the dialog open with a retry. A delete that has not finished after 30 seconds is treated as a retryable failure and unlocks the dialog. Closing the delete dialog returns focus to a sensible control, including when the trigger button disappeared with the detail pane.
+- Libraries written before custom locations were marked can contain a record whose file lives outside app data. Sandy does not open that recorded path automatically: the template appears in the file warnings with its path, its file is left in place, and saving a new template is required to manage it again.
 
 ## Dependencies
 
@@ -48,6 +52,7 @@ For a new name, launch runs in the background, reports its phases (preparing, ch
 ## Testing notes
 
 - The accessibility suite scans the template list, detail pane, launch dialog, and delete dialog.
-- Fixture tests should cover: an empty library, no search matches, unreadable-file warnings, warnings-check failure, copy success/failure, launch with a new name, resume of an existing name with locked workspace controls, launch failure with retained console output and a retry, success that waits for **View sandbox**, and deletion success/failure.
+- Fixture tests should cover: an empty library, no search matches, unreadable-file warnings, warnings-check failure, copy success/failure, launch with a new name, resume of an existing name with locked workspace controls, launch failure with retained console output and a retry, success that waits for **View sandbox**, and deletion success/failure, including a custom location that asks for the file first.
 - The launch console is visible while creating or starting and remains after success or failure. The create/update finished panel places it above the collapsed saved YAML.
-- Backend tests cover in-place updates, managed and custom paths, refusing overwrites and symlinked template files, deletion cleanup, stale records, mountless launches, source trust checks, and the resume-without-recreate path. Run `cargo test --all-targets` from `src-tauri`.
+- Backend tests cover in-place updates, managed and custom paths, refusing overwrites and symlinked template files, library-owned records with a tampered path, the traversal-resistant record id, custom-location confirmation for update and delete, deletion cleanup, stale records, mountless launches, source trust checks, and the resume-without-recreate path. Run `cargo test --all-targets` from `src-tauri`.
+- Browser tests cover a custom-location delete that asks for the file and passes the confirmed path, and a cancelled confirmation that leaves the template in place.

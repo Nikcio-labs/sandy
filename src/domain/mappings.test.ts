@@ -16,8 +16,13 @@ import { toPreferences } from "./preferences";
 import { toSandboxInfo, toSetupStatus } from "./sandbox";
 import { toSecretList } from "./secrets";
 import { toSettingRecord } from "./settings";
-import type { SaveTemplateRequest } from "./templates";
-import { toLaunchProgress, toSaveTemplateRequestDto, toTemplateDetails } from "./templates";
+import type { SaveTemplateRequest, UpdateTemplateRequest } from "./templates";
+import {
+  toLaunchProgress,
+  toSaveTemplateRequestDto,
+  toTemplateDetails,
+  toUpdateTemplateRequestDto,
+} from "./templates";
 
 const kitDto: KitOptionDto = {
   id: "kit:agent",
@@ -57,6 +62,7 @@ const savedTemplateDto = {
   workspace: "/projects/web",
   kit_version: 2,
   content: 'schemaVersion: "1"\n',
+  custom: false,
 };
 
 describe("catalog mappings", () => {
@@ -185,6 +191,7 @@ describe("template mappings", () => {
       workspace: "/projects/web",
       kitVersion: 2,
       content: 'schemaVersion: "1"\n',
+      custom: false,
     });
     expect(details.template).not.toBe(dto.template);
     expect(details.agent.arguments[0]).toEqual(kitDto.arguments[0]);
@@ -212,6 +219,23 @@ describe("template mappings", () => {
     expect(withPath.save_path).toBe("/templates/web.yaml");
     expect(withPath.agent).not.toBe(request.agent);
     expect(withPath.arguments["kit:agent"]).not.toBe(request.arguments["kit:agent"]);
+  });
+
+  it("encodes a confirmed custom location for an update", () => {
+    const request: UpdateTemplateRequest = {
+      name: "Web app",
+      workspace: "",
+      agent: toKitOption(kitDto)!,
+      mixins: [],
+      arguments: {},
+      confirmPath: "/home/user/Documents/env.yaml",
+    };
+    expect(toUpdateTemplateRequestDto(request).confirm_path).toBe(
+      "/home/user/Documents/env.yaml",
+    );
+    expect(toUpdateTemplateRequestDto({ ...request, confirmPath: undefined }).confirm_path).toBe(
+      undefined,
+    );
   });
 
   it("maps launch progress by kind", () => {

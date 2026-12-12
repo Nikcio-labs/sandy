@@ -64,10 +64,14 @@ pub(super) async fn update_template(
 }
 
 #[tauri::command]
-pub(super) async fn delete_template(app: tauri::AppHandle, id: String) -> Result<(), String> {
+pub(super) async fn delete_template(
+    app: tauri::AppHandle,
+    id: String,
+    confirm_path: Option<String>,
+) -> Result<(), String> {
     logged("delete_template", async move {
         let root = data_dir(&app)?;
-        blocking(move || environments::delete_template(&root, &id)).await
+        blocking(move || environments::delete_template(&root, &id, confirm_path.as_deref())).await
     })
     .await
 }

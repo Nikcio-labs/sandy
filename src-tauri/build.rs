@@ -39,6 +39,7 @@ const COMMANDS: &[&str] = &[
     "discover_kits",
     "pick_workspace",
     "pick_template_path",
+    "pick_existing_template_path",
     "save_template",
     "list_templates",
     "template_warnings",

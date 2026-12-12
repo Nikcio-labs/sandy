@@ -54,6 +54,7 @@
     "allow-discover-kits",
     "allow-pick-workspace",
     "allow-pick-template-path",
+    "allow-pick-existing-template-path",
     "allow-save-template",
     "allow-list-templates",
     "allow-template-warnings",

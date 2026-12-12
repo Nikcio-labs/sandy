@@ -299,7 +299,7 @@ fn delete_template_removes_record_file_and_empty_library_directory() {
     custom.save_path = Some(path_string(&custom_directory.join("sbxenv.yaml")).unwrap());
     let custom = save_template(&fixture.root, custom).unwrap();
 
-    delete_template(&fixture.root, &library_owned.id).unwrap();
+    delete_template(&fixture.root, &library_owned.id, None).unwrap();
     assert!(!std::fs::exists(&library_owned.path).unwrap());
     assert!(
         !fixture
@@ -313,15 +313,20 @@ fn delete_template_removes_record_file_and_empty_library_directory() {
     assert_eq!(remaining[0].id, custom.id);
     assert!(template_warnings(&fixture.root).unwrap().is_empty());
 
-    // Custom-location files are deleted too, and a missing file is already
-    // gone: the stale record is still removed.
-    delete_template(&fixture.root, &custom.id).unwrap();
+    // A custom location is only removed after the user names the file.
+    assert!(
+        delete_template(&fixture.root, &custom.id, None)
+            .unwrap_err()
+            .contains("Locate")
+    );
+    assert!(std::fs::exists(&custom.path).unwrap());
+    delete_template(&fixture.root, &custom.id, Some(custom.path.as_str())).unwrap();
     assert!(!std::fs::exists(&custom.path).unwrap());
     assert!(list_templates(&fixture.root).unwrap().is_empty());
     assert!(template_warnings(&fixture.root).unwrap().is_empty());
 
     assert_eq!(
-        delete_template(&fixture.root, "unknown-id").unwrap_err(),
+        delete_template(&fixture.root, "unknown-id", None).unwrap_err(),
         "Unknown saved template"
     );
 }
@@ -476,6 +481,7 @@ fn update_template_rewrites_file_and_record_in_place() {
             "browser".into(),
             BTreeMap::from([("region".into(), "eu".into())]),
         )]),
+        confirm_path: None,
     };
     let updated = update_template(&fixture.root, &saved.id, update).unwrap();
     assert_eq!(updated.id, saved.id);
@@ -525,6 +531,7 @@ fn update_template_refuses_a_symlinked_file_and_leaves_the_target_untouched() {
             agent: saved_agent(),
             mixins: vec![],
             arguments: BTreeMap::new(),
+            confirm_path: None,
         };
         let error = update_template(&fixture.root, &saved.id, update).unwrap_err();
         assert!(
@@ -564,6 +571,7 @@ fn update_template_rejects_a_template_directory_that_resolves_inside_the_workspa
             path: path_string(&recorded).unwrap(),
             agent: saved_agent(),
             mixins: vec![],
+            custom: true,
         }],
     );
     let update = UpdateTemplateRequest {
@@ -572,6 +580,7 @@ fn update_template_rejects_a_template_directory_that_resolves_inside_the_workspa
         agent: saved_agent(),
         mixins: vec![],
         arguments: BTreeMap::new(),
+        confirm_path: Some(path_string(&recorded).unwrap()),
     };
     let error = update_template(&fixture.root, "linked", update).unwrap_err();
     assert!(error.contains("outside"), "unexpected error: {error}");
@@ -592,6 +601,7 @@ fn update_template_preserves_file_permissions() {
         agent: saved_agent(),
         mixins: vec![],
         arguments: BTreeMap::new(),
+        confirm_path: None,
     };
     update_template(&fixture.root, &saved.id, update).unwrap();
     let mode = std::fs::metadata(&saved.path).unwrap().permissions().mode() & 0o777;
@@ -631,6 +641,7 @@ fn update_template_validates_like_save_and_keeps_location_on_failure() {
         agent: saved_agent(),
         mixins: vec![kit("browser", "mixin", 2, "hub")],
         arguments: BTreeMap::new(),
+        confirm_path: None,
     };
     assert!(
         update_template(&fixture.root, &saved.id, update)
@@ -649,6 +660,7 @@ fn update_template_validates_like_save_and_keeps_location_on_failure() {
         agent: saved_agent(),
         mixins: vec![],
         arguments: BTreeMap::new(),
+        confirm_path: None,
     };
     assert_eq!(
         update_template(&fixture.root, "unknown-id", update).unwrap_err(),
@@ -673,7 +685,9 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
     // A record saved before built-in agents became v3 workloads: the
     // built-in agent carries v2 agent metadata next to a v2 mixin, and the
     // file lists only the mixin (built-ins never contributed a kit entry).
-    let mixed = fixture.base.join("mixed.yaml");
+    let directory = fixture.root.join("templates").join("legacy");
+    std::fs::create_dir_all(&directory).unwrap();
+    let mixed = directory.join("sbxenv.yaml");
     std::fs::write(
         &mixed,
         format!(
@@ -689,6 +703,7 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
             path: path_string(&mixed).unwrap(),
             agent: kit("claude", "agent", 2, "builtin"),
             mixins: vec![kit("browser", "mixin", 2, "hub")],
+            custom: false,
         }],
     );
 
@@ -713,7 +728,7 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
 
     // Without mixins there is nothing to combine against: the upgraded
     // record keeps launching as the v3 workload it now is.
-    let alone = fixture.base.join("alone.yaml");
+    let alone = directory.join("sbxenv.yaml");
     std::fs::write(
         &alone,
         format!(
@@ -729,6 +744,7 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
             path: path_string(&alone).unwrap(),
             agent: kit("claude", "agent", 2, "builtin"),
             mixins: vec![],
+            custom: false,
         }],
     );
     let mut runtime = MockRuntime::default();
@@ -1099,4 +1115,222 @@ fn mountless_launch_of_workspace_template_drops_the_mount_when_requested() {
     assert!(launch.workspace.is_none());
     // The saved template keeps its workspace.
     assert_eq!(std::fs::read_to_string(saved.path).unwrap(), saved.content);
+}
+
+/// A library-owned record keeps working when its legacy `path` field is
+/// tampered: every operation derives the file from the id instead.
+#[test]
+fn managed_record_ignores_a_tampered_path() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let victim = fixture.base.join("victim.yaml");
+    let original = victim_environment();
+    std::fs::write(&victim, &original).unwrap();
+    write_library(
+        &fixture.root,
+        &[TemplateRecord {
+            id: saved.id.clone(),
+            path: path_string(&victim).unwrap(),
+            agent: saved_agent(),
+            mixins: vec![],
+            custom: false,
+        }],
+    );
+
+    let listed = list_templates(&fixture.root).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].path, saved.path);
+    assert_eq!(listed[0].content, saved.content);
+
+    let update = UpdateTemplateRequest {
+        name: "renamed".into(),
+        workspace: String::new(),
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+        confirm_path: None,
+    };
+    let updated = update_template(&fixture.root, &saved.id, update).unwrap();
+    assert_eq!(updated.path, saved.path);
+    assert!(
+        std::fs::read_to_string(&saved.path)
+            .unwrap()
+            .contains("name: renamed")
+    );
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), original);
+
+    delete_template(&fixture.root, &saved.id, None).unwrap();
+    assert!(!std::fs::exists(&saved.path).unwrap());
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), original);
+}
+
+#[test]
+fn custom_location_templates_require_a_confirmed_file_for_edit_and_delete() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    let custom_directory = fixture.base.join("custom");
+    std::fs::create_dir(&custom_directory).unwrap();
+    let location = custom_directory.join("sbxenv.yaml");
+    request.save_path = Some(path_string(&location).unwrap());
+    let saved = save_template(&fixture.root, request).unwrap();
+    assert!(saved.custom);
+    assert_eq!(saved.path, path_string(&location).unwrap());
+    let original = std::fs::read_to_string(&location).unwrap();
+
+    let mut update = UpdateTemplateRequest {
+        name: "renamed".into(),
+        workspace: String::new(),
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+        confirm_path: None,
+    };
+    assert!(
+        update_template(&fixture.root, &saved.id, update.clone())
+            .unwrap_err()
+            .contains("Locate")
+    );
+    assert_eq!(std::fs::read_to_string(&location).unwrap(), original);
+
+    // Naming a different file does not authorize rewriting this template.
+    let other = fixture.base.join("other.yaml");
+    std::fs::write(&other, &original).unwrap();
+    update.confirm_path = Some(path_string(&other).unwrap());
+    assert!(
+        update_template(&fixture.root, &saved.id, update.clone())
+            .unwrap_err()
+            .contains("does not match")
+    );
+    assert_eq!(std::fs::read_to_string(&location).unwrap(), original);
+    assert_eq!(std::fs::read_to_string(&other).unwrap(), original);
+
+    update.confirm_path = Some(path_string(&location).unwrap());
+    let updated = update_template(&fixture.root, &saved.id, update).unwrap();
+    assert_eq!(updated.path, saved.path);
+    assert!(updated.custom);
+    assert!(
+        std::fs::read_to_string(&location)
+            .unwrap()
+            .contains("name: renamed")
+    );
+
+    assert!(
+        delete_template(&fixture.root, &saved.id, None)
+            .unwrap_err()
+            .contains("Locate")
+    );
+    assert!(
+        delete_template(
+            &fixture.root,
+            &saved.id,
+            Some(path_string(&other).unwrap().as_str())
+        )
+        .unwrap_err()
+        .contains("does not match")
+    );
+    assert!(std::fs::exists(&location).unwrap());
+    delete_template(&fixture.root, &saved.id, Some(saved.path.as_str())).unwrap();
+    assert!(!std::fs::exists(&location).unwrap());
+    assert!(std::fs::exists(&other).unwrap());
+}
+
+fn victim_environment() -> String {
+    Environment {
+        schema_version: "1".into(),
+        name: "victim".into(),
+        agent: "claude".into(),
+        workspace: None,
+        kits: vec![],
+    }
+    .to_yaml()
+    .unwrap()
+}
+
+/// A library record is not an authorization to touch the path it names.
+#[test]
+fn tampered_record_path_is_never_read_overwritten_or_deleted() {
+    let fixture = Fixture::new();
+    let victim = fixture.base.join("victim.yaml");
+    let original = victim_environment();
+    let victim_path = path_string(&victim).unwrap();
+    let write_tampered = || {
+        write_library(
+            &fixture.root,
+            &[TemplateRecord {
+                id: "tampered".into(),
+                path: victim_path.clone(),
+                agent: saved_agent(),
+                mixins: vec![],
+                custom: false,
+            }],
+        );
+    };
+
+    // The list must not read the recorded path.
+    std::fs::write(&victim, &original).unwrap();
+    write_tampered();
+    let listed = list_templates(&fixture.root).unwrap();
+    let listed_victim = listed.iter().any(|template| template.path == victim_path);
+    let warnings = template_warnings(&fixture.root).unwrap();
+    let warned = warnings
+        .iter()
+        .any(|warning| warning.contains(&victim_path));
+
+    // An update must not write the recorded path, even with no workspace.
+    std::fs::write(&victim, &original).unwrap();
+    write_tampered();
+    let update = UpdateTemplateRequest {
+        name: "pwned".into(),
+        workspace: String::new(),
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+        confirm_path: None,
+    };
+    let updated = update_template(&fixture.root, "tampered", update);
+    let after_update = std::fs::read_to_string(&victim).unwrap_or_default();
+
+    // A delete must not unlink the recorded path, nor remove a directory
+    // reached through the record id.
+    std::fs::write(&victim, &original).unwrap();
+    write_tampered();
+    let _ = delete_template(&fixture.root, "tampered", None);
+    let victim_survived = victim.exists();
+
+    assert!(!listed_victim, "the tampered path was listed: {listed:?}");
+    assert!(
+        warned,
+        "the untrusted location was not reported: {warnings:?}"
+    );
+    assert!(updated.is_err(), "the tampered path was updated");
+    assert_eq!(after_update, original);
+    assert!(victim_survived, "the tampered path was deleted");
+}
+
+#[test]
+fn traversal_id_cannot_remove_a_directory_outside_app_data() {
+    let fixture = Fixture::new();
+    let victim = fixture.base.join("throwaway.yaml");
+    std::fs::write(&victim, victim_environment()).unwrap();
+    let outside = fixture.base.join("outside-dir");
+    std::fs::create_dir(&outside).unwrap();
+    let managed_root = fixture.root.join("templates");
+    std::fs::create_dir(&managed_root).unwrap();
+    write_library(
+        &fixture.root,
+        &[TemplateRecord {
+            // Relative to <app data>/templates, the id escapes app data.
+            id: "../../outside-dir".into(),
+            path: path_string(&victim).unwrap(),
+            agent: saved_agent(),
+            mixins: vec![],
+            custom: false,
+        }],
+    );
+
+    let _ = delete_template(&fixture.root, "../../outside-dir", None);
+    assert!(
+        outside.is_dir(),
+        "a traversal id removed a directory outside app data"
+    );
 }

@@ -328,6 +328,7 @@ export const templatesResponse: SavedTemplateDto[] = [
       mixins: webAppMixins,
       arguments: webAppArguments,
     }),
+    custom: false,
   },
   {
     id: "tpl-2",
@@ -337,6 +338,7 @@ export const templatesResponse: SavedTemplateDto[] = [
     workspace: "",
     kit_version: 2,
     content: yamlFor("Scratch", "shell", ""),
+    custom: false,
   },
 ];
 
@@ -470,6 +472,7 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
       templatesResponse.find((candidate) => candidate.id === args.id) ?? templatesResponse[0];
     return templateDetailsResponse(template);
   },
+  pick_existing_template_path: (args) => (args.current as string | undefined) ?? null,
   get_providers: () => providersResponse,
   save_providers: (args) => args.providers,
   trusted_sources: () => [

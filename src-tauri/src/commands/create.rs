@@ -69,3 +69,14 @@ pub(super) async fn pick_template_path(app: tauri::AppHandle) -> Result<Option<S
     })
     .await
 }
+
+#[tauri::command]
+pub(super) async fn pick_existing_template_path(
+    app: tauri::AppHandle,
+    current: Option<String>,
+) -> Result<Option<String>, String> {
+    logged("pick_existing_template_path", async move {
+        blocking(move || environments::pick_existing_template_path(&app, current)).await
+    })
+    .await
+}

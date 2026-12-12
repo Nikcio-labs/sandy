@@ -75,3 +75,32 @@ pub fn pick_template_path(app: &tauri::AppHandle) -> Result<Option<String>, Stri
     })
     .transpose()
 }
+
+/// Confirms which existing file a custom-location record refers to. The
+/// library file is not a user gesture, so editing or deleting a custom
+/// template asks for its location instead of trusting the recorded path.
+pub fn pick_existing_template_path(
+    app: &tauri::AppHandle,
+    current: Option<String>,
+) -> Result<Option<String>, String> {
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title("Locate this template file")
+        .add_filter("Environment YAML", &["yaml", "yml"]);
+    if let Some(current) = current.as_deref().map(std::path::Path::new) {
+        if let Some(parent) = current.parent() {
+            dialog = dialog.set_directory(parent);
+        }
+        if let Some(name) = current.file_name().and_then(|name| name.to_str()) {
+            dialog = dialog.set_file_name(name);
+        }
+    }
+    dialog
+        .blocking_pick_file()
+        .map(|path| match path.into_path() {
+            Ok(path) => path_string(&strip_verbatim(&path)),
+            Err(error) => Err(error.to_string()),
+        })
+        .transpose()
+}

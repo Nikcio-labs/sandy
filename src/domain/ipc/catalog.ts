@@ -50,3 +50,8 @@ export const discoverKits = (providers: ProviderDto[], refresh?: boolean) =>
   });
 export const pickWorkspace = () => invoke<string | null>("pick_workspace");
 export const pickTemplatePath = () => invoke<string | null>("pick_template_path");
+export const pickExistingTemplatePath = (current?: string) =>
+  invoke<string | null>(
+    "pick_existing_template_path",
+    current === undefined ? undefined : { current },
+  );

@@ -18,6 +18,7 @@ export interface SavedTemplateDto {
   workspace: string;
   kit_version: number;
   content: string;
+  custom: boolean;
 }
 
 export interface UpdateTemplateRequestDto {
@@ -26,6 +27,7 @@ export interface UpdateTemplateRequestDto {
   agent: KitOptionDto;
   mixins: KitOptionDto[];
   arguments: KitArgumentsDto;
+  confirm_path?: string;
 }
 
 export interface TemplateDetailsDto {
@@ -58,7 +60,11 @@ export const readTemplateDetails = (id: string) =>
   invoke<TemplateDetailsDto>("read_template_details", { id });
 export const updateTemplate = (id: string, request: UpdateTemplateRequestDto) =>
   invoke<SavedTemplateDto>("update_template", { id, request });
-export const deleteTemplate = (id: string) => invoke<void>("delete_template", { id });
+export const deleteTemplate = (id: string, confirmPath?: string) =>
+  invoke<void>("delete_template", {
+    id,
+    ...(confirmPath ? { confirmPath } : {}),
+  });
 
 export const launchTemplate = (
   request: LaunchTemplateRequestDto,

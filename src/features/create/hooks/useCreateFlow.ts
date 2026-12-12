@@ -3,6 +3,7 @@ import type { Catalog, KitArguments, KitOption, Provider } from "../../../domain
 import {
   discoverKits,
   getProviders,
+  pickExistingTemplatePath,
   pickTemplatePath,
   pickWorkspace,
 } from "../../../domain/catalog";
@@ -61,6 +62,10 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const [workspace, setWorkspace] = useState("");
   const [mountless, setMountless] = useState(false);
   const [savePath, setSavePath] = useState("");
+  const [editingLocation, setEditingLocation] = useState<{
+    path: string;
+    custom: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState<
     "discover" | "save" | "launch" | "workspace" | "path" | "load" | null
   >(null);
@@ -115,6 +120,10 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
         setName(details.template.name);
         setWorkspace(details.template.workspace);
         setMountless(!details.template.workspace);
+        setEditingLocation({
+          path: details.template.path,
+          custom: details.template.custom,
+        });
         setStep(details.mixins.length ? 2 : 1);
         setLoaded(true);
       })
@@ -351,8 +360,23 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     setError(null);
     let persisted = false;
     try {
+      let update = updateRequest;
+      if (editingId && editingLocation?.custom) {
+        // The recorded location is not a user gesture: ask for the file again
+        // before rewriting something outside Sandy's own storage.
+        setBusy("path");
+        const located = await pickExistingTemplatePath(editingLocation.path);
+        if (!located) {
+          if (mounted.current) {
+            setError("The template file location was not confirmed, so nothing was changed.");
+          }
+          return;
+        }
+        update = { ...updateRequest!, confirmPath: located };
+        setBusy("save");
+      }
       const result = editingId
-        ? await updateTemplate(editingId, updateRequest!)
+        ? await updateTemplate(editingId, update!)
         : await saveTemplate(request);
       persisted = true;
       if (!mounted.current) return;
