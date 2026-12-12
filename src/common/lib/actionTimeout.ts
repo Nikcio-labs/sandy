@@ -11,10 +11,11 @@
 export const ACTION_TIMEOUT_MS = 30_000;
 
 /**
- * Launches legitimately run for minutes (image pulls, environment creation),
- * so they get an idle deadline instead: every progress update pushes it back.
+ * A launch can be silent for many minutes while the CLI downloads images or
+ * tools; ten minutes is normal on a slow connection. Give the idle deadline a
+ * wider margin so only a genuinely stuck command trips it.
  */
-export const LAUNCH_STALL_TIMEOUT_MS = 120_000;
+export const LAUNCH_STALL_TIMEOUT_MS = 15 * 60_000;
 
 export class ActionTimeoutError extends Error {
   constructor(message: string) {
