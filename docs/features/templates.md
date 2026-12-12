@@ -38,6 +38,10 @@ For a new name, launch runs in the background, reports its phases (preparing, ch
 - A template file that is already missing can still be cleaned out of the library.
 - Delete failures keep the dialog open with a retry. A delete that has not finished after 30 seconds is treated as a retryable failure and unlocks the dialog. Closing the delete dialog returns focus to a sensible control, including when the trigger button disappeared with the detail pane.
 
+## Storage
+
+Sandy keeps its own copies of template data private to the signed-in user: saved template files, `templates.json`, and the per-launch environment snapshots are created owner-only, as are the library directories it creates under the app-data folder. On Unix-like systems that means 0600 for files and 0700 for directories regardless of the process umask; on Windows the app-data folder's per-user access control lists apply. Kit inputs are free-form strings, so a pinned input can contain a credential, and a launch snapshot repeats those values. Editing preserves the permissions already on the template file, so a file the user deliberately shared keeps its mode, and directories that already exist are left as they are.
+
 ## Dependencies
 
 - The template library: list, read details, save, update, delete, and warnings.

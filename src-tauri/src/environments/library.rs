@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::KitOption;
-use crate::storage::{unique_id, write_json};
+use crate::storage::{create_dir_private, create_private, unique_id, write_json};
 
 use super::LIBRARY;
 use super::validation::{
@@ -141,23 +141,22 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
         if let Some(workspace) = workspace.as_deref() {
             ensure_outside(&canonicalize(ancestor)?, workspace)?;
         }
-        std::fs::create_dir_all(&directory).map_err(|e| format!("{}: {e}", directory.display()))?;
+        create_dir_private(&directory).map_err(|e| format!("{}: {e}", directory.display()))?;
         canonicalize(directory)?.join("sbxenv.yaml")
     };
     if let Some(workspace) = workspace.as_deref() {
         ensure_outside(&path, workspace)?;
     }
     // Even a library-owned path isn't overwritten: each Save creates a new reusable template.
-    let mut file = std::fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&path)
-        .map_err(|e| {
-            format!(
-                "Cannot save {} (existing files are never overwritten): {e}",
-                path.display()
-            )
-        })?;
+    let mut options = std::fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    create_private(&mut options);
+    let mut file = options.open(&path).map_err(|e| {
+        format!(
+            "Cannot save {} (existing files are never overwritten): {e}",
+            path.display()
+        )
+    })?;
     if let Err(error) = file
         .write_all(content.as_bytes())
         .and_then(|_| file.sync_all())
@@ -299,18 +298,6 @@ fn update_path(path: &Path) -> Result<(PathBuf, std::fs::Permissions), String> {
         .file_name()
         .ok_or_else(|| format!("Choose a template filename: {}", path.display()))?;
     Ok((parent.join(name), metadata.permissions()))
-}
-
-/// Starts the temporary template owner-only, so a briefly existing empty file
-/// is never readable by other users while its recorded mode is applied.
-fn create_private(options: &mut std::fs::OpenOptions) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    #[cfg(not(unix))]
-    let _ = options;
 }
 
 /// Writes through a same-directory temporary file and renames over `path`. A

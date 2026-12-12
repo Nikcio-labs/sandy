@@ -30,7 +30,7 @@ Every step can be deferred: `Decide later` passes a pending step and `Set up lat
 
 Clipboard image pasting is not a setup step. Once setup has confirmed the CLI is installed and the user is signed in, the main window shows a one-time tip in the lower-left corner when the CLI reports `clipboard.imagePaste` as off. The tip explains where to turn it on: **Open Settings** goes to Settings, where **Sandbox settings** has the switch.
 
-Dismissing the tip, or choosing **Open Settings**, records the decision in `preferences.json` in the app data directory, so it is not shown again. The tip appears only after setup is complete and the CLI reports (or last reported) the setting as off. A missing or corrupt preferences file is treated as not yet dismissed, so the tip can appear again on later launches until it is dismissed, which rewrites the file; a failed dismissal write likewise only means it may return on a later launch. If the preferences command itself fails, the tip stays hidden for that session.
+Dismissing the tip, or choosing **Open Settings**, records the decision in `preferences.json` in the app data directory, so it is not shown again. The tip appears only after setup is complete and the CLI reports (or last reported) the setting as off. A missing or corrupt preferences file is treated as not yet dismissed, so the tip can appear again on later launches until it is dismissed, which rewrites the file; a failed dismissal write likewise only means it may return on a later launch. If the preferences command itself fails, the tip stays hidden for that session. The preferences file is created owner-only, like the template library.
 
 ## Reopening setup
 

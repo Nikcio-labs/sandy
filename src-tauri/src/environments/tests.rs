@@ -598,6 +598,74 @@ fn update_template_preserves_file_permissions() {
     assert_eq!(mode, 0o600);
 }
 
+/// Kit inputs are free-form strings, so a template can pin a credential. The
+/// files and directories Sandy creates must stay owner-only whatever the
+/// process umask is.
+#[cfg(unix)]
+#[test]
+fn saves_and_updates_create_owner_only_template_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    fn mode(path: &Path) -> u32 {
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    request.agent = kit("custom", "agent", 2, "hub");
+    request.agent.arguments.push(KitArgument {
+        name: "token".into(),
+        description: String::new(),
+        required: false,
+        default: None,
+        choices: vec![],
+    });
+    request.arguments.insert(
+        "custom".into(),
+        BTreeMap::from([("token".into(), "s3cret".into())]),
+    );
+    let saved = save_template(&fixture.root, request).unwrap();
+    assert!(
+        std::fs::read_to_string(&saved.path)
+            .unwrap()
+            .contains("s3cret")
+    );
+    assert_eq!(mode(Path::new(&saved.path)), 0o600);
+    assert_eq!(mode(&fixture.root.join("templates.json")), 0o600);
+    assert_eq!(mode(&fixture.root.join("templates")), 0o700);
+    assert_eq!(mode(&fixture.root.join("templates").join(&saved.id)), 0o700);
+
+    // An update rewrites through a new temporary file but preserves the mode
+    // the user recorded on the template, like it always has.
+    std::fs::set_permissions(&saved.path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    let update = UpdateTemplateRequest {
+        name: "renamed".into(),
+        workspace: path_string(&fixture.workspace).unwrap(),
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+    };
+    update_template(&fixture.root, &saved.id, update).unwrap();
+    assert_eq!(mode(Path::new(&saved.path)), 0o640);
+    assert_eq!(mode(&fixture.root.join("templates.json")), 0o600);
+
+    // The per-launch snapshot repeats the same environment data.
+    let mut runtime = MockRuntime::default();
+    let mut progress = ProgressLog::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut progress.sink(),
+    )
+    .unwrap();
+    let launch_path = Path::new(&runtime.calls[1][5]);
+    assert_eq!(mode(launch_path), 0o600);
+    assert_eq!(mode(launch_path.parent().unwrap()), 0o700);
+}
+
 #[cfg(unix)]
 #[test]
 fn failed_template_write_removes_the_temporary_file() {

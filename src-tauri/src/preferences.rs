@@ -114,6 +114,22 @@ mod tests {
         assert!(load(&root.0).clipboard_tip_dismissed);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn preferences_are_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = root();
+        dismiss_clipboard_tip(&root.0).unwrap();
+        let mode = std::fs::metadata(root.0.join(FILE))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+
+        assert_eq!(mode, 0o600);
+    }
+
     #[test]
     fn an_unreadable_file_falls_back_to_defaults() {
         let root = root();

@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::progress::LaunchProgress;
-use crate::storage::unique_id;
+use crate::storage::{create_dir_private, create_private, unique_id};
 
 use super::LIBRARY;
 use super::library::{read_template, records};
@@ -143,7 +143,7 @@ pub(super) fn launch_with(
     if let Some(workspace) = workspace.as_deref() {
         ensure_outside(&canonicalize(ancestor)?, workspace)?;
     }
-    std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+    create_dir_private(&directory).map_err(|e| e.to_string())?;
     let path = canonicalize(directory)?.join("sbxenv.yaml");
     if let Some(workspace) = workspace.as_deref() {
         ensure_outside(&path, workspace)?;
@@ -155,11 +155,10 @@ pub(super) fn launch_with(
         .map(path_string)
         .transpose()?;
     let content = rewrite_yaml(&saved.content, &name, mount.as_deref())?;
-    let mut file = std::fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&path)
-        .map_err(|e| e.to_string())?;
+    let mut options = std::fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    create_private(&mut options);
+    let mut file = options.open(&path).map_err(|e| e.to_string())?;
     file.write_all(content.as_bytes())
         .and_then(|_| file.sync_all())
         .map_err(|e| e.to_string())?;
