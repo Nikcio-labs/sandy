@@ -28,4 +28,10 @@ Use the provider's field names, optionality and nesting in its wire types. Conve
 
 Tauri enforces the ACL on custom commands only when the app declares an ACL manifest. `src-tauri/build.rs` declares every command registered in `src-tauri/src/commands/mod.rs`, so tauri-build generates an `allow-<command>`/`deny-<command>` permission for each. The capability files in `src-tauri/capabilities/` grant those permissions per window: `main` gets all of them, `setup` gets only the setup and window-handoff commands its window needs, and `splash` gets none. A new command needs its name in both `commands::handlers()` and the `COMMANDS` list in `build.rs`, plus an `allow-*` grant in every window that invokes it; otherwise the runtime rejects the call. Plugin permissions are separate and keep their existing scopes.
 
+## Webview navigation
+
+Every window may navigate only to the app's own origin. A navigation-guard plugin rejects any other top-level navigation, so `main`, `setup` and `splash` cannot be replaced by remote `http(s)`, `data:` or `file:` content. Packaged builds allow the Tauri custom-protocol origins (`tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`); debug builds also allow the Vite dev server at `http://localhost:1420`. If `build.devUrl` changes, update `is_allowed_origin` and its unit tests in `src-tauri/src/lib.rs` together.
+
+This is a webview-level invariant, not a frontend convention: there is no CSP `navigate-to` directive, so a link, redirect or drag-and-drop anywhere in a trusted window could otherwise take over the whole chrome-less shell. IPC stays origin-gated, so remote content cannot invoke commands, but it could still present a spoofed app surface. New-window requests stay denied by Tauri's default `onNewWindow` policy; do not add allowances there.
+
 Cargo builds the external crate independently of Sandy. Clippy blocks direct process creation in the application. `pnpm lint` applies type-aware Oxlint rules, checks cycles and import boundaries (including re-exports and dynamic imports), and checks each feature for a public API and linked guide. Both workspaces run in CI.

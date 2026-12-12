@@ -20,11 +20,50 @@ use time::macros::format_description;
 const STDOUT_TIME_FORMAT: &[FormatItem<'static>] =
     format_description!("[[[year]-[month]-[day]][[[hour]:[minute]:[second]]");
 
+/// Origins the trusted windows may navigate to. Tauri serves the bundled
+/// frontend from a custom protocol whose spelling differs by platform
+/// (`tauri://localhost` on macOS/Linux, `http(s)://tauri.localhost` on
+/// Windows), and debug builds load from the Vite dev server instead. Without
+/// this guard a redirect or a clicked link could swap the whole app UI for
+/// arbitrary remote content inside a chrome-less, trusted window.
+fn is_allowed_origin(url: &tauri::Url) -> bool {
+    // (scheme, host, port): `port_or_known_default` fills in the scheme's
+    // default port, so explicit and implicit defaults (`http://host` vs
+    // `http://host:80`) compare equal; `tauri` has no default port.
+    const APP_ORIGINS: &[(&str, &str, Option<u16>)] = &[
+        ("tauri", "localhost", None),
+        ("http", "tauri.localhost", Some(80)),
+        ("https", "tauri.localhost", Some(443)),
+    ];
+
+    let matches = |scheme: &str, host: &str, port: Option<u16>| -> bool {
+        url.scheme() == scheme
+            && url.host_str() == Some(host)
+            && url.port_or_known_default() == port
+    };
+
+    APP_ORIGINS
+        .iter()
+        .any(|&(scheme, host, port)| matches(scheme, host, port))
+        // The dev server origin mirrors `build.devUrl` in tauri.conf.json;
+        // the two must be kept in sync because the config is not readable
+        // from a plain comparison helper.
+        || (cfg!(debug_assertions) && matches("http", "localhost", Some(1420)))
+}
+
 // App entry point: there is no caller to return an error to, so a fatal
 // startup failure may panic.
 #[allow(clippy::expect_used, clippy::panic)]
 pub fn run() {
     tauri::Builder::default()
+        // Tauri's default navigation hook is allow-all and the app builder
+        // has no navigation hook of its own, so the guard is registered as a
+        // plugin. Plugins can only veto, and this one is consulted first.
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("navigation-guard")
+                .on_navigation(|_webview, url| is_allowed_origin(url))
+                .build(),
+        )
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -137,6 +176,63 @@ pub fn run() {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
+    use super::is_allowed_origin;
+
+    fn url(raw: &str) -> tauri::Url {
+        raw.parse().unwrap()
+    }
+
+    #[test]
+    fn navigation_guard_allows_the_production_app_origins() {
+        for raw in [
+            // macOS/Linux custom protocol origin.
+            "tauri://localhost/",
+            // Windows custom protocol origins.
+            "http://tauri.localhost/",
+            "https://tauri.localhost/",
+            // Deep paths and query strings on the app origin stay allowed.
+            "tauri://localhost/index.html?next=/settings",
+        ] {
+            assert!(is_allowed_origin(&url(raw)), "should allow {raw}");
+        }
+    }
+
+    #[test]
+    fn navigation_guard_allows_the_dev_server_origin_only_in_debug_builds() {
+        let dev = url("http://localhost:1420/index.html");
+        assert_eq!(is_allowed_origin(&dev), cfg!(debug_assertions));
+    }
+
+    #[test]
+    fn navigation_guard_rejects_remote_origins() {
+        for raw in [
+            "https://evil.example/login",
+            "http://evil.example:8080/",
+            "tauri://evil.example/",
+            "file:///etc/passwd",
+            "data:text/html,<h1>hi</h1>",
+            "about:blank",
+        ] {
+            assert!(!is_allowed_origin(&url(raw)), "should reject {raw}");
+        }
+    }
+
+    #[test]
+    fn navigation_guard_rejects_lookalike_origins() {
+        for raw in [
+            // Host is compared exactly, so suffix and subdomain spoofs fail.
+            "http://tauri.localhost.evil.example/",
+            "http://evil-tauri.localhost/",
+            "tauri://localhost.evil.example/",
+            // The dev port is part of the origin: other ports are remote.
+            "http://localhost:1421/",
+            // Scheme spoofing the dev server must not pass.
+            "https://localhost:1420/",
+        ] {
+            assert!(!is_allowed_origin(&url(raw)), "should reject {raw}");
+        }
+    }
+
     // The manifest is fetched over TLS but not signed, so its `version` only
     // proves which release was announced, not which artifact the `url` and
     // `signature` point at. Requiring the signed version makes the plugin
