@@ -94,8 +94,15 @@ impl TryFrom<wire::SecretListReport> for SecretList {
 pub fn list_secrets() -> Result<SecretList, String> {
     let command = commands::secret_list();
     let out = crate::sbx::run_capture(&command.arg_refs())?;
-    let parsed: wire::SecretListReport = serde_json::from_str(&out)
-        .map_err(|e| format!("sbx secret ls --json did not return JSON: {e}"))?;
+    parse_secret_list(&out)
+}
+
+fn parse_secret_list(out: &str) -> Result<SecretList, String> {
+    let parsed: wire::SecretListReport = serde_json::from_str(out).map_err(|e| {
+        format!(
+            "could not read sbx secret ls --json output (the CLI may be too old — please upgrade sbx): {e}"
+        )
+    })?;
     SecretList::try_from(parsed)
 }
 
@@ -148,7 +155,7 @@ pub fn remove_secret(scope: &str, name: &str) -> Result<String, String> {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
-    use super::{SecretList, ServiceSecretRecord, validate_secret_name};
+    use super::{SecretList, ServiceSecretRecord, parse_secret_list, validate_secret_name};
     use sandy_external::sbx::wire;
 
     fn report(value: serde_json::Value) -> wire::SecretListReport {
@@ -216,10 +223,25 @@ mod tests {
 
     #[test]
     fn absent_secret_arrays_degrade_to_empty_lists() {
-        let list = SecretList::try_from(report(serde_json::json!({}))).expect("empty report maps");
-        assert!(list.secrets.is_empty());
-        assert!(list.custom_secrets.is_empty());
-        assert!(list.shadowed_services.is_empty());
-        assert_eq!(list.env_only_count, 0);
+        for payload in ["{}", "{\"secrets\": \"not-an-array\"}"] {
+            let list = parse_secret_list(payload).expect("empty report maps");
+            assert!(list.secrets.is_empty());
+            assert!(list.custom_secrets.is_empty());
+            assert!(list.shadowed_services.is_empty());
+            assert_eq!(list.env_only_count, 0);
+        }
+    }
+
+    #[test]
+    fn wrong_shaped_secret_report_is_an_error_not_an_empty_list() {
+        for payload in ["[]", "null", "42", "\"oops\""] {
+            let result = parse_secret_list(payload);
+            assert!(
+                result.is_err(),
+                "{payload} should be rejected, not mapped to an empty list"
+            );
+            let err = result.err().unwrap();
+            assert!(err.contains("expected a JSON object"), "{payload}: {err}");
+        }
     }
 }

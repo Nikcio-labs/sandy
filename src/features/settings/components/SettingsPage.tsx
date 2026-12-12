@@ -17,6 +17,8 @@ export interface SettingsPageProps {
   busy: boolean;
   /** Whether Settings is the visible page (cards only load when active). */
   active: boolean;
+  /** Increments when another surface asks to show the settings home. */
+  homeRequest: number;
   onCheckSetup: () => Promise<SetupStatus | null>;
 }
 
@@ -64,9 +66,16 @@ export default function SettingsPage({
   statusError,
   busy,
   active,
+  homeRequest,
   onCheckSetup,
 }: SettingsPageProps) {
   const [pane, setPane] = useState<PaneId | null>(null);
+  const [handledHomeRequest, setHandledHomeRequest] = useState(homeRequest);
+  // The rail's update shortcut asks for the home view even when a pane is open.
+  if (homeRequest !== handledHomeRequest) {
+    setHandledHomeRequest(homeRequest);
+    if (pane !== null) setPane(null);
+  }
   // A hidden pane would keep .main in its pane layout, clipping the visible page.
   if (!active && pane !== null) setPane(null);
 
