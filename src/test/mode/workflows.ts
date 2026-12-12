@@ -1,8 +1,8 @@
 /**
  * Stateful browser-mode handlers for the workflows backed by persisted data:
- * templates, launches, settings, secrets, providers, and the debug log. State
- * lives for the lifetime of the mock, so a browser session behaves like a real
- * one instead of resetting on every read.
+ * templates, launches, settings, secrets, providers, MCP registrations, and
+ * the debug log. State lives for the lifetime of the mock, so a browser
+ * session behaves like a real one instead of resetting on every read.
  */
 
 import type { ProviderDto } from "../../domain/ipc/catalog";
@@ -24,6 +24,7 @@ import {
   templatesResponse,
   templateYaml,
 } from "../fixtures";
+import { mcpHandlers } from "../mcp";
 import type { TauriMock } from "../tauri-mock";
 
 const copy = <T>(value: T): T => structuredClone(value);
@@ -79,6 +80,7 @@ export function workflowHandlers(
     add(row: SandboxInfoDto): void;
   },
 ): void {
+  mcpHandlers(mock);
   const templates = new Map<string, TemplateDetailsDto>(
     templatesResponse.map((template) => [template.id, copy(templateDetailsResponse(template))]),
   );

@@ -6,6 +6,7 @@
 
 import type { DebugLogEntry } from "../domain/diagnostics";
 import type { CatalogDto, KitArgumentsDto, KitOptionDto, ProviderDto } from "../domain/ipc/catalog";
+import type { McpServerDto } from "../domain/ipc/mcp";
 import type { ConnectionInfoDto, SandboxInfoDto, SetupStatusDto } from "../domain/ipc/sandbox";
 import type { SavedTemplateDto, TemplateDetailsDto } from "../domain/ipc/templates";
 import type { SettingRecordDto } from "../domain/ipc/settings";
@@ -370,6 +371,12 @@ export const connectionInfoResponse = (name: string): ConnectionInfoDto => ({
   user: "_default_user_",
   command: `ssh ${name}.sbx`,
 });
+
+export const mcpServersResponse: McpServerDto[] = [
+  { name: "notion", transport: "remote", status: "ready" },
+  { name: "linear", transport: "remote", status: "authorization_required" },
+  { name: "filesystem", transport: "stdio", status: "ready" },
+];
 
 export const settingsResponse: SettingRecordDto[] = [
   {

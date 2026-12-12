@@ -19,6 +19,7 @@ Sandy is organized into feature slices. Each feature owns its components, hooks,
 | [Create](features/create.md) | Review saved sources, choose an agent, add or update individual mixins, and save or launch a template. |
 | [Connect](features/connect.md) | Opening a sandbox in a terminal, or connecting an editor over SSH. |
 | [Templates](features/templates.md) | Saved environment templates: browsing, launching, editing, warnings, and deletion. |
+| [MCP servers](features/mcp.md) | Host MCP registrations: remote, manifest, and local command servers, authorization, loading into sandboxes, launcher credentials, and removal. |
 | [Settings](features/settings.md) | Kit providers, secrets, sandbox settings, and the diagnostic log. |
 | [Updates](features/updates.md) | Update checks, download and install flow, restart, and the rail's update shortcut. |
 

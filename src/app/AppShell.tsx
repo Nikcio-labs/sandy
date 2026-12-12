@@ -6,7 +6,7 @@ import { useAppVersion } from "../common/hooks/useAppVersion";
 import { useUpdateProbe } from "../features/updates";
 import "./AppShell.css";
 
-export type View = "sandboxes" | "templates" | "settings";
+export type View = "sandboxes" | "templates" | "mcp" | "settings";
 
 const navigation: {
   id: View;
@@ -15,12 +15,14 @@ const navigation: {
 }[] = [
   { id: "sandboxes", icon: "box", label: "Sandboxes" },
   { id: "templates", icon: "template", label: "Templates" },
+  { id: "mcp", icon: "code", label: "MCP servers" },
   { id: "settings", icon: "settings", label: "Settings" },
 ];
 
 const titles: Record<View | "create" | "edit-template", string> = {
   sandboxes: "Your sandboxes",
   templates: "Templates",
+  mcp: "MCP servers",
   settings: "Settings",
   create: "Create a sandbox",
   "edit-template": "Edit template",

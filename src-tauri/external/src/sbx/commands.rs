@@ -83,6 +83,100 @@ pub fn secret_list() -> CommandLine {
     CommandLine::new(["secret", "ls", "--json"])
 }
 
+pub fn mcp_list() -> CommandLine {
+    CommandLine::new(["mcp", "ls", "--json"])
+}
+
+/// Register a remote endpoint or, with `local`, a registry/manifest that
+/// resolves to a locally run server. `--skip-auth` and `--client-id` only
+/// apply to remote endpoints.
+pub fn mcp_add_url(
+    name: &str,
+    url: &str,
+    local: bool,
+    skip_auth: bool,
+    client_id: Option<&str>,
+) -> CommandLine {
+    let mut args = vec!["mcp", "add", name, "--url", url];
+    if local {
+        args.push("--local");
+    }
+    if skip_auth {
+        args.push("--skip-auth");
+    }
+    if let Some(client_id) = client_id {
+        args.extend(["--client-id", client_id]);
+    }
+    CommandLine::new(args)
+}
+
+/// Register a local stdio command. `--args` takes one CSV-encoded value even
+/// when the command has several arguments; passing them as separate argv
+/// elements would make pflag treat all but the first as top-level flags.
+pub fn mcp_add_command(
+    name: &str,
+    command: &str,
+    args: &[String],
+    dir: Option<&str>,
+) -> CommandLine {
+    let mut command_line = vec!["mcp", "add", name, "--command", command];
+    let encoded;
+    if !args.is_empty() {
+        encoded = csv_args(args);
+        command_line.push("--args");
+        command_line.push(&encoded);
+    }
+    if let Some(dir) = dir {
+        command_line.extend(["--dir", dir]);
+    }
+    CommandLine::new(command_line)
+}
+
+pub fn mcp_remove(name: &str) -> CommandLine {
+    CommandLine::new(["mcp", "rm", "--force", name])
+}
+
+pub fn mcp_auth(name: &str) -> CommandLine {
+    CommandLine::new(["mcp", "auth", name])
+}
+
+pub fn mcp_load(name: &str, sandbox: &str) -> CommandLine {
+    CommandLine::new(["mcp", "load", name, "--sandbox", sandbox])
+}
+
+pub fn mcp_unload(name: &str, sandbox: &str) -> CommandLine {
+    CommandLine::new(["mcp", "unload", name, "--sandbox", sandbox])
+}
+
+/// Encode argv for `--args`, whose pflag `strings` value is parsed as one CSV
+/// record. Quotes, commas, and line breaks inside an argument would otherwise
+/// split it into several arguments.
+fn csv_args(args: &[String]) -> String {
+    let mut encoded = String::new();
+    for (index, arg) in args.iter().enumerate() {
+        if index > 0 {
+            encoded.push(',');
+        }
+        let quote = arg.contains([',', '"', '\n', '\r'])
+            || arg.starts_with(' ')
+            || arg.starts_with('\t')
+            || arg == "\\.";
+        if !quote {
+            encoded.push_str(arg);
+            continue;
+        }
+        encoded.push('"');
+        for character in arg.chars() {
+            if character == '"' {
+                encoded.push('"');
+            }
+            encoded.push(character);
+        }
+        encoded.push('"');
+    }
+    encoded
+}
+
 pub fn secret_set(name: &str, sandbox: Option<&str>) -> CommandLine {
     secret_mutation("set", name, sandbox)
 }
@@ -127,6 +221,157 @@ mod tests {
         assert_eq!(args(diagnose()), ["diagnose", "--format", "json"]);
         assert_eq!(args(settings_list()), ["settings", "ls", "--json"]);
         assert_eq!(args(secret_list()), ["secret", "ls", "--json"]);
+        assert_eq!(args(mcp_list()), ["mcp", "ls", "--json"]);
+    }
+
+    #[test]
+    fn mcp_url_registration_targets_the_requested_transport() {
+        assert_eq!(
+            args(mcp_add_url(
+                "notion",
+                "https://mcp.notion.com/mcp",
+                false,
+                false,
+                None
+            )),
+            [
+                "mcp",
+                "add",
+                "notion",
+                "--url",
+                "https://mcp.notion.com/mcp"
+            ]
+        );
+        assert_eq!(
+            args(mcp_add_url(
+                "registry",
+                "https://registry.example/server.json",
+                true,
+                false,
+                None
+            )),
+            [
+                "mcp",
+                "add",
+                "registry",
+                "--url",
+                "https://registry.example/server.json",
+                "--local"
+            ]
+        );
+        assert_eq!(
+            args(mcp_add_url(
+                "slack",
+                "https://mcp.example/mcp",
+                false,
+                true,
+                Some("client-123")
+            )),
+            [
+                "mcp",
+                "add",
+                "slack",
+                "--url",
+                "https://mcp.example/mcp",
+                "--skip-auth",
+                "--client-id",
+                "client-123"
+            ]
+        );
+    }
+
+    #[test]
+    fn mcp_command_registration_keeps_arguments_in_one_csv_value() {
+        assert_eq!(
+            args(mcp_add_command(
+                "github",
+                "npx",
+                &["@modelcontextprotocol/server-github".to_string()],
+                None
+            )),
+            [
+                "mcp",
+                "add",
+                "github",
+                "--command",
+                "npx",
+                "--args",
+                "@modelcontextprotocol/server-github"
+            ]
+        );
+        assert_eq!(
+            args(mcp_add_command(
+                "postgres",
+                "docker",
+                &[
+                    "run".to_string(),
+                    "-i".to_string(),
+                    "--rm".to_string(),
+                    "mcp/postgres".to_string()
+                ],
+                Some("/srv/data")
+            )),
+            [
+                "mcp",
+                "add",
+                "postgres",
+                "--command",
+                "docker",
+                "--args",
+                "run,-i,--rm,mcp/postgres",
+                "--dir",
+                "/srv/data"
+            ]
+        );
+    }
+
+    #[test]
+    fn mcp_args_csv_escapes_values_that_would_split_the_record() {
+        assert_eq!(csv_args(&[]), "");
+        assert_eq!(
+            csv_args(&["plain".to_string(), "two words".to_string()]),
+            "plain,two words"
+        );
+        assert_eq!(csv_args(&["a,b".to_string()]), "\"a,b\"");
+        assert_eq!(
+            csv_args(&["he said \"hi\"".to_string(), "next".to_string()]),
+            "\"he said \"\"hi\"\"\",next"
+        );
+        assert_eq!(csv_args(&["line\nbreak".to_string()]), "\"line\nbreak\"");
+        assert_eq!(csv_args(&["".to_string(), "x".to_string()]), ",x");
+    }
+
+    #[test]
+    fn mcp_args_csv_preserves_a_quoted_shell_wrapper_as_one_argument() {
+        let wrapper = r#"exec "$1" --sandy-mcp "$2""#;
+        let encoded = csv_args(&[
+            "-c".to_string(),
+            wrapper.to_string(),
+            "sandy-mcp".to_string(),
+            "/opt/Sandy".to_string(),
+            "credential-id".to_string(),
+        ]);
+        assert_eq!(
+            encoded,
+            "-c,\"exec \"\"$1\"\" --sandy-mcp \"\"$2\"\"\",sandy-mcp,/opt/Sandy,credential-id"
+        );
+    }
+
+    #[test]
+    fn mcp_sandbox_commands_identify_name_and_sandbox() {
+        assert_eq!(
+            args(mcp_remove("notion")),
+            ["mcp", "rm", "--force", "notion"]
+        );
+        assert_eq!(args(mcp_auth("notion")), ["mcp", "auth", "notion"]);
+        assert_eq!(
+            args(mcp_load("notion", "box")),
+            ["mcp", "load", "notion", "--sandbox", "box"]
+        );
+        assert_eq!(
+            args(mcp_unload("notion", "box")),
+            ["mcp", "unload", "notion", "--sandbox", "box"]
+        );
     }
 
     #[test]

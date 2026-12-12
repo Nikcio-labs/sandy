@@ -60,6 +60,12 @@
     "allow-read-template-details",
     "allow-update-template",
     "allow-delete-template",
-    "allow-launch-template"
+    "allow-launch-template",
+    "allow-mcp-servers",
+    "allow-add-mcp-server",
+    "allow-remove-mcp-server",
+    "allow-authorize-mcp-server",
+    "allow-load-mcp-server",
+    "allow-unload-mcp-server"
   ]
 }

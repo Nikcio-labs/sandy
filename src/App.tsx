@@ -4,6 +4,7 @@ import type { View } from "./app/AppShell";
 import BootSplash from "./common/components/BootSplash";
 import { CreateDialog } from "./features/create";
 import { SandboxesPage } from "./features/dashboard";
+import { McpServersPage } from "./features/mcp";
 import { SettingsPage } from "./features/settings";
 import { useSetup, ClipboardPasteTip, isSetupComplete } from "./features/setup";
 import { TemplatesPage } from "./features/templates";
@@ -82,6 +83,7 @@ export default function App() {
                 onLaunched={showLaunchedSandbox}
               />
             )}
+            {view === "mcp" && <McpServersPage />}
             <div hidden={view !== "settings"} className="pagehost">
               <SettingsPage
                 status={status}
