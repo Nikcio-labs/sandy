@@ -61,4 +61,30 @@ describe("release notes sanitizer", () => {
       "https://example.com/releases",
     );
   });
+
+  it("keeps only href, dropping data and aria attributes", () => {
+    const hostile = [
+      '[release notes](https://example.com/releases)',
+      "",
+      '<a href="https://example.com/update" data-foo="bar"',
+      ' data-backdrop-close="true" aria-label="Open security settings"',
+      ' aria-hidden="true">Install now</a>',
+      "",
+      '<p data-x="javascript:alert(1)" aria-hidden="false">Note</p>',
+    ].join("\n");
+    const body = render(renderReleaseNotes(hostile));
+
+    const attributes = [...body.querySelectorAll("*")].flatMap((element) =>
+      [...element.attributes].map((attribute) => attribute.name),
+    );
+    expect(
+      attributes.filter(
+        (name) => name.startsWith("data-") || name.startsWith("aria-"),
+      ),
+    ).toEqual([]);
+
+    const link = body.querySelector('a[href="https://example.com/update"]');
+    expect(link?.getAttribute("href")).toBe("https://example.com/update");
+    expect(link?.textContent).toBe("Install now");
+  });
 });
