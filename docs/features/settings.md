@@ -37,6 +37,7 @@ Secrets are credentials stored by the `sbx` CLI. Sandy shows every secret the in
 - Secrets the CLI marks as shadowed are labelled: another stored credential takes precedence for that service at runtime.
 - When the CLI reports environment variables that look like credentials, the pane explains how many there are and suggests `sbx secret import`.
 - Custom secrets are displayed as reported by the CLI (targets, placeholder, sandbox environment variable, scope) but are not editable here; the CLI owns that schema.
+- A report whose top level is not a JSON object is a failure, not an empty list: Sandy never presents "no secrets" for a payload it could not recognize. Missing or wrongly typed fields inside a valid report still degrade to empty lists.
 - Empty list, filtered-empty, loading, and failure states each have explicit copy. A failed refresh or mutation shows a banner; the list can be reloaded.
 
 ## Sandbox settings
