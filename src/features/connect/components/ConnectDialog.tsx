@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConnectionInfo, SandboxInfo } from "../../../domain/sandbox";
 import { connectionInfo } from "../../../domain/sandbox";
 import { stateKind } from "../../../common/lib/sandboxState";
+import { displayText } from "../../../common/lib/displayText";
 import Icon from "../../../common/components/Icon";
 import { copyText } from "../../../common/lib/clipboard";
 import {
@@ -81,7 +82,7 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
       );
       setFeedback({
         kind: "success",
-        text: `Opened your computer’s terminal for ${sandbox.name}.`,
+        text: `Opened your computer’s terminal for ${displayText(sandbox.name)}.`,
       });
     } catch (failure) {
       setFeedback({
@@ -139,7 +140,7 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
         <Icon name="close" />
       </button>
       <div className="connect-body">
-        <h2 id="connect-title">Open {sandbox.name}</h2>
+        <h2 id="connect-title">Open {displayText(sandbox.name)}</h2>
         <p id="connect-description">Use your native terminal or connect your editor over SSH.</p>
 
         <ConnectionMethods

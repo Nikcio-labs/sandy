@@ -5,6 +5,7 @@ The dashboard is the home page: every local Docker Sandbox the CLI knows about, 
 ## The list
 
 - Rows show the sandbox name, agent, workspace, and a state pill. A sandbox with no host workspace is labelled "No host workspace" and is mountless.
+- Sandbox names come from the CLI, so Unicode format controls in them are shown as visible `[U+202E]` escapes instead of being applied. The raw name is still what identifies the row and what actions and removal send to the CLI, so a hostile name cannot make one sandbox look like another.
 - The header summarises how many sandboxes are running, stopped, and inactive. The rail's Sandboxes badge shows the same total.
 - Search matches name, agent, and workspace. No matches offers **Clear search**; an empty list offers **Create sandbox**.
 - The dashboard refreshes on mount, every five seconds, on window focus, after lifecycle actions, and on request. Overlapping reads share a request. If an action finishes during a poll, a fresh read follows it. Results from a previous mount are discarded.
@@ -52,5 +53,5 @@ When the setup status is known and either the CLI is not installed or the user i
 ## Testing notes
 
 - The accessibility suite scans the dashboard with fixtures, with a sandbox-list error, and at the narrow phone-width layout.
-- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, and a pending launch selection.
+- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, a bidi-override name rendered as a visible escape while the raw name still drives selection, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, and a pending launch selection.
 - Rust lifecycle tests cover refusing to start a sandbox that does not exist, restart ordering, failure messages, and rejecting unsafe names before they reach the CLI. Run `cargo test --all-targets` from `src-tauri`.

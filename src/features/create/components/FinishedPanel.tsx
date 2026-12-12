@@ -1,6 +1,7 @@
 import type { LaunchProgress, SavedTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { LaunchConsole } from "../../../common/components/LaunchConsole";
+import { displayText } from "../../../common/lib/displayText";
 
 export function FinishedPanel({
   saved,
@@ -44,24 +45,24 @@ export function FinishedPanel({
         {busy
           ? "Launching your sandbox…"
           : launched
-            ? `${saved.name} is ready in your sandboxes.`
+            ? `${displayText(saved.name)} is ready in your sandboxes.`
             : edited
-              ? `${saved.name} was saved over its existing file. You can launch it now, or reuse it from Templates later.`
+              ? `${displayText(saved.name)} was saved over its existing file. You can launch it now, or reuse it from Templates later.`
               : "You can launch this template now, or reuse it from Templates later."}
       </p>
       <dl className="details catalog-review-grid">
         <dt>Name</dt>
-        <dd>{saved.name}</dd>
+        <dd>{displayText(saved.name)}</dd>
         <dt>File</dt>
         <dd>
-          <code>{saved.path}</code>
+          <code>{displayText(saved.path)}</code>
         </dd>
         <dt>Agent</dt>
-        <dd>{saved.agent}</dd>
+        <dd>{displayText(saved.agent)}</dd>
         <dt>Kit format</dt>
         <dd>v{saved.kitVersion}</dd>
         <dt>Workspace</dt>
-        <dd>{saved.workspace || "None (mountless, isolated)"}</dd>
+        <dd>{saved.workspace ? displayText(saved.workspace) : "None (mountless, isolated)"}</dd>
       </dl>
       {attempted && (
         <LaunchConsole

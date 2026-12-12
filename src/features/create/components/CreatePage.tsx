@@ -286,6 +286,7 @@ export default function CreatePage({
                       onBack={() => moveTo(0)}
                       onContinue={() => moveTo(2)}
                       onReviewSources={() => moveTo(0)}
+                      providerLabel={providerLabel}
                     />
                   )}
                   {step === 2 && agent && (

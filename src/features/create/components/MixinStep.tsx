@@ -4,6 +4,7 @@ import type { KitArguments, KitOption } from "../kit";
 import { sameMixin } from "../kit";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
+import { displayText } from "../../../common/lib/displayText";
 import { KitDetails } from "./KitDetails";
 import { KitInputs } from "./KitInputs";
 import { MixinVersionPicker, mixinVersionLabel } from "./MixinVersionPicker";
@@ -95,8 +96,8 @@ export function MixinStep({
         <div>
           <h2>Add optional tools</h2>
           <p className="help intro">
-            Mixins are optional add-ons for {agent.name}. Choose any that help your project, or
-            continue without them.
+            Mixins are optional add-ons for {displayText(agent.name)}. Choose any that help your
+            project, or continue without them.
           </p>
         </div>
         <span className="badge pill">{mixins.length} selected</span>
@@ -111,15 +112,15 @@ export function MixinStep({
                 <li key={kit.id}>
                   <div className="mixin-selected-card">
                     <div className="mixin-selected-head">
-                      <strong>{kit.name}</strong>
-                      <span className="mixin-current" title={kit.source}>
-                        Current version: {version}
+                      <strong>{displayText(kit.name)}</strong>
+                      <span className="mixin-current" title={displayText(kit.source)}>
+                        Current version: {displayText(version)}
                       </span>
                       <button
                         type="button"
                         className="textbtn"
                         onClick={() => onRemoveMixin(kit)}
-                        aria-label={`Remove ${kit.name}`}
+                        aria-label={`Remove ${displayText(kit.name)}`}
                       >
                         Remove
                       </button>
@@ -184,7 +185,7 @@ export function MixinStep({
           <p>
             {compatible.length
               ? "No optional tools match these filters."
-              : `No optional tools are available for ${agent.name}. You can continue without them.`}
+              : `No optional tools are available for ${displayText(agent.name)}. You can continue without them.`}
           </p>
           {(search || (showProviderFilter && providerFilter)) && (
             <button

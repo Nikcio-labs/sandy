@@ -10,6 +10,7 @@ import { LaunchConsole } from "../../../common/components/LaunchConsole";
 import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import { actionErrorMessage } from "../../../common/lib/actionTimeout";
+import { displayText } from "../../../common/lib/displayText";
 
 export function LaunchDialog({
   template,
@@ -129,8 +130,8 @@ export function LaunchDialog({
     const sandbox = name.trim();
     onLaunched(
       resumed
-        ? `${sandbox} resumed from ${template.name}.`
-        : `${sandbox} launched from ${template.name}.`,
+        ? `${sandbox} resumed from ${displayText(template.name)}.`
+        : `${sandbox} launched from ${displayText(template.name)}.`,
       sandbox,
     );
     dialog.current?.close();
@@ -153,7 +154,7 @@ export function LaunchDialog({
     >
       <form onSubmit={(event) => void launch(event)} aria-busy={busy !== null}>
         <div className="sectionhead">
-          <h2 id={`${id}-launch-title`}>Launch {template.name}</h2>
+          <h2 id={`${id}-launch-title`}>Launch {displayText(template.name)}</h2>
           <button
             type="button"
             className="iconbtn"
@@ -176,7 +177,7 @@ export function LaunchDialog({
         )}
         {resume && !launched && (
           <div className="banner" role="status">
-            <strong>Resume {name.trim()}</strong>
+            <strong>Resume {displayText(name.trim())}</strong>
             <p>
               This name already exists. Its agent, kits, and workspace are kept; the template is not
               applied again.
@@ -185,7 +186,9 @@ export function LaunchDialog({
         )}
         {launched && (
           <div className="banner" role="status">
-            <strong>{resumed ? `Resumed ${name.trim()}` : `Launched ${name.trim()}`}</strong>
+            <strong>
+              {resumed ? `Resumed ${displayText(name.trim())}` : `Launched ${displayText(name.trim())}`}
+            </strong>
             <p>
               {resumed
                 ? "The existing sandbox is running again."

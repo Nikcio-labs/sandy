@@ -1,6 +1,7 @@
 import type { SavedTemplate } from "../../../domain/templates";
 import { Pane } from "../../../common/components/Pane";
 import Icon from "../../../common/components/Icon";
+import { displayText } from "../../../common/lib/displayText";
 import "./TemplateInspector.css";
 
 /**
@@ -27,7 +28,7 @@ export function TemplateInspector({
 }) {
   return (
     <Pane
-      label={template.name}
+      label={displayText(template.name)}
       onBack={onBack}
       actions={
         <>
@@ -51,18 +52,21 @@ export function TemplateInspector({
     >
       <div className="templatepanebody">
         <div className="actions">
-          <span className="badge">{template.agent}</span>
+          <span className="badge">{displayText(template.agent)}</span>
           <span className="badge violet">Kit v{template.kitVersion}</span>
         </div>
         <dl className="details">
           <dt>Workspace</dt>
-          <dd>{template.workspace || "None (mountless)"}</dd>
+          <dd>{template.workspace ? displayText(template.workspace) : "None (mountless)"}</dd>
           <dt>Template file</dt>
           <dd>
-            <code>{template.path}</code>
+            <code>{displayText(template.path)}</code>
           </dd>
         </dl>
-        <pre className="templatepane-yaml" aria-label={`Saved YAML for ${template.name}`}>
+        <pre
+          className="templatepane-yaml"
+          aria-label={`Saved YAML for ${displayText(template.name)}`}
+        >
           <code>{template.content}</code>
         </pre>
         <button type="button" className="textbtn" onClick={onCopyYaml}>

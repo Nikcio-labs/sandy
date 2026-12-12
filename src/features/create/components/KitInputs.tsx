@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { KitArguments, KitOption } from "../kit";
 import { argumentValue } from "../kit";
+import { displayText } from "../../../common/lib/displayText";
 
 export function KitInputs({
   kits,
@@ -21,7 +22,7 @@ export function KitInputs({
       <h3>Tool settings</h3>
       {configurable.map((kit, kitIndex) => (
         <fieldset className="fieldset" key={kit.id} disabled={disabled}>
-          <legend className="legend">{kit.name}</legend>
+          <legend className="legend">{displayText(kit.name)}</legend>
           <div className="fields">
             {kit.arguments.map((argument, argumentIndex) => {
               const inputId = `${id}-${kitIndex}-${argumentIndex}`;
@@ -29,7 +30,7 @@ export function KitInputs({
               return (
                 <label className="field" key={argument.name} htmlFor={inputId}>
                   <span>
-                    {argument.name}{" "}
+                    {displayText(argument.name)}{" "}
                     {argument.required ? (
                       <span className="catalog-required">(required)</span>
                     ) : (
@@ -59,7 +60,7 @@ export function KitInputs({
                       )}
                       {argument.choices.map((choice) => (
                         <option key={choice} value={choice}>
-                          {choice || "Empty value"}
+                          {choice ? displayText(choice) : "Empty value"}
                         </option>
                       ))}
                     </select>
@@ -75,12 +76,15 @@ export function KitInputs({
                     />
                   )}
                   <span className="help" id={`${inputId}-help`}>
-                    {argument.description}
+                    {displayText(argument.description)}
                     {argument.default !== null && (
                       <>
                         {" "}
                         Default:{" "}
-                        <code>{argument.default === "" ? "(empty)" : argument.default}</code>.
+                        <code>
+                          {argument.default === "" ? "(empty)" : displayText(argument.default)}
+                        </code>
+                        .
                       </>
                     )}
                   </span>

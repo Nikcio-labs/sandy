@@ -4,6 +4,7 @@ import { deleteTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import { displayText } from "../../../common/lib/displayText";
 import {
   ACTION_TIMEOUT_MS,
   actionErrorMessage,
@@ -47,7 +48,7 @@ export function DeleteTemplateDialog({
     try {
       await withActionTimeout(
         ACTION_TIMEOUT_MS,
-        `Deleting ${template.name} did not finish. Try again.`,
+        `Deleting ${displayText(template.name)} did not finish. Try again.`,
         () => deleteTemplate(template.id),
       );
       if (!mounted.current) return;
@@ -78,7 +79,7 @@ export function DeleteTemplateDialog({
     >
       <div aria-busy={busy}>
         <div className="sectionhead">
-          <h2 id={`${id}-delete-title`}>Delete {template.name}?</h2>
+          <h2 id={`${id}-delete-title`}>Delete {displayText(template.name)}?</h2>
           <button
             type="button"
             className="iconbtn"
@@ -90,8 +91,8 @@ export function DeleteTemplateDialog({
           </button>
         </div>
         <p className="help intro" id={`${id}-delete-description`}>
-          This permanently removes the saved template file <code>{template.path}</code>. Sandboxes
-          already created from it keep working.
+          This permanently removes the saved template file <code>{displayText(template.path)}</code>.
+          Sandboxes already created from it keep working.
         </p>
         {deleteError && (
           <ErrorBanner title="Couldn’t delete this template.">

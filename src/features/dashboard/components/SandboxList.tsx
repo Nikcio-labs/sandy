@@ -5,6 +5,7 @@ import { StatePill } from "../../../common/components/StatePill";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { SearchField } from "../../../common/components/SearchField";
 import { stateKind } from "../../../common/lib/sandboxState";
+import { displayText } from "../../../common/lib/displayText";
 import type { PendingAction } from "../sandboxActions";
 import "./SandboxList.css";
 
@@ -129,11 +130,11 @@ export function SandboxList({
                 >
                   <Avatar name={sandbox.name} />
                   <span className="rowinfo">
-                    <span className="rowname">{sandbox.name}</span>
+                    <span className="rowname">{displayText(sandbox.name)}</span>
                     <span className="rowmeta">
-                      {sandbox.agent && <span className="agent">{sandbox.agent}</span>}
+                      {sandbox.agent && <span className="agent">{displayText(sandbox.agent)}</span>}
                       {sandbox.agent && <span aria-hidden="true">·</span>}{" "}
-                      {sandbox.workspace || "No host workspace"}
+                      {sandbox.workspace ? displayText(sandbox.workspace) : "No host workspace"}
                     </span>
                   </span>
                   <StatePill state={sandbox.state} />
@@ -144,8 +145,8 @@ export function SandboxList({
                     disabled={busy || !installed}
                     aria-label={
                       starting
-                        ? `Starting ${sandbox.name}`
-                        : `${running ? "Open" : "Start"} ${sandbox.name}`
+                        ? `Starting ${displayText(sandbox.name)}`
+                        : `${running ? "Open" : "Start"} ${displayText(sandbox.name)}`
                     }
                     onClick={() => onOpen(sandbox)}
                   >

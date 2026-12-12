@@ -8,6 +8,7 @@ import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
 import { ToastHost, type ToastNotice } from "../../../common/components/Toast";
 import { SearchField } from "../../../common/components/SearchField";
 import { copyText } from "../../../common/lib/clipboard";
+import { displayText } from "../../../common/lib/displayText";
 import { LaunchDialog } from "./LaunchDialog";
 import { DeleteTemplateDialog } from "./DeleteTemplateDialog";
 import { TemplateInspector } from "./TemplateInspector";
@@ -238,10 +239,10 @@ export default function TemplatesPage({
                     >
                       <Icon name="template" size={20} />
                       <span>
-                        <strong>{template.name}</strong>
+                        <strong>{displayText(template.name)}</strong>
                         <small>
-                          {template.agent} · Kit v{template.kitVersion} ·{" "}
-                          {template.workspace || "mountless"}
+                          {displayText(template.agent)} · Kit v{template.kitVersion} ·{" "}
+                          {template.workspace ? displayText(template.workspace) : "mountless"}
                         </small>
                       </span>
                       <Icon name="chevron-right" size={16} />

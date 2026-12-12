@@ -4,6 +4,7 @@ import type { KitOption } from "../kit";
 import { previewTemplate } from "../kit";
 import type { SaveTemplateRequest } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
+import { displayText } from "../../../common/lib/displayText";
 
 export function ReviewStep({
   agent,
@@ -148,12 +149,16 @@ export function ReviewStep({
             <dt>Name</dt>
             <dd>{name.trim() || "Not set"}</dd>
             <dt>Agent or workload</dt>
-            <dd>{agent.name}</dd>
+            <dd>{displayText(agent.name)}</dd>
             <dt>Add-ons</dt>
             <dd>
               {mixins.length
                 ? mixins
-                    .map((kit) => [kit.name, kit.reference].filter(Boolean).join(" "))
+                    .map((kit) =>
+                      [displayText(kit.name), kit.reference && displayText(kit.reference)]
+                        .filter(Boolean)
+                        .join(" "),
+                    )
                     .join(", ")
                 : "None"}
             </dd>
@@ -173,7 +178,7 @@ export function ReviewStep({
             <ul className="catalog-reference-list">
               {selectedKits.map((kit) => (
                 <li key={kit.id}>
-                  <strong>{kit.name}</strong>
+                  <strong>{displayText(kit.name)}</strong>
                   <code>{kit.source}</code>
                 </li>
               ))}

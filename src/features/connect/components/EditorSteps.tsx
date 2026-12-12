@@ -1,5 +1,6 @@
 import type { ConnectionInfo } from "../../../domain/sandbox";
 import type { Method } from "./ConnectionMethods";
+import { displayText } from "../../../common/lib/displayText";
 
 export function EditorSteps({
   method,
@@ -20,7 +21,7 @@ export function EditorSteps({
           Go to <strong>Settings → Server → Add SSH Server</strong>.
         </li>
         <li>
-          Enter <code>{info?.host ?? `${sandboxName}.sbx`}</code>.
+          Enter <code>{displayText(info?.host ?? `${sandboxName}.sbx`)}</code>.
         </li>
         <li>Save the server and select it to connect to the sandbox.</li>
       </ol>
@@ -36,7 +37,7 @@ export function EditorSteps({
       </li>
       <li>
         Choose <strong>Connect to Host…</strong> and enter{" "}
-        <code>{info?.host ?? `${sandboxName}.sbx`}</code>.
+        <code>{displayText(info?.host ?? `${sandboxName}.sbx`)}</code>.
       </li>
       <li>
         Connect, then use <strong>Open Folder</strong> to choose your project inside the sandbox.

@@ -3,6 +3,7 @@ import type { SandboxInfo } from "../../../domain/sandbox";
 import { listSandboxes } from "../../../domain/sandbox";
 import { SandboxActions } from "../sandboxActions";
 import type { ActionSource, PendingAction, SandboxAction } from "../sandboxActions";
+import { displayText } from "../../../common/lib/displayText";
 
 const successLabels: Record<SandboxAction, string> = {
   start: "Started",
@@ -94,7 +95,7 @@ export function useSandboxDashboard({
 
   const runAction = async (name: string, action: SandboxAction, source?: ActionSource) => {
     if (busySandboxes.current.has(name)) {
-      throw new Error(`An action is already in progress for ${name}.`);
+      throw new Error(`An action is already in progress for ${displayText(name)}.`);
     }
     const actionGeneration = generation.current;
     busySandboxes.current.add(name);
@@ -103,13 +104,13 @@ export function useSandboxDashboard({
     try {
       await SandboxActions[action](name);
       if (actionGeneration === generation.current) {
-        setNotice({ kind: "success", text: `${successLabels[action]} ${name}.` });
+        setNotice({ kind: "success", text: `${successLabels[action]} ${displayText(name)}.` });
       }
     } catch (failure) {
       if (actionGeneration === generation.current) {
         setNotice({
           kind: "error",
-          text: `Couldn’t ${action === "terminal" ? "open a terminal for" : action} ${name}: ${String(failure)}`,
+          text: `Couldn’t ${action === "terminal" ? "open a terminal for" : action} ${displayText(name)}: ${String(failure)}`,
         });
       }
       throw failure;

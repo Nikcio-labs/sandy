@@ -4,6 +4,7 @@ import { removeSandbox } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import { displayText } from "../../../common/lib/displayText";
 import {
   ACTION_TIMEOUT_MS,
   actionErrorMessage,
@@ -47,7 +48,7 @@ export function RemoveSandboxDialog({
     try {
       await withActionTimeout(
         ACTION_TIMEOUT_MS,
-        `Removing ${sandbox.name} did not finish. The sandbox CLI may be stuck; try again.`,
+        `Removing ${displayText(sandbox.name)} did not finish. The sandbox CLI may be stuck; try again.`,
         () => removeSandbox(sandbox.name),
       );
       if (!mounted.current) return;
@@ -78,7 +79,7 @@ export function RemoveSandboxDialog({
     >
       <div aria-busy={busy}>
         <div className="sectionhead">
-          <h2 id={`${id}-remove-title`}>Remove {sandbox.name}?</h2>
+          <h2 id={`${id}-remove-title`}>Remove {displayText(sandbox.name)}?</h2>
           <button
             type="button"
             className="iconbtn"
@@ -90,9 +91,9 @@ export function RemoveSandboxDialog({
           </button>
         </div>
         <p className="help intro" id={`${id}-remove-description`}>
-          This permanently deletes the sandbox {sandbox.name} and its internal files. A folder
-          shared with your computer keeps its files, and persistent kit volumes are kept until you
-          remove them separately.
+          This permanently deletes the sandbox {displayText(sandbox.name)} and its internal files. A
+          folder shared with your computer keeps its files, and persistent kit volumes are kept
+          until you remove them separately.
         </p>
         {removeError && (
           <ErrorBanner title="Couldn’t remove this sandbox.">

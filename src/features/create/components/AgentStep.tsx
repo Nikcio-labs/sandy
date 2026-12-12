@@ -4,6 +4,7 @@ import Icon from "../../../common/components/Icon";
 import InfoTip from "../../../common/components/InfoTip";
 import { SearchField } from "../../../common/components/SearchField";
 import { isRecommendedAgent } from "../kit";
+import { displayText } from "../../../common/lib/displayText";
 
 const SHELL_RECOMMENDATION =
   "Shell is recommended because it gives you the most freedom to choose the exact tools for your environment.";
@@ -17,6 +18,7 @@ export function AgentStep({
   onBack,
   onContinue,
   onReviewSources,
+  providerLabel,
 }: {
   agents: KitOption[];
   agent: KitOption | null;
@@ -26,6 +28,8 @@ export function AgentStep({
   onBack: () => void;
   onContinue: () => void;
   onReviewSources: () => void;
+  /** Provider attribution keeps two providers' otherwise identical kits distinct. */
+  providerLabel: (providerId: string) => string;
 }) {
   const id = useId();
   return (
@@ -58,15 +62,16 @@ export function AgentStep({
                 />
                 <span className="option-body">
                   <span className="option-title">
-                    <strong>{kit.name}</strong>
+                    <strong>{displayText(kit.name)}</strong>
                     {isRecommendedAgent(kit) && <span className="badge green">Recommended</span>}
                     <span className="badge violet">
                       {kit.kind === "workload" ? "Workload" : "Agent"}
-                      {kit.reference && ` · ${kit.reference}`}
+                      {kit.reference && ` · ${displayText(kit.reference)}`}
                     </span>
+                    <span className="badge">{displayText(providerLabel(kit.providerId))}</span>
                   </span>
                   <span className="help intro">
-                    {kit.description || "No description provided."}
+                    {kit.description ? displayText(kit.description) : "No description provided."}
                   </span>
                 </span>
                 {isRecommendedAgent(kit) && (

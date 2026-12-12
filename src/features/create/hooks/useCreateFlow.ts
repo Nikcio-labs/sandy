@@ -183,9 +183,10 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
           .includes(agentSearch.trim().toLowerCase()),
     ),
   );
-  const providerLabel = (providerId: string) =>
-    providers?.find((provider) => provider.id === providerId)?.label ??
-    (providerId === "builtin" ? "Built-in agents" : providerId);
+  const providerLabel = (providerId: string) => {
+    const label = providers?.find((provider) => provider.id === providerId)?.label.trim();
+    return label || (providerId === "builtin" ? "Built-in agents" : providerId);
+  };
   const inputValid = argumentsAreValid(selectedKits, values);
   const request: SaveTemplateRequest | null = agent
     ? {

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { LaunchProgress } from "../../domain/templates";
+import { displayText } from "../lib/displayText";
 import "./LaunchConsole.css";
 
 const phaseLabels: Record<Exclude<LaunchProgress["kind"], "output">, string> = {
@@ -48,7 +49,7 @@ export function LaunchConsole({
         </p>
       )}
       <pre className="console" role="log" aria-label={label}>
-        {lines.length ? lines.join("\n") : emptyText}
+        {lines.length ? lines.map(displayText).join("\n") : emptyText}
         {lines.length > 0 && <span ref={end} aria-hidden="true" />}
       </pre>
     </div>

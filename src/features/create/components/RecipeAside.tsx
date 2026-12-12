@@ -1,5 +1,6 @@
 import type { KitOption } from "../kit";
 import Icon from "../../../common/components/Icon";
+import { displayText } from "../../../common/lib/displayText";
 
 /**
  * The wizard's running summary: the environment being assembled, updated
@@ -23,7 +24,7 @@ export function RecipeAside({
       </div>
       <h3>Your environment</h3>
       <p>
-        <strong>{agent ? agent.name : "No agent chosen yet"}</strong>
+        <strong>{agent ? displayText(agent.name) : "No agent chosen yet"}</strong>
       </p>
       <p>
         {agent
@@ -34,7 +35,7 @@ export function RecipeAside({
       </p>
       {mixins.map((kit) => (
         <p key={kit.id}>
-          <Icon name="plus" size={12} /> {kit.name}
+          <Icon name="plus" size={12} /> {displayText(kit.name)}
         </p>
       ))}
       <p>{mountless ? "No project folder" : workspace.trim() || "Project folder not chosen yet"}</p>

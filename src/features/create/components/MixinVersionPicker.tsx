@@ -4,6 +4,7 @@ import { discoverKits, providerVersions } from "../../../domain/catalog";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import type { KitOption } from "../kit";
 import { isCompatibleMixin, sameMixin } from "../kit";
+import { displayText } from "../../../common/lib/displayText";
 
 type TagState = { values: string[]; loading: boolean; loaded: boolean };
 
@@ -82,8 +83,8 @@ export function MixinVersionPicker({
       }
       const sameMixinOnly = catalog.kits.find((item) => sameMixin(item, kit));
       const reason = sameMixinOnly
-        ? `Release ${tag} of ${kit.name} is not compatible with ${agent.name}.`
-        : `Release ${tag} does not include ${kit.name}.`;
+        ? `Release ${displayText(tag)} of ${displayText(kit.name)} is not compatible with ${displayText(agent.name)}.`
+        : `Release ${displayText(tag)} does not include ${displayText(kit.name)}.`;
       setError(`${reason}${catalog.warnings.length ? ` ${catalog.warnings.join(" ")}` : ""}`);
     } catch (failure) {
       if (mounted.current) setError(String(failure));
@@ -114,7 +115,7 @@ export function MixinVersionPicker({
             disabled={applying}
             onClick={() => onReplace(configuredVersion)}
           >
-            Update to {mixinVersionLabel(configuredVersion)}
+            Update to {displayText(mixinVersionLabel(configuredVersion))}
           </button>
         </div>
       )}
@@ -127,8 +128,9 @@ export function MixinVersionPicker({
         <summary>Change version</summary>
         <div className="mixin-version-body">
           <p className="help">
-            Optional: choose a release from {providerLabel(provider.id)}. Applying it checks that
-            the tool still fits {agent.name}; otherwise the current version stays.
+            Optional: choose a release from {displayText(providerLabel(provider.id))}. Applying it
+            checks that the tool still fits {displayText(agent.name)}; otherwise the current version
+            stays.
           </p>
           {tags.loading && (
             <p className="statusline" role="status">
@@ -162,7 +164,7 @@ export function MixinVersionPicker({
                   >
                     {tags.values.map((value) => (
                       <option key={value} value={value}>
-                        {value}
+                        {displayText(value)}
                       </option>
                     ))}
                   </select>

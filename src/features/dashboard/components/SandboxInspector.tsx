@@ -3,6 +3,7 @@ import Icon from "../../../common/components/Icon";
 import { Avatar } from "../../../common/components/Avatar";
 import { StatePill } from "../../../common/components/StatePill";
 import { stateLabel } from "../../../common/lib/sandboxState";
+import { displayText } from "../../../common/lib/displayText";
 import { SandboxActionLabels } from "../sandboxActions";
 import type { PendingAction, SandboxAction } from "../sandboxActions";
 import "./SandboxInspector.css";
@@ -44,9 +45,11 @@ export function SandboxInspector({
           <Icon name="close" size={16} />
         </button>
         <Avatar name={detail.name} />
-        <h2>{detail.name}</h2>
+        <h2>{displayText(detail.name)}</h2>
         <StatePill state={detail.state} />
-        <p className="help">Local sandbox · {detail.agent || "No agent reported"}</p>
+        <p className="help">
+          Local sandbox · {detail.agent ? displayText(detail.agent) : "No agent reported"}
+        </p>
       </div>
       <div className="insbody" aria-busy={busy}>
         <button className="btn primary" disabled={busy || !installed} onClick={onOpen}>
@@ -91,10 +94,10 @@ export function SandboxInspector({
         </div>
         <dl className="details inspector-details">
           <dt>Agent</dt>
-          <dd>{detail.agent || "Not reported"}</dd>
+          <dd>{detail.agent ? displayText(detail.agent) : "Not reported"}</dd>
           <dt>Workspace</dt>
           <dd>
-            <code>{detail.workspace || "None (mountless)"}</code>
+            <code>{detail.workspace ? displayText(detail.workspace) : "None (mountless)"}</code>
           </dd>
           <dt>CLI state</dt>
           <dd>{stateLabel(detail.state)}</dd>
