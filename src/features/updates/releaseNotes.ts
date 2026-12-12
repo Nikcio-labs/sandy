@@ -41,6 +41,11 @@ export function renderReleaseNotes(notes: string): string {
   return DOMPurify.sanitize(marked.parse(notes, { async: false }), {
     ALLOWED_TAGS,
     ALLOWED_ATTR: ["href"],
+    // ALLOWED_ATTR does not cover these attribute families: DOMPurify admits
+    // any data-* or aria-* attribute, with an unfiltered value, unless the
+    // corresponding flag is disabled.
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
     FORBID_TAGS,
     FORBID_ATTR: ["style"],
   });
