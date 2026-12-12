@@ -473,6 +473,125 @@ fn saved_agent() -> crate::catalog::KitOption {
     kit("claude", "workload", 3, "builtin")
 }
 
+#[cfg(unix)]
+#[test]
+fn update_template_refuses_a_symlinked_file_and_leaves_the_target_untouched() {
+    use std::os::unix::fs::symlink;
+
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    // The saved template file is replaced by a symlink; the update must not
+    // follow it, whether the target is a normal host file or a file the
+    // workspace guard is supposed to protect.
+    let victims = [
+        fixture.base.join("outside.txt"),
+        fixture.workspace.join("inside.txt"),
+    ];
+    for victim in victims {
+        std::fs::write(&victim, "important").unwrap();
+        let _ = std::fs::remove_file(&saved.path);
+        symlink(&victim, &saved.path).unwrap();
+        let update = UpdateTemplateRequest {
+            name: "pwned".into(),
+            workspace: path_string(&fixture.workspace).unwrap(),
+            agent: saved_agent(),
+            mixins: vec![],
+            arguments: BTreeMap::new(),
+        };
+        let error = update_template(&fixture.root, &saved.id, update).unwrap_err();
+        assert!(
+            error.contains("symlink"),
+            "unexpected error for {}: {error}",
+            victim.display()
+        );
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "important");
+        assert!(
+            std::fs::symlink_metadata(&saved.path)
+                .unwrap()
+                .file_type()
+                .is_symlink(),
+            "the template symlink was replaced for {}",
+            victim.display()
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn update_template_rejects_a_template_directory_that_resolves_inside_the_workspace() {
+    use std::os::unix::fs::symlink;
+
+    let fixture = Fixture::new();
+    let victim = fixture.workspace.join("sbxenv.yaml");
+    std::fs::write(&victim, "important").unwrap();
+    // The recorded path names a directory outside the workspace, but that
+    // directory was later replaced by a link into the workspace.
+    let link = fixture.base.join("linked");
+    symlink(&fixture.workspace, &link).unwrap();
+    let recorded = link.join("sbxenv.yaml");
+    write_library(
+        &fixture.root,
+        &[TemplateRecord {
+            id: "linked".into(),
+            path: path_string(&recorded).unwrap(),
+            agent: saved_agent(),
+            mixins: vec![],
+        }],
+    );
+    let update = UpdateTemplateRequest {
+        name: "pwned".into(),
+        workspace: path_string(&fixture.workspace).unwrap(),
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+    };
+    let error = update_template(&fixture.root, "linked", update).unwrap_err();
+    assert!(error.contains("outside"), "unexpected error: {error}");
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "important");
+}
+
+#[cfg(unix)]
+#[test]
+fn update_template_preserves_file_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    std::fs::set_permissions(&saved.path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let update = UpdateTemplateRequest {
+        name: "renamed".into(),
+        workspace: path_string(&fixture.workspace).unwrap(),
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+    };
+    update_template(&fixture.root, &saved.id, update).unwrap();
+    let mode = std::fs::metadata(&saved.path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+}
+
+#[cfg(unix)]
+#[test]
+fn failed_template_write_removes_the_temporary_file() {
+    let fixture = Fixture::new();
+    // Renaming a file over an existing directory fails after the temporary
+    // file has been written, exercising the failure cleanup path.
+    let target = fixture.base.join("existing-directory");
+    std::fs::create_dir(&target).unwrap();
+    let permissions = std::fs::metadata(&fixture.root).unwrap().permissions();
+    let error = super::library::write_template(&target, "content", permissions).unwrap_err();
+    assert!(error.contains("Cannot update"), "unexpected error: {error}");
+    let leftovers: Vec<String> = std::fs::read_dir(&fixture.base)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".tmp"))
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "temporary files left behind: {leftovers:?}"
+    );
+}
+
 #[test]
 fn update_template_validates_like_save_and_keeps_location_on_failure() {
     let fixture = Fixture::new();
