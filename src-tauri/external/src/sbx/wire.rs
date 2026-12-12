@@ -33,6 +33,18 @@ pub struct McpServerEntry {
     pub server_type: Option<String>,
 }
 
+/// `sbx inspect <sandbox> --json` fields used here. The CLI omits empty
+/// optional fields, and reports `-` for MCP information it cannot read.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SandboxSummary {
+    #[serde(default)]
+    pub mcp_gateway: Option<bool>,
+    #[serde(default)]
+    pub mcp_mode: Option<String>,
+    #[serde(default)]
+    pub mcp_servers: Option<Vec<Value>>,
+}
+
 /// `sbx diagnose --format json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct DiagnoseReport {

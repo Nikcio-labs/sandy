@@ -54,7 +54,9 @@ const templateRecord = (id: string, path: string, request: TemplateRequest): Tem
       workspace: request.workspace ?? "",
       mixins: request.mixins,
       arguments: request.arguments,
+      mcpServers: request.mcp_servers,
     }),
+    mcp_servers: [...(request.mcp_servers ?? [])],
   };
   return copy({
     template,
@@ -80,7 +82,7 @@ export function workflowHandlers(
     add(row: SandboxInfoDto): void;
   },
 ): void {
-  mcpHandlers(mock);
+  const mcp = mcpHandlers(mock);
   const templates = new Map<string, TemplateDetailsDto>(
     templatesResponse.map((template) => [template.id, copy(templateDetailsResponse(template))]),
   );
@@ -167,6 +169,11 @@ export function workflowHandlers(
         ? { ...existing, state: "running" }
         : { name, state: "running", agent: saved.template.agent, workspace },
     );
+    // A resume keeps the sandbox's existing gateway attachments. Only a new
+    // sandbox starts with the registrations recorded on its template.
+    if (!existing && saved.template.mcp_servers !== undefined) {
+      mcp.attach(name, saved.template.mcp_servers);
+    }
     report({ kind: "ready" });
     return existing
       ? `Started existing sandbox ${name} in the background.`

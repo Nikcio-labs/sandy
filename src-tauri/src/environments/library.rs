@@ -13,9 +13,9 @@ use crate::storage::{unique_id, write_json};
 use super::LIBRARY;
 use super::validation::{
     builtin, canonicalize, ensure_outside, path_string, selected, upgrade_legacy_builtin,
-    validate_arguments, validate_name, validate_selection, workspace_path,
+    validate_arguments, validate_mcp_servers, validate_name, validate_selection, workspace_path,
 };
-use sandy_external::environment::{Environment, KitEntry, Workspace, escape};
+use sandy_external::environment::{Environment, KitEntry, Workspace, escape, mcp_lifecycle};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedTemplate {
@@ -25,6 +25,9 @@ pub struct SavedTemplate {
     pub agent: String,
     /// Empty for mountless templates: the sandbox has no host workspace.
     pub workspace: String,
+    /// Host-registered MCP servers loaded by the generated postCreate hook.
+    #[serde(default)]
+    pub mcp_servers: Vec<String>,
     pub kit_version: u8,
     pub content: String,
 }
@@ -41,6 +44,9 @@ pub struct SaveTemplateRequest {
     /// Keys are KitOption.id, never an ambiguous display name.
     #[serde(default)]
     pub arguments: BTreeMap<String, BTreeMap<String, String>>,
+    /// Host-registered MCP servers to load in a postCreate lifecycle hook.
+    #[serde(default)]
+    pub mcp_servers: Vec<String>,
     #[serde(default)]
     pub save_path: Option<String>,
 }
@@ -58,6 +64,9 @@ pub struct UpdateTemplateRequest {
     /// Keys are KitOption.id, never an ambiguous display name.
     #[serde(default)]
     pub arguments: BTreeMap<String, BTreeMap<String, String>>,
+    /// Host-registered MCP servers to load in a postCreate lifecycle hook.
+    #[serde(default)]
+    pub mcp_servers: Vec<String>,
 }
 
 /// Everything the editor needs to prefill the wizard: the saved summary, the
@@ -191,6 +200,7 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
             .as_ref()
             .map(Workspace::path)
             .unwrap_or_default(),
+        mcp_servers: environment.mcp_servers(),
         kit_version: record.agent.schema_version,
         content,
     }
@@ -367,6 +377,7 @@ pub fn update_template(
         agent: request.agent,
         mixins: request.mixins,
         arguments: request.arguments,
+        mcp_servers: request.mcp_servers,
         // Only file placement uses save_path; updating rewrites the existing
         // file via its record instead.
         save_path: None,
@@ -455,6 +466,7 @@ fn build_environment(
     workspace: Option<&Path>,
 ) -> Result<Environment, String> {
     validate_name(&request.name)?;
+    validate_mcp_servers(&request.mcp_servers)?;
     validate_selection(&request.agent, &request.mixins)?;
     let all: Vec<_> = std::iter::once(&request.agent)
         .chain(&request.mixins)
@@ -510,5 +522,6 @@ fn build_environment(
         agent: escape(&request.agent.name),
         workspace,
         kits,
+        lifecycle: mcp_lifecycle(&request.mcp_servers),
     })
 }

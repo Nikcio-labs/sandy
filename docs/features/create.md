@@ -39,7 +39,9 @@ The wizard opens as a wide modal over the page the user came from. **Create sand
 - A workspace is required unless **Start without a project folder** is checked. A mountless sandbox has no host folder at all; files stay inside the sandbox and are removed with it.
 - A normal workspace must be an existing absolute folder. The folder picker is a convenience; the value is validated again by the backend.
 - The save file location is optional and only offered for new templates. Blank means Sandy's managed template storage, outside the workspace. A custom path must be absolute, its directory must exist, and it must be outside the selected workspace. Existing files are never overwritten.
-- The YAML preview reflects the current form and kit arguments, but the saved file's actual content and final path are authoritative and appear after saving.
+- **MCP servers** is an optional multi-select of the registrations listed on **MCP servers**. Selecting one records its host registration name only; credentials and server definitions stay with the host registration. A new sandbox loads each name after creation, while a resumed sandbox keeps the servers it already has.
+- No registrations is a normal state: the step says none are registered and saving continues. If the registration list cannot be read, saved selections stay visible and removable, the section offers **Try again**, and the failure never blocks saving or launching.
+- The YAML preview reflects the current form, kit arguments, and the `lifecycle.postCreate` commands that load selected MCP servers by name. The saved file's actual content and final path are authoritative and appear after saving.
 - **Save template** persists the template and shows a finished panel with the real file, collapsed YAML, and a **Launch sandbox** action. **Save & launch** persists first, then launches and keeps the panel open with the live CLI console and a **View sandbox** handoff.
 - Editing shows **Update template** and **Update & launch** instead and rewrites the existing file in place; the file location never moves. The YAML preview still cannot be saved to a different location while editing.
 - The launch console sits above the saved YAML and stays visible while launching, after a failure, and after success. A retry keeps the failed attempt's output above the new attempt. The YAML is collapsed under **Show saved YAML** to keep the launch result readable.
@@ -48,14 +50,15 @@ The wizard opens as a wide modal over the page the user came from. **Create sand
 
 ## Edit mode
 
-- Opening an existing template prefills its saved agent, mixins, kit arguments, name, workspace, and mountless choice. Templates with mixins open directly on the mixins step. Go back to change the agent.
+- Opening an existing template prefills its saved agent, mixins, kit arguments, name, workspace, mountless choice, and selected MCP servers. Templates with mixins open directly on the mixins step. Go back to change the agent.
 - Each selected tool shows its saved release. A template saved without a release label shows the short pinned commit; discovery replaces that with the release label when the configured source resolves to the same commit.
+- A saved MCP name whose registration no longer exists stays selected and is marked **Not registered on this computer**. Unchecking it removes the name; keeping it preserves the name when the template is updated. This is how a template is cleaned up after a registration is deleted.
 - The saved kit metadata is immediately usable while a background discovery refreshes the catalog. If discovery fails, the saved kits remain editable and the failure is shown as a discovery warning.
 - Discovery, including a manual refresh, never upgrades or drops a selection. To update a single tool, change its release and choose **Project details → Update template**. The other tools and agent keep their exact sources. Existing sandboxes keep their original tools; launch with a new name to use the update.
 
 ## Errors and guards
 
-- The wizard surfaces discovery, trust, save, launch, folder-picker, and validation errors in one banner. Step 1 offers **Retry discovery**.
+- The wizard surfaces discovery, trust, save, launch, folder-picker, and validation errors in one banner. Step 1 offers **Retry discovery**. The optional MCP registration list reports its own failure inline instead, so it cannot hide or block the rest of the review step.
 - Mutating actions are locked while one is in flight; controls are disabled and the rail is blocked from navigating.
 - Missing discovery results cannot show later steps. Returning to a later step without a catalog sends the user back to provider discovery.
 - Closing before saving discards the wizard's selections. A failed template read cannot be saved over the original.
@@ -63,6 +66,7 @@ The wizard opens as a wide modal over the page the user came from. **Create sand
 ## Dependencies
 
 - Kit discovery and provider storage, shared with Settings → Kit providers.
+- The host MCP registration list on **MCP servers**. Only registration names are saved; the CLI resolves each name and its stored credentials when a new sandbox starts.
 - Template storage and validation, including managed and custom save locations.
 - Sandbox launch, which is the same behavior Templates uses.
 - The app shell, which owns the modal and navigates to the dashboard when the finished panel's **View sandbox** hands off a launched sandbox.
@@ -71,4 +75,5 @@ The wizard opens as a wide modal over the page the user came from. **Create sand
 
 - Accessibility scans cover the wizard's first step, agent choice, mixin selection, and review step with fixtures. Save two tools from different releases of one provider, reopen the template, update one, and verify only its pinned source changes in the saved YAML.
 - Fixture-driven tests should cover: no selected provider, provider toggles starting from Settings, per-provider fresh kits, a missing trusted provider and the trust action, a discovery warning, incompatible mixins hidden, a duplicate mixin name disabled, a required input missing, mountless vs workspace validation, save without launch, launch failure after save followed by retry with retained console output, success that waits for **View sandbox**, the console appearing above collapsed YAML, edit mode prefilling (including templates with mixins opening on the mixins step), and a legacy template whose pinned commit gains a release label from discovery.
-- Backend tests cover kit version mixing, required agents, duplicate names, argument validation, custom paths outside the workspace, refusing overwrites, in-place updates, mountless saves and launches, and interpolation escaping. Descriptor tests cover the size and asterisk limits, including a 20,000-alias document that must be refused without expansion and quote/block-scalar bypass payloads. Run `cargo test --all-targets` from `src-tauri`.
+- MCP cases should cover: selecting several registrations and finding the names in the review summary and saved details, editing a template with saved names selected, removing a name whose registration no longer exists, a template with no saved names, an empty registration list, a failed list read with **Try again** that still allows saving, and a save and update carrying the exact `mcpServers` array (including an empty one).
+- Backend tests cover kit version mixing, required agents, duplicate names, argument validation, custom paths outside the workspace, refusing overwrites, in-place updates, mountless saves and launches, interpolation escaping, and the MCP lifecycle hook that loads registered names (including duplicate and invalid names). Descriptor tests cover the size and asterisk limits, including a 20,000-alias document that must be refused without expansion and quote/block-scalar bypass payloads. Run `cargo test --all-targets` from `src-tauri`.

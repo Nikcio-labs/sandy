@@ -60,6 +60,8 @@ export function FinishedPanel({
         <dd>{saved.agent}</dd>
         <dt>Kit format</dt>
         <dd>v{saved.kitVersion}</dd>
+        <dt>MCP servers</dt>
+        <dd>{saved.mcpServers?.length ? saved.mcpServers.join(", ") : "None"}</dd>
         <dt>Workspace</dt>
         <dd>{saved.workspace || "None (mountless, isolated)"}</dd>
       </dl>

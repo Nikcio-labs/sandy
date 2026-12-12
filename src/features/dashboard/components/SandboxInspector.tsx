@@ -1,10 +1,12 @@
 import type { SandboxInfo } from "../../../domain/sandbox";
+import type { ToastNotice } from "../../../common/components/Toast";
 import Icon from "../../../common/components/Icon";
 import { Avatar } from "../../../common/components/Avatar";
 import { StatePill } from "../../../common/components/StatePill";
 import { stateLabel } from "../../../common/lib/sandboxState";
 import { SandboxActionLabels } from "../sandboxActions";
 import type { PendingAction, SandboxAction } from "../sandboxActions";
+import { SandboxMcpSection } from "./SandboxMcpSection";
 import "./SandboxInspector.css";
 
 export function SandboxInspector({
@@ -16,6 +18,7 @@ export function SandboxInspector({
   onOpen,
   onRemove,
   onClose,
+  onNotice,
 }: {
   detail: SandboxInfo;
   pending: PendingAction | undefined;
@@ -25,6 +28,7 @@ export function SandboxInspector({
   onOpen: () => void;
   onRemove: () => void;
   onClose: () => void;
+  onNotice: (notice: ToastNotice) => void;
 }) {
   const busy = !!pending;
   // The spinner lives only in the button the user pressed; other controls keep
@@ -99,6 +103,13 @@ export function SandboxInspector({
           <dt>CLI state</dt>
           <dd>{stateLabel(detail.state)}</dd>
         </dl>
+        <SandboxMcpSection
+          key={detail.name}
+          sandbox={detail.name}
+          running={running}
+          installed={installed}
+          onNotice={onNotice}
+        />
       </div>
       <div className="boundary-note">
         <strong>

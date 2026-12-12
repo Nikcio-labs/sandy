@@ -44,7 +44,7 @@ pub(crate) struct Input {
     client_id: String,
 }
 
-fn validate_name(name: &str) -> Result<(), String> {
+pub(crate) fn validate_name(name: &str) -> Result<(), String> {
     if name.is_empty()
         || name.starts_with('-')
         || name.eq_ignore_ascii_case("none")
@@ -135,6 +135,51 @@ fn lock(root: &Path) -> Result<RegistrationLock, String> {
         fs::TryLockError::Error(_) => "Cannot lock the MCP data directory.",
     })?;
     Ok(RegistrationLock(file))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SandboxMcp {
+    mode: Option<String>,
+    servers: Option<Vec<String>>,
+}
+
+fn server_name(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::String(name) => Some(name.clone()),
+        serde_json::Value::Object(row) => ["name", "server", "server_name"]
+            .into_iter()
+            .find_map(|key| row.get(key)?.as_str())
+            .map(str::to_string),
+        _ => None,
+    }
+}
+
+pub(crate) fn inspect(sandbox: &str) -> Result<SandboxMcp, String> {
+    crate::sbx::validate_sandbox_name(sandbox)?;
+    sandbox_mcp(gateway::inspect_sandbox(sandbox)?)
+}
+
+fn sandbox_mcp(summary: sandy_external::sbx::wire::SandboxSummary) -> Result<SandboxMcp, String> {
+    let mode = summary
+        .mcp_mode
+        .filter(|mode| !mode.is_empty() && mode != "-");
+    let servers = match summary.mcp_servers {
+        Some(rows) => Some(
+            rows.iter()
+                .map(|row| {
+                    server_name(row).ok_or(
+                        "Unexpected sbx inspect --json output: an MCP server entry has no name.",
+                    )
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        // A reported gateway flag is enough to know there are no attachments;
+        // an older CLI that omits every MCP field cannot answer at all.
+        None if summary.mcp_gateway == Some(false) => Some(Vec::new()),
+        None => None,
+    };
+    Ok(SandboxMcp { mode, servers })
 }
 
 pub(crate) fn list() -> Result<Vec<Server>, String> {
@@ -278,5 +323,55 @@ mod tests {
         registration.validate().unwrap();
         registration.url = "https://user:private@example.org/mcp".into();
         assert!(!registration.validate().unwrap_err().contains("private"));
+    }
+
+    #[test]
+    fn sandbox_attachment_mapping_preserves_empty_and_unavailable() {
+        use sandy_external::sbx::wire::SandboxSummary;
+        use serde_json::json;
+
+        let empty = sandbox_mcp(SandboxSummary {
+            mcp_gateway: Some(true),
+            mcp_mode: Some("static".into()),
+            mcp_servers: Some(Vec::new()),
+        })
+        .unwrap();
+        assert_eq!(empty.mode.as_deref(), Some("static"));
+        assert_eq!(empty.servers.as_deref(), Some([].as_slice()));
+
+        let rows = sandbox_mcp(SandboxSummary {
+            mcp_gateway: Some(true),
+            mcp_mode: Some("dynamic".into()),
+            mcp_servers: Some(vec![
+                json!("notion"),
+                json!({"name": "filesystem", "status": "ready"}),
+                json!({"server_name": "linear"}),
+            ]),
+        })
+        .unwrap();
+        assert_eq!(rows.servers.unwrap(), ["notion", "filesystem", "linear"]);
+
+        let unavailable = sandbox_mcp(SandboxSummary::default()).unwrap();
+        assert_eq!(unavailable.mode, None);
+        assert_eq!(unavailable.servers, None);
+        let no_gateway = sandbox_mcp(SandboxSummary {
+            mcp_gateway: Some(false),
+            ..SandboxSummary::default()
+        })
+        .unwrap();
+        assert_eq!(no_gateway.servers.as_deref(), Some([].as_slice()));
+        let dash = sandbox_mcp(SandboxSummary {
+            mcp_mode: Some("-".into()),
+            ..SandboxSummary::default()
+        })
+        .unwrap();
+        assert_eq!(dash.mode, None);
+        assert!(
+            sandbox_mcp(SandboxSummary {
+                mcp_servers: Some(vec![json!({"status": "ready"})]),
+                ..SandboxSummary::default()
+            })
+            .is_err()
+        );
     }
 }

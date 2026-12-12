@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import type { KitOption } from "../kit";
 import { previewTemplate } from "../kit";
 import type { SaveTemplateRequest } from "../../../domain/templates";
+import type { McpServer } from "../../../domain/mcp";
 import Icon from "../../../common/components/Icon";
 
 export function ReviewStep({
@@ -20,6 +21,12 @@ export function ReviewStep({
   editing,
   busy,
   request,
+  mcpServers,
+  mcpServersLoading,
+  mcpServersError,
+  selectedMcpServers,
+  onToggleMcpServer,
+  onReloadMcpServers,
   onSubmit,
   onBrowse,
   onBack,
@@ -39,11 +46,31 @@ export function ReviewStep({
   editing: boolean;
   busy: boolean;
   request: SaveTemplateRequest;
+  /** Null until the host's registrations are read; a failed read keeps saved names usable. */
+  mcpServers: McpServer[] | null;
+  mcpServersLoading: boolean;
+  mcpServersError: string | null;
+  selectedMcpServers: string[];
+  onToggleMcpServer: (name: string, selected: boolean) => void;
+  onReloadMcpServers: () => void;
   onSubmit: (launch: boolean) => void;
   onBrowse: (target: "workspace" | "path") => void;
   onBack: () => void;
 }) {
   const id = useId();
+  const registeredServers = mcpServers ?? [];
+  const mcpRows = [
+    ...registeredServers.map((server) => ({ name: server.name, registered: true })),
+    ...selectedMcpServers
+      .filter((name) => !registeredServers.some((server) => server.name === name))
+      .map((name) => ({ name, registered: false })),
+  ];
+  const unregisteredHelp =
+    mcpServers === null
+      ? mcpServersError
+        ? "Registration could not be checked."
+        : "Saved selection. Checking registration…"
+      : "Not registered on this computer.";
   return (
     <form
       className="panel catalog-panel"
@@ -142,6 +169,62 @@ export function ReviewStep({
             )}
           </details>
         )}
+        <section className="catalog-mcp">
+          <div className="sectionhead">
+            <div>
+              <h3 id={`${id}-mcp`}>MCP servers</h3>
+              <p className="help intro">
+                Optional tools from servers registered on this computer. New sandboxes load
+                them by name; a resumed sandbox keeps its current servers.
+              </p>
+            </div>
+            <span className="badge pill">{selectedMcpServers.length} selected</span>
+          </div>
+          {mcpServersError && (
+            <p className="help" role="status">
+              Couldn’t read registered MCP servers. Saved selections can still be removed.{" "}
+              <button type="button" className="textbtn" onClick={onReloadMcpServers}>
+                Try again
+              </button>
+            </p>
+          )}
+          {!mcpServersError && mcpServersLoading && mcpServers === null && (
+            <p className="help" role="status">
+              <span className="spinner" /> Checking registered MCP servers…
+            </p>
+          )}
+          {mcpServers !== null && mcpServers.length === 0 && (
+            <p className="help">
+              No MCP servers are registered on this computer. Add one from MCP servers to use it
+              here.
+            </p>
+          )}
+          {mcpRows.length > 0 && (
+            <fieldset className="catalog-unframed">
+              <legend className="sr-only">MCP servers to load</legend>
+              <div className="options">
+                {mcpRows.map(({ name, registered: available }) => {
+                  const selected = selectedMcpServers.includes(name);
+                  return (
+                    <label className={`option ${selected ? "selected" : ""}`} key={name}>
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={(event) => onToggleMcpServer(name, event.target.checked)}
+                      />
+                      <span className="option-body">
+                        <span className="option-title">
+                          <strong>{name}</strong>
+                        </span>
+                        {!available && <span className="help">{unregisteredHelp}</span>}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
+        </section>
         <div className="catalog-review">
           <h3>What you’ll get</h3>
           <dl className="details catalog-review-grid">
@@ -157,6 +240,8 @@ export function ReviewStep({
                     .join(", ")
                 : "None"}
             </dd>
+            <dt>MCP servers</dt>
+            <dd>{selectedMcpServers.length ? selectedMcpServers.join(", ") : "None"}</dd>
             <dt>Project folder</dt>
             <dd>{mountless ? "None (isolated)" : workspace.trim() || "Not set"}</dd>
             {!editing && (

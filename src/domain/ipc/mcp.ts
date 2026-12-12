@@ -25,11 +25,18 @@ export interface McpInputDto {
   clientId: string;
 }
 
+/** The gateway state `sbx inspect` reports for one sandbox. */
+export interface SandboxMcpDto {
+  mode: string | null;
+  servers: string[] | null;
+}
+
 export const listMcpServers = () => invoke<McpServerDto[]>("mcp_servers");
+export const inspectSandboxMcp = (sandbox: string) =>
+  invoke<SandboxMcpDto>("inspect_sandbox_mcp", { sandbox });
 export const addMcpServer = (input: McpInputDto) => invoke<void>("add_mcp_server", { input });
 export const removeMcpServer = (name: string) => invoke<void>("remove_mcp_server", { name });
-export const authorizeMcpServer = (name: string) =>
-  invoke<void>("authorize_mcp_server", { name });
+export const authorizeMcpServer = (name: string) => invoke<void>("authorize_mcp_server", { name });
 export const loadMcpServer = (name: string, sandbox: string) =>
   invoke<void>("load_mcp_server", { name, sandbox });
 export const unloadMcpServer = (name: string, sandbox: string) =>

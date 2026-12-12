@@ -1,6 +1,6 @@
 import { shareInFlight } from "./inFlight";
 import * as mcpIpc from "./ipc/mcp";
-import type { McpInputDto, McpServerDto } from "./ipc/mcp";
+import type { McpInputDto, McpServerDto, SandboxMcpDto } from "./ipc/mcp";
 
 /**
  * How a server is registered: a remote endpoint, a manifest URL discovered
@@ -31,11 +31,24 @@ export interface McpInput {
   clientId: string;
 }
 
+/** How a sandbox's MCP gateway starts and which registrations are attached. */
+export interface SandboxMcp {
+  mode: string | null;
+  servers: string[] | null;
+}
+
 export function toMcpServer(dto: McpServerDto): McpServer {
   return {
     name: dto.name,
     transport: dto.transport,
     status: dto.status,
+  };
+}
+
+export function toSandboxMcp(dto: SandboxMcpDto): SandboxMcp {
+  return {
+    mode: dto.mode,
+    servers: dto.servers ? [...dto.servers] : null,
   };
 }
 
@@ -59,10 +72,12 @@ export const listMcpServers = shareInFlight(async () =>
   (await mcpIpc.listMcpServers()).map(toMcpServer),
 );
 
+export const inspectSandboxMcp = async (sandbox: string): Promise<SandboxMcp> =>
+  toSandboxMcp(await mcpIpc.inspectSandboxMcp(sandbox));
+
 export const addMcpServer = (input: McpInput) => mcpIpc.addMcpServer(toMcpInputDto(input));
 export const removeMcpServer = (name: string) => mcpIpc.removeMcpServer(name);
 export const authorizeMcpServer = (name: string) => mcpIpc.authorizeMcpServer(name);
-export const loadMcpServer = (name: string, sandbox: string) =>
-  mcpIpc.loadMcpServer(name, sandbox);
+export const loadMcpServer = (name: string, sandbox: string) => mcpIpc.loadMcpServer(name, sandbox);
 export const unloadMcpServer = (name: string, sandbox: string) =>
   mcpIpc.unloadMcpServer(name, sandbox);

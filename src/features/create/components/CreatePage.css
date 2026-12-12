@@ -227,10 +227,15 @@
 
 .catalog-selected,
 .catalog-kit-inputs,
-.catalog-review {
+.catalog-review,
+.catalog-mcp {
   border-top: 1px solid var(--line);
   padding-top: 24px;
   margin-top: 27px;
+}
+
+.catalog-mcp .options {
+  margin-top: 14px;
 }
 
 .catalog-finished > .help.intro {

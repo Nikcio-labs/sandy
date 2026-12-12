@@ -25,6 +25,8 @@ import type {
   SaveTemplateRequest,
   UpdateTemplateRequest,
 } from "../../../domain/templates";
+import { listMcpServers } from "../../../domain/mcp";
+import type { McpServer } from "../../../domain/mcp";
 import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
@@ -51,6 +53,11 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const [freshCatalogs, setFreshCatalogs] = useState<Record<string, Catalog>>({});
   const [freshProvider, setFreshProvider] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [mcpServers, setMcpServers] = useState<McpServer[] | null>(null);
+  const [mcpServersLoading, setMcpServersLoading] = useState(true);
+  const [mcpServersError, setMcpServersError] = useState<string | null>(null);
+  const [mcpServersRevision, setMcpServersRevision] = useState(0);
+  const [selectedMcpServers, setSelectedMcpServers] = useState<string[]>([]);
   const [agent, setAgent] = useState<KitOption | null>(null);
   const [mixins, setMixins] = useState<KitOption[]>([]);
   const [values, setValues] = useState<KitArguments>({});
@@ -101,6 +108,28 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     };
   }, [providersRevision]);
 
+  // MCP selection is optional, so a failed listing stays separate from the
+  // wizard's blocking error and never clears saved selections.
+  useEffect(() => {
+    let active = true;
+    setMcpServersLoading(true);
+    listMcpServers()
+      .then((result) => {
+        if (!active) return;
+        setMcpServers(result);
+        setMcpServersError(null);
+      })
+      .catch((failure) => {
+        if (active) setMcpServersError(actionErrorMessage(failure));
+      })
+      .finally(() => {
+        if (active) setMcpServersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mcpServersRevision]);
+
   useEffect(() => {
     if (!templateId) return;
     let active = true;
@@ -115,6 +144,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
         setName(details.template.name);
         setWorkspace(details.template.workspace);
         setMountless(!details.template.workspace);
+        setSelectedMcpServers([...new Set(details.template.mcpServers ?? [])]);
         setStep(details.mixins.length ? 2 : 1);
         setLoaded(true);
       })
@@ -194,6 +224,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
         agent,
         mixins,
         arguments: resolvedArguments(selectedKits, values),
+        mcpServers: selectedMcpServers,
         ...(savePath.trim() ? { savePath: savePath.trim() } : {}),
       }
     : null;
@@ -205,6 +236,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
           agent,
           mixins,
           arguments: resolvedArguments(selectedKits, values),
+          mcpServers: selectedMcpServers,
         }
       : null;
 
@@ -416,6 +448,21 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     );
   };
 
+  const toggleMcpServer = (name: string, checked: boolean) => {
+    setSelectedMcpServers((previous) =>
+      checked
+        ? previous.includes(name)
+          ? previous
+          : [...previous, name]
+        : previous.filter((item) => item !== name),
+    );
+  };
+
+  const reloadMcpServers = () => {
+    setMcpServersError(null);
+    setMcpServersRevision((revision) => revision + 1);
+  };
+
   const removeMixin = (kit: KitOption) => {
     setMixins((previous) => previous.filter((item) => item.id !== kit.id));
   };
@@ -456,6 +503,12 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     freshProvider,
     fetchFreshKits,
     catalog,
+    mcpServers,
+    mcpServersLoading,
+    mcpServersError,
+    selectedMcpServers,
+    toggleMcpServer,
+    reloadMcpServers,
     discover,
     agents,
     agent,

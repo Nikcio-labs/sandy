@@ -7,6 +7,7 @@ export interface SaveTemplateRequestDto {
   agent: KitOptionDto;
   mixins: KitOptionDto[];
   arguments: KitArgumentsDto;
+  mcp_servers?: string[];
   save_path?: string;
 }
 
@@ -18,6 +19,7 @@ export interface SavedTemplateDto {
   workspace: string;
   kit_version: number;
   content: string;
+  mcp_servers?: string[];
 }
 
 export interface UpdateTemplateRequestDto {
@@ -26,6 +28,7 @@ export interface UpdateTemplateRequestDto {
   agent: KitOptionDto;
   mixins: KitOptionDto[];
   arguments: KitArgumentsDto;
+  mcp_servers?: string[];
 }
 
 export interface TemplateDetailsDto {

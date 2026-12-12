@@ -62,6 +62,7 @@
     "allow-delete-template",
     "allow-launch-template",
     "allow-mcp-servers",
+    "allow-inspect-sandbox-mcp",
     "allow-add-mcp-server",
     "allow-remove-mcp-server",
     "allow-authorize-mcp-server",

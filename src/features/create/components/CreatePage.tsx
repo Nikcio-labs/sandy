@@ -58,6 +58,12 @@ export default function CreatePage({
     freshProvider,
     fetchFreshKits,
     catalog,
+    mcpServers,
+    mcpServersLoading,
+    mcpServersError,
+    selectedMcpServers,
+    toggleMcpServer,
+    reloadMcpServers,
     discover,
     agents,
     agent,
@@ -329,6 +335,12 @@ export default function CreatePage({
                       editing={editing}
                       busy={busy !== null}
                       request={request}
+                      mcpServers={mcpServers}
+                      mcpServersLoading={mcpServersLoading}
+                      mcpServersError={mcpServersError}
+                      selectedMcpServers={selectedMcpServers}
+                      onToggleMcpServer={toggleMcpServer}
+                      onReloadMcpServers={reloadMcpServers}
                       onSubmit={(launch) => void submit(launch)}
                       onBrowse={(target) => void browse(target)}
                       onBack={() => moveTo(2)}

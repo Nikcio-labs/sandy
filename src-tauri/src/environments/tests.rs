@@ -127,6 +127,7 @@ impl Fixture {
             agent: kit("claude", "workload", 3, "builtin"),
             mixins: vec![],
             arguments: BTreeMap::new(),
+            mcp_servers: vec![],
             save_path: None,
         }
     }
@@ -452,6 +453,7 @@ fn create_failure_does_not_attempt_to_start() {
     )
     .unwrap_err();
     assert!(error.contains("Environment creation failed"));
+    assert!(!error.contains("sbx mcp"));
     assert_eq!(runtime.calls.len(), 2);
 }
 
@@ -476,6 +478,7 @@ fn update_template_rewrites_file_and_record_in_place() {
             "browser".into(),
             BTreeMap::from([("region".into(), "eu".into())]),
         )]),
+        mcp_servers: vec![],
     };
     let updated = update_template(&fixture.root, &saved.id, update).unwrap();
     assert_eq!(updated.id, saved.id);
@@ -495,6 +498,199 @@ fn update_template_rewrites_file_and_record_in_place() {
     assert_eq!(listed[0].id, saved.id);
     assert_eq!(listed[0].name, "renamed");
     assert!(template_warnings(&fixture.root).unwrap().is_empty());
+}
+
+#[test]
+fn mcp_servers_round_trip_through_the_post_create_hook() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    request.mcp_servers = vec!["notion".into(), "linear".into()];
+    let saved = save_template(&fixture.root, request).unwrap();
+    assert_eq!(saved.mcp_servers, ["notion", "linear"]);
+    let environment: Environment = serde_yaml_ng::from_str(&saved.content).unwrap();
+    assert!(environment.lifecycle.is_some());
+    assert_eq!(environment.mcp_servers(), ["notion", "linear"]);
+    assert!(saved.content.contains("postCreate"));
+    // The hook lives in the environment file, not in library metadata.
+    let library = std::fs::read_to_string(fixture.root.join("templates.json")).unwrap();
+    assert!(!library.contains("notion"));
+
+    assert_eq!(
+        read_template_details(&fixture.root, &saved.id)
+            .unwrap()
+            .template
+            .mcp_servers,
+        ["notion", "linear"]
+    );
+    assert_eq!(
+        list_templates(&fixture.root).unwrap()[0].mcp_servers,
+        ["notion", "linear"]
+    );
+
+    // A launch snapshot keeps the hooks when the sandbox name is overridden.
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        Some("second".into()),
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let launch: Environment =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
+    assert_eq!(launch.mcp_servers(), ["notion", "linear"]);
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), saved.content);
+}
+
+#[test]
+fn update_template_rewrites_and_clears_mcp_servers() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    request.mcp_servers = vec!["notion".into(), "linear".into()];
+    let saved = save_template(&fixture.root, request).unwrap();
+
+    let update = UpdateTemplateRequest {
+        name: "example".into(),
+        workspace: path_string(&fixture.workspace).unwrap(),
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+        mcp_servers: vec!["notion".into()],
+    };
+    let updated = update_template(&fixture.root, &saved.id, update).unwrap();
+    assert_eq!(updated.path, saved.path);
+    assert_eq!(updated.mcp_servers, ["notion"]);
+    let content = std::fs::read_to_string(&saved.path).unwrap();
+    let environment: Environment = serde_yaml_ng::from_str(&content).unwrap();
+    assert_eq!(environment.mcp_servers(), ["notion"]);
+    assert!(!content.contains("linear"));
+
+    // Saving an empty selection removes the hook entirely.
+    let update = UpdateTemplateRequest {
+        name: "example".into(),
+        workspace: path_string(&fixture.workspace).unwrap(),
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+        mcp_servers: vec![],
+    };
+    let cleared = update_template(&fixture.root, &saved.id, update).unwrap();
+    assert!(cleared.mcp_servers.is_empty());
+    let content = std::fs::read_to_string(&saved.path).unwrap();
+    let environment: Environment = serde_yaml_ng::from_str(&content).unwrap();
+    assert!(environment.lifecycle.is_none());
+    assert!(environment.mcp_servers().is_empty());
+    assert!(!content.contains("notion"));
+}
+
+#[test]
+fn mcp_servers_are_validated_before_any_file_is_written() {
+    let fixture = Fixture::new();
+    for invalid in ["none", "NoNe", "--all", "a b", "a,b", "../x", ""] {
+        let mut request = fixture.request();
+        request.mcp_servers = vec![invalid.into()];
+        let error = save_template(&fixture.root, request).unwrap_err();
+        assert!(
+            error.contains("Invalid MCP server name"),
+            "{invalid:?}: {error}"
+        );
+    }
+    let mut duplicate = fixture.request();
+    duplicate.mcp_servers = vec!["notion".into(), "notion".into()];
+    assert!(
+        save_template(&fixture.root, duplicate)
+            .unwrap_err()
+            .contains("more than once")
+    );
+    assert!(!fixture.root.join("templates.json").exists());
+    assert!(!fixture.root.join("templates").exists());
+    assert!(list_templates(&fixture.root).unwrap().is_empty());
+}
+
+#[test]
+fn update_rejects_invalid_mcp_servers_without_rewriting_the_template() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    for names in [
+        vec!["--all".into()],
+        vec!["none".into()],
+        vec!["notion".into(), "notion".into()],
+    ] {
+        let update = UpdateTemplateRequest {
+            name: "example".into(),
+            workspace: path_string(&fixture.workspace).unwrap(),
+            agent: saved_agent(),
+            mixins: vec![],
+            arguments: BTreeMap::new(),
+            mcp_servers: names,
+        };
+        let error = update_template(&fixture.root, &saved.id, update).unwrap_err();
+        assert!(
+            error.contains("Invalid MCP server name") || error.contains("more than once"),
+            "{error}"
+        );
+        assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), saved.content);
+    }
+}
+
+#[test]
+fn resuming_an_existing_sandbox_does_not_replay_mcp_post_create_hooks() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    request.mcp_servers = vec!["notion".into()];
+    let saved = save_template(&fixture.root, request).unwrap();
+    let mut runtime = MockRuntime {
+        existing: true,
+        ..Default::default()
+    };
+    let mut progress = ProgressLog::default();
+    let result = launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut progress.sink(),
+    )
+    .unwrap();
+    assert!(result.contains("Started existing sandbox example"));
+    assert_eq!(
+        runtime.calls,
+        [
+            vec!["exists", "example"],
+            vec!["run", "--detach", "--name", "example"]
+        ]
+    );
+    assert!(!fixture.root.join("launches").exists());
+    assert_eq!(std::fs::read_to_string(saved.path).unwrap(), saved.content);
+}
+
+#[test]
+fn create_failure_with_mcp_servers_explains_registration_and_manual_load() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    request.mcp_servers = vec!["notion".into()];
+    let saved = save_template(&fixture.root, request).unwrap();
+    let mut runtime = MockRuntime {
+        fail_create: true,
+        ..Default::default()
+    };
+    let error = launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("Environment creation failed"));
+    assert!(error.contains("sbx mcp ls"), "{error}");
+    assert!(error.contains("sbx mcp auth"), "{error}");
+    assert!(error.contains("sbx mcp load"), "{error}");
+    assert!(error.contains("--sandbox example"), "{error}");
 }
 
 fn saved_agent() -> crate::catalog::KitOption {
@@ -525,6 +721,7 @@ fn update_template_refuses_a_symlinked_file_and_leaves_the_target_untouched() {
             agent: saved_agent(),
             mixins: vec![],
             arguments: BTreeMap::new(),
+            mcp_servers: vec![],
         };
         let error = update_template(&fixture.root, &saved.id, update).unwrap_err();
         assert!(
@@ -572,6 +769,7 @@ fn update_template_rejects_a_template_directory_that_resolves_inside_the_workspa
         agent: saved_agent(),
         mixins: vec![],
         arguments: BTreeMap::new(),
+        mcp_servers: vec![],
     };
     let error = update_template(&fixture.root, "linked", update).unwrap_err();
     assert!(error.contains("outside"), "unexpected error: {error}");
@@ -592,6 +790,7 @@ fn update_template_preserves_file_permissions() {
         agent: saved_agent(),
         mixins: vec![],
         arguments: BTreeMap::new(),
+        mcp_servers: vec![],
     };
     update_template(&fixture.root, &saved.id, update).unwrap();
     let mode = std::fs::metadata(&saved.path).unwrap().permissions().mode() & 0o777;
@@ -631,6 +830,7 @@ fn update_template_validates_like_save_and_keeps_location_on_failure() {
         agent: saved_agent(),
         mixins: vec![kit("browser", "mixin", 2, "hub")],
         arguments: BTreeMap::new(),
+        mcp_servers: vec![],
     };
     assert!(
         update_template(&fixture.root, &saved.id, update)
@@ -649,6 +849,7 @@ fn update_template_validates_like_save_and_keeps_location_on_failure() {
         agent: saved_agent(),
         mixins: vec![],
         arguments: BTreeMap::new(),
+        mcp_servers: vec![],
     };
     assert_eq!(
         update_template(&fixture.root, "unknown-id", update).unwrap_err(),

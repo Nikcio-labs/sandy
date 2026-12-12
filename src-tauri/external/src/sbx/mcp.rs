@@ -131,11 +131,21 @@ pub fn unload(name: &str, sandbox: &str) -> Result<(), String> {
     run(&command, &format!("mcp unload {name} --sandbox {sandbox}")).map(|_| ())
 }
 
+/// Read the MCP gateway state of one sandbox. Warnings about unrelated parts
+/// of the summary stay on stderr; only the JSON contract reaches the caller.
+pub fn inspect_sandbox(sandbox: &str) -> Result<wire::SandboxSummary, String> {
+    let command = commands::sandbox_inspect(sandbox);
+    let output = run(&command, &format!("inspect {sandbox} --json"))?;
+    serde_json::from_str(&output).map_err(|_| {
+        "Unexpected sbx inspect --json output. Update Docker Sandboxes and try again.".into()
+    })
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{failure, parse_list};
-    use crate::sbx::commands;
+    use crate::sbx::{commands, wire};
 
     #[test]
     fn accepts_gateway_report() {
@@ -194,6 +204,21 @@ mod tests {
             assert!(!error.contains("sensitive"));
             assert!(!error.contains("upgrade"));
         }
+    }
+
+    #[test]
+    fn sandbox_summary_exposes_mcp_attachment_fields() {
+        let summary: wire::SandboxSummary = serde_json::from_str(
+            r#"{"name":"web","mcp_gateway":true,"mcp_mode":"static",
+                "mcp_servers":[{"name":"notion","status":"ready"}],"future":1}"#,
+        )
+        .unwrap();
+        assert_eq!(summary.mcp_gateway, Some(true));
+        assert_eq!(summary.mcp_mode.as_deref(), Some("static"));
+        assert_eq!(summary.mcp_servers.unwrap().len(), 1);
+
+        let old: wire::SandboxSummary = serde_json::from_str(r#"{"name":"web"}"#).unwrap();
+        assert!(old.mcp_mode.is_none() && old.mcp_servers.is_none());
     }
 
     #[test]

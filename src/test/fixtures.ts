@@ -274,6 +274,7 @@ export function templateYaml({
   workspace,
   mixins = [],
   arguments: values = {},
+  mcpServers = [],
 }: {
   name: string;
   agent: string;
@@ -281,6 +282,7 @@ export function templateYaml({
   workspace: string;
   mixins?: KitOptionDto[];
   arguments?: KitArgumentsDto;
+  mcpServers?: string[];
 }): string {
   const lines = ['schemaVersion: "1"', `name: ${quote(name)}`, `agent: ${quote(escape(agent))}`];
   if (workspace) lines.push(`workspace: ${quote(escape(workspace))}`);
@@ -307,6 +309,16 @@ export function templateYaml({
       }
     }
   }
+  if (mcpServers.length) {
+    lines.push("lifecycle:", "  postCreate:");
+    for (const server of mcpServers) {
+      lines.push(
+        "    - name: Load MCP server tools",
+        `      command: ${quote(`sbx mcp load "${server}" --sandbox "$SBX_SANDBOX_NAME"`)}`,
+        "      timeout: 3m",
+      );
+    }
+  }
   return `${lines.join("\n")}\n`;
 }
 
@@ -328,7 +340,9 @@ export const templatesResponse: SavedTemplateDto[] = [
       workspace: "/home/user/projects/web",
       mixins: webAppMixins,
       arguments: webAppArguments,
+      mcpServers: ["notion"],
     }),
+    mcp_servers: ["notion"],
   },
   {
     id: "tpl-2",
@@ -338,6 +352,7 @@ export const templatesResponse: SavedTemplateDto[] = [
     workspace: "",
     kit_version: 2,
     content: yamlFor("Scratch", "shell", ""),
+    mcp_servers: [],
   },
 ];
 

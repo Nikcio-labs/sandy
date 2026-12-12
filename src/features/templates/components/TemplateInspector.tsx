@@ -57,6 +57,8 @@ export function TemplateInspector({
         <dl className="details">
           <dt>Workspace</dt>
           <dd>{template.workspace || "None (mountless)"}</dd>
+          <dt>MCP servers</dt>
+          <dd>{template.mcpServers?.length ? template.mcpServers.join(", ") : "None"}</dd>
           <dt>Template file</dt>
           <dd>
             <code>{template.path}</code>

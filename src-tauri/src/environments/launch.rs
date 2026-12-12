@@ -175,7 +175,19 @@ pub(super) fn launch_with(
                 line: text.to_string(),
             });
         })
-        .map_err(|e| format!("Environment creation failed. Launch file retained at {path} for diagnostics and retry:\n{e}"))?;
+        .map_err(|e| {
+            let mut message = format!(
+                "Environment creation failed. Launch file retained at {path} for diagnostics and retry:\n{e}"
+            );
+            if !saved.mcp_servers.is_empty() {
+                // The hook runs after the sandbox exists, so a failure can
+                // leave a resumable sandbox behind that skips the hook.
+                message.push_str(&format!(
+                    "\nThis template loads MCP servers after creation. If that step failed, make sure each server is registered and authorized on the host (`sbx mcp ls`; `sbx mcp auth <server>` for one that needs it), then retry. If sandbox {name} already exists, launching this name resumes it without rerunning the step: load missing servers with `sbx mcp load <server> --sandbox {name}`, or remove the sandbox and launch again to recreate it."
+                ));
+            }
+            message
+        })?;
     progress(LaunchProgress::Starting);
     let started = runtime
         .start(&name, &mut |text| {

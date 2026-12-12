@@ -2,16 +2,30 @@ import type { McpInputDto, McpServerDto } from "../domain/ipc/mcp";
 import { mcpServersResponse } from "./fixtures";
 import type { TauriMock } from "./tauri-mock";
 
+type SandboxAttachment = {
+  mode: string;
+  servers: Set<string>;
+};
+
+export type McpHandlers = {
+  /** Record the registrations a newly created sandbox starts with. */
+  attach(sandbox: string, servers: readonly string[]): void;
+};
+
 /**
  * Stateful browser-mode handlers for MCP registration and sandbox loading.
  * Registration input may carry secret environment values, so only the fields
  * needed by the list surface are kept in fixture state.
  */
-export function mcpHandlers(mock: TauriMock): void {
+export function mcpHandlers(mock: TauriMock): McpHandlers {
   const servers = new Map<string, McpServerDto>(
     mcpServersResponse.map((server) => [server.name, { ...server }]),
   );
-  const loaded = new Map<string, Set<string>>();
+  const attachments = new Map<string, SandboxAttachment>([
+    // The running web fixture starts in dynamic mode with notion attached,
+    // independently of the host registration list.
+    ["web", { mode: "dynamic", servers: new Set(["notion"]) }],
+  ]);
 
   const requireServer = (name: string): McpServerDto => {
     const server = servers.get(name);
@@ -20,6 +34,13 @@ export function mcpHandlers(mock: TauriMock): void {
   };
 
   mock.handle("mcp_servers", () => [...servers.values()].map((server) => ({ ...server })));
+
+  mock.handle("inspect_sandbox_mcp", (args) => {
+    const attachment = attachments.get(String(args.sandbox));
+    return attachment
+      ? { mode: attachment.mode, servers: [...attachment.servers] }
+      : { mode: null, servers: null };
+  });
 
   mock.handle("add_mcp_server", (args) => {
     const input = args.input as McpInputDto;
@@ -37,6 +58,8 @@ export function mcpHandlers(mock: TauriMock): void {
   mock.handle("remove_mcp_server", (args) => {
     const name = String(args.name);
     requireServer(name);
+    // Removing a registration does not detach it from sandboxes that already
+    // loaded it, matching the CLI.
     servers.delete(name);
   });
 
@@ -48,15 +71,26 @@ export function mcpHandlers(mock: TauriMock): void {
     const name = String(args.name);
     requireServer(name);
     const sandbox = String(args.sandbox);
-    const names = loaded.get(sandbox) ?? new Set<string>();
-    names.add(name);
-    loaded.set(sandbox, names);
+    const attachment = attachments.get(sandbox) ?? {
+      mode: "dynamic",
+      servers: new Set<string>(),
+    };
+    attachment.servers.add(name);
+    attachments.set(sandbox, attachment);
   });
 
   mock.handle("unload_mcp_server", (args) => {
     const name = String(args.name);
+    const attachment = attachments.get(String(args.sandbox));
+    // An attachment can outlive its host registration, and unloading detaches
+    // by the sandbox's saved name rather than the registration definition.
+    if (attachment?.servers.delete(name)) return;
     requireServer(name);
-    const names = loaded.get(String(args.sandbox));
-    names?.delete(name);
   });
+
+  return {
+    attach: (sandbox, names) => {
+      attachments.set(sandbox, { mode: "dynamic", servers: new Set(names) });
+    },
+  };
 }

@@ -15,17 +15,25 @@ The dashboard is the home page: every local Docker Sandbox the CLI knows about, 
 
 The row's primary button is **Open** for a running sandbox and **Start** for any other. Opening a running sandbox opens the Connect dialog. The detail pane repeats the primary action and adds lifecycle controls.
 
-| Action | Behavior |
-| ------ | -------- |
-| Start | Resumes the existing sandbox with its recorded agent, kits, and workspace. Sandy does not recreate it. |
-| Stop | Stops the sandbox but keeps its internal files. |
-| Restart | Stops and then starts the sandbox. If stopping fails, starting is not attempted; if starting fails after a successful stop, the error says the sandbox is now stopped. |
-| Open / Open Terminal | Opens the connect flow for a running sandbox. |
-| Remove | Offered only while the sandbox is not running. |
+| Action               | Behavior                                                                                                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start                | Resumes the existing sandbox with its recorded agent, kits, and workspace. Sandy does not recreate it.                                                                 |
+| Stop                 | Stops the sandbox but keeps its internal files.                                                                                                                        |
+| Restart              | Stops and then starts the sandbox. If stopping fails, starting is not attempted; if starting fails after a successful stop, the error says the sandbox is now stopped. |
+| Open / Open Terminal | Opens the connect flow for a running sandbox.                                                                                                                          |
+| Remove               | Offered only while the sandbox is not running.                                                                                                                         |
 
 Only one action can run per sandbox at a time. While it runs, that sandbox's row and inspector controls are disabled; the spinner appears only in the button that was pressed. Success and failure are announced through a toast. Every completed action triggers a fresh list read, because the CLI is the source of truth for the resulting state.
 
 State parsing tolerates decorated CLI values and treats anything that is not clearly `running` or `stopped` as inactive. The detail pane still shows the CLI's own label so an unfamiliar future state is visible rather than hidden.
+
+## MCP servers
+
+The inspector shows the selected sandbox's MCP gateway mode and the host registrations attached to it. This state comes from `sbx inspect <sandbox> --json`; Sandy never infers attachments from the host registration list. The CLI reports `static` or `dynamic` mode. If the mode or attached-server list is omitted, the section says that information is unavailable instead of claiming there are no servers. A reported empty list is shown as **No MCP servers attached.** The read also works for a stopped sandbox, but only a running sandbox offers **Add server** and **Unload**; attachments persist across stop and start.
+
+**Add server** opens a picker of registrations that already exist on this computer. The host-wide list is read only when the picker opens, and registrations already attached to the selected sandbox are hidden. If current attachments are unavailable, every registration is listed with a note. Loading gives the running sandbox that server's tools immediately without changing the saved host registration or its credentials. **Unload** detaches the registration from this sandbox only; it does not delete or revoke the host registration, and a dynamic agent can attach it again. Both actions announce a toast and force a fresh gateway read.
+
+The section reads when the inspector opens, when the sandbox starts or stops, after a successful add or unload, on window focus at most once every five seconds, and every ten seconds while the sandbox is running. A failed refresh keeps the last successful result with an error and **Try again**; a failed first read shows only the error. Picker failures keep the dialog open and retry in place. Selecting another sandbox remounts the section, so a pending read can never paint the previous sandbox's mode or server names.
 
 ## Removing a sandbox
 
@@ -46,11 +54,12 @@ When the setup status is known and either the CLI is not installed or the user i
 
 - Setup status: whether the CLI is installed and signed in.
 - The sandbox command service for listing, start/stop/restart, removal, terminal, and SSH connection info.
+- The MCP gateway read, load, and unload commands, plus the host registration list from the MCP servers page.
 - Connect for the open-sandbox dialog.
 - Create and Templates, which launch sandboxes and hand the new name back to the dashboard.
 
 ## Testing notes
 
 - The accessibility suite scans the dashboard with fixtures, with a sandbox-list error, and at the narrow phone-width layout.
-- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, and a pending launch selection.
+- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, a pending launch selection, and the inspector's MCP section (attached servers, unavailable versus empty state, lazy add picker, unload, and a stopped sandbox hiding mutations while still reading state).
 - Rust lifecycle tests cover refusing to start a sandbox that does not exist, restart ordering, failure messages, and rejecting unsafe names before they reach the CLI. Run `cargo test --all-targets` from `src-tauri`.

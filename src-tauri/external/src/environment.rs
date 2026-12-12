@@ -16,6 +16,8 @@ pub struct Environment {
     pub workspace: Option<Workspace>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kits: Vec<KitEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<Lifecycle>,
 }
 
 impl Environment {
@@ -33,6 +35,55 @@ impl Environment {
     pub fn agent_name(&self) -> String {
         unescape(&self.agent)
     }
+
+    /// Registered MCP servers loaded by the `postCreate` hooks Sandy writes.
+    pub fn mcp_servers(&self) -> Vec<String> {
+        let prefix = "sbx mcp load \"";
+        let suffix = "\" --sandbox \"$SBX_SANDBOX_NAME\"";
+        self.lifecycle
+            .iter()
+            .flat_map(|lifecycle| &lifecycle.post_create)
+            .filter_map(|command| {
+                command
+                    .command
+                    .strip_prefix(prefix)
+                    .and_then(|rest| rest.strip_suffix(suffix))
+            })
+            .map(str::to_string)
+            .collect()
+    }
+}
+
+/// Docker's lifecycle extension point. `postCreate` runs on the host after a
+/// new sandbox exists and is skipped when attaching to an existing one.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Lifecycle {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub post_create: Vec<LifecycleCommand>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LifecycleCommand {
+    pub name: String,
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<String>,
+}
+
+/// The hooks that attach registered servers to a newly created sandbox. The
+/// CLI substitutes its resolved `--name` into `$SBX_SANDBOX_NAME`.
+pub fn mcp_lifecycle(servers: &[String]) -> Option<Lifecycle> {
+    (!servers.is_empty()).then(|| Lifecycle {
+        post_create: servers
+            .iter()
+            .map(|server| LifecycleCommand {
+                name: "Load MCP server tools".to_string(),
+                command: format!("sbx mcp load \"{server}\" --sandbox \"$SBX_SANDBOX_NAME\""),
+                timeout: Some("3m".to_string()),
+            })
+            .collect(),
+    })
 }
 
 /// Patch the document rather than reserializing the known fields: users may
@@ -143,5 +194,33 @@ mod tests {
         assert_eq!(yaml["workspace"]["extra"], 7);
         assert_eq!(yaml["workspace"]["clone"], true);
         assert_eq!(yaml["workspace"]["path"], "/$${{path}}");
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn mcp_hooks_round_trip_only_servers_sandy_loads() {
+        let servers = vec!["notion".to_string(), "filesystem".to_string()];
+        let environment = Environment {
+            schema_version: "1".into(),
+            name: "demo".into(),
+            agent: "claude".into(),
+            workspace: None,
+            kits: Vec::new(),
+            lifecycle: mcp_lifecycle(&servers),
+        };
+        let yaml = environment.to_yaml().expect("encode");
+        assert!(yaml.contains("postCreate"));
+        assert!(yaml.contains("$SBX_SANDBOX_NAME"));
+        let parsed = Environment::from_yaml(&yaml).expect("decode");
+        assert_eq!(parsed.mcp_servers(), servers);
+        assert!(mcp_lifecycle(&[]).is_none());
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn unrelated_lifecycle_commands_are_not_reported_as_mcp_servers() {
+        let yaml = "schemaVersion: '1'\nname: demo\nagent: shell\nlifecycle:\n  postCreate:\n    - name: Audit\n      command: ./audit.sh\n";
+        let parsed = Environment::from_yaml(yaml).expect("decode");
+        assert!(parsed.mcp_servers().is_empty());
     }
 }

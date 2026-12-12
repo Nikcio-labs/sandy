@@ -11,6 +11,14 @@ pub(super) async fn mcp_servers() -> Result<Vec<mcp::Server>, String> {
 }
 
 #[tauri::command]
+pub(super) async fn inspect_sandbox_mcp(sandbox: String) -> Result<mcp::SandboxMcp, String> {
+    logged("inspect_sandbox_mcp", async move {
+        blocking(move || mcp::inspect(&sandbox)).await
+    })
+    .await
+}
+
+#[tauri::command]
 pub(super) async fn add_mcp_server(app: tauri::AppHandle, input: mcp::Input) -> Result<(), String> {
     logged("add_mcp_server", async move {
         let root = data_dir(&app)?;

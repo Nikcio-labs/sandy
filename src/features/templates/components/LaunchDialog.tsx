@@ -69,6 +69,7 @@ export function LaunchDialog({
   }, [name]);
 
   const resume = existing;
+  const mcpServers = template.mcpServers ?? [];
 
   const close = () => {
     if (actionLock.current) return;
@@ -168,6 +169,18 @@ export function LaunchDialog({
           Choose a new name or workspace to reuse this environment. These choices apply to this
           launch.
         </p>
+        {mcpServers.length > 0 && (
+          <dl className="details launch-mcp">
+            <dt>MCP servers</dt>
+            <dd>
+              {mcpServers.join(", ")}
+              <span className="help">
+                Loaded from this computer by name when a new sandbox starts. Resuming keeps the
+                sandbox’s existing servers.
+              </span>
+            </dd>
+          </dl>
+        )}
         {launchError && (
           <ErrorBanner title="Couldn’t launch this sandbox.">
             <p>{launchError}</p>
@@ -178,8 +191,8 @@ export function LaunchDialog({
           <div className="banner" role="status">
             <strong>Resume {name.trim()}</strong>
             <p>
-              This name already exists. Its agent, kits, and workspace are kept; the template is not
-              applied again.
+              This name already exists. Its agent, kits, workspace, and MCP servers are kept; the
+              template is not applied again.
             </p>
           </div>
         )}

@@ -18,6 +18,25 @@ pub(super) fn validate_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// MCP names are interpolated into a shell command in the environment file's
+/// lifecycle block, so each one must be safe before it can be written and
+/// later executed by `sbx`.
+pub(super) fn validate_mcp_servers(names: &[String]) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    for name in names {
+        crate::mcp::validate_name(name)?;
+        // The name also becomes a CLI operand in the generated hook; match the
+        // stricter rule used when Sandy registers a server directly.
+        crate::sbx::validate_cli_operand(name, "MCP server name")?;
+        if !seen.insert(name) {
+            return Err(format!(
+                "MCP server {name} is listed more than once; MCP server names must be unique"
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn workspace_path(path: &str) -> Result<PathBuf, String> {
     if !Path::new(path).is_absolute() {
         return Err("Choose an absolute workspace directory".into());

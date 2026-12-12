@@ -64,6 +64,7 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         templates::delete_template,
         templates::launch_template,
         mcp::mcp_servers,
+        mcp::inspect_sandbox_mcp,
         mcp::add_mcp_server,
         mcp::remove_mcp_server,
         mcp::authorize_mcp_server,

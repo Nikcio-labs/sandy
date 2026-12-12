@@ -203,7 +203,7 @@ export default function McpServersPage() {
               {servers !== null && servers.length === 0 && (
                 <div className="empty">
                   <span className="avatar">
-                    <Icon name="code" size={22} />
+                    <Icon name="mcp" size={22} />
                   </span>
                   <h3>No MCP servers yet</h3>
                   <p>

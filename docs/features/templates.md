@@ -1,6 +1,6 @@
 # Templates
 
-Templates are reusable environment definitions saved on the computer. A template records the agent or workload, its mixins and pinned inputs, the workspace choice, and the generated environment file. Launching a template creates a new sandbox — or resumes an existing one — from that starting point.
+Templates are reusable environment definitions saved on the computer. A template records the agent or workload, its mixins and pinned inputs, the workspace choice, selected MCP server registrations, and the generated environment file. Launching a template creates a new sandbox — or resumes an existing one — from that starting point.
 
 ## Browsing
 
@@ -8,16 +8,18 @@ Templates are reusable environment definitions saved on the computer. A template
 - The count badge matches the number of readable templates. The refresh button reloads both the list and file warnings.
 - Search matches name, agent, workspace, and template file path.
 - An empty library explains what a template is and offers **Create template**. No search matches offers **Clear search**.
-- Selecting a row opens a detail pane with the agent and kit badges, workspace, template file path, the saved YAML, a copy action, and **Launch**, **Edit**, and **Delete**.
+- Selecting a row opens a detail pane with the agent and kit badges, workspace, MCP server names (or `None`), template file path, the saved YAML, a copy action, and **Launch**, **Edit**, and **Delete**.
 - Copying YAML reports success; if clipboard access fails, the message tells the user to select the preview and copy it manually.
 
 The page loads readable templates and warnings independently. A broken template file becomes a warning and never hides the other templates. If the list itself cannot be read, an error banner offers a retry. A failed warnings check is also shown separately, with its own retry.
 
 ## Launching
 
-The launch dialog starts with the template's name and workspace. The user can choose a different name and, for a workspace template, a different folder. **Run without a workspace (mountless)** is available for a workspace template and starts an isolated sandbox with no host folder.
+The launch dialog starts with the template's name and workspace. The user can choose a different name and, for a workspace template, a different folder. **Run without a workspace (mountless)** is available for a workspace template and starts an isolated sandbox with no host folder. When the template records MCP servers, the dialog lists their names.
 
-If the entered name already exists, the dialog says it will **Resume** that sandbox and locks the workspace choices. Resuming keeps the existing sandbox's agent, kits, and workspace; the template is not applied again and no environment is recreated.
+A new sandbox loads those MCP names through a post-create hook. Each name must match a registration on this computer; only names are stored in the template, never credentials or server definitions. The host registration supplies the endpoint, command, and stored access. Loading happens after the sandbox is created, so a failure leaves the launch file and a clear recovery message in the dialog.
+
+If the entered name already exists, the dialog says it will **Resume** that sandbox and locks the workspace choices. Resuming keeps the existing sandbox's agent, kits, workspace, and MCP server attachments; the template is not applied again, the post-create hook does not rerun, and no environment is recreated. Use **MCP servers** in the sandbox inspector to add or unload servers explicitly.
 
 For a new name, launch runs in the background, reports its phases (preparing, checking trusted kit sources, creating, starting, ready), and streams the CLI console output for environment creation and startup. A resume streams the `sbx run --detach` startup output too. The dialog stays open while a launch is running; closing and cancelling are disabled while it is progressing. If the CLI stops reporting progress for fifteen minutes (a launch can legitimately spend ten minutes downloading images or tools), the dialog treats the launch as stuck, shows a retryable error, and unlocks its controls; the command keeps running in the background, so check the sandbox list before launching the same name again.
 
@@ -41,13 +43,14 @@ For a new name, launch runs in the background, reports its phases (preparing, ch
 ## Dependencies
 
 - The template library: list, read details, save, update, delete, and warnings.
-- Sandbox launch, including resume detection, workspace/mountless handling, source trust checks, and progress reporting.
+- The host MCP registration list. A template stores only registered names; the launch hook resolves them on this computer.
+- Sandbox launch, including resume detection, workspace/mountless handling, source trust checks, MCP post-create loading, and progress reporting.
 - The Create wizard for new templates and edit mode.
 - The dashboard, which receives a launched sandbox after the dialog closes.
 
 ## Testing notes
 
 - The accessibility suite scans the template list, detail pane, launch dialog, and delete dialog.
-- Fixture tests should cover: an empty library, no search matches, unreadable-file warnings, warnings-check failure, copy success/failure, launch with a new name, resume of an existing name with locked workspace controls, launch failure with retained console output and a retry, success that waits for **View sandbox**, and deletion success/failure.
+- Fixture tests should cover: an empty library, no search matches, unreadable-file warnings, warnings-check failure, copy success/failure, launch with a new name, resume of an existing name with locked workspace controls, launch failure with retained console output and a retry, success that waits for **View sandbox**, deletion success/failure, saved MCP names in the detail pane and launch dialog, a new sandbox receiving the template's attachments, and a resume keeping the sandbox's existing attachments instead of applying the template's list.
 - The launch console is visible while creating or starting and remains after success or failure. The create/update finished panel places it above the collapsed saved YAML.
-- Backend tests cover in-place updates, managed and custom paths, refusing overwrites and symlinked template files, deletion cleanup, stale records, mountless launches, source trust checks, and the resume-without-recreate path. Run `cargo test --all-targets` from `src-tauri`.
+- Backend tests cover in-place updates, managed and custom paths, refusing overwrites and symlinked template files, deletion cleanup, stale records, mountless launches, source trust checks, the resume-without-recreate path, MCP lifecycle hook encoding, and summary reads that ignore unrelated lifecycle commands. Run `cargo test --all-targets` from `src-tauri`.

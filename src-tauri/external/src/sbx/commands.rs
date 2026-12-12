@@ -148,6 +148,10 @@ pub fn mcp_unload(name: &str, sandbox: &str) -> CommandLine {
     CommandLine::new(["mcp", "unload", name, "--sandbox", sandbox])
 }
 
+pub fn sandbox_inspect(name: &str) -> CommandLine {
+    CommandLine::new(["inspect", name, "--json"])
+}
+
 /// Encode argv for `--args`, whose pflag `strings` value is parsed as one CSV
 /// record. Quotes, commas, and line breaks inside an argument would otherwise
 /// split it into several arguments.
@@ -372,6 +376,7 @@ mod tests {
             args(mcp_unload("notion", "box")),
             ["mcp", "unload", "notion", "--sandbox", "box"]
         );
+        assert_eq!(args(sandbox_inspect("box")), ["inspect", "box", "--json"]);
     }
 
     #[test]
