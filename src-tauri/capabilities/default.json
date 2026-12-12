@@ -39,6 +39,8 @@
     "allow-list-settings",
     "allow-set-setting",
     "allow-unset-setting",
+    "allow-trusted-sources",
+    "allow-trust-source",
     "allow-list-secrets",
     "allow-set-secret",
     "allow-remove-secret",

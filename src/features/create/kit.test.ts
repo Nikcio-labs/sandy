@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { Catalog, Provider } from "../../domain/catalog";
 import {
+  applyProviderRefreshes,
   argumentsAreValid,
   isCompatibleMixin,
   resolvedArguments,
@@ -21,6 +23,58 @@ const mixin: KitOption = {
   arguments: [],
 };
 const newer = { ...mixin, id: "node-2", source: mixin.source.replace("111", "222") };
+
+const provider = (id: string): Provider => ({
+  id,
+  label: id,
+  kind: "github",
+  repository: `team/${id}`,
+  reference: "",
+  enabled: true,
+});
+
+describe("per-provider fresh kits", () => {
+  it("replaces only the refreshed provider's kits and warnings", () => {
+    const staleAgent = {
+      ...mixin,
+      id: "agent-old",
+      name: "agent",
+      providerId: "tools",
+      kind: "workload" as const,
+    };
+    const healthy = { ...mixin, id: "node", providerId: "other" };
+    const builtin = {
+      ...mixin,
+      id: "builtin:claude",
+      name: "claude",
+      providerId: "builtin",
+      kind: "workload" as const,
+    };
+    const freshAgent = { ...staleAgent, id: "agent-new" };
+    const cached: Catalog = {
+      kits: [builtin, staleAgent, healthy],
+      warnings: ["tools: old failure", "other / spec.yaml: keep me", "unrelated warning"],
+    };
+    const fresh: Catalog = {
+      kits: [freshAgent],
+      warnings: ["tools / spec.yaml: new warning"],
+    };
+
+    const merged = applyProviderRefreshes(cached, [{ provider: provider("tools"), catalog: fresh }]);
+
+    expect(merged.kits.map((kit) => kit.id)).toEqual(["node", "agent-new", "builtin:claude"]);
+    expect(merged.warnings).toEqual([
+      "other / spec.yaml: keep me",
+      "unrelated warning",
+      "tools / spec.yaml: new warning",
+    ]);
+  });
+
+  it("keeps the cached catalog when no provider was refreshed", () => {
+    const cached: Catalog = { kits: [mixin], warnings: [] };
+    expect(applyProviderRefreshes(cached, [])).toBe(cached);
+  });
+});
 
 describe("changing one mixin release", () => {
   it("distinguishes releases from unrelated kits and incompatible formats", () => {

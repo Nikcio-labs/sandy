@@ -5,13 +5,12 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
-use crate::catalog::{get_providers, github_repository};
 use crate::progress::LaunchProgress;
 use crate::storage::unique_id;
 
 use super::LIBRARY;
 use super::library::{read_template, records};
-use super::source_policy::allow_source_with;
+use super::source_policy::ensure_source_trusted_with;
 use super::validation::{
     canonicalize, ensure_outside, path_string, selected, validate_name, workspace_path,
 };
@@ -116,31 +115,18 @@ pub(super) fn launch_with(
     if let Some(workspace) = workspace.as_deref() {
         ensure_outside(&original, workspace)?;
     }
-    let providers = get_providers(root)?;
-    let mut authorized = HashSet::new();
-    let mut authorized_any = false;
+    let mut checked = HashSet::new();
+    let mut checked_any = false;
     for kit in selected(&record.agent, &record.mixins) {
         if let Some(repository) = source_repository(&kit.source) {
-            let provider = providers
-                .iter()
-                .find(|p| {
-                    p.enabled
-                        && p.kind == "github"
-                        && github_repository(&p.repository).is_ok_and(|r| r == repository)
-                })
-                .ok_or_else(|| {
-                    format!(
-                        "Enable the GitHub provider for {repository} before launching this template"
-                    )
-                })?;
-            if authorized.insert(repository.to_string()) {
-                authorized_any = true;
+            if checked.insert(repository.to_string()) {
+                checked_any = true;
                 progress(LaunchProgress::Authorizing);
-                allow_source_with(provider, &mut |args| runtime.run(args))?;
+                ensure_source_trusted_with(repository, &mut |args| runtime.run(args))?;
             }
         } else {
             return Err(format!(
-                "Unsupported saved source: {}. Select a kit from an enabled GitHub provider",
+                "Unsupported saved source: {}. Select a kit from a trusted GitHub provider or a built-in agent",
                 kit.source
             ));
         }
@@ -178,7 +164,7 @@ pub(super) fn launch_with(
         .and_then(|_| file.sync_all())
         .map_err(|e| e.to_string())?;
     let path = path_string(&path)?;
-    progress(if authorized_any {
+    progress(if checked_any {
         LaunchProgress::Creating
     } else {
         LaunchProgress::Preparing

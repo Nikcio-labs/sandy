@@ -47,7 +47,8 @@
   }
 }
 
-/* Read-only saved sources on step 1; provider management lives in Settings. */
+/* Provider rows on step 1; toggles and per-provider refresh only affect this
+   wizard and never write the saved Settings configuration. */
 .provider-sources {
   margin-top: 4px;
 }
@@ -71,9 +72,18 @@
   background: var(--surface-soft);
 }
 
-.provider-list li > svg {
+.provider-toggle {
+  flex: 1;
+  min-width: 0;
+}
+
+.provider-toggle > svg {
   flex-shrink: 0;
   color: var(--brand-dark);
+}
+
+.provider-off .provider-copy strong {
+  color: var(--muted);
 }
 
 .provider-copy {
@@ -100,6 +110,22 @@
   max-width: 42%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.provider-trust,
+.provider-refresh {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .provider-list li {
+    flex-wrap: wrap;
+  }
+
+  .provider-refresh {
+    margin-left: auto;
+  }
 }
 
 .catalog-choice-group {

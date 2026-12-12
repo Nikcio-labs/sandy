@@ -44,3 +44,7 @@ export const listSettings = shareInFlight(async () =>
 export const setSetting = (key: string, value: unknown) => settingsIpc.setSetting(key, value);
 /** Remove a user override; the setting evaluates from env/default again. */
 export const unsetSetting = (key: string) => settingsIpc.unsetSetting(key);
+/** The sandbox's `kit.allowedSources` trust list, read live from the CLI. */
+export const trustedSources = () => settingsIpc.trustedSources();
+/** Add a GitHub repository to the trust list; existing entries are preserved. */
+export const trustSource = (repository: string) => settingsIpc.trustSource(repository);

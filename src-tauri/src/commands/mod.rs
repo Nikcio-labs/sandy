@@ -38,6 +38,8 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         settings::list_settings,
         settings::set_setting,
         settings::unset_setting,
+        settings::trusted_sources,
+        settings::trust_source,
         settings::list_secrets,
         settings::set_secret,
         settings::remove_secret,

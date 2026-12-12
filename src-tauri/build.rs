@@ -24,6 +24,8 @@ const COMMANDS: &[&str] = &[
     "list_settings",
     "set_setting",
     "unset_setting",
+    "trusted_sources",
+    "trust_source",
     "list_secrets",
     "set_secret",
     "remove_secret",

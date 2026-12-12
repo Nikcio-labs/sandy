@@ -86,8 +86,8 @@ export function MixinVersionPicker({
   if (!provider || !provider.enabled) {
     return (
       <p className="help">
-        Versions can’t be changed because this tool’s provider is not available. Add or enable it in
-        Settings → Kit providers, then discover kits again.
+        Versions can’t be changed because this tool’s provider is not available. Add it in
+        Settings → Kit providers, then return to Providers and choose Next again.
       </p>
     );
   }

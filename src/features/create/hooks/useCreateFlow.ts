@@ -6,7 +6,13 @@ import {
   pickTemplatePath,
   pickWorkspace,
 } from "../../../domain/catalog";
-import { argumentsAreValid, isCompatibleMixin, resolvedArguments, transferInputs } from "../kit";
+import {
+  applyProviderRefreshes,
+  argumentsAreValid,
+  isCompatibleMixin,
+  resolvedArguments,
+  transferInputs,
+} from "../kit";
 import {
   launchTemplate,
   readTemplateDetails,
@@ -21,6 +27,7 @@ import type {
 import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
+import { useTrustedProviders } from "../../../common/hooks/useTrustedProviders";
 import { actionErrorMessage } from "../../../common/lib/actionTimeout";
 
 export interface CreateFlowOptions {
@@ -34,10 +41,14 @@ export interface CreateFlowOptions {
 export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowOptions) {
   const mounted = useMountedRef();
   const launchProgress = useLaunchProgress();
+  const trustedProviders = useTrustedProviders();
   const [step, setStep] = useState(0);
   const [providers, setProviders] = useState<Provider[] | null>(null);
   const [providersLoading, setProvidersLoading] = useState(true);
   const [providersRevision, setProvidersRevision] = useState(0);
+  const [providerSelection, setProviderSelection] = useState<Record<string, boolean>>({});
+  const [freshCatalogs, setFreshCatalogs] = useState<Record<string, Catalog>>({});
+  const [freshProvider, setFreshProvider] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [agent, setAgent] = useState<KitOption | null>(null);
   const [mixins, setMixins] = useState<KitOption[]>([]);
@@ -60,16 +71,23 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const editingId = templateId;
   const [loaded, setLoaded] = useState(false);
   const manualDiscovery = useRef(false);
+  const discoveryCache = useRef(new Map<string, Catalog>());
 
-  // Step 0 lists the saved provider configuration but cannot edit it. Load it
-  // up front so the list and discovery share exactly what is on disk; a load
-  // failure is retried from the error banner.
+  // Step 0 edits the provider selection for this wizard only. Load the saved
+  // configuration up front so the toggles default to Settings; a load failure
+  // is retried from the error banner.
   useEffect(() => {
     let active = true;
     setProvidersLoading(true);
     getProviders()
       .then((result) => {
-        if (active) setProviders(result);
+        if (!active) return;
+        setProviders(result);
+        setProviderSelection(
+          Object.fromEntries(result.map((provider) => [provider.id, provider.enabled])),
+        );
+        setFreshCatalogs({});
+        discoveryCache.current.clear();
       })
       .catch((failure) => {
         if (active) setError(String(failure));
@@ -131,6 +149,13 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   }, [loaded, providers]);
 
   useBusyReporting(busy !== null, onBusyChange);
+
+  const providerEnabled = (provider: Provider) => providerSelection[provider.id] ?? provider.enabled;
+  const selectedProviders = (providers ?? []).filter(providerEnabled);
+  const freshEntries = selectedProviders.flatMap((provider) => {
+    const fresh = freshCatalogs[provider.id];
+    return fresh ? [{ provider, catalog: fresh }] : [];
+  });
 
   const selectedKits = agent ? [agent, ...mixins] : [];
   // Discovery describes the configured releases. A template may pin a different
@@ -196,17 +221,65 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     setProvidersRevision((revision) => revision + 1);
   };
 
-  const discover = async (refresh = false) => {
+  const toggleProvider = (providerId: string, enabled: boolean) => {
+    setProviderSelection((previous) => ({ ...previous, [providerId]: enabled }));
+    setError(null);
+  };
+
+  const trustProvider = async (provider: Provider) => {
+    setError(null);
+    try {
+      await trustedProviders.trust(provider.repository);
+    } catch (failure) {
+      if (mounted.current) setError(String(failure));
+    }
+  };
+
+  const fetchFreshKits = async (provider: Provider) => {
+    if (lock.current || freshProvider !== null || !providerEnabled(provider)) return;
+    lock.current = true;
+    setFreshProvider(provider.id);
+    setError(null);
+    try {
+      // Discover one provider so its refreshed kits can replace the cached
+      // snapshot for that source without refetching the others.
+      const result = await discoverKits([{ ...provider, enabled: true }], true);
+      if (!mounted.current) return;
+      setFreshCatalogs((previous) => ({
+        ...previous,
+        [provider.id]: {
+          kits: result.kits.filter((kit) => kit.providerId === provider.id),
+          warnings: result.warnings,
+        },
+      }));
+    } catch (failure) {
+      if (mounted.current) setError(String(failure));
+    } finally {
+      lock.current = false;
+      if (mounted.current) setFreshProvider(null);
+    }
+  };
+
+  const discover = async () => {
     if (editingId && !loaded) return;
     manualDiscovery.current = true;
-    if (lock.current || !providers) return;
+    if (lock.current || !providers || !selectedProviders.length) return;
     lock.current = true;
     setBusy("discover");
     setError(null);
     try {
-      const result = await discoverKits(providers, refresh);
+      // Keep the saved list shape and only replace each enabled flag so a
+      // selection that matches Settings still hits the stored catalog.
+      const discoveryProviders = providers.map((provider) => ({
+        ...provider,
+        enabled: providerEnabled(provider),
+      }));
+      const signature = JSON.stringify(discoveryProviders);
+      const cached = discoveryCache.current.get(signature);
+      const result = cached ?? (await discoverKits(discoveryProviders));
+      discoveryCache.current.set(signature, result);
       if (!mounted.current) return;
-      setCatalog(result);
+      setCatalog(applyProviderRefreshes(result, freshEntries));
       setProviderFilter("");
       setStep(1);
     } catch (failure) {
@@ -372,6 +445,13 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     providers,
     providersLoading,
     reloadProviders,
+    providerSelection,
+    toggleProvider,
+    trustedProviders: trustedProviders.trusted,
+    trustingProvider: trustedProviders.trusting,
+    trustProvider,
+    freshProvider,
+    fetchFreshKits,
     catalog,
     discover,
     agents,

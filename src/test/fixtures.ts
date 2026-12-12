@@ -453,6 +453,11 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
   },
   get_providers: () => providersResponse,
   save_providers: (args) => args.providers,
+  trusted_sources: () => [
+    `github.com/${FIXTURE_REPOSITORY}`,
+    `github.com/${FIXTURE_REPOSITORY}.git`,
+  ],
+  trust_source: (args) => `Trusted github.com/${String(args.repository)}`,
   provider_versions: () => [...providerTags],
   discover_kits: (args) => providerCatalog(providerReference(args.providers)),
   list_settings: () => settingsResponse,

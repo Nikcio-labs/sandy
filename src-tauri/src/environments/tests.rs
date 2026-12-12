@@ -10,9 +10,11 @@ use super::library::{
     SaveTemplateRequest, TemplateRecord, UpdateTemplateRequest, delete_template, list_templates,
     read_template_details, save_template, template_warnings, update_template,
 };
-use super::source_policy::{allow_source_with, prefix_matches};
+use super::source_policy::{
+    ensure_source_trusted_with, prefix_matches, trust_source_with, trusted_sources_with,
+};
 use super::validation::path_string;
-use crate::catalog::{KitArgument, KitOption, Provider};
+use crate::catalog::{KitArgument, KitOption};
 use crate::progress::LaunchProgress;
 use crate::storage::unique_id;
 use sandy_external::environment::Environment;
@@ -34,6 +36,8 @@ struct MockRuntime {
     existing: bool,
     fail_create: bool,
     fail_start: bool,
+    /// `kit.allowedSources` prefixes returned when launch checks trust.
+    trusted: Vec<String>,
 }
 
 fn assert_library_available() {
@@ -52,6 +56,13 @@ impl SandboxRuntime for MockRuntime {
         assert_library_available();
         self.calls
             .push(args.iter().map(|arg| arg.to_string()).collect());
+        if args.first() == Some(&"settings") {
+            return Ok(serde_json::json!({
+                "source": "override",
+                "value": self.trusted,
+            })
+            .to_string());
+        }
         if self.fail_create {
             return Err("create failed".into());
         }
@@ -871,24 +882,33 @@ esac
 }
 
 #[test]
-fn source_authorization_merges_and_rejects_managed_policy() {
-    let provider = Provider {
-        id: "custom".into(),
-        label: "Custom".into(),
-        kind: "github".into(),
-        repository: "team/kits".into(),
-        reference: "v1".into(),
-        enabled: true,
-    };
+fn trusted_sources_merge_and_reject_managed_policy() {
+    let untrusted = r#"{"source":"override","value":"[\"docker.io/\",\"ghcr.io/trusted/\"]"}"#;
+    let error = ensure_source_trusted_with("team/kits", &mut |_| Ok(untrusted.into())).unwrap_err();
+    assert!(error.contains("not a trusted provider"));
+    assert!(error.contains("Settings"));
+    ensure_source_trusted_with("team/kits", &mut |_| {
+        Ok(
+            r#"{"source":"override","value":["github.com/team/kits","github.com/team/kits.git"]}"#
+                .into(),
+        )
+    })
+    .unwrap();
+    assert_eq!(
+        trusted_sources_with(&mut |_| Ok(untrusted.into())).unwrap(),
+        ["docker.io/", "ghcr.io/trusted/"]
+    );
+
     let mut calls = Vec::new();
-    allow_source_with(&provider, &mut |args| {
+    trust_source_with("team/kits", &mut |args| {
         calls.push(args.iter().map(|a| a.to_string()).collect::<Vec<_>>());
         Ok(match calls.len() {
-            1 => r#"{"source":"override","value":"[\"docker.io/\",\"ghcr.io/trusted/\"]"}"#.into(),
+            1 => untrusted.into(),
             2 => String::new(),
             _ => r#"{"source":"override","value":["docker.io/","ghcr.io/trusted/","github.com/team/kits","github.com/team/kits.git"]}"#.into(),
         })
-    }).unwrap();
+    })
+    .unwrap();
     let prefixes: Vec<String> = serde_json::from_str(&calls[1][3]).unwrap();
     assert_eq!(
         prefixes,
@@ -899,15 +919,16 @@ fn source_authorization_merges_and_rejects_managed_policy() {
             "github.com/team/kits.git"
         ]
     );
+
     assert!(
-        allow_source_with(&provider, &mut |_| Ok(
+        trust_source_with("team/kits", &mut |_| Ok(
             r#"{"source":"envvar","value":["docker.io/"]}"#.into()
         ))
         .unwrap_err()
         .contains("administrator")
     );
     for flag in ["managed", "locked", "read_only"] {
-        let error = allow_source_with(&provider, &mut |args| {
+        let error = trust_source_with("team/kits", &mut |args| {
             assert_eq!(args[1], "get");
             Ok(format!(
                 r#"{{"source":"override","value":[],"{flag}":true}}"#
@@ -920,6 +941,55 @@ fn source_authorization_merges_and_rejects_managed_policy() {
         "github.com/team/kits",
         "github.com/team/kits-evil"
     ));
+}
+
+#[test]
+fn launch_checks_trusted_sources_instead_of_provider_enablement() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    request.agent = kit("custom", "agent", 2, "hub");
+    request.agent.source = "git+https://github.com/team/kits.git#ref=abc&dir=custom".into();
+    let saved = save_template(&fixture.root, request).unwrap();
+
+    let mut runtime = MockRuntime::default();
+    let error = launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("github.com/team/kits is not a trusted provider"),
+        "{error}"
+    );
+    assert_eq!(
+        runtime.calls,
+        [
+            vec!["exists", "example"],
+            vec!["settings", "get", "kit.allowedSources", "--json"],
+        ]
+    );
+
+    let mut runtime = MockRuntime {
+        trusted: vec![
+            "github.com/team/kits".into(),
+            "github.com/team/kits.git".into(),
+        ],
+        ..Default::default()
+    };
+    let result = launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert!(result.contains("Created and started sandbox example"));
 }
 
 #[test]

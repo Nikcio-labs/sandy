@@ -1,14 +1,16 @@
 # Create
 
-Create is the guided flow for assembling a sandbox: review your saved sources, pick an agent or workload, add optional tools (mixins), then name the project and decide where its files live. The same flow saves reusable templates and edits existing ones.
+Create is the guided flow for assembling a sandbox: choose your providers, pick an agent or workload, add optional tools (mixins), then name the project and decide where its files live. The same flow saves reusable templates and edits existing ones.
 
 The wizard opens as a wide modal over the page the user came from. **Create sandbox** from the dashboard or **Create template** from Templates starts a new template; **Edit** on a saved template starts the same wizard in edit mode.
 
-## Step 1: Kit sources
+## Step 1: Providers
 
-- The list is read-only. Add, remove, enable or change GitHub sources and their default versions in **Settings → Kit providers**. If the list cannot be loaded, try again before discovery.
-- **Discover kits** reuses a disk snapshot for the same sources. **Fetch fresh kits** bypasses that snapshot; the GitHub client can still reuse successful responses for five minutes. Neither action writes provider settings.
-- **Discover kits** requires an enabled provider. Discovery adds built-in v3 workloads alongside provider kits and warns about unreadable repositories, truncated trees and skipped descriptors. It examines up to 512 candidate files per repository, prioritizing `spec.yaml`.
+- The list shows every GitHub provider configured in **Settings → Kit providers**. Each row starts from the enabled state saved in Settings. A toggle only affects this wizard: turning a provider off leaves its kits out of the template, and turning on a provider that is off in Settings includes it for this template without writing the saved configuration.
+- If a selected provider's repository is missing from the sandbox's trusted providers (`kit.allowedSources`), the row offers **Trust provider**. Trusting adds the repository to that list so templates using its kits can launch; disabling a provider never removes a trusted entry. Provider enablement and launch trust are separate.
+- **Fetch fresh kits** on a row fetches that provider's kits from GitHub, replacing only that source's kits in the wizard. The other selected providers keep their existing results. The button is unavailable for a provider that is turned off.
+- **Next** discovers the selected providers and opens the agent step. It requires at least one selected provider and reuses the last result for the same selection. Discovery adds built-in v3 workloads alongside provider kits and warns about unreadable repositories, truncated trees and skipped descriptors. It examines up to 512 candidate files per repository, prioritizing `spec.yaml`.
+- If the provider list cannot be loaded, retry from the error banner. Add, remove, enable or change sources and their default versions in **Settings → Kit providers**.
 - A descriptor is refused before YAML expansion when it exceeds 128 KiB or contains more than 32 `*` characters. Every `*` counts, including glob examples in descriptions, because context-sensitive counting could be bypassed by quotes in ordinary text. An accepted descriptor is also capped at 100,000 expanded YAML nodes and 8 MiB of expanded scalar text, so nested anchors cannot multiply a small document into a huge allocation. These limits are far above real kit manifests. A rejected file that otherwise looks like a kit is reported as a discovery warning and skipped.
 - The wizard filters the discovery result before showing it: entries with incomplete metadata, unsupported kinds, or duplicate IDs are excluded and the count is reported in the discovery notes.
 
@@ -16,7 +18,7 @@ The wizard opens as a wide modal over the page the user came from. **Create sand
 
 - Choose one agent or workload. Sandy uses its kit format to show compatible tools in the next step.
 - Search matches name, description, and source.
-- Empty results offer **Clear search** or **Review kit sources**.
+- Empty results offer **Clear search** or **Review providers**.
 - The review sidebar updates as the environment is assembled.
 
 ## Step 3: Mixins and inputs
@@ -51,7 +53,7 @@ The wizard opens as a wide modal over the page the user came from. **Create sand
 
 ## Errors and guards
 
-- The wizard surfaces discovery, save, launch, folder-picker, and validation errors in one banner. Step 1 offers **Retry discovery**.
+- The wizard surfaces discovery, trust, save, launch, folder-picker, and validation errors in one banner. Step 1 offers **Retry discovery**.
 - Mutating actions are locked while one is in flight; controls are disabled and the rail is blocked from navigating.
 - Missing discovery results cannot show later steps. Returning to a later step without a catalog sends the user back to provider discovery.
 - Closing before saving discards the wizard's selections. A failed template read cannot be saved over the original.
@@ -66,5 +68,5 @@ The wizard opens as a wide modal over the page the user came from. **Create sand
 ## Testing notes
 
 - Accessibility scans cover the wizard's first step, agent choice, mixin selection, and review step with fixtures. Save two tools from different releases of one provider, reopen the template, update one, and verify only its pinned source changes in the saved YAML.
-- Fixture-driven tests should cover: no enabled provider, cached discovery vs fresh discovery, a discovery warning, incompatible mixins hidden, a duplicate mixin name disabled, a required input missing, mountless vs workspace validation, save without launch, launch failure after save followed by retry with retained console output, success that waits for **View sandbox**, the console appearing above collapsed YAML, and edit mode prefilling (including templates with mixins opening on the mixins step).
+- Fixture-driven tests should cover: no selected provider, provider toggles starting from Settings, per-provider fresh kits, a missing trusted provider and the trust action, a discovery warning, incompatible mixins hidden, a duplicate mixin name disabled, a required input missing, mountless vs workspace validation, save without launch, launch failure after save followed by retry with retained console output, success that waits for **View sandbox**, the console appearing above collapsed YAML, and edit mode prefilling (including templates with mixins opening on the mixins step).
 - Backend tests cover kit version mixing, required agents, duplicate names, argument validation, custom paths outside the workspace, refusing overwrites, in-place updates, mountless saves and launches, and interpolation escaping. Descriptor tests cover the size and asterisk limits, including a 20,000-alias document that must be refused without expansion and quote/block-scalar bypass payloads. Run `cargo test --all-targets` from `src-tauri`.

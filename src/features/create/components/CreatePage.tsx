@@ -26,7 +26,7 @@ export interface CreatePageProps {
   inDialog?: boolean;
 }
 
-const STEPS = ["Kit sources", "Agent or workload", "Mixins & inputs", "Project & review"];
+const STEPS = ["Providers", "Agent or workload", "Mixins & inputs", "Project & review"];
 
 export default function CreatePage({
   creatingTemplate,
@@ -50,6 +50,13 @@ export default function CreatePage({
     providers,
     providersLoading,
     reloadProviders,
+    providerSelection,
+    toggleProvider,
+    trustedProviders,
+    trustingProvider,
+    trustProvider,
+    freshProvider,
+    fetchFreshKits,
     catalog,
     discover,
     agents,
@@ -215,25 +222,27 @@ export default function CreatePage({
         <>
           {step === 0 && (
             <div className="panel catalog-panel">
-              <h2>Start with your kit sources</h2>
-              <p className="help intro">
-                These sources come from Settings → Kit providers. Review them, then discover the
-                agents, workloads, and add-ons they contain.
-              </p>
+              <h2>Providers</h2>
               <DiscoveryStep
                 providers={providers}
+                selection={providerSelection}
+                trusted={trustedProviders}
+                trusting={trustingProvider}
                 loading={providersLoading}
                 busy={busy !== null}
                 discovering={busy === "discover"}
-                onDiscover={() => void discover()}
-                onDiscoverRefresh={() => void discover(true)}
+                freshProvider={freshProvider}
+                onToggleProvider={toggleProvider}
+                onTrustProvider={(provider) => void trustProvider(provider)}
+                onFetchFresh={(provider) => void fetchFreshKits(provider)}
+                onNext={() => void discover()}
               />
             </div>
           )}
           {step > 0 && !catalog && (
             <div className="panel catalog-panel">
               <p className="help intro">
-                No discovery results. Review your kit sources and discover kits again.
+                No discovery results. Go back to Providers and choose Next again.
               </p>
               <button
                 type="button"
@@ -241,7 +250,7 @@ export default function CreatePage({
                 disabled={busy !== null}
                 onClick={() => moveTo(0)}
               >
-                Review kit sources
+                Back to providers
               </button>
             </div>
           )}
@@ -249,7 +258,7 @@ export default function CreatePage({
             <>
               {catalog.warnings.length > 0 && (
                 <details className="warnings">
-                  <summary>Some sources need attention ({catalog.warnings.length})</summary>
+                  <summary>Some providers need attention ({catalog.warnings.length})</summary>
                   <ul>
                     {catalog.warnings.map((warning, index) => (
                       <li key={index}>{warning}</li>
@@ -261,7 +270,7 @@ export default function CreatePage({
                     disabled={busy !== null}
                     onClick={() => moveTo(0)}
                   >
-                    Review sources and retry discovery
+                    Review providers and retry
                   </button>
                 </details>
               )}
@@ -282,7 +291,10 @@ export default function CreatePage({
                   {step === 2 && agent && (
                     <MixinStep
                       agent={agent}
-                      providers={providers ?? []}
+                      providers={(providers ?? []).map((provider) => ({
+                        ...provider,
+                        enabled: providerSelection[provider.id] ?? provider.enabled,
+                      }))}
                       onReplaceMixin={flow.replaceMixin}
                       compatible={compatible}
                       matchingMixins={matchingMixins}

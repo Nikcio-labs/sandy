@@ -1,5 +1,6 @@
 import type { Provider } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
+import { isProviderTrusted } from "../../../common/lib/providerSources";
 
 const repositoryName = (repository: string) =>
   repository
@@ -9,53 +10,113 @@ const repositoryName = (repository: string) =>
     .replace(/\.git$/, "");
 
 /**
- * Step 1's read-only source list and discovery actions. Providers are managed
- * in Settings so the wizard cannot write configuration while assembling a
- * template; discovery reads exactly the saved sources shown here.
+ * Step 1's provider selection and discovery actions. Toggles start from the
+ * saved Settings state and only affect this wizard; discovery and per-provider
+ * refreshes read exactly the selected sources.
  */
 export function DiscoveryStep({
   providers,
+  selection,
+  trusted,
+  trusting,
   loading,
   busy,
   discovering,
-  onDiscover,
-  onDiscoverRefresh,
+  freshProvider,
+  onToggleProvider,
+  onTrustProvider,
+  onFetchFresh,
+  onNext,
 }: {
   providers: Provider[] | null;
+  selection: Record<string, boolean>;
+  trusted: string[] | null;
+  trusting: string | null;
   loading: boolean;
   busy: boolean;
   discovering: boolean;
-  onDiscover: () => void;
-  onDiscoverRefresh: () => void;
+  freshProvider: string | null;
+  onToggleProvider: (providerId: string, enabled: boolean) => void;
+  onTrustProvider: (provider: Provider) => void;
+  onFetchFresh: (provider: Provider) => void;
+  onNext: () => void;
 }) {
-  const enabled = providers?.filter((provider) => provider.enabled) ?? [];
-  const disabled = (providers?.length ?? 0) - enabled.length;
+  const enabled =
+    providers?.filter((provider) => selection[provider.id] ?? provider.enabled) ?? [];
+  const locked = busy || freshProvider !== null || trusting !== null;
 
   return (
     <>
       <div className="provider-sources" aria-busy={loading}>
         {loading && (
           <p className="statusline" role="status">
-            <span className="spinner" /> Loading your kit sources…
+            <span className="spinner" /> Loading your providers…
           </p>
         )}
         {!loading && providers && providers.length > 0 && (
-          <ul className="provider-list" aria-label="Saved kit sources">
+          <ul className="provider-list" aria-label="Providers">
             {providers.map((provider) => {
+              const checked = selection[provider.id] ?? provider.enabled;
               const repository = repositoryName(provider.repository);
               const label = provider.label.trim() || repository || "Kit source";
+              const fetching = freshProvider === provider.id;
+              const needsTrust =
+                checked && isProviderTrusted(provider.repository, trusted) === false;
               return (
-                <li key={provider.id}>
-                  <Icon name="globe" size={18} />
-                  <span className="provider-copy">
-                    <strong>{label}</strong>
-                    {repository && repository !== label && (
-                      <span className="help">github.com/{repository}</span>
-                    )}
-                  </span>
+                <li key={provider.id} className={checked ? undefined : "provider-off"}>
+                  <label className="check provider-toggle">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={busy}
+                      onChange={(event) => onToggleProvider(provider.id, event.target.checked)}
+                    />
+                    <Icon name="globe" size={18} />
+                    <span className="provider-copy">
+                      <strong>{label}</strong>
+                      {repository && repository !== label && (
+                        <span className="help">github.com/{repository}</span>
+                      )}
+                    </span>
+                  </label>
+                  {needsTrust && (
+                    <button
+                      type="button"
+                      className="textbtn provider-trust"
+                      title="Templates using this provider cannot launch until its repository is trusted"
+                      disabled={locked}
+                      onClick={() => onTrustProvider(provider)}
+                    >
+                      {trusting === provider.repository ? (
+                        <>
+                          <span className="spinner" /> Trusting…
+                        </>
+                      ) : (
+                        <>
+                          <Icon name="shield" size={14} /> Trust provider
+                        </>
+                      )}
+                    </button>
+                  )}
                   <span className="badge pill provider-version">
-                    {provider.enabled ? provider.reference.trim() || "Latest release" : "Off"}
+                    {checked ? provider.reference.trim() || "Latest release" : "Off"}
                   </span>
+                  <button
+                    type="button"
+                    className="btn small provider-refresh"
+                    disabled={locked || !checked}
+                    onClick={() => onFetchFresh(provider)}
+                  >
+                    {fetching ? (
+                      <>
+                        <span className="spinner" /> Fetching…
+                      </>
+                    ) : (
+                      <>
+                        <Icon name="refresh" size={16} /> Fetch fresh kits
+                      </>
+                    )}
+                  </button>
                 </li>
               );
             })}
@@ -64,49 +125,37 @@ export function DiscoveryStep({
         {!loading && providers && enabled.length === 0 && (
           <div className="note">
             <p>
-              {disabled ? "All kit sources are turned off." : "No kit sources are set up yet."} Add
-              or enable one in Settings → Kit providers, then come back to discover kits.
+              {providers.length
+                ? "All providers are turned off. Turn one on to continue."
+                : "No providers are set up yet. Add one in Settings → Kit providers."}
             </p>
           </div>
         )}
         {!loading && !providers && (
           <p className="help">
-            Your kit sources could not be loaded. Try again above, or review them in Settings → Kit
+            Your providers could not be loaded. Try again above, or review them in Settings → Kit
             providers.
           </p>
         )}
-        {enabled.length > 0 && <p className="help">Sandy’s built-in agents are always included.</p>}
       </div>
       <div className="actionbar">
         <button
           type="button"
           className="btn primary"
-          disabled={busy || !enabled.length}
-          onClick={onDiscover}
+          disabled={locked || !enabled.length}
+          onClick={onNext}
         >
           {discovering ? (
             <>
-              <span className="spinner" /> Discovering kits…
+              <span className="spinner" /> Loading kits…
             </>
           ) : (
             <>
-              Discover kits <Icon name="arrow" size={16} />
+              Next <Icon name="arrow" size={16} />
             </>
           )}
         </button>
-        <button
-          type="button"
-          className="btn"
-          disabled={busy || !enabled.length}
-          onClick={onDiscoverRefresh}
-        >
-          <Icon name="refresh" size={16} /> Fetch fresh kits
-        </button>
       </div>
-      <p className="help">
-        Discover kits reuses the last result for these sources. Fetch fresh kits asks GitHub for new
-        ones.
-      </p>
     </>
   );
 }

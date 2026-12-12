@@ -13,15 +13,15 @@ Both trigger a fresh setup check; nothing polls setup state in the background.
 
 ## Kit providers
 
-Kit providers define where Create finds agents, workloads, and mixins. This pane is the only place provider configuration is edited; Create lists the saved providers read-only. Only GitHub repositories are supported.
+Kit providers define where Create finds agents, workloads, and mixins. This pane edits provider configuration; Create chooses which saved providers a template uses. Only GitHub repositories are supported.
 
 - Each provider has a display name, an enabled switch, and a repository written as `owner/repository` or a GitHub URL. A saved provider must have a name and a valid repository; all entries, enabled or not, are validated before saving.
 - When no configuration exists, a default GitHub provider is used. Old Docker Hub entries are no longer supported and are dropped when an old configuration is read.
 - The version list reuses a disk cache for the same provider configuration. **Refresh versions** bypasses that cache; the GitHub client can reuse successful HTTP responses for five minutes, retaining at most 64 MiB in memory. Reaching that budget drops the oldest responses so a large provider repository cannot pin unbounded memory; dropped responses are fetched again if needed. A valid enabled provider with no reference loads tags automatically. Switching repositories while a request is pending must not apply the old repository's tags to the new one.
 - An empty reference resolves to the first tag GitHub returns, falling back to the default branch if that tag has no commit or there are no tags. **Enter reference manually** accepts a branch, tag or commit even if loading tags failed.
 - An enabled provider with an incomplete repository is called out before saving; saving and discovery reject any invalid entry.
-- Enabling a GitHub repository authorizes Sandy to add a repository-scoped entry to `sbx kit.allowedSources` when a template using that kit is launched. Existing policy entries are preserved. Managed or administrator-locked policy is reported rather than overridden.
-- Saving writes the configuration to disk. Discovery never writes provider settings. Create lists the saved providers and discovers from enabled ones only. Reopen Create after changing providers here to use the new configuration.
+- The enabled switch controls discovery only. Launching a kit requires its repository in the sandbox's trusted providers (`kit.allowedSources`). When an enabled provider's repository is missing from that list, the editor shows **Add to trusted providers** and adds both repository spellings. Existing trusted entries are preserved, and disabling a provider never removes one. Managed or administrator-locked policy is reported rather than overridden.
+- Saving writes the configuration to disk. Discovery never writes provider settings. Create lists the saved providers, starts each toggle from its saved enabled state, and discovers from the selected ones. Reopen Create after changing providers here to use the new configuration.
 
 ## Secrets
 
@@ -63,7 +63,7 @@ Advanced shows Sandy's diagnostic log: every CLI call, discovery HTTP request, c
 ## Dependencies
 
 - Setup status and the setup check retry.
-- Kit discovery, provider persistence, and source authorization shared with Create.
+- Kit discovery, provider persistence, and source trust shared with Create.
 - Secret and sandbox-setting commands from the CLI.
 - The updater for the update card; see [Updates](updates.md).
 - The diagnostic logging backend for Advanced.
@@ -72,4 +72,4 @@ Advanced shows Sandy's diagnostic log: every CLI call, discovery HTTP request, c
 
 - The accessibility suite scans the Settings root, kit-provider pane, sandbox-settings pane, and Advanced pane with fixtures.
 - Fixture tests should cover: provider validation and save failure, cached vs refreshed versions, manual reference entry, secrets grouping and write-only dialogs, invalid scope/name, a managed setting with an error, boolean apply and reset, invalid JSON/number input, log filtering and the render limit, and copy/open/clear failures.
-- Rust tests cover tolerant CLI parsing (including skipping settings records without a key and failing when no record maps), setting value redaction, secret output withholding, secret scope/name validation, and source-policy merging and managed-policy rejection. Run `cargo test --all-targets` from `src-tauri`.
+- Rust tests cover tolerant CLI parsing (including skipping settings records without a key and failing when no record maps), setting value redaction, secret output withholding, secret scope/name validation, trust-list merging, and managed-policy rejection. Run `cargo test --all-targets` from `src-tauri`.

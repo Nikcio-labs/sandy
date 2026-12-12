@@ -76,14 +76,14 @@ export function AgentStep({
           <p>
             {search
               ? "Try a different search."
-              : "Check your kit sources, then discover kits again to look for tools."}
+              : "Check your providers, then choose Next again to look for tools."}
           </p>
           <button
             type="button"
             className="btn"
             onClick={() => (search ? onSearch("") : onReviewSources())}
           >
-            {search ? "Clear search" : "Review kit sources"}
+            {search ? "Clear search" : "Review providers"}
           </button>
         </div>
       )}

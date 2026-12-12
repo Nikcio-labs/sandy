@@ -1,7 +1,53 @@
-import type { KitArgument, KitArguments, KitOption } from "../../domain/catalog";
+import type {
+  Catalog,
+  KitArgument,
+  KitArguments,
+  KitOption,
+  Provider,
+} from "../../domain/catalog";
 import type { SaveTemplateRequest } from "../../domain/templates";
 
 export type { KitArgument, KitArguments, KitOption, SaveTemplateRequest };
+
+/**
+ * Overlay a provider's freshly fetched kits on a cached discovery result.
+ * Per-provider refresh only replaces that provider's kits and warnings, so
+ * cached results for the other selected providers stay usable.
+ */
+export function applyProviderRefreshes(
+  catalog: Catalog,
+  refreshed: { provider: Provider; catalog: Catalog }[],
+): Catalog {
+  if (!refreshed.length) return catalog;
+  const providerIds = new Set(refreshed.map((entry) => entry.provider.id));
+  const warnings = catalog.warnings.filter(
+    (warning) =>
+      !refreshed.some(
+        ({ provider }) =>
+          warning.startsWith(`${provider.label}:`) || warning.startsWith(`${provider.label} /`),
+      ),
+  );
+  const kits = catalog.kits.filter((kit) => !providerIds.has(kit.providerId));
+  for (const entry of refreshed) {
+    kits.push(...entry.catalog.kits);
+    warnings.push(...entry.catalog.warnings);
+  }
+  kits.sort(
+    (left, right) =>
+      left.kind.localeCompare(right.kind) ||
+      left.name.localeCompare(right.name) ||
+      left.source.localeCompare(right.source),
+  );
+  const seen = new Set<string>();
+  return {
+    kits: kits.filter((kit) => {
+      if (seen.has(kit.id)) return false;
+      seen.add(kit.id);
+      return true;
+    }),
+    warnings,
+  };
+}
 
 // A provider can publish multiple directories with the same display name.
 // Only the revision may change when replacing a selected mixin.

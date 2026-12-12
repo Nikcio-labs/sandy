@@ -25,6 +25,7 @@ Sandy is organized into feature slices. Each feature owns its components, hooks,
 ## Invariants shared by all features
 
 - **The `sbx` CLI is the source of truth.** Sandbox names, states, agents, workspaces, settings, and secrets come from the installed CLI. The catalog combines configured providers with Sandy's built-in agent shortcuts.
+- **Discovery enablement and launch trust are separate.** A provider's enabled switch decides what Create discovers; launching its kits checks the sandbox's `kit.allowedSources` trust list. Disabling a provider never revokes trust.
 - **Setup and dashboard refresh independently.** The dashboard refreshes its list every five seconds and on focus. Setup checks run at startup, on setup-window focus, after setup actions and on request.
 - **Destructive actions are confirmed.** Removing a sandbox deletes its internal files; deleting a template removes its saved file. Both dialogs say exactly what survives.
 - **Write-only secrets stay write-only.** Stored credential values are replaced, never displayed, and values never reach command-line arguments or the diagnostic log.

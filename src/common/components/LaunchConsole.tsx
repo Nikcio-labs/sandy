@@ -4,7 +4,7 @@ import "./LaunchConsole.css";
 
 const phaseLabels: Record<Exclude<LaunchProgress["kind"], "output">, string> = {
   preparing: "Preparing the sandbox environment…",
-  authorizing: "Authorizing the kit source…",
+  authorizing: "Checking trusted kit sources…",
   creating: "Creating the sandbox image and container…",
   starting: "Starting the sandbox…",
   ready: "Sandbox is ready.",
