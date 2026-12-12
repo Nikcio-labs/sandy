@@ -36,14 +36,14 @@ export function ChangelogDialog({
   // The notes are link-heavy and this is the app's only rendered HTML. Any
   // anchor that keeps its default action replaces the running app, so every
   // link is intercepted; only absolute http(s) targets leave for the system
-  // browser, while relative, protocol-relative, fragment, and mailto links
-  // stay inert.
+  // browser, while relative, protocol-relative, fragment, empty, and mailto
+  // links stay inert.
   const onBodyClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const anchor = (event.target as HTMLElement).closest("a");
-    const href = anchor?.getAttribute("href");
-    if (!href) return;
+    if (!anchor) return;
     event.preventDefault();
-    if (!/^https?:\/\//i.test(href)) return;
+    const href = anchor.getAttribute("href");
+    if (href === null || !/^https?:\/\//i.test(href)) return;
     try {
       const url = new URL(href, window.location.href);
       if (url.protocol !== "http:" && url.protocol !== "https:") return;
