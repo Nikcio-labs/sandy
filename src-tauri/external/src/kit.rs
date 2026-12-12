@@ -6,20 +6,35 @@
 //! Version support, kind classification, defaults, and the conversion into
 //! Sandy's catalog model belong to the application.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::fmt;
 
 use serde::Deserialize;
+use serde::de::{
+    self, DeserializeSeed, EnumAccess, IgnoredAny, MapAccess, SeqAccess, VariantAccess, Visitor,
+};
 use serde_json::Value;
 
 /// Kit manifests are provider-authored documents measured in kilobytes. This
-/// limit is far above any real descriptor while still refusing multi-megabyte
-/// YAML before `serde_yaml_ng` can materialize it.
-const MAX_DESCRIPTOR_BYTES: usize = 256 * 1024;
+/// limit is far above any real descriptor while still refusing larger YAML
+/// before `serde_yaml_ng` can materialize it.
+const MAX_DESCRIPTOR_BYTES: usize = 128 * 1024;
 
-/// Anchors and aliases are rare in kit manifests. A low cap stops flat alias
-/// fan-out, which `serde_yaml_ng` expands into an unbounded `Value` tree even
-/// though the source text is small.
-const MAX_ALIASES: usize = 100;
+/// Every `*` is counted, including false positives in quotes, block scalars,
+/// and comments. A real alias must begin with `*`, so this is a strict upper
+/// bound. Deciding context needs a real YAML parser, and a token-scanner bug
+/// must not become a bypass. Ordinary descriptors use a few asterisks at most.
+const MAX_ASTERISKS: usize = 32;
+
+/// Alias expansion can nest, so the asterisk bound alone is not a memory bound:
+/// a few nested anchors can multiply a small leaf into gigabytes. Counting
+/// expanded nodes without keeping them caps the real allocation and CPU work.
+const MAX_YAML_NODES: usize = 100_000;
+
+/// Node count alone does not bound bytes when the anchored leaf holds a large
+/// string, so expanded scalar payloads get their own cap.
+const MAX_EXPANDED_BYTES: usize = 8 * 1024 * 1024;
 
 /// A parsed kit descriptor YAML document.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
@@ -39,6 +54,11 @@ impl Descriptor {
     /// caller can decide whether the file looked like a kit at all.
     pub fn parse(text: &str) -> Result<Self, String> {
         check_limits(text)?;
+        // Without an asterisk there can be no alias, so ordinary descriptors
+        // keep the single-parse path.
+        if text.contains('*') {
+            check_node_budget(text)?;
+        }
         serde_yaml_ng::from_str(text).map_err(|e| e.to_string())
     }
 }
@@ -50,137 +70,169 @@ fn check_limits(text: &str) -> Result<(), String> {
             text.len()
         ));
     }
-    let aliases = alias_tokens(text);
-    if aliases > MAX_ALIASES {
+    let asterisks = text.bytes().filter(|byte| *byte == b'*').count();
+    if asterisks > MAX_ASTERISKS {
         return Err(format!(
-            "kit descriptor contains {aliases} YAML aliases; the limit is {MAX_ALIASES}"
+            "kit descriptor contains {asterisks} '*' characters; the limit is {MAX_ASTERISKS}"
         ));
     }
     Ok(())
 }
 
-enum BlockScalar {
-    /// The header was seen; the first content line fixes the indentation.
-    Pending(usize),
-    /// Lines at least this indented are scalar content, not YAML tokens.
-    Content(usize),
+fn check_node_budget(text: &str) -> Result<(), String> {
+    let remaining = Cell::new(MAX_YAML_NODES);
+    let bytes = Cell::new(0);
+    let exceeded = Cell::new(None);
+    let deserializer = serde_yaml_ng::Deserializer::from_str(text);
+    let result = NodeBudget {
+        remaining: &remaining,
+        bytes: &bytes,
+        exceeded: &exceeded,
+    }
+    .deserialize(deserializer);
+    match exceeded.get() {
+        Some(BudgetExceeded::Nodes) => Err(format!(
+            "kit descriptor expands to more than {MAX_YAML_NODES} YAML nodes"
+        )),
+        Some(BudgetExceeded::Bytes) => Err(format!(
+            "kit descriptor expands to more than {MAX_EXPANDED_BYTES} bytes of YAML scalars"
+        )),
+        None => result.map_err(|error| error.to_string()),
+    }
 }
 
-/// Count YAML alias tokens without parsing. Aliases inside quoted scalars,
-/// block scalars, and comments are ignored so ordinary prose and scripts keep
-/// working; only `*name` in a node position counts.
-fn alias_tokens(text: &str) -> usize {
-    let mut count = 0;
-    let mut in_single = false;
-    let mut in_double = false;
-    let mut block: Option<BlockScalar> = None;
-    let mut previous_significant: Option<char> = None;
+#[derive(Clone, Copy)]
+enum BudgetExceeded {
+    Nodes,
+    Bytes,
+}
 
-    for raw in text.split('\n') {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
-        let indent = line.len() - line.trim_start_matches(' ').len();
-        match block {
-            Some(BlockScalar::Content(content_indent)) => {
-                if line.trim().is_empty() {
-                    continue;
-                }
-                if indent >= content_indent {
-                    continue;
-                }
-                block = None;
-            }
-            Some(BlockScalar::Pending(parent_indent)) => {
-                if line.trim().is_empty() {
-                    continue;
-                }
-                if indent > parent_indent {
-                    block = Some(BlockScalar::Content(indent));
-                    continue;
-                }
-                block = None;
-            }
-            None => {}
-        }
+struct NodeBudget<'a> {
+    remaining: &'a Cell<usize>,
+    bytes: &'a Cell<usize>,
+    exceeded: &'a Cell<Option<BudgetExceeded>>,
+}
 
-        if !in_single && !in_double {
-            previous_significant = None;
+impl<'de> DeserializeSeed<'de> for NodeBudget<'_> {
+    type Value = ();
+
+    fn deserialize<D>(self, deserializer: D) -> Result<(), D::Error>
+    where
+        D: de::Deserializer<'de>,
+    {
+        deserializer.deserialize_any(NodeVisitor {
+            remaining: self.remaining,
+            bytes: self.bytes,
+            exceeded: self.exceeded,
+        })
+    }
+}
+
+struct NodeVisitor<'a> {
+    remaining: &'a Cell<usize>,
+    bytes: &'a Cell<usize>,
+    exceeded: &'a Cell<Option<BudgetExceeded>>,
+}
+
+impl<'a> NodeVisitor<'a> {
+    fn count<E: de::Error>(&self) -> Result<(), E> {
+        if self.remaining.get() == 0 {
+            self.exceeded.set(Some(BudgetExceeded::Nodes));
+            return Err(E::custom("kit descriptor expands to too many YAML nodes"));
         }
-        let mut chars = line.char_indices().peekable();
-        while let Some((index, ch)) = chars.next() {
-            let next = chars.peek().map(|(_, next)| *next);
-            if in_double {
-                if ch == '\\' {
-                    chars.next();
-                } else if ch == '"' {
-                    in_double = false;
-                    previous_significant = Some(ch);
-                }
-                continue;
-            }
-            if in_single {
-                if ch == '\'' {
-                    if next == Some('\'') {
-                        chars.next();
-                    } else {
-                        in_single = false;
-                        previous_significant = Some(ch);
-                    }
-                }
-                continue;
-            }
-            match ch {
-                '"' => {
-                    in_double = true;
-                    previous_significant = Some(ch);
-                }
-                '\'' => {
-                    in_single = true;
-                    previous_significant = Some(ch);
-                }
-                '#' if index == 0
-                    || line[..index]
-                        .chars()
-                        .next_back()
-                        .is_some_and(char::is_whitespace) =>
-                {
-                    break;
-                }
-                '*' if alias_can_start(previous_significant)
-                    && next.is_some_and(|next| !next.is_whitespace()) =>
-                {
-                    count += 1;
-                    previous_significant = Some(ch);
-                }
-                '|' | '>' if block_indicator(line, index, previous_significant) => {
-                    block = Some(BlockScalar::Pending(indent));
-                    break;
-                }
-                _ => {
-                    if !ch.is_whitespace() {
-                        previous_significant = Some(ch);
-                    }
-                }
-            }
+        self.remaining.set(self.remaining.get() - 1);
+        Ok(())
+    }
+
+    fn add_bytes<E: de::Error>(&self, bytes: usize) -> Result<(), E> {
+        let total = self.bytes.get().saturating_add(bytes);
+        if total > MAX_EXPANDED_BYTES {
+            self.exceeded.set(Some(BudgetExceeded::Bytes));
+            return Err(E::custom("kit descriptor expands to too many YAML bytes"));
+        }
+        self.bytes.set(total);
+        self.count()
+    }
+
+    fn child(&self) -> NodeBudget<'a> {
+        NodeBudget {
+            remaining: self.remaining,
+            bytes: self.bytes,
+            exceeded: self.exceeded,
         }
     }
-    count
 }
 
-fn alias_can_start(previous: Option<char>) -> bool {
-    matches!(previous, None | Some(':' | '-' | '?' | '[' | '{' | ','))
-}
+impl<'de> Visitor<'de> for NodeVisitor<'_> {
+    type Value = ();
 
-fn block_indicator(line: &str, index: usize, previous: Option<char>) -> bool {
-    if !matches!(previous, None | Some(':' | '-' | '?')) {
-        return false;
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("any YAML value")
     }
-    let rest = line[index + 1..]
-        .trim_start_matches(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '+', '-']);
-    rest.is_empty()
-        || rest
-            .chars()
-            .next()
-            .is_some_and(|next| next.is_whitespace() || next == '#')
+
+    fn visit_bool<E: de::Error>(self, _: bool) -> Result<(), E> {
+        self.count()
+    }
+
+    fn visit_i64<E: de::Error>(self, _: i64) -> Result<(), E> {
+        self.count()
+    }
+
+    fn visit_u64<E: de::Error>(self, _: u64) -> Result<(), E> {
+        self.count()
+    }
+
+    fn visit_f64<E: de::Error>(self, _: f64) -> Result<(), E> {
+        self.count()
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<(), E> {
+        self.add_bytes(value.len())
+    }
+
+    fn visit_string<E: de::Error>(self, value: String) -> Result<(), E> {
+        self.add_bytes(value.len())
+    }
+
+    fn visit_bytes<E: de::Error>(self, value: &[u8]) -> Result<(), E> {
+        self.add_bytes(value.len())
+    }
+
+    fn visit_byte_buf<E: de::Error>(self, value: Vec<u8>) -> Result<(), E> {
+        self.add_bytes(value.len())
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<(), E> {
+        self.count()
+    }
+
+    fn visit_none<E: de::Error>(self) -> Result<(), E> {
+        self.count()
+    }
+
+    fn visit_some<D: de::Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<(), A::Error> {
+        self.count()?;
+        while sequence.next_element_seed(self.child())?.is_some() {}
+        Ok(())
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut mapping: A) -> Result<(), A::Error> {
+        self.count()?;
+        while mapping.next_key_seed(self.child())?.is_some() {
+            mapping.next_value_seed(self.child())?;
+        }
+        Ok(())
+    }
+
+    fn visit_enum<A: EnumAccess<'de>>(self, data: A) -> Result<(), A::Error> {
+        self.count()?;
+        let (_, contents) = data.variant::<IgnoredAny>()?;
+        contents.newtype_variant_seed(self.child())
+    }
 }
 
 impl From<Value> for Descriptor {
@@ -294,10 +346,33 @@ pub fn comment_descriptor(text: &str) -> Option<String> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::{Descriptor, MAX_ALIASES, MAX_DESCRIPTOR_BYTES, SchemaVersion, comment_descriptor};
+    use super::{
+        Descriptor, MAX_ASTERISKS, MAX_DESCRIPTOR_BYTES, SchemaVersion, comment_descriptor,
+    };
 
-    fn alias_fan_out(aliases: usize) -> String {
-        let mut text = String::from("schemaVersion: '3'\nkind: mixin\nargs:\n  a: &a [");
+    /// A compact flat fan-out that stays under the size limit even with 20,000
+    /// aliases, so the asterisk guard is what must reject it.
+    fn alias_fan_out(prefix: &str, aliases: usize) -> String {
+        let mut text = format!("schemaVersion: '3'\nkind: mixin\n{prefix}args:\n  a: &a [");
+        for index in 0..1000 {
+            if index > 0 {
+                text.push(',');
+            }
+            text.push('x');
+        }
+        text.push_str("]\n  bomb: [");
+        for index in 0..aliases {
+            if index > 0 {
+                text.push(',');
+            }
+            text.push_str("*a");
+        }
+        text.push_str("]\n");
+        text
+    }
+
+    fn nested_alias_bomb(levels: usize, branch: usize) -> String {
+        let mut text = String::from("schemaVersion: '3'\nkind: mixin\nargs:\n  a0: &a0 [");
         for index in 0..1000 {
             if index > 0 {
                 text.push(',');
@@ -305,9 +380,17 @@ mod tests {
             text.push('x');
         }
         text.push_str("]\n");
-        for index in 0..aliases {
-            text.push_str(&format!("  k{index}: *a\n"));
+        for level in 1..=levels {
+            text.push_str(&format!("  a{level}: &a{level} ["));
+            for index in 0..branch {
+                if index > 0 {
+                    text.push(',');
+                }
+                text.push_str(&format!("*a{}", level - 1));
+            }
+            text.push_str("]\n");
         }
+        text.push_str(&format!("  bomb: *a{levels}\n"));
         text
     }
 
@@ -374,14 +457,14 @@ mod tests {
 
     #[test]
     fn rejects_flat_alias_fan_out_before_expanding_it() {
-        let text = alias_fan_out(20_000);
-        assert!(text.len() < MAX_DESCRIPTOR_BYTES);
+        let text = alias_fan_out("", 20_000);
+        assert!(text.len() < MAX_DESCRIPTOR_BYTES, "{} bytes", text.len());
 
         let started = std::time::Instant::now();
         let error = Descriptor::parse(&text).unwrap_err();
         let elapsed = started.elapsed();
 
-        assert!(error.contains("aliases"), "{error}");
+        assert!(error.contains("'*'"), "{error}");
         assert!(
             elapsed < std::time::Duration::from_secs(2),
             "alias guard took {elapsed:?}"
@@ -389,10 +472,75 @@ mod tests {
     }
 
     #[test]
-    fn alias_limit_is_exact() {
-        assert!(Descriptor::parse(&alias_fan_out(MAX_ALIASES)).is_ok());
-        let error = Descriptor::parse(&alias_fan_out(MAX_ALIASES + 1)).unwrap_err();
-        assert!(error.contains("aliases"), "{error}");
+    fn rejects_nested_alias_expansion_before_expanding_it() {
+        let text = nested_alias_bomb(9, 3);
+        assert!(text.len() < MAX_DESCRIPTOR_BYTES);
+
+        let started = std::time::Instant::now();
+        let error = Descriptor::parse(&text).unwrap_err();
+        let elapsed = started.elapsed();
+
+        assert!(error.contains("nodes"), "{error}");
+        assert!(
+            elapsed < std::time::Duration::from_secs(2),
+            "node budget took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn rejects_expanded_scalar_bytes_before_expanding_them() {
+        let mut text = format!(
+            "schemaVersion: '3'\nkind: mixin\nargs:\n  a0: &a0 \"{}\"\n  a1: &a1 [",
+            "x".repeat(70 * 1024)
+        );
+        for index in 0..15 {
+            if index > 0 {
+                text.push(',');
+            }
+            text.push_str("*a0");
+        }
+        text.push_str("]\n  bomb: [");
+        for index in 0..16 {
+            if index > 0 {
+                text.push(',');
+            }
+            text.push_str("*a1");
+        }
+        text.push_str("]\n");
+        assert!(text.len() < MAX_DESCRIPTOR_BYTES);
+
+        let error = Descriptor::parse(&text).unwrap_err();
+        assert!(error.contains("bytes"), "{error}");
+    }
+
+    #[test]
+    fn counts_aliases_after_quotes_in_plain_scalars_and_anchored_block_scalars() {
+        for prefix in [
+            "description: don't panic\n",
+            "description: 12\" records\n",
+            "description: &d |\n  it's fine\n",
+        ] {
+            let text = alias_fan_out(prefix, 20_000);
+            assert!(
+                text.len() < MAX_DESCRIPTOR_BYTES,
+                "{prefix:?} grew to {} bytes",
+                text.len()
+            );
+            let started = std::time::Instant::now();
+            let error = Descriptor::parse(&text).unwrap_err();
+            assert!(error.contains("'*'"), "{prefix:?}: {error}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "{prefix:?} bypassed the alias guard"
+            );
+        }
+    }
+
+    #[test]
+    fn asterisk_limit_is_exact() {
+        assert!(Descriptor::parse(&alias_fan_out("", MAX_ASTERISKS)).is_ok());
+        let error = Descriptor::parse(&alias_fan_out("", MAX_ASTERISKS + 1)).unwrap_err();
+        assert!(error.contains("'*'"), "{error}");
     }
 
     #[test]
@@ -408,16 +556,12 @@ mod tests {
     }
 
     #[test]
-    fn asterisks_in_quoted_and_block_scalars_are_not_aliases() {
-        let block: String = (0..200).map(|_| "  * item\n").collect();
-        let quoted = "*".repeat(200);
-        let text = format!(
-            "schemaVersion: '3'\nkind: mixin\ndescription: |\n{block}args:\n  glob:\n    description: '{quoted}'\n    default: \"{quoted}\"\n"
-        );
-        let descriptor = Descriptor::parse(&text).unwrap();
-        let glob = &descriptor.args["glob"];
-        assert_eq!(glob.description.as_deref(), Some(quoted.as_str()));
-        assert_eq!(glob.default.as_deref(), Some(quoted.as_str()));
+    fn ordinary_asterisks_in_examples_still_parse() {
+        let descriptor = Descriptor::parse(
+            "schemaVersion: '3'\nkind: mixin\ndescription: |\n  Matches *.yaml and **/*.yml?\n  Not an alias: 2 * 3.\nargs:\n  glob:\n    description: 'Use *.yaml for manifests'\n    default: \"*.yml\"\n",
+        )
+        .unwrap();
+        assert_eq!(descriptor.args["glob"].default.as_deref(), Some("*.yml"));
     }
 
     #[test]
