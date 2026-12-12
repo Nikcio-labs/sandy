@@ -7,6 +7,15 @@
     "core:default",
     "core:window:allow-show",
     "core:window:allow-set-focus",
-    "core:window:allow-hide"
+    "core:window:allow-hide",
+    "allow-check-setup",
+    "allow-reveal-main",
+    "allow-close-splash",
+    "allow-open-setup-window",
+    "allow-quit-app",
+    "allow-open-installer-terminal",
+    "allow-enable-image-paste",
+    "allow-setup-ssh",
+    "allow-login"
   ]
 }

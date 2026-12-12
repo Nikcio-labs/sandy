@@ -1,3 +1,56 @@
+use tauri_build::{AppManifest, Attributes};
+
+// tauri-build turns each name here into an `allow-<name>` / `deny-<name>`
+// permission. A command missing from this list has no permission to grant, so
+// it cannot be capability-gated and every local window could call it.
+const COMMANDS: &[&str] = &[
+    "check_setup",
+    "reveal_main",
+    "close_splash",
+    "open_setup_window",
+    "quit_app",
+    "open_installer_terminal",
+    "enable_image_paste",
+    "setup_ssh",
+    "login",
+    "sandboxes",
+    "start_sandbox",
+    "stop_sandbox",
+    "restart_sandbox",
+    "remove_sandbox",
+    "open_terminal",
+    "connection_info",
+    "list_settings",
+    "set_setting",
+    "unset_setting",
+    "list_secrets",
+    "set_secret",
+    "remove_secret",
+    "read_debug_log",
+    "clear_debug_log",
+    "debug_log_dir",
+    "get_providers",
+    "save_providers",
+    "provider_versions",
+    "discover_kits",
+    "pick_workspace",
+    "pick_template_path",
+    "save_template",
+    "list_templates",
+    "template_warnings",
+    "read_template_details",
+    "update_template",
+    "delete_template",
+    "launch_template",
+];
+
+// A build script has no caller to report a failed build to, and a missing ACL
+// would silently reopen every command on every window.
+#[allow(clippy::expect_used)]
 fn main() {
-    tauri_build::build()
+    // Without an app ACL manifest tauri skips command authorization for local
+    // windows entirely, which leaves the capability files gating only plugin
+    // commands.
+    tauri_build::try_build(Attributes::new().app_manifest(AppManifest::new().commands(COMMANDS)))
+        .expect("failed to run tauri-build");
 }
