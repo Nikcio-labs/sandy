@@ -8,6 +8,11 @@ import { pickWorkspace } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import {
+  LAUNCH_STALL_TIMEOUT_MS,
+  actionErrorMessage,
+  withActionTimeout,
+} from "../../../common/lib/actionTimeout";
 import "./LaunchDialog.css";
 
 export function LaunchDialog({
@@ -102,20 +107,26 @@ export function LaunchDialog({
     setPhase({ kind: "preparing" });
     setConsoleLines([]);
     try {
-      await launchTemplate(
-        {
-          id: template.id,
-          name: name.trim(),
-          workspace: mountless ? "" : workspace.trim(),
-        },
-        (progress) => {
-          if (!mounted.current) return;
-          if (progress.kind === "output") {
-            setConsoleLines((lines) => [...lines, progress.text]);
-          } else {
-            setPhase(progress);
-          }
-        },
+      await withActionTimeout(
+        LAUNCH_STALL_TIMEOUT_MS,
+        "The launch stopped reporting progress. Check the sandbox list, then try again.",
+        (reportActivity) =>
+          launchTemplate(
+            {
+              id: template.id,
+              name: name.trim(),
+              workspace: mountless ? "" : workspace.trim(),
+            },
+            (progress) => {
+              reportActivity();
+              if (!mounted.current) return;
+              if (progress.kind === "output") {
+                setConsoleLines((lines) => [...lines, progress.text]);
+              } else {
+                setPhase(progress);
+              }
+            },
+          ),
       );
       if (!mounted.current) return;
       onLaunched(`${name.trim()} launched from ${template.name}.`, name.trim());
@@ -123,7 +134,7 @@ export function LaunchDialog({
       // over. Close without waiting for the user to dismiss it.
       dialog.current?.close();
     } catch (failure) {
-      if (mounted.current) setLaunchError(String(failure));
+      if (mounted.current) setLaunchError(actionErrorMessage(failure));
     } finally {
       actionLock.current = false;
       if (mounted.current) {

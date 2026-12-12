@@ -1,8 +1,7 @@
 import { useEffect, useId, useMemo, useRef } from "react";
-import DOMPurify from "dompurify";
-import { marked } from "marked";
 import { openUrl } from "../../../common/platform";
 import Icon from "../../../common/components/Icon";
+import { renderReleaseNotes } from "../releaseNotes";
 import "./ChangelogDialog.css";
 
 /**
@@ -31,7 +30,7 @@ export function ChangelogDialog({
     }
   }, []);
 
-  const html = useMemo(() => DOMPurify.sanitize(marked.parse(notes, { async: false })), [notes]);
+  const html = useMemo(() => renderReleaseNotes(notes), [notes]);
 
   // The notes are link-heavy and this is the app's only rendered HTML. Any
   // anchor that keeps its default action replaces the running app, so every

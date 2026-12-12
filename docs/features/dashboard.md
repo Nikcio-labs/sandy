@@ -29,7 +29,7 @@ State parsing tolerates decorated CLI values and treats anything that is not cle
 
 ## Removing a sandbox
 
-Remove is a confirmed, destructive action. The dialog states that it deletes the sandbox and the files inside it, while a workspace folder shared from the host keeps its files. The CLI is invoked non-interactively with its own confirmation skipped because Sandy has already asked. A failure keeps the dialog open with a retry; closing is blocked while the removal is in flight. On success the selection is cleared and the list updates on its next poll.
+Remove is a confirmed, destructive action. The dialog states that it deletes the sandbox and the files inside it, while a workspace folder shared from the host keeps its files. The CLI is invoked non-interactively with its own confirmation skipped because Sandy has already asked. A failure keeps the dialog open with a retry; closing is blocked while the removal is in flight. A removal that has not finished after 30 seconds is treated as a retryable failure and unlocks the dialog, so a hung CLI cannot trap the user. The command keeps running after that deadline, so the next list refresh may already show the sandbox gone. On success the selection is cleared and the list updates on its next poll.
 
 ## Setup banner
 

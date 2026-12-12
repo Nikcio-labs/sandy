@@ -4,6 +4,11 @@ import { removeSandbox } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import {
+  ACTION_TIMEOUT_MS,
+  actionErrorMessage,
+  withActionTimeout,
+} from "../../../common/lib/actionTimeout";
 
 /** Asks for confirmation, then deletes the sandbox via `sbx rm`. */
 export function RemoveSandboxDialog({
@@ -40,13 +45,17 @@ export function RemoveSandboxDialog({
     setBusy(true);
     setRemoveError(null);
     try {
-      await removeSandbox(sandbox.name);
+      await withActionTimeout(
+        ACTION_TIMEOUT_MS,
+        `Removing ${sandbox.name} did not finish. The sandbox CLI may be stuck; try again.`,
+        () => removeSandbox(sandbox.name),
+      );
       if (!mounted.current) return;
       onRemoved();
       dialog.current?.close();
     } catch (failure) {
       if (mounted.current) {
-        setRemoveError(String(failure));
+        setRemoveError(actionErrorMessage(failure));
         actionLock.current = false;
         setBusy(false);
       }
