@@ -72,7 +72,7 @@ jobs:
             rust=false
             while IFS= read -r file; do
               case "$file" in
-                src/*|packages/*|scripts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|vite.config.ts|tsconfig.json|index.html|.github/workflows/ci.yml)
+                src/*|packages/*|scripts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|vite.config.ts|tsconfig.json|index.html|.github/workflows/ci.yml|.github/workflows/release-build.yml)
                   frontend=true
                   ;;
               esac
