@@ -101,7 +101,6 @@ export {
   quitApp,
   openSetupWindow,
   openInstallerTerminal,
-  enableImagePaste,
   setupSsh,
   login,
   startSandbox,

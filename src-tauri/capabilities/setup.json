@@ -13,7 +13,6 @@
     "allow-close-splash",
     "allow-quit-app",
     "allow-open-installer-terminal",
-    "allow-enable-image-paste",
     "allow-setup-ssh",
     "allow-login"
   ]

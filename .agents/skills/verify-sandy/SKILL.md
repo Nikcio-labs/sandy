@@ -17,7 +17,7 @@ Full proof (Vite + headless Chromium in one process on a free loopback port, alw
 node .agents/skills/verify-sandy/verify.mjs
 ```
 
-For humans, `pnpm dev --host 127.0.0.1` then open `http://127.0.0.1:1420/?testing=ready` (the `testing` query is required). Scenarios: `ready` (`web` running, `experiments` stopped), `empty`, `setup` (CLI missing), `login` (signed out), `update`, `error`. `setup`/`login` use the setup window and hand off after install/sign-in. The docked **Testing mode** button (outside `#root`) switches presets; Reset returns to `ready`.
+For humans, `pnpm dev --host 127.0.0.1` then open `http://127.0.0.1:1420/?testing=ready` (the `testing` query is required). Scenarios: `ready` (`web` running, `experiments` stopped), `empty`, `setup` (CLI missing), `login` (signed out), `clipboard` (the one-time image-paste tip), `update`, `error`. `setup`/`login` use the setup window and hand off after install/sign-in. The docked **Testing mode** button (outside `#root`) switches presets; Reset returns to `ready`.
 
 ## Doctor
 
@@ -28,7 +28,7 @@ node .agents/skills/verify-sandy/verify.mjs doctor
 node .agents/skills/verify-sandy/verify.mjs doctor setup
 ```
 
-The doctor checks `window.sandyTesting`, the Testing mode button, the expected fixture, command names, and page/console errors. It defaults to `ready` and accepts all six scenarios.
+The doctor checks `window.sandyTesting`, the Testing mode button, the expected fixture, command names, and page/console errors. It defaults to `ready` and accepts all seven scenarios.
 
 ## Drive
 

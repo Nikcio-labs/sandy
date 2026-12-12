@@ -1,0 +1,87 @@
+/*
+ * The one-time clipboard image-paste tip in the main window's lower-left
+ * corner, inset past the navigation rail. It stays above page content but
+ * below toasts and the development Testing mode control, so an action result
+ * or the harness trigger is never hidden by a tip.
+ */
+
+.clipboard-tip {
+  position: fixed;
+  bottom: 18px;
+  left: 188px;
+  right: 18px;
+  max-width: 340px;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 13px 10px 13px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px #141a3d1f;
+  font-size: 14px;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 160ms ease,
+    transform 180ms var(--out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+
+.clipboard-tip-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+
+.clipboard-tip-copy {
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.clipboard-tip-copy strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+  margin-bottom: 3px;
+}
+
+.clipboard-tip-copy p {
+  margin: 0 0 9px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.clipboard-tip-copy b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.clipboard-tip-close {
+  margin: -2px -2px 0 0;
+}
+
+/* Match the rail's responsive widths so the tip stays inside the content area. */
+@media (min-width: 1050px) and (max-width: 1230px) {
+  .clipboard-tip {
+    left: 158px;
+  }
+}
+
+@media (max-width: 720px) {
+  .clipboard-tip {
+    left: 72px;
+  }
+}

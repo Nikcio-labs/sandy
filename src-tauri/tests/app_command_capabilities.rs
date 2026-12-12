@@ -145,7 +145,6 @@ fn setup_window_gets_only_its_command_subset() {
         "close_splash",
         "quit_app",
         "open_installer_terminal",
-        "enable_image_paste",
         "setup_ssh",
         "login",
     ]

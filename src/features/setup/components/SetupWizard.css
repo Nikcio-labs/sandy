@@ -14,7 +14,10 @@
 /* Number-only dots on one line, left-aligned; the current step's label
    lives in the card below, so the dots carry only the check state. */
 .setup-flow .steps {
-  grid-template-columns: repeat(4, 44px);
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 44px;
+  justify-content: start;
   gap: 12px;
   margin-bottom: 20px;
 }

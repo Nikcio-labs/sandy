@@ -39,7 +39,5 @@ pub use lifecycle::{
 pub use listing::{SandboxInfo, list_sandboxes};
 pub use secrets::{SecretList, list_secrets, remove_secret, set_secret};
 pub use settings::{SettingRecord, list_settings, set_setting, unset_setting};
-pub use status::{
-    CheckExplanation, diagnose_setup_checks, get_setting, run_login, set_clipboard_image_paste,
-};
+pub use status::{CheckExplanation, diagnose_setup_checks, get_setting, run_login};
 pub use terminal::open_terminal;

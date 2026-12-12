@@ -1,5 +1,5 @@
 //! First-run setup: the setup window lifecycle, status checks, and the
-//! individual setup actions (installer, login, SSH, clipboard image paste).
+//! individual setup actions (installer, login, SSH).
 
 use tauri::Manager;
 
@@ -80,14 +80,6 @@ pub(super) async fn quit_app(app: tauri::AppHandle) -> Result<(), String> {
 pub(super) async fn open_installer_terminal() -> Result<(), String> {
     logged("open_installer_terminal", async move {
         blocking(sbx::open_installer_terminal).await
-    })
-    .await
-}
-
-#[tauri::command]
-pub(super) async fn enable_image_paste() -> Result<(), String> {
-    logged("enable_image_paste", async move {
-        blocking(sbx::set_clipboard_image_paste).await
     })
     .await
 }

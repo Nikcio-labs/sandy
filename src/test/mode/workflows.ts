@@ -80,6 +80,14 @@ export function workflowHandlers(
     envOnlyCount: 0,
   };
   let debugLog = initialDebugLog;
+  let preferences = { clipboard_tip_dismissed: false };
+
+  mock.handle("get_preferences", () => copy(preferences));
+
+  mock.handle("dismiss_clipboard_tip", () => {
+    preferences = { ...preferences, clipboard_tip_dismissed: true };
+    return copy(preferences);
+  });
 
   mock.handle("save_template", (args) => {
     const request = args.request as SaveTemplateRequestDto;

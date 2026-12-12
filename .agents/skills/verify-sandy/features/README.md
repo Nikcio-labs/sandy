@@ -7,7 +7,7 @@ This directory is the maintained source for verifying Sandy's user-facing behavi
 - Run from the repository root; the verification helper starts Vite in-process on a free loopback port.
 - Use `withSandy(scenario, drive)` from `verify.mjs` for an automated journey, or `node .agents/skills/verify-sandy/verify.mjs doctor <scenario>` for the read-only gate. The doctor checks `window.sandyTesting`, the docked Testing mode control outside `#root`, the expected fixture, `check_setup`/`sandboxes`, and page/console errors.
 - For manual exploration, run `pnpm dev --host 127.0.0.1` and open `/?testing=<preset>` on port 1420.
-- The presets are `ready` (setup complete, `web` running, `experiments` stopped), `empty` (no sandboxes), `setup` (CLI missing, setup window), `login` (signed out, setup window), `update` (an update is available), and `error` (the sandbox list rejects).
+- The presets are `ready` (setup complete, `web` running, `experiments` stopped), `empty` (no sandboxes), `setup` (CLI missing, setup window), `login` (signed out, setup window), `clipboard` (setup complete with image pasting off, so the one-time tip is visible), `update` (an update is available), and `error` (the sandbox list rejects).
 - `setup` and `login` render the setup window by default; the other presets render the main window. Pass `window=main|setup|splash` in a manual URL.
 - One tab renders one window at a time. `open_setup_window` and `reveal_main` swap the rendered window in the same tab; testing mode does not create separate OS windows.
 - Every reload rebuilds the preset fixtures. In-memory changes (installed, signed in, started, stopped, saved, deleted) are discarded; URL overrides are re-applied.
@@ -76,7 +76,7 @@ Keep implementation details out of the map. Name only user paths, stable roles a
 
 ## Features
 
-- [Setup](./setup.md) covers first-run install, sign-in, the optional image-paste step, finish routing, and the dashboard banner round trip.
+- [Setup](./setup.md) covers first-run install, sign-in, the one-time clipboard image-paste tip, finish routing, and the dashboard banner round trip.
 - [Dashboard](./dashboard.md) covers the sandbox list, lifecycle actions, removal, search, refresh failures, and empty/error states.
 - [Create](./create.md) covers kit discovery, agent and mixin selection, project details, save, save-and-launch, and edit mode.
 - [Connect](./connect.md) covers opening a terminal, editor SSH instructions, connection information, and dialog close rules.

@@ -16,6 +16,7 @@ async function doctor(page, scenario) {
     error: /Could not reach the sandbox daemon\./,
     setup: "Install the sbx CLI",
     login: "Sign in to Docker",
+    clipboard: "Paste screenshots into agent chats",
   };
   if (scenario === "ready") {
     for (const name of [expected.ready, "Start experiments"]) {
@@ -30,6 +31,7 @@ async function doctor(page, scenario) {
   const calls = await page.evaluate(() => window.sandyTesting.calls);
   assert(calls.includes("check_setup"));
   if (!["setup", "login"].includes(scenario)) assert(calls.includes("sandboxes"));
+  if (scenario === "clipboard") assert(calls.includes("get_preferences"));
 }
 
 async function stopWeb({ page, capture, report }) {

@@ -5,7 +5,7 @@ import BootSplash from "./common/components/BootSplash";
 import { CreateDialog } from "./features/create";
 import { SandboxesPage } from "./features/dashboard";
 import { SettingsPage } from "./features/settings";
-import { useSetup } from "./features/setup";
+import { useSetup, ClipboardPasteTip, isSetupComplete } from "./features/setup";
 import { TemplatesPage } from "./features/templates";
 import { UpdateProvider } from "./features/updates";
 
@@ -28,6 +28,11 @@ export default function App() {
   const { status, statusError, loading, checkSetup } = useSetup({
     onNeedsSettings: () => setView("settings"),
   });
+  const setupReady = isSetupComplete(status);
+
+  const focusMain = () => {
+    document.getElementById("main-content")?.focus();
+  };
 
   const showUpdates = () => {
     setSettingsHomeRequest((request) => request + 1);
@@ -58,7 +63,7 @@ export default function App() {
             onNavigate={setView}
             onShowUpdates={showUpdates}
           />
-          <main className="main" id="main-content">
+          <main className="main" id="main-content" tabIndex={-1}>
             {view === "sandboxes" && (
               <SandboxesPage
                 status={status}
@@ -89,6 +94,15 @@ export default function App() {
             </div>
           </main>
         </div>
+        <ClipboardPasteTip
+          setupReady={setupReady}
+          imagePasteOn={status?.imagePasteOn ?? null}
+          onOpenSettings={() => {
+            setView("settings");
+            window.requestAnimationFrame(focusMain);
+          }}
+          onDismissed={focusMain}
+        />
         {createDialog && (
           <CreateDialog
             key={createDialog.templateId ?? "create"}

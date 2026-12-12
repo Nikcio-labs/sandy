@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { SetupStatus } from "../../../domain/sandbox";
 import { setupSsh } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
-import { SETUP_STEPS, REQUIRED_STEPS } from "../setupSteps";
+import { SETUP_STEPS } from "../setupSteps";
 import type { SetupStep } from "../setupSteps";
 import "./SetupWizard.css";
 
@@ -33,15 +33,13 @@ export default function SetupWizard({
   const step = SETUP_STEPS[current];
   const busy = Object.values(states).includes("running");
   const isDone = (item: SetupStep) => item.isDone(status) || states[item.id] === "done";
-  const requiredDone = REQUIRED_STEPS.every(isDone);
+  const allDone = SETUP_STEPS.every(isDone);
   const done = isDone(step);
   const failed = states[step.id] === "error" || errorOutput !== null;
   // The install step hands off to a terminal and returns immediately, so
   // its button never reports busy; the check decides when it flips done.
   const runsInTerminal = step.id === "install";
   const terminalOpened = states[step.id] === "opened";
-  // `sbx` commands only work once the user has signed in (step 2).
-  const signedIn = !!status?.signedIn || states.login === "done";
   const needsCli = current > 0 && !isDone(SETUP_STEPS[0]);
   const loginStep = SETUP_STEPS.find((item) => item.id === "login")!;
   const loginDone = isDone(loginStep);
@@ -137,18 +135,18 @@ export default function SetupWizard({
       </ol>
       {finished ? (
         <div className="panel setup-finish">
-          <span className={`empty-icon ${requiredDone ? "green" : ""}`}>
-            <Icon name={requiredDone ? "check" : "shield"} size={34} />
+          <span className={`empty-icon ${allDone ? "green" : ""}`}>
+            <Icon name={allDone ? "check" : "shield"} size={34} />
           </span>
           <h3>
-            {requiredDone
+            {allDone
               ? "You’re all set"
-              : `${REQUIRED_STEPS.filter((item) => !isDone(item)).length} step${
-                  REQUIRED_STEPS.filter((item) => !isDone(item)).length === 1 ? "" : "s"
+              : `${SETUP_STEPS.filter((item) => !isDone(item)).length} step${
+                  SETUP_STEPS.filter((item) => !isDone(item)).length === 1 ? "" : "s"
                 } left for later`}
           </h3>
           <p>
-            {requiredDone
+            {allDone
               ? "Your sandbox tools are configured and ready to use."
               : "You can use Sandy now; the remaining steps can wait."}
           </p>
@@ -250,7 +248,7 @@ export default function SetupWizard({
               <>
                 <button
                   className="btn primary"
-                  disabled={busy || checking || needsCli || (step.requiresLogin && !signedIn)}
+                  disabled={busy || checking || needsCli}
                   onClick={() => void run()}
                 >
                   {busy ? <span className="spinner" /> : null}
@@ -258,7 +256,7 @@ export default function SetupWizard({
                   {!busy && <Icon name="arrow" size={17} />}
                 </button>
                 <button className="textbtn" disabled={busy || checking} onClick={next}>
-                  {step.optional ? "Skip for now" : "Decide later"}
+                  Decide later
                 </button>
               </>
             )}
