@@ -1,6 +1,6 @@
 mod local;
 
-use std::{collections::HashSet, path::Path, sync::Mutex};
+use std::{collections::HashSet, fs, path::Path};
 
 use sandy_external::sbx::mcp as gateway;
 use serde::{Deserialize, Serialize};
@@ -58,9 +58,18 @@ fn validate_name(name: &str) -> Result<(), String> {
 }
 
 impl Input {
-    fn validate(&self) -> Result<(), String> {
+    fn validate(&mut self) -> Result<(), String> {
         validate_name(&self.name)?;
+        crate::sbx::validate_cli_operand(&self.name, "MCP server name")?;
+        if self.name.len() > MAX_NAME {
+            return Err(format!(
+                "Use at most {MAX_NAME} characters for the server name."
+            ));
+        }
         if self.kind != Kind::Command {
+            if self.url.contains(char::is_control) || self.client_id.contains(char::is_control) {
+                return Err("The URL and client ID cannot contain control characters.".into());
+            }
             let url = tauri::Url::parse(&self.url).map_err(|_| "Enter a valid server URL.")?;
             if !matches!(url.scheme(), "http" | "https")
                 || !url.has_host()
@@ -72,6 +81,7 @@ impl Input {
             if !self.env.is_empty() {
                 return Err("Environment variables require a local command.".into());
             }
+            self.url = url.into();
             return Ok(());
         }
         if self.command.trim().is_empty()
@@ -96,14 +106,35 @@ impl Input {
     }
 }
 
-// sbx add replaces an existing registration. Serialize the existence check,
-// credential bookkeeping and mutation across concurrent IPC requests.
-static REGISTRATIONS: Mutex<()> = Mutex::new(());
+// A hex-encoded record name plus ".json" must fit a 255-byte path component.
+const MAX_NAME: usize = 125;
 
-fn lock() -> Result<std::sync::MutexGuard<'static, ()>, String> {
-    REGISTRATIONS
-        .try_lock()
-        .map_err(|_| "Another MCP registration change is in progress.".into())
+struct RegistrationLock(fs::File);
+
+impl Drop for RegistrationLock {
+    fn drop(&mut self) {
+        // A concurrent fork can briefly hold a copy of the descriptor until
+        // exec. Release explicitly rather than waiting for its last close.
+        let _ = self.0.unlock();
+    }
+}
+
+// sbx add replaces existing registrations. Keep the existence check and
+// credential bookkeeping serialized even across separate Sandy instances.
+fn lock(root: &Path) -> Result<RegistrationLock, String> {
+    let dir = root.join("mcp");
+    fs::create_dir_all(&dir).map_err(|_| "Cannot create the MCP data directory.")?;
+    let file = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("registrations.lock"))
+        .map_err(|_| "Cannot open the MCP registration lock.")?;
+    file.try_lock().map_err(|e| match e {
+        fs::TryLockError::WouldBlock => "Another MCP registration change is in progress.",
+        fs::TryLockError::Error(_) => "Cannot lock the MCP data directory.",
+    })?;
+    Ok(RegistrationLock(file))
 }
 
 pub(crate) fn list() -> Result<Vec<Server>, String> {
@@ -118,9 +149,9 @@ pub(crate) fn list() -> Result<Vec<Server>, String> {
         .collect())
 }
 
-pub(crate) fn add(root: &Path, input: Input) -> Result<(), String> {
+pub(crate) fn add(root: &Path, mut input: Input) -> Result<(), String> {
     input.validate()?;
-    let _guard = lock()?;
+    let _guard = lock(root)?;
     let name = input.name.clone();
     if list()?.iter().any(|server| server.name == name) {
         return Err("That server is already registered. Remove it before adding it again.".into());
@@ -144,9 +175,13 @@ pub(crate) fn add(root: &Path, input: Input) -> Result<(), String> {
 
 pub(crate) fn remove(root: &Path, name: &str) -> Result<(), String> {
     validate_name(name)?;
-    let _guard = lock()?;
+    let _guard = lock(root)?;
     gateway::remove(name)?;
-    local::cleanup(root, name).map_err(|_| "Server removed, but Sandy could not clear its launcher credential. Unlock the credential store and add the same name again to retry cleanup.".into())
+    if name.len() > MAX_NAME {
+        return Ok(());
+    }
+    local::cleanup(root, name)
+        .map_err(|error| format!("Server removed, but cleanup failed: {error}"))
 }
 
 pub(crate) fn authorize(name: &str) -> Result<(), String> {
@@ -186,6 +221,33 @@ mod tests {
                 value: "private".into(),
             }],
         }
+    }
+
+    #[test]
+    fn concurrent_registrations_cannot_change_the_same_credential() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let first = lock(&root).unwrap();
+        assert!(lock(&root).is_err());
+        drop(first);
+        drop(lock(&root).unwrap());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rejects_invalid_registration_operands_before_running_cli() {
+        let mut registration = input();
+        for name in [".", "..", "_x", &"x".repeat(MAX_NAME + 1)] {
+            registration.name = name.into();
+            assert!(registration.validate().is_err());
+        }
+        registration.name = "remote".into();
+        registration.kind = Kind::Remote;
+        registration.env.clear();
+        registration.url = "https://example.org/a\0b".into();
+        assert!(registration.validate().is_err());
+        registration.url = "https://example.org".into();
+        registration.client_id = "client\nid".into();
+        assert!(registration.validate().is_err());
     }
 
     #[test]

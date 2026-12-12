@@ -52,9 +52,11 @@ pub fn delete(id: &str) -> Result<(), String> {
 /// Run a native executable without a shell.
 ///
 /// On Unix this replaces the current process, so a successful call does not
-/// return. On Windows it waits for the child and returns its exit code.
-/// Arguments, environment pairs, and the optional working directory are passed
-/// through verbatim; stdin, stdout, and stderr stay attached to the caller.
+/// return. On Windows it waits for the child and returns its exit code; the
+/// launcher and child share a kill-on-close job, so the child does not survive
+/// the launcher. Arguments, environment pairs, and the optional working
+/// directory are passed through verbatim; stdin, stdout, and stderr stay
+/// attached to the caller.
 pub fn run(
     command: &str,
     args: &[String],
@@ -88,6 +90,25 @@ pub fn run(
 
     #[cfg(windows)]
     {
+        use crate::sbx::cli::HideConsole;
+
+        // The launcher runs windowless in release builds. A console-subsystem
+        // tool would otherwise allocate its own console window on every start.
+        process.hide_console();
+
+        // Windows does not terminate children with their parent. Assigning the
+        // launcher itself to a kill-on-close job before spawning makes the tool
+        // inherit the job, so it dies with the launcher the way an exec'd child
+        // does on Unix. Starting it unmanaged would let it outlive the
+        // launcher, so job setup failure fails the launch.
+        let job = kill_on_close_job()
+            .map_err(|error| format!("could not set up the launcher job: {error}"))?;
+
+        // Closing the last job handle terminates every process in the job,
+        // including this launcher. Keep the handle open until the process exits;
+        // the OS then closes it and takes the child down with the launcher.
+        std::mem::forget(job);
+
         let status = process
             .status()
             .map_err(|error| format!("could not start {command}: {error}"))?;
@@ -99,6 +120,20 @@ pub fn run(
         let _ = process;
         Err("native process launching is not supported on this platform".to_string())
     }
+}
+
+/// Create a job whose last handle closing terminates every associated process,
+/// then associate the current process with it. Children spawned afterwards
+/// inherit the job, so they also die when the launcher exits.
+#[cfg(windows)]
+fn kill_on_close_job() -> std::io::Result<win32job::Job> {
+    use win32job::{ExtendedLimitInfo, Job};
+
+    let mut limits = ExtendedLimitInfo::new();
+    limits.limit_kill_on_job_close();
+    let job = Job::create_with_limit_info(&limits)?;
+    job.assign_current_process()?;
+    Ok(job)
 }
 
 #[cfg(test)]

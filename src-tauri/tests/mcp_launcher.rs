@@ -41,5 +41,8 @@ fn launcher_preserves_stdio_and_fails_closed_after_removal() {
     );
     let missing = launch.output().unwrap();
     assert!(!missing.status.success());
-    assert!(missing.stdout.is_empty() && missing.stderr.is_empty());
+    assert!(missing.stdout.is_empty());
+    let diagnostic = String::from_utf8(missing.stderr).unwrap();
+    assert!(diagnostic.contains("credential store"));
+    assert!(!diagnostic.contains("literal"));
 }

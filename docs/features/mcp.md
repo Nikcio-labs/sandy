@@ -4,7 +4,7 @@ Open **MCP servers** in the rail to manage the [Docker Sandboxes MCP gateway](ht
 
 ## Register and authorize
 
-Choose **Add MCP server** and give it a unique name. `none` is reserved. Sandy checks for duplicates because `sbx mcp add` can replace a registration. Remove and re-add to change a definition or rotate local values.
+Choose **Add MCP server** and give it a unique name of up to 125 characters. Start with a letter or digit and use letters, digits, dots, underscores or hyphens. `none` is reserved. Sandy checks for duplicates and locks registration changes across Sandy windows because `sbx mcp add` can replace a registration. Avoid changing the same registration from the CLI at the same time. Remove and re-add to change a definition or rotate local values.
 
 - **Remote HTTP URL**: enter an HTTP(S) endpoint without embedded credentials. If required, supply a pre-registered OAuth client ID. The CLI handles browser consent and stores tokens on the host. **Skip OAuth** defers consent; use **Authorize** later or to renew access. Custom headers, confidential clients, scopes and other advanced settings require the CLI.
 - **Local manifest URL**: use a trusted registry entry, `server.json` or `server.yaml` describing an OCI stdio package. `sbx` resolves the image and runs it with Docker on the host. Docker must be running.
@@ -24,7 +24,9 @@ Unload from each sandbox **before** confirming removal if you want to stop acces
 
 Without variables, Sandy registers the command directly. Otherwise it stores the executable, arguments, working directory and all variable values together in one OS credential (macOS Keychain, Windows Credential Manager or Linux Secret Service). There is no plaintext fallback. The app data record contains only a random ID. The registration invokes a fixed shell wrapper with Sandy's executable path and that ID; Windows invokes Sandy directly. The headless launcher retrieves the credential, sets the process environment and preserves the gateway's stdio pipes without opening a window. The shell never evaluates user input. Environment values are masked, never displayed again, and do not enter the registration, launcher arguments or diagnostic log.
 
-The credential store must be accessible to the desktop user and gateway at launch. Moving Sandy can invalidate the saved executable path. Failed registration rolls back the credential; removal through Sandy deletes it. External `sbx mcp rm` leaves the credential behind. Adding the same name again clears stale credentials first. If cleanup fails, unlock the credential store and retry.
+The credential store must be accessible to the desktop user and gateway at launch. Moving Sandy can invalidate the saved executable path. On macOS, move a translocated app to Applications and reopen it first. On Linux, Sandy uses the persistent AppImage path. A launch failure returns a nonzero exit and a fixed diagnostic on stderr, leaving stdout available for MCP.
+
+Failed registration rolls back the credential; removal through Sandy deletes it. External `sbx mcp rm` leaves the credential behind. Adding the same name again clears stale credentials first. If cleanup fails, unlock the credential store and retry. If a launcher record is damaged, Sandy moves it aside rather than guessing which credential to delete. Check the `com.nikcio.sandy.launcher` entries in the OS credential manager and remove only the stale ID, then retry.
 
 ## Verification
 

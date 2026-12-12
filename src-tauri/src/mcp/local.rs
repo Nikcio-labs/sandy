@@ -46,11 +46,20 @@ pub(super) fn cleanup(root: &Path, name: &str) -> Result<(), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         result => result.map_err(|_| "Cannot read the MCP launcher record.")?,
     };
-    let id: String = serde_json::from_slice(&contents).map_err(|_| "Invalid launcher record.")?;
-    let id = Uuid::parse_str(&id)
-        .map_err(|_| "Invalid launcher ID.")?
-        .to_string();
-    launcher::delete(&id)?;
+    let Some(id) = serde_json::from_slice::<String>(&contents)
+        .ok()
+        .and_then(|value| Uuid::parse_str(&value).ok())
+    else {
+        // Preserve the damaged record for manual keyring recovery, without
+        // permanently blocking this name or guessing which credential to erase.
+        fs::rename(
+            &path,
+            path.with_file_name(format!("{}.invalid", Uuid::new_v4())),
+        )
+        .map_err(|_| "Cannot move the damaged MCP launcher record.")?;
+        return Err("A damaged launcher record was set aside. Check the OS credential store for leftover Sandy credentials, then retry.".into());
+    };
+    launcher::delete(&id.to_string())?;
     fs::remove_file(path).map_err(|_| "Cannot remove the MCP launcher record.".into())
 }
 
@@ -76,6 +85,15 @@ fn wrapper(executable: &str, id: &str) -> (String, Vec<String>) {
 
 fn launcher_path() -> Result<PathBuf, String> {
     let executable = std::env::current_exe().map_err(|_| "Cannot locate Sandy.")?;
+    #[cfg(target_os = "macos")]
+    if executable
+        .components()
+        .any(|part| part.as_os_str() == "AppTranslocation")
+    {
+        return Err(
+            "Move Sandy to Applications and reopen it before saving a local server.".into(),
+        );
+    }
     // AppImage mounts disappear on exit. Register the persistent image rather
     // than a path that stops working as soon as the user closes Sandy.
     #[cfg(target_os = "linux")]
@@ -128,6 +146,16 @@ pub(super) fn register(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn damaged_mapping_does_not_permanently_block_reuse() {
+        let root = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        let name = "x".repeat(super::super::MAX_NAME);
+        crate::storage::write_json(&record(&root, &name), &"invalid").unwrap();
+        assert!(cleanup(&root, &name).is_err());
+        cleanup(&root, &name).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     #[ignore = "requires an unlocked disposable desktop credential store"]

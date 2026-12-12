@@ -27,7 +27,11 @@ const STDOUT_TIME_FORMAT: &[FormatItem<'static>] =
 pub fn run() {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--sandy-mcp")) {
         // The gateway owns stdout (JSON-RPC). Never start the UI or logger here.
-        std::process::exit(mcp::launch().unwrap_or(1));
+        std::process::exit(mcp::launch().unwrap_or_else(|_| {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "Sandy could not start the MCP server. Check the executable and unlock the credential store.");
+            1
+        }));
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())

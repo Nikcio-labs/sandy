@@ -34,10 +34,10 @@ pub(crate) use cli::run_capture_stdin;
 pub use cli::{is_sbx_installed, run_capture, run_capture_lines, setup_ssh};
 pub use install::open_installer_terminal;
 pub(crate) use lifecycle::start_sandbox_streaming;
-pub(crate) use lifecycle::validate_sandbox_name;
 pub use lifecycle::{
     ConnectionInfo, connection_info, remove_sandbox, restart_sandbox, start_sandbox, stop_sandbox,
 };
+pub(crate) use lifecycle::{validate_cli_operand, validate_sandbox_name};
 pub use listing::{SandboxInfo, list_sandboxes};
 pub use secrets::{SecretList, list_secrets, remove_secret, set_secret};
 pub use settings::{SettingRecord, list_settings, set_setting, unset_setting};

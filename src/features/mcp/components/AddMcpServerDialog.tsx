@@ -117,6 +117,7 @@ export function AddMcpServerDialog({
   const validate = (): string | null => {
     const trimmedName = name.trim();
     if (!trimmedName) return "Enter a name for this MCP server.";
+    if (trimmedName.length > 125) return "Use at most 125 characters for the server name.";
     if (trimmedName.toLowerCase() === "none") {
       return "“none” is reserved. Choose another name.";
     }
