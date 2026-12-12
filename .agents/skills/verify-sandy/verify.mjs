@@ -16,6 +16,7 @@ async function doctor(page, scenario) {
     error: /Could not reach the sandbox daemon\./,
     setup: "Install the sbx CLI",
     login: "Sign in to Docker",
+    restart: "Docker Sandboxes needs to restart.",
     clipboard: "Paste screenshots into agent chats",
   };
   if (scenario === "ready") {

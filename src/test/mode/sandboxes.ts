@@ -4,6 +4,7 @@ import {
   sandboxRows,
   setupCliMissingResponse,
   setupCompleteResponse,
+  setupDaemonRestartResponse,
   setupImagePasteOffResponse,
   setupLoginPendingResponse,
 } from "../fixtures";
@@ -34,7 +35,9 @@ export function sandboxHandlers(mock: TauriMock, preset: string) {
         ? setupLoginPendingResponse
         : preset === "clipboard"
           ? setupImagePasteOffResponse
-          : setupCompleteResponse,
+          : preset === "restart"
+            ? setupDaemonRestartResponse
+            : setupCompleteResponse,
   );
   const rows = (preset === "empty" ? [] : sandboxRows).map((row) => ({ ...row }));
 
@@ -59,6 +62,9 @@ export function sandboxHandlers(mock: TauriMock, preset: string) {
 
   mock.handle("sandboxes", () => {
     requireInstalled();
+    if (setup.daemon_restart_required) {
+      throw new Error("Docker Sandboxes needs to restart.");
+    }
     return rows.map((row) => ({ ...row }));
   });
 
@@ -107,6 +113,13 @@ export function sandboxHandlers(mock: TauriMock, preset: string) {
     await pause(600);
     setup.signed_in = true;
     return "Signed in";
+  });
+
+  mock.handle("restart_daemon", async () => {
+    requireInstalled();
+    await pause(ACTION_DELAY_MS);
+    setup.daemon_restart_required = false;
+    return "Restarted Docker Sandboxes";
   });
 
   mock.handle("setup_ssh", async () => {

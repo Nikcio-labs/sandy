@@ -12,13 +12,14 @@ The dashboard is the home page: every local sandbox the CLI reports, with its st
 - `dashboard-refresh` — manual refresh and the five-second/focus poll share a read; a failed refresh keeps the last rows.
 - `dashboard-empty` — an empty list explains what to create.
 - `dashboard-error` — a failed first load shows the list error with **Try again**.
+- `dashboard-daemon-restart` — an `sbx` upgrade that left the old daemon running shows a restart error with **Restart service** and no misleading empty list.
 - `dashboard-setup-banner` — an incomplete setup shows the banner without hiding existing rows.
 
 ## How to get to it (user POV)
 
 - Open `/?testing=ready` (main window, `web` running and `experiments` stopped).
 - Choose **Sandboxes** in the rail from Templates or Settings.
-- Open `/?testing=empty` for the empty state, or `/?testing=error` for a failed list.
+- Open `/?testing=empty` for the empty state, `/?testing=error` for a failed list, or `/?testing=restart` for the daemon-restart error.
 - Open `/?testing=login&window=main` or `/?testing=setup&window=main` for the setup banner.
 
 ## Driving it with Playwright
@@ -36,6 +37,7 @@ Preconditions:
 - **Search.** Fill the search field: `await page.getByRole("searchbox", { name: "Search sandboxes" }).fill("opencode")`. One row remains and the status reads `Showing 1 of 2 sandboxes`. Clear the field with `.fill("")`; both rows return. Fill `missing` instead to see `No matching sandboxes` with **Clear search**; that button appears only when there are no matches.
 - **Empty state.** Open `/?testing=empty`. Assert the heading `Room for your next project` and no `.row`. Both the page header and empty panel offer **Create sandbox**.
 - **Load error.** Open `/?testing=error`. Assert the alert `Couldn’t refresh your sandboxes.` containing `Could not reach the sandbox daemon.`, the subtitle `Unable to load sandboxes`, and no rows. **Try again** is present.
+- **Daemon restart error.** Open `/?testing=restart`. The dashboard shows the alert `Docker Sandboxes needs to restart.` with the warning that running sandboxes stop, and **Restart service**. The list shows no rows and no empty-state prompt. Click **Restart service**: `await page.getByRole("button", { name: "Restart service", exact: true }).click()`. The alert disappears, the rows return, and calls contain `restart_daemon`, another `check_setup`, and another `sandboxes`.
 - **Stale rows after a failed refresh.** In a ready instance, run `await page.evaluate(() => window.sandyTesting.setOverrides({ sandboxes: { error: "offline" } }))`, then click **Refresh sandboxes**. Both rows stay visible with the refresh alert above them. Restore with `setOverrides({})`; refresh again and the alert clears.
 - **Setup banner.** In a `withSandy("login", ...)` callback, switch to the main window with `await page.goto(page.url() + "&window=main")`. The `Your sandboxes` heading and the `Finish setting up Sandy to create sandboxes.` banner are visible, with `web` still listed. Click **Finish setup**; the same tab swaps to the setup window and calls contain `open_setup_window`. The return journey is in [Setup](./setup.md).
 - **Proof.** Use `capture("dashboard-stopped")` after the stop/start action, set `report.action` and `report.expected`, and attach `report.aria = await page.locator("#root").ariaSnapshot()`. `report.calls` in the helper's `report.json` carries the observed commands. For the canonical proof, `node .agents/skills/verify-sandy/verify.mjs` writes the before/after screenshots and report.

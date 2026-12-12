@@ -19,6 +19,8 @@ export interface SetupStatus {
   signedIn: boolean | null;
   imagePasteOn: boolean | null;
   sshSetUp: boolean | null;
+  /** sbx was updated while the previous daemon build is still running. */
+  daemonRestartRequired: boolean;
   /** The CLI's explanation of the Authentication verdict. */
   authExplanation?: CheckExplanation | null;
   /** The CLI's explanation of the SSH config verdict. */
@@ -59,6 +61,7 @@ export function toSetupStatus(dto: SetupStatusDto): SetupStatus {
     signedIn: dto.signed_in,
     imagePasteOn: dto.image_paste_on,
     sshSetUp: dto.ssh_set_up,
+    daemonRestartRequired: dto.daemon_restart_required,
     authExplanation: toOptionalCheckExplanation(dto.auth_explanation),
     sshExplanation: toOptionalCheckExplanation(dto.ssh_explanation),
     warnings: dto.warnings ? [...dto.warnings] : undefined,
@@ -102,6 +105,7 @@ export {
   openSetupWindow,
   openInstallerTerminal,
   setupSsh,
+  restartDaemon,
   login,
   startSandbox,
   stopSandbox,

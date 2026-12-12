@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { SandboxInfo, SetupStatus } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
+import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { ToastHost } from "../../../common/components/Toast";
 import { SandboxList } from "./SandboxList";
 import { SandboxInspector } from "./SandboxInspector";
@@ -8,12 +9,14 @@ import { RemoveSandboxDialog } from "./RemoveSandboxDialog";
 import type { ActionSource } from "../sandboxActions";
 import { stateKind } from "../../../common/lib/sandboxState";
 import { useSandboxDashboard } from "../hooks/useSandboxDashboard";
-import { openSetupWindow } from "../../../domain/sandbox";
+import { openSetupWindow, restartDaemon } from "../../../domain/sandbox";
 import { ConnectDialog } from "../../connect";
 import { PageHead } from "../../../common/components/PageHead";
 
 export interface SandboxesPageProps {
   status: SetupStatus | null;
+  /** Re-run the setup check after the daemon restarts. */
+  onCheckSetup: () => Promise<SetupStatus | null>;
   /** A sandbox to select and inspect once the list reports it (launch handoff). */
   pendingSelection?: string | null;
   onPendingSelectionHandled?: () => void;
@@ -23,6 +26,7 @@ export interface SandboxesPageProps {
 
 export default function SandboxesPage({
   status,
+  onCheckSetup,
   pendingSelection,
   onPendingSelectionHandled,
   onCreate,
@@ -34,7 +38,10 @@ export default function SandboxesPage({
   const [connecting, setConnecting] = useState<SandboxInfo | null>(null);
   const [removing, setRemoving] = useState<SandboxInfo | null>(null);
   const [search, setSearch] = useState("");
+  const [restarting, setRestarting] = useState(false);
+  const [restartError, setRestartError] = useState<string | null>(null);
   const installed = !!status?.sbxInstalled;
+  const daemonRestartRequired = status?.daemonRestartRequired === true;
   const {
     sandboxes,
     error,
@@ -70,6 +77,31 @@ export default function SandboxesPage({
       onPendingSelectionHandled?.();
     }
   }, [pendingSelection, sandboxes, onPendingSelectionHandled]);
+
+  const restartDaemonService = async () => {
+    if (restarting) return;
+    setRestarting(true);
+    setRestartError(null);
+    try {
+      await restartDaemon();
+      const next = await onCheckSetup();
+      if (next === null) {
+        setRestartError("Docker Sandboxes restarted, but Sandy could not confirm the new version. Try again.");
+        return;
+      }
+      if (next.daemonRestartRequired) {
+        setRestartError("Docker Sandboxes is still running the previous version. Restart it again.");
+        return;
+      }
+      // The list request that failed during the mismatch is stale; load it
+      // now instead of waiting for the next poll.
+      await refresh();
+    } catch (failure) {
+      setRestartError(String(failure));
+    } finally {
+      setRestarting(false);
+    }
+  };
 
   const selectSandbox = (name: string | null) => {
     setSelected(name);
@@ -130,6 +162,20 @@ export default function SandboxesPage({
           </button>
         }
       />
+      {daemonRestartRequired && (
+        <ErrorBanner
+          title="Docker Sandboxes needs to restart."
+          actionLabel={restarting ? "Restarting…" : "Restart service"}
+          disabled={restarting}
+          onAction={() => void restartDaemonService()}
+        >
+          <p>
+            The sbx CLI was updated while its background service was still running. Restart the
+            service to keep using Sandy. Running sandboxes will be stopped.
+          </p>
+          {restartError && <p>{restartError}</p>}
+        </ErrorBanner>
+      )}
       {needsSetup && (
         <div className="banner">
           <strong>Finish setting up Sandy to create sandboxes.</strong>
@@ -149,7 +195,8 @@ export default function SandboxesPage({
           <SandboxList
             sandboxes={sandboxes}
             visible={visible}
-            error={error}
+            error={daemonRestartRequired ? null : error}
+            blocked={daemonRestartRequired}
             refreshing={refreshing}
             installed={installed}
             selected={selected ?? null}

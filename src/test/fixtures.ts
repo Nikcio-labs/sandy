@@ -15,10 +15,16 @@ export const setupCompleteResponse: SetupStatusDto = {
   signed_in: true,
   image_paste_on: true,
   ssh_set_up: true,
+  daemon_restart_required: false,
   auth_explanation: null,
   ssh_explanation: null,
   warnings: [],
   issues: [],
+};
+
+export const setupDaemonRestartResponse: SetupStatusDto = {
+  ...setupCompleteResponse,
+  daemon_restart_required: true,
 };
 
 export const setupImagePasteOffResponse: SetupStatusDto = {
@@ -31,6 +37,7 @@ export const setupLoginPendingResponse: SetupStatusDto = {
   signed_in: false,
   image_paste_on: false,
   ssh_set_up: false,
+  daemon_restart_required: false,
   auth_explanation: null,
   ssh_explanation: null,
   warnings: [],
@@ -42,6 +49,7 @@ export const setupCliMissingResponse: SetupStatusDto = {
   signed_in: false,
   image_paste_on: false,
   ssh_set_up: false,
+  daemon_restart_required: false,
   auth_explanation: null,
   ssh_explanation: null,
   warnings: [],

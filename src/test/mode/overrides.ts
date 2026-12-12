@@ -1,6 +1,6 @@
 import type { TauriMock } from "../tauri-mock";
 
-export const scenarios = ["ready", "empty", "setup", "login", "clipboard", "update", "error"] as const;
+export const scenarios = ["ready", "empty", "setup", "login", "restart", "clipboard", "update", "error"] as const;
 
 export function defaultWindow(scenario: string) {
   return scenario === "setup" || scenario === "login" ? "setup" : "main";

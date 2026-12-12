@@ -11,6 +11,7 @@ export interface SetupStatusDto {
   signed_in: boolean | null;
   image_paste_on: boolean | null;
   ssh_set_up: boolean | null;
+  daemon_restart_required: boolean;
   auth_explanation?: CheckExplanationDto | null;
   ssh_explanation?: CheckExplanationDto | null;
   warnings?: string[];
@@ -38,6 +39,7 @@ export const quitApp = () => invoke<void>("quit_app");
 export const openSetupWindow = () => invoke<void>("open_setup_window");
 export const openInstallerTerminal = () => invoke<void>("open_installer_terminal");
 export const setupSsh = () => invoke<string>("setup_ssh");
+export const restartDaemon = () => invoke<string>("restart_daemon");
 export const login = () => invoke<string>("login");
 export const listSandboxes = () => invoke<SandboxInfoDto[]>("sandboxes");
 export const startSandbox = (name: string) => invoke<string>("start_sandbox", { name });

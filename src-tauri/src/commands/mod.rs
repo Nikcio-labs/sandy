@@ -30,6 +30,7 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         setup::setup_ssh,
         setup::login,
         dashboard::sandboxes,
+        dashboard::restart_daemon,
         dashboard::start_sandbox,
         dashboard::stop_sandbox,
         dashboard::restart_sandbox,
