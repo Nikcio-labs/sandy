@@ -57,8 +57,13 @@ describe("release notes sanitizer", () => {
     expect(body.querySelector("em")?.textContent).toBe("italic");
     expect(body.querySelector("table th")?.textContent).toBe("Platform");
     expect(body.querySelector("pre code")?.textContent).toContain("sbx version");
-    expect(body.querySelector("a")?.getAttribute("href")).toBe(
-      "https://example.com/releases",
-    );
+  });
+
+  it("keeps link text without leaving an actionable anchor", () => {
+    const body = render(renderReleaseNotes(notes));
+
+    expect(body.querySelector("a")).toBeNull();
+    expect(body.querySelector("[href]")).toBeNull();
+    expect(body.textContent).toContain("release notes");
   });
 });

@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useRef } from "react";
-import { openUrl } from "../../../common/platform";
 import Icon from "../../../common/components/Icon";
 import { renderReleaseNotes } from "../releaseNotes";
 import "./ChangelogDialog.css";
@@ -8,8 +7,8 @@ import "./ChangelogDialog.css";
  * The update offer's "See changes" dialog: renders the release notes as
  * markdown. The notes are the GitHub release body copied verbatim into the
  * update manifest — the updater's signature covers the installer bundle, not
- * these notes — so the rendered markup is sanitized before it goes into the
- * dialog inline.
+ * these notes — so they are labeled as unsigned and sanitized without links
+ * before they go into the dialog inline.
  */
 export function ChangelogDialog({
   version,
@@ -32,29 +31,6 @@ export function ChangelogDialog({
 
   const html = useMemo(() => renderReleaseNotes(notes), [notes]);
 
-  // The notes are link-heavy and this is the app's only rendered HTML. Any
-  // anchor that keeps its default action replaces the running app, so every
-  // link is intercepted; only absolute http(s) targets leave for the system
-  // browser, while relative, protocol-relative, fragment, empty, and mailto
-  // links stay inert.
-  const onBodyClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    const anchor = (event.target as HTMLElement).closest("a");
-    if (!anchor) return;
-    event.preventDefault();
-    const href = anchor.getAttribute("href");
-    if (href === null || !/^https?:\/\//i.test(href)) return;
-    try {
-      const url = new URL(href, window.location.href);
-      if (url.protocol !== "http:" && url.protocol !== "https:") return;
-      void openUrl(url.href).catch(() => {
-        // Without a system browser the link simply does nothing; there is no
-        // in-app surface to report it on.
-      });
-    } catch {
-      // A malformed link cannot be handed to the opener; it stays inert.
-    }
-  };
-
   return (
     <dialog
       ref={dialog}
@@ -73,11 +49,15 @@ export function ChangelogDialog({
           <Icon name="close" size={20} />
         </button>
       </div>
-      <div
-        className="changelog-body"
-        onClick={onBodyClick}
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
+      <div className="banner" role="note">
+        <strong>Unsigned release metadata</strong>
+        <p>
+          These notes come from the update manifest, which Sandy does not verify. Only the
+          downloaded installer is signed and checked before it is installed. Check anything here
+          against the project's release page on GitHub before acting on it.
+        </p>
+      </div>
+      <div className="changelog-body" dangerouslySetInnerHTML={{ __html: html }} />
     </dialog>
   );
 }

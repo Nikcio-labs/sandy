@@ -54,10 +54,6 @@
   margin: 3px 0;
 }
 
-.changelog-body a {
-  color: var(--brand-dark);
-}
-
 .changelog-body code {
   font-family: var(--mono);
   font-size: 13px;

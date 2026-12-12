@@ -7,7 +7,7 @@ Updates lets Sandy check GitHub releases, review sanitized release notes, downlo
 - `updates-probe` — the rail runs a silent update check at startup, marks the version label when an update is available, and opens Settings from that label.
 - `updates-check` — the Settings card checks once per app session and offers a manual **Check for updates**.
 - `updates-available` — an offer names the new version and offers **Download update**, **See changes**, or **Not now**.
-- `updates-notes` — release notes render as sanitized markdown in a dialog; external links go to the system browser.
+- `updates-notes` — release notes render as sanitized markdown in a dialog with an **Unsigned release metadata** notice; every link is plain text and none can open.
 - `updates-download` — the download shows determinate or indeterminate progress and cannot be cancelled.
 - `updates-install` — installing is announced, then **Restart now** is offered for the installed version.
 - `updates-errors` — a failed check is retryable unless the updater configuration is disallowed; that variant has no retry.
@@ -29,7 +29,7 @@ Preconditions:
 
 - **Open Settings from the rail marker.** Wait for the labelled version button with `await page.getByRole("button", { name: /update available.*Open Settings to update/ }).waitFor()`, then click it: `await page.getByRole("button", { name: /update available.*Open Settings to update/ }).click()`. Assert the heading `Settings` and the Updates card appear.
 - **See the offer.** After a fresh `update` load, the card's automatic check runs on first open. Wait for the Updates card text `/Sandy 0\.2\.0 is available/` and the buttons **Download update**, **See changes**, and **Not now**, without clicking **Check for updates**.
-- **Read the notes.** Click **See changes**: `await page.getByRole("button", { name: "See changes" }).click()`. Assert the dialog `Changes in Sandy 0.2.0`, the rendered heading `What's new`, and the bullets `Faster sandbox refreshes` and `Clearer setup guidance`. Close it with **Close changelog**; the offer remains.
+- **Read the notes.** Click **See changes**: `await page.getByRole("button", { name: "See changes" }).click()`. Assert the dialog `Changes in Sandy 0.2.0`, the **Unsigned release metadata** notice, the rendered heading `What's new`, and the bullets `Faster sandbox refreshes` and `Clearer setup guidance`. Assert no clickable link exists: `assert((await page.locator("dialog .changelog-body a").count()) === 0)`. Close it with **Close changelog**; the offer remains.
 - **Dismiss the offer.** Click **Not now**: `await page.getByRole("button", { name: "Not now" }).click()`. The card returns to **Check for updates** with no offer. Click that button to check again; the offer returns because 0.2.0 is still installable.
 - **Download and install.** Click **Download update**: `await page.getByRole("button", { name: "Download update" }).click()`. Wait for the progressbar and `Downloading…`, then `Installing update…`, then the text `/Sandy 0\.2\.0 is installed/` and the **Restart now** button. Calls contain `plugin:updater|download_and_install`.
 - **Restart.** Click **Restart now**: `await page.getByRole("button", { name: "Restart now" }).click()`. Wait for `plugin:process|restart` to appear in `window.sandyTesting.calls`; the relaunch is asynchronous. The mock restart is a no-op, so the card remains in the ready state.
@@ -38,7 +38,7 @@ Preconditions:
 - **No update.** Run `withSandy("ready", ...)`, assert `await page.getByText("v0.1.0", { exact: true }).waitFor()` and `await page.getByRole("button", { name: /update available/ }).count()` is `0`; the footer version is plain text, not a button. Go to Settings and assert the Updates card settles on **Check for updates** with no offer and no error. Click it: `await page.getByRole("button", { name: "Check for updates" }).click()`; the card returns to idle. Calls contain `plugin:updater|check` from both the rail probe and the card.
 - **Retryable check error.** In a `withSandy("update", ...)` callback, navigate with the hash override `{ "plugin:updater|check": { "error": "network unreachable" } }` and open Settings. Assert the alert `Sandy could not check for updates.` containing `network unreachable` and a **Try again** button. Click it; calls contain another `plugin:updater|check`.
 - **Non-retryable error.** Navigate with `{ "plugin:updater|check": { "error": "update endpoint is not allowed" } }`. The alert title is `Updating is not available.` and there is no **Try again** action.
-- **Sanitized notes.** Navigate with a `plugin:updater|check` result whose `body` includes `<script>`, an `onerror` image, and a `javascript:` link. Open **See changes**; the dialog renders the harmless markdown but no script, event-handler attribute, or unsafe link survives.
+- **Sanitized notes.** Navigate with a `plugin:updater|check` result whose `body` includes `<script>`, an `onerror` image, a `javascript:` link, and a normal external link. Open **See changes**; the dialog shows the **Unsigned release metadata** notice and renders the harmless markdown, but no script, event-handler attribute, anchor, or `href` survives.
 - **Proof.** Use `capture("update-notes")` or `capture("update-ready")`, set `report.action` and `report.expected`, and attach `report.aria = await page.locator("dialog").ariaSnapshot()`. `report.calls` must contain `plugin:updater|check`, `plugin:updater|download_and_install`, and `plugin:process|restart` for a full install.
 
 ## Gotchas
@@ -50,6 +50,6 @@ Preconditions:
 - Testing mode cannot restart or install anything. **Restart now** only records `plugin:process|restart`; the app stays on the ready card.
 - The mock sends all progress chunks quickly. Wait for the `progressbar` and the installing/ready text rather than asserting a specific percentage or a fixed delay.
 - There is no cancel action. Leaving the card unmounts the progress display while the mock download continues; the restart prompt only exists while the card is mounted.
-- `See changes` is shown only when the release body is non-empty. The notes are metadata, not signature-covered content, so sanitization must be checked with hostile markup, not assumed from the fixture.
+- `See changes` is shown only when the release body is non-empty. The notes are metadata, not signature-covered content, so sanitization must be checked with hostile markup, not assumed from the fixture. The dialog labels them **Unsigned release metadata** and strips every link to its text; do not expect a note link to reach the opener.
 - A `{ "pending": true }` check leaves the card spinning; it cannot be settled and requires a reload.
 - The real signed update, installer, and relaunch are outside testing mode and need a packaged build.

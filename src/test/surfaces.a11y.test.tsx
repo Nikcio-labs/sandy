@@ -137,7 +137,8 @@ describe("Settings panes", () => {
     // An announced update carries its release notes as the manifest body.
     // The fixture mixes markdown the dialog must render with hostile markup
     // the sanitizer must strip: the notes are unsigned manifest metadata, so
-    // this is the behavior the dialog's safety rests on.
+    // this is the behavior the dialog's safety rests on. Links are stripped
+    // to text because the dialog is a trusted surface for untrusted metadata.
     tauri.handle("plugin:updater|check", () => ({
       rid: 1,
       currentVersion: "0.1.0",
@@ -179,12 +180,17 @@ describe("Settings panes", () => {
       await clickButton("See changes");
       await waitFor(() => document.querySelector(".changelog-body h2") !== null);
       // Real Chromium page, so this is the production sanitizer behavior:
-      // markdown renders, active content and script URIs do not survive.
+      // markdown renders, active content does not survive, and links are
+      // reduced to text so the dialog cannot open an untrusted URL.
       const body = document.querySelector(".changelog-body")!;
       expect(body.querySelector("script")).toBeNull();
       expect(body.querySelector("img[onerror]")).toBeNull();
-      expect(body.querySelector("a[href^='javascript:']")).toBeNull();
-      expect(body.querySelector("a[href='https://example.com']")).not.toBeNull();
+      expect(body.querySelector("a")).toBeNull();
+      expect(body.querySelector("[href]")).toBeNull();
+      expect(body.textContent).toContain("release notes");
+      expect(document.querySelector(".banner")?.textContent).toContain(
+        "Unsigned release metadata",
+      );
       await expectNoViolations("update changelog dialog");
     } finally {
       tauri.handle("plugin:updater|check", () => null);
