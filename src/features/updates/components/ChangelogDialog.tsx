@@ -33,18 +33,27 @@ export function ChangelogDialog({
 
   const html = useMemo(() => DOMPurify.sanitize(marked.parse(notes, { async: false })), [notes]);
 
-  // The notes are link-heavy and this is the app's only rendered HTML: a
-  // plain anchor would try to navigate the webview away, so http(s) links
-  // are handed to the opener plugin and the system browser instead.
+  // The notes are link-heavy and this is the app's only rendered HTML. Any
+  // anchor that keeps its default action replaces the running app, so every
+  // link is intercepted; only absolute http(s) targets leave for the system
+  // browser, while relative, protocol-relative, fragment, and mailto links
+  // stay inert.
   const onBodyClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const anchor = (event.target as HTMLElement).closest("a");
     const href = anchor?.getAttribute("href");
-    if (!href || !/^https?:/i.test(href)) return;
+    if (!href) return;
     event.preventDefault();
-    void openUrl(href).catch(() => {
-      // Without a system browser the link simply does nothing; there is no
-      // in-app surface to report it on.
-    });
+    if (!/^https?:\/\//i.test(href)) return;
+    try {
+      const url = new URL(href, window.location.href);
+      if (url.protocol !== "http:" && url.protocol !== "https:") return;
+      void openUrl(url.href).catch(() => {
+        // Without a system browser the link simply does nothing; there is no
+        // in-app surface to report it on.
+      });
+    } catch {
+      // A malformed link cannot be handed to the opener; it stays inert.
+    }
   };
 
   return (
