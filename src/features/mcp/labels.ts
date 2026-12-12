@@ -33,6 +33,7 @@ export function transportLabel(transport: string): string {
  * page presents them as reported instead of mapping them to a fixed list.
  */
 export function statusLabel(status: string): string {
+  if (status === "needs-auth") return "Authorization required";
   const parts = words(status);
   if (!parts.length) return "Unknown";
   const sentence = parts

@@ -162,16 +162,20 @@ mod tests {
     fn reads_remote_and_local_rows_without_depending_on_gateway_metadata() {
         let rows = parse_list(
             r#"[
-            {"name":"notion","transport":"http","status":"ready","gateway":"local"},
-            {"name":"tools","transport":"stdio","status":"ready","gateway":{"local":true}}
+            {"name":"notion","transport":"remote http","status":"needs-auth","type":"remote",
+             "next_step":"sbx mcp auth notion",
+             "gateway":{"name":"LOCAL","local":true,"operator":"managed by you","decision":"local","signed_in_as":"example"}},
+            {"name":"tools","transport":"local stdio","status":"ready","type":"local",
+             "gateway":{"name":"LOCAL","local":true,"operator":"managed by you","decision":"local","signed_in_as":"example"}}
         ]"#,
         )
         .unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].name, "notion");
-        assert_eq!(rows[0].transport.as_deref(), Some("http"));
+        assert_eq!(rows[0].transport.as_deref(), Some("remote http"));
+        assert_eq!(rows[0].status.as_deref(), Some("needs-auth"));
         assert_eq!(rows[1].name, "tools");
-        assert_eq!(rows[1].transport.as_deref(), Some("stdio"));
+        assert_eq!(rows[1].transport.as_deref(), Some("local stdio"));
     }
 
     #[test]

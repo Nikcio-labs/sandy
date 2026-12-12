@@ -387,9 +387,9 @@ export const connectionInfoResponse = (name: string): ConnectionInfoDto => ({
 });
 
 export const mcpServersResponse: McpServerDto[] = [
-  { name: "notion", transport: "remote", status: "ready" },
-  { name: "linear", transport: "remote", status: "authorization_required" },
-  { name: "filesystem", transport: "stdio", status: "ready" },
+  { name: "notion", transport: "remote http", status: "ready" },
+  { name: "linear", transport: "remote http", status: "needs-auth" },
+  { name: "filesystem", transport: "local stdio", status: "ready" },
 ];
 
 export const settingsResponse: SettingRecordDto[] = [

@@ -129,7 +129,7 @@ mcp)
 case "$*" in
 "mcp ls --json")
     if [ -f "$SBX_TEST_ROOT/mcp-added" ]; then
-        printf '%s\n' '[{"name":"tools","type":"stdio","status":"ready","detail":"private"}]'
+        printf '%s\n' '[{"name":"tools","type":"local","transport":"local stdio","status":"ready","gateway":{"signed_in_as":"private"}}]'
     else
         printf '%s\n' '[]'
     fi
@@ -452,7 +452,7 @@ fn empty_mcp_array_allows_first_add_then_prevents_replacement() {
     crate::mcp::add(&mock.root, input()).unwrap();
     assert_eq!(
         serde_json::to_value(crate::mcp::list().unwrap()).unwrap(),
-        serde_json::json!([{"name":"tools","transport":"stdio","status":"ready"}])
+        serde_json::json!([{"name":"tools","transport":"local stdio","status":"ready"}])
     );
     assert!(
         crate::mcp::add(&mock.root, input())

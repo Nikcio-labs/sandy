@@ -29,8 +29,8 @@ export function mcpHandlers(mock: TauriMock): void {
     const local = input.kind !== "remote";
     servers.set(input.name, {
       name: input.name,
-      transport: local ? "stdio" : "remote",
-      status: local || !input.skipAuth ? "ready" : "authorization_required",
+      transport: local ? "local stdio" : "remote http",
+      status: local || !input.skipAuth ? "ready" : "needs-auth",
     });
   });
 

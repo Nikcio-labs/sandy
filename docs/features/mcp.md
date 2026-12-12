@@ -14,7 +14,9 @@ Local programs run with your host permissions **outside sandbox isolation**. The
 
 ## Manage access
 
-Search or refresh to see the CLI's registration list, transport and status. Sandy accepts `sbx mcp ls --json` rows directly or inside a `servers` field. An empty array (`[]`) means no registrations: the page shows **No MCP servers yet** and you can add the first server. Invalid output or a failed command shows an error instead. The page reloads after changes; refresh manually after external changes or a timeout, since the CLI operation may still finish.
+Search or refresh to see the CLI's registration list, transport and status. Sandy accepts the [array returned by `sbx mcp ls --json` since v0.48.0](https://docs.docker.com/ai/sandboxes/workflows/automation/#update-scripts-for-v0480) and the older report with a `servers` field. An empty array (`[]`) means no registrations: the page shows **No MCP servers yet** and you can add the first server. Invalid output or a failed command shows an error instead. The page reloads after changes; refresh manually after external changes or a timeout, since the CLI operation may still finish.
+
+The CLI lists both local executables and resolved OCI manifests as `local stdio`. Remote HTTP endpoints use `remote http`; `needs-auth` appears as **Authorization required**. The registration list does not indicate which sandboxes have loaded each server.
 
 Select a registration and a running sandbox to load or unload tools for connected agents. The running list comes independently from `sbx ls`. Both actions work in dynamic and static modes and persist across restarts. Unloading does not revoke the registration or prevent dynamic rediscovery. Sandy does not select a startup mode or infer attachments from the host list; use `sbx inspect <sandbox>` to check the gateway.
 
