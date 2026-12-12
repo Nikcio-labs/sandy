@@ -19,7 +19,7 @@ MCP servers is the computer-wide registry of Model Context Protocol servers. The
 
 ## How to get to it (user POV)
 
-- Choose **MCP servers** in the rail.
+- Choose **MCP servers** (the MCP logo) in the rail.
 - **Add MCP server** in the page header, or the same button in the empty state, opens the registration dialog.
 - Select a row to open its detail pane; **Back to `<name>`** returns to the list.
 - In the list, use **Search MCP servers** or **Refresh MCP servers**.
@@ -44,7 +44,7 @@ Preconditions:
 - **No running sandbox.** Stop `web` from its dashboard inspector, then open `MCP servers` → `notion`. The pane reads `No sandboxes are running. Start one from the Sandboxes page, then come back to load this server.`; there is no `Sandbox` select or load/unload button. A reload restarts `web`.
 - **Remove a server.** Open `notion` and click **Remove server**. The dialog `Remove notion?` explains what is deleted; click its **Remove server**. The toast reads `notion removed from this computer.`, the list returns, the `notion` row is gone, and calls contain `remove_mcp_server`.
 - **Refresh failure and retry.** With rows visible, force a temporary failure: `await page.evaluate(() => window.sandyTesting.setOverrides({ mcp_servers: { error: "MCP list unavailable" } }))`. Click **Refresh MCP servers**; the alert `Couldn’t load MCP servers.` contains the message and the previous rows stay visible. Restore with `setOverrides({})` and click **Try again**; the alert clears and the rows remain.
-- **Empty library.** Remove all three seeded servers; `No MCP servers yet` appears with **Add MCP server** and the count reads `0`. A reload restores the seeded list.
+- **Empty library.** Remove all three seeded servers; `No MCP servers yet` appears with **Add MCP server** and the count reads `0`. Refresh and verify the empty state persists without an error. Add a first server, return to the list and verify the row and `add_mcp_server` call. A reload restores the seeded list.
 - **Proof.** Use `capture("mcp-remote-authorized")`, `capture("mcp-local-masked-env")`, `capture("mcp-refresh-error")`, `capture("mcp-no-running-sandbox")`, `capture("mcp-removed")`, or `capture("mcp-empty")`; set `report.action` and `report.expected`, and attach the pane or list ARIA snapshot. `report.calls` must contain the matching command (`add_mcp_server`, `authorize_mcp_server`, `load_mcp_server`, `unload_mcp_server`, `remove_mcp_server`).
 
 ## Gotchas

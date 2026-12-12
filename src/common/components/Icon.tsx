@@ -77,6 +77,16 @@ const paths = {
     </>
   ),
   code: <path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18" />,
+  // Official Model Context Protocol mark from modelcontextprotocol.io, scaled
+  // onto the 24px grid. Its tight loops need the mark's lighter stroke weight
+  // to stay legible beside the other rail icons.
+  mcp: (
+    <g strokeWidth={1.5}>
+      <path d="M3.42 11.36L11.56 3.22c1.12-1.13 2.94-1.13 4.07 0 1.12 1.12 1.12 2.94 0 4.07l-6.15 6.14" />
+      <path d="m9.56 13.35 6.07-6.06c1.12-1.13 2.94-1.13 4.07 0l.04.04c1.12 1.12 1.12 2.94 0 4.07l-7.36 7.36c-.38.37-.38.98 0 1.35l1.51 1.52" />
+      <path d="m13.59 5.25-6.02 6.02c-1.12 1.12-1.12 2.95 0 4.07 1.13 1.12 2.95 1.12 4.07 0l6.02-6.02" />
+    </g>
+  ),
   bulb: <path d="M8 16a7 7 0 1 1 8 0v3H8Zm1 6h6M12 1V0M3 5 1 3m20 2 2-2" />,
   check: <path d="m5 12 4 4L19 6" />,
   close: <path d="m6 6 12 12M6 18 18 6" />,

@@ -15,7 +15,7 @@ const navigation: {
 }[] = [
   { id: "sandboxes", icon: "box", label: "Sandboxes" },
   { id: "templates", icon: "template", label: "Templates" },
-  { id: "mcp", icon: "code", label: "MCP servers" },
+  { id: "mcp", icon: "mcp", label: "MCP servers" },
   { id: "settings", icon: "settings", label: "Settings" },
 ];
 
