@@ -188,7 +188,7 @@ export function previewTemplate(request: SaveTemplateRequest): string {
     for (const server of request.mcpServers) {
       lines.push(
         '    - name: "Load MCP server tools"',
-        `      command: ${quote(`sbx mcp load ${quote(server)} --sandbox "$SBX_SANDBOX_NAME"`)}`,
+        `      command: ${quote(`sbx mcp load ${quote(server)} --sandbox ${quote(request.name)}`)}`,
         "      timeout: 3m",
       );
     }

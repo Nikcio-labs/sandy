@@ -48,6 +48,7 @@ const COMMANDS: &[&str] = &[
     "launch_template",
     "mcp_servers",
     "inspect_sandbox_mcp",
+    "mcp_server_sandboxes",
     "add_mcp_server",
     "remove_mcp_server",
     "authorize_mcp_server",

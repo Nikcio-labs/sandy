@@ -37,6 +37,12 @@ export interface SandboxMcp {
   servers: string[] | null;
 }
 
+/** Sandboxes a host registration is attached to, and how many could not be read. */
+export interface ServerSandboxes {
+  sandboxes: { name: string; state: string }[];
+  unchecked: number;
+}
+
 export function toMcpServer(dto: McpServerDto): McpServer {
   return {
     name: dto.name,
@@ -74,6 +80,9 @@ export const listMcpServers = shareInFlight(async () =>
 
 export const inspectSandboxMcp = async (sandbox: string): Promise<SandboxMcp> =>
   toSandboxMcp(await mcpIpc.inspectSandboxMcp(sandbox));
+
+export const listMcpServerSandboxes = (name: string): Promise<ServerSandboxes> =>
+  mcpIpc.mcpServerSandboxes(name);
 
 export const addMcpServer = (input: McpInput) => mcpIpc.addMcpServer(toMcpInputDto(input));
 export const removeMcpServer = (name: string) => mcpIpc.removeMcpServer(name);

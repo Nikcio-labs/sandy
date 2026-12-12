@@ -144,6 +144,22 @@ pub(crate) struct SandboxMcp {
     servers: Option<Vec<String>>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ServerAttachments {
+    sandboxes: Vec<AttachedSandbox>,
+    /// Local sandboxes whose gateway state could not be read. They are not
+    /// evidence that the server is detached.
+    unchecked: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AttachedSandbox {
+    name: String,
+    state: String,
+}
+
 fn server_name(value: &serde_json::Value) -> Option<String> {
     match value {
         serde_json::Value::String(name) => Some(name.clone()),
@@ -158,6 +174,39 @@ fn server_name(value: &serde_json::Value) -> Option<String> {
 pub(crate) fn inspect(sandbox: &str) -> Result<SandboxMcp, String> {
     crate::sbx::validate_sandbox_name(sandbox)?;
     sandbox_mcp(gateway::inspect_sandbox(sandbox)?)
+}
+
+/// Find the local sandboxes whose gateway currently has this registration
+/// attached. `sbx mcp ls` only reports host registrations, so attachment state
+/// has to come from each sandbox's summary. A sandbox that cannot be read is
+/// counted as unchecked rather than treated as detached.
+pub(crate) fn attachments(name: &str) -> Result<ServerAttachments, String> {
+    validate_name(name)?;
+    let mut sandboxes = Vec::new();
+    let mut unchecked = 0u32;
+    for sandbox in crate::sbx::list_sandboxes()? {
+        match gateway::inspect_sandbox(&sandbox.name)
+            .and_then(sandbox_mcp)
+            .ok()
+            .and_then(|state| state.servers)
+        {
+            Some(servers) if servers.iter().any(|server| server == name) => {
+                sandboxes.push(AttachedSandbox {
+                    name: sandbox.name,
+                    state: sandbox.state,
+                });
+            }
+            Some(_) => {}
+            // Missing MCP fields or an unreadable summary cannot prove the
+            // server is absent from this sandbox.
+            None => unchecked += 1,
+        }
+    }
+    sandboxes.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(ServerAttachments {
+        sandboxes,
+        unchecked,
+    })
 }
 
 fn sandbox_mcp(summary: sandy_external::sbx::wire::SandboxSummary) -> Result<SandboxMcp, String> {

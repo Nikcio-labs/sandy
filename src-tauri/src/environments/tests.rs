@@ -541,6 +541,12 @@ fn mcp_servers_round_trip_through_the_post_create_hook() {
     let launch: Environment =
         serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
     assert_eq!(launch.mcp_servers(), ["notion", "linear"]);
+    let commands = &launch.lifecycle.as_ref().unwrap().post_create;
+    assert!(
+        commands
+            .iter()
+            .all(|command| command.command.contains("--sandbox \"second\""))
+    );
     assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), saved.content);
 }
 

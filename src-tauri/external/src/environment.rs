@@ -39,17 +39,17 @@ impl Environment {
     /// Registered MCP servers loaded by the `postCreate` hooks Sandy writes.
     pub fn mcp_servers(&self) -> Vec<String> {
         let prefix = "sbx mcp load \"";
-        let suffix = "\" --sandbox \"$SBX_SANDBOX_NAME\"";
         self.lifecycle
             .iter()
             .flat_map(|lifecycle| &lifecycle.post_create)
+            .filter(|command| command.name == "Load MCP server tools")
             .filter_map(|command| {
                 command
                     .command
                     .strip_prefix(prefix)
-                    .and_then(|rest| rest.strip_suffix(suffix))
+                    .and_then(|rest| rest.split_once("\" --sandbox \""))
+                    .map(|(server, _)| server.to_string())
             })
-            .map(str::to_string)
             .collect()
     }
 }
@@ -72,14 +72,16 @@ pub struct LifecycleCommand {
 }
 
 /// The hooks that attach registered servers to a newly created sandbox. The
-/// CLI substitutes its resolved `--name` into `$SBX_SANDBOX_NAME`.
-pub fn mcp_lifecycle(servers: &[String]) -> Option<Lifecycle> {
+/// sandbox name is written literally because the CLI does not expand
+/// `$SBX_SANDBOX_NAME` in lifecycle commands on every supported release;
+/// [`rewrite_yaml`] updates it when a launch overrides the name.
+pub fn mcp_lifecycle(servers: &[String], sandbox: &str) -> Option<Lifecycle> {
     (!servers.is_empty()).then(|| Lifecycle {
         post_create: servers
             .iter()
             .map(|server| LifecycleCommand {
                 name: "Load MCP server tools".to_string(),
-                command: format!("sbx mcp load \"{server}\" --sandbox \"$SBX_SANDBOX_NAME\""),
+                command: format!("sbx mcp load \"{server}\" --sandbox \"{sandbox}\""),
                 timeout: Some("3m".to_string()),
             })
             .collect(),
@@ -105,7 +107,41 @@ pub fn rewrite_yaml(content: &str, name: &str, workspace: Option<&str>) -> Resul
     } else {
         fields.remove("workspace");
     }
+    rewrite_mcp_hooks(&mut document, name);
     serde_yaml_ng::to_string(&document).map_err(|e| e.to_string())
+}
+
+/// A launch may rename the sandbox, so the generated post-create commands must
+/// follow the same name. Other lifecycle commands are left byte-for-byte.
+fn rewrite_mcp_hooks(document: &mut serde_yaml_ng::Value, sandbox: &str) {
+    use serde_yaml_ng::Value;
+    let Some(fields) = document.as_mapping_mut() else {
+        return;
+    };
+    let Some(Value::Mapping(lifecycle)) = fields.get_mut("lifecycle") else {
+        return;
+    };
+    let Some(Value::Sequence(commands)) = lifecycle.get_mut("postCreate") else {
+        return;
+    };
+    for command in commands {
+        let Some(command) = command.as_mapping_mut() else {
+            continue;
+        };
+        if command.get("name").and_then(Value::as_str) != Some("Load MCP server tools") {
+            continue;
+        }
+        let Some(Value::String(text)) = command.get_mut("command") else {
+            continue;
+        };
+        if !text.starts_with("sbx mcp load \"") {
+            continue;
+        }
+        if let Some(index) = text.rfind("\" --sandbox \"") {
+            let prefix = text[..index].to_string();
+            *text = format!("{prefix}\" --sandbox \"{sandbox}\"");
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -206,14 +242,54 @@ mod tests {
             agent: "claude".into(),
             workspace: None,
             kits: Vec::new(),
-            lifecycle: mcp_lifecycle(&servers),
+            lifecycle: mcp_lifecycle(&servers, "demo"),
         };
         let yaml = environment.to_yaml().expect("encode");
         assert!(yaml.contains("postCreate"));
-        assert!(yaml.contains("$SBX_SANDBOX_NAME"));
+        assert!(yaml.contains("--sandbox \"demo\""));
         let parsed = Environment::from_yaml(&yaml).expect("decode");
         assert_eq!(parsed.mcp_servers(), servers);
-        assert!(mcp_lifecycle(&[]).is_none());
+        assert!(mcp_lifecycle(&[], "demo").is_none());
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn renamed_launch_updates_only_generated_mcp_hooks() {
+        let environment = Environment {
+            schema_version: "1".into(),
+            name: "old".into(),
+            agent: "claude".into(),
+            workspace: None,
+            kits: Vec::new(),
+            lifecycle: Some(Lifecycle {
+                post_create: vec![
+                    LifecycleCommand {
+                        name: "Load MCP server tools".into(),
+                        command: "sbx mcp load \"notion\" --sandbox \"old\"".into(),
+                        timeout: Some("3m".into()),
+                    },
+                    LifecycleCommand {
+                        name: "Audit".into(),
+                        command: "sbx mcp load \"notion\" --sandbox \"keep-me\"".into(),
+                        timeout: None,
+                    },
+                ],
+            }),
+        };
+        let yaml = environment.to_yaml().expect("encode");
+        let rewritten = rewrite_yaml(&yaml, "new", None).expect("rewrite");
+        let parsed = Environment::from_yaml(&rewritten).expect("decode");
+        assert_eq!(parsed.name, "new");
+        let commands = &parsed.lifecycle.as_ref().expect("lifecycle").post_create;
+        assert_eq!(
+            commands[0].command,
+            "sbx mcp load \"notion\" --sandbox \"new\""
+        );
+        assert_eq!(
+            commands[1].command,
+            "sbx mcp load \"notion\" --sandbox \"keep-me\""
+        );
+        assert_eq!(parsed.mcp_servers(), ["notion"]);
     }
 
     #[test]

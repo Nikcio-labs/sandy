@@ -17,6 +17,7 @@ import {
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
 import { stateKind } from "../../../common/lib/sandboxState";
+import { useServerSandboxes } from "../hooks/useServerSandboxes";
 import {
   serverSupportsAuthorization,
   statusLabel,
@@ -33,6 +34,17 @@ const FAILURE_TITLES: Record<BusyAction, string> = {
   authorize: "Couldn’t authorize this server.",
   load: "Couldn’t load this server into the sandbox.",
   unload: "Couldn’t unload this server from the sandbox.",
+};
+
+const attachmentState = (state: string) => {
+  switch (stateKind(state)) {
+    case "running":
+      return "Running";
+    case "stopped":
+      return "Stopped";
+    case "inactive":
+      return "Not active";
+  }
 };
 
 /**
@@ -66,6 +78,7 @@ export function McpServerPane({
   const [busy, setBusy] = useState<BusyAction | null>(null);
   const [failure, setFailure] = useState<{ title: string; message: string } | null>(null);
   const [chosenSandbox, setChosenSandbox] = useState("");
+  const attachments = useServerSandboxes(server.name);
 
   const kind = serverKind(server);
   const copy = trustCopy(kind);
@@ -92,6 +105,7 @@ export function McpServerPane({
       if (!mounted.current) return;
       onNotice({ kind: "success", text: success });
       onChanged();
+      void attachments.refresh();
     } catch (actionFailure) {
       if (!mounted.current) return;
       setFailure({
@@ -156,6 +170,76 @@ export function McpServerPane({
         <dt>Location</dt>
         <dd>This computer</dd>
       </dl>
+
+      <section className="mcp-section" aria-labelledby="mcp-attached-title" aria-busy={attachments.loading}>
+        <div className="sectionhead">
+          <div>
+            <h3 id="mcp-attached-title">Attached to</h3>
+            <p className="help intro">
+              Sandboxes whose gateway currently has this registration loaded. Attachments are
+              saved with each sandbox, including while it is stopped.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="iconbtn"
+            aria-label="Refresh attached sandboxes"
+            title="Refresh attached sandboxes"
+            disabled={attachments.loading || busy !== null}
+            onClick={() => void attachments.refresh()}
+          >
+            <Icon name="refresh" size={15} />
+          </button>
+        </div>
+        {attachments.error && (
+          <ErrorBanner
+            title="Couldn’t check attached sandboxes."
+            actionLabel="Try again"
+            disabled={attachments.loading || busy !== null}
+            onAction={() => void attachments.refresh()}
+          >
+            <p>{attachments.error}</p>
+            {attachments.value && <p>Showing the last successful check.</p>}
+          </ErrorBanner>
+        )}
+        {attachments.loading && !attachments.value && !attachments.error && (
+          <p className="statusline" role="status">
+            <span className="spinner" /> Checking sandboxes…
+          </p>
+        )}
+        {attachments.value && (
+          <>
+            {attachments.value.sandboxes.length === 0 ? (
+              <p className="note">
+                {attachments.value.unchecked > 0
+                  ? "No attachments found in the sandboxes that could be checked."
+                  : "Not attached to any sandbox."}
+              </p>
+            ) : (
+              <ul className="mcp-attached" aria-label="Sandboxes with this server">
+                {attachments.value.sandboxes.map((sandbox) => (
+                  <li key={sandbox.name} data-mcp-attached={sandbox.name}>
+                    <Icon name="box" size={15} />
+                    <span>{sandbox.name}</span>
+                    <span className="badge">{attachmentState(sandbox.state)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {attachments.value.unchecked > 0 && (
+              <p className="note">
+                {attachments.value.sandboxes.length > 0
+                  ? `Couldn’t check ${attachments.value.unchecked} other sandbox${
+                      attachments.value.unchecked === 1 ? "" : "es"
+                    }.`
+                  : `${attachments.value.unchecked} sandbox${
+                      attachments.value.unchecked === 1 ? "" : "es"
+                    } could not be checked.`}
+              </p>
+            )}
+          </>
+        )}
+      </section>
 
       {failure && (
         <div className="mcp-panebanner">

@@ -11,6 +11,7 @@ import {
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
 import { trustCopy } from "../labels";
+import { parseLocalMcpConfig, type LocalMcpConfig } from "../configImport";
 import { MCP_AUTHORIZATION_TIMEOUT_MS } from "../timeouts";
 
 interface EnvRow {
@@ -84,6 +85,12 @@ export function AddMcpServerDialog({
   const [envRows, setEnvRows] = useState<EnvRow[]>([]);
   const [skipAuth, setSkipAuth] = useState(false);
   const [clientId, setClientId] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importCandidates, setImportCandidates] = useState<LocalMcpConfig[] | null>(null);
+  const [importSkipped, setImportSkipped] = useState<string[]>([]);
+  const [importChoice, setImportChoice] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -112,6 +119,65 @@ export function AddMcpServerDialog({
 
   const removeEnvRow = (rowId: number) => {
     setEnvRows((rows) => rows.filter((row) => row.id !== rowId));
+  };
+
+  const applyLocalConfig = (config: LocalMcpConfig, index: number) => {
+    setKind("command");
+    setName(config.name);
+    setCommand(config.command);
+    setArgs(config.args.join("\n"));
+    setDir(config.dir);
+    setEnvRows(
+      config.env.map((entry) => {
+        const rowId = nextEnvId.current;
+        nextEnvId.current += 1;
+        return { id: rowId, ...entry };
+      }),
+    );
+    setImportChoice(index);
+    setError(null);
+  };
+
+  const importConfig = () => {
+    const result = parseLocalMcpConfig(importText);
+    if ("error" in result) {
+      setImportError(result.error);
+      return;
+    }
+    setImportError(null);
+    setImportCandidates(result.candidates);
+    setImportSkipped(result.skipped);
+    applyLocalConfig(result.candidates[0], 0);
+    // The pasted document can contain credentials; the masked rows below are
+    // now the only copy shown after import.
+    setImportText("");
+  };
+
+  const useAzureDevOpsExample = () => {
+    applyLocalConfig(
+      {
+        name: "ado",
+        command: "npx",
+        args: [
+          "-y",
+          "@azure-devops/mcp",
+          "your-organization",
+          "--authentication",
+          "azcli",
+        ],
+        env: [
+          { key: "ado_mcp_project", value: "your-project" },
+          { key: "ado_mcp_team", value: "your-team" },
+        ],
+        dir: "",
+      },
+      0,
+    );
+    setImportCandidates(null);
+    setImportSkipped([]);
+    setImportText("");
+    setImportError(null);
+    setImportOpen(false);
   };
 
   const validate = (): string | null => {
@@ -355,16 +421,119 @@ export function AddMcpServerDialog({
           )}
           {kind === "command" && (
             <>
+              <div className="mcp-importbar">
+                <button
+                  type="button"
+                  className="btn small"
+                  aria-expanded={importOpen}
+                  onClick={() => {
+                    setImportOpen((open) => !open);
+                    setImportError(null);
+                  }}
+                >
+                  <Icon name="code" size={14} /> Import JSON configuration
+                </button>
+                <button type="button" className="btn small" onClick={useAzureDevOpsExample}>
+                  Use Azure DevOps example
+                </button>
+              </div>
+              {importOpen && (
+                <section className="mcp-import" aria-labelledby={`${id}-import-title`}>
+                  <h3 id={`${id}-import-title`}>Import a local MCP configuration</h3>
+                  <p className="help">
+                    Paste a <code>servers</code> or <code>mcpServers</code> JSON block using a
+                    local command. Azure DevOps, for example, runs{" "}
+                    <code>npx @azure-devops/mcp</code> with <code>azcli</code> authentication;
+                    sign in with <code>az login</code> first and replace its organization, project,
+                    and team placeholders.
+                  </p>
+                  <label className="field">
+                    MCP configuration JSON
+                    <textarea
+                      rows={7}
+                      value={importText}
+                      spellCheck={false}
+                      placeholder={`{\n  "servers": {\n    "ado": {\n      "type": "stdio",\n      "command": "npx",\n      "args": ["-y", "@azure-devops/mcp", "your-organization"],\n      "env": { "ado_mcp_project": "your-project" }\n    }\n  }\n}`}
+                      onChange={(event) => {
+                        setImportText(event.target.value);
+                        setImportCandidates(null);
+                        setImportSkipped([]);
+                      }}
+                    />
+                  </label>
+                  {importError && (
+                    <p className="help mcp-importerror" role="alert">
+                      {importError}
+                    </p>
+                  )}
+                  {importCandidates && importCandidates.length > 1 && (
+                    <label className="field">
+                      Server in this configuration
+                      <select
+                        value={importChoice}
+                        onChange={(event) => {
+                          const index = Number(event.target.value);
+                          const candidate = importCandidates[index];
+                          if (candidate) applyLocalConfig(candidate, index);
+                        }}
+                      >
+                        {importCandidates.map((candidate, index) => (
+                          <option key={`${candidate.name}-${index}`} value={index}>
+                            {candidate.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {importCandidates && (
+                    <p className="help" role="status">
+                      Loaded {importCandidates[importChoice]?.name ?? "configuration"}. Review the
+                      fields below; pasted values were cleared.
+                    </p>
+                  )}
+                  {importSkipped.length > 0 && (
+                    <p className="help">
+                      Skipped non-local server
+                      {importSkipped.length === 1 ? "" : "s"}: {importSkipped.join(", ")}.
+                    </p>
+                  )}
+                  <div className="actionbar">
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        setImportOpen(false);
+                        setImportError(null);
+                        setImportCandidates(null);
+                        setImportSkipped([]);
+                      }}
+                    >
+                      Close import
+                    </button>
+                    <button
+                      type="button"
+                      className="btn primary"
+                      disabled={!importText.trim()}
+                      onClick={importConfig}
+                    >
+                      Use configuration
+                    </button>
+                  </div>
+                </section>
+              )}
               <label className="field" htmlFor={`${id}-command`}>
                 Executable
                 <input
                   id={`${id}-command`}
                   value={command}
-                  placeholder="./my-mcp-server"
+                  placeholder="npx"
                   onChange={(event) => setCommand(event.target.value)}
                 />
                 <span className="help">
-                  A program on this computer, or a command already on your PATH.
+                  A program on this computer, or a command already on your PATH. For example,
+                  Node’s <code>npx</code> can start package-based servers. Azure CLI
+                  authentication (<code>azcli</code>) needs <code>az login</code> on this computer
+                  first.
                 </span>
               </label>
               <label className="field" htmlFor={`${id}-args`}>
@@ -373,12 +542,12 @@ export function AddMcpServerDialog({
                   id={`${id}-args`}
                   rows={4}
                   value={args}
-                  placeholder={"--port\n8080\n--verbose"}
+                  placeholder={"-y\n@azure-devops/mcp\nyour-organization\n--authentication\nazcli"}
                   onChange={(event) => setArgs(event.target.value)}
                 />
                 <span className="help">
                   Each line becomes one argument. Spaces inside a line are kept as part of that
-                  argument.
+                  argument. Replace placeholders such as <code>your-organization</code>.
                 </span>
               </label>
               <label className="field" htmlFor={`${id}-dir`}>
@@ -399,6 +568,8 @@ export function AddMcpServerDialog({
                 <p className="help mcp-envhelp">
                   Values are masked here, stored in this computer’s credential store, and never
                   shown again by Sandy. Add only values this server needs, such as API tokens.
+                  Names are passed unchanged; Azure DevOps uses <code>ado_mcp_project</code> and{" "}
+                  <code>ado_mcp_team</code>.
                 </p>
                 {envRows.map((row, index) => (
                   <div className="mcp-envrow" key={row.id}>

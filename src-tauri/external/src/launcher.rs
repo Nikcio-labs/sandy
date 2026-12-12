@@ -7,6 +7,9 @@
 
 use std::process::{Command, Stdio};
 
+#[cfg(windows)]
+use std::path::{Path, PathBuf};
+
 /// Keychain service / Windows credential target for launch secrets. The
 /// caller's id is the keyring user, so each launcher gets its own entry.
 const CREDENTIAL_SERVICE: &str = "com.nikcio.sandy.launcher";
@@ -67,9 +70,8 @@ pub fn run(
         return Err("no command was provided".to_string());
     }
 
-    let mut process = Command::new(command);
+    let mut process = launcher_process(command, args);
     process
-        .args(args)
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
@@ -120,6 +122,95 @@ pub fn run(
         let _ = process;
         Err("native process launching is not supported on this platform".to_string())
     }
+}
+
+/// Build the process for a registered command. Windows package runners such
+/// as `npx` are `.cmd` shims, which CreateProcess cannot execute directly;
+/// resolve them through PATH/PATHEXT and run those through `cmd.exe`.
+#[cfg(not(windows))]
+fn launcher_process(command: &str, args: &[String]) -> Command {
+    let mut process = Command::new(command);
+    process.args(args);
+    process
+}
+
+#[cfg(windows)]
+fn launcher_process(command: &str, args: &[String]) -> Command {
+    let resolved = windows_command_path(command);
+    let is_batch = resolved
+        .as_ref()
+        .and_then(|path| path.extension())
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat")
+        });
+    let program = resolved.as_ref().map_or_else(
+        || command.to_string(),
+        |path| path.to_string_lossy().into_owned(),
+    );
+    if is_batch {
+        let shell = std::env::var_os("COMSPEC").unwrap_or_else(|| "cmd.exe".into());
+        let mut process = Command::new(shell);
+        process
+            .arg("/D")
+            .arg("/V:OFF")
+            .arg("/C")
+            .arg(&program)
+            .args(args);
+        process
+    } else {
+        let mut process = Command::new(program);
+        process.args(args);
+        process
+    }
+}
+
+#[cfg(windows)]
+fn windows_command_path(command: &str) -> Option<PathBuf> {
+    let path = Path::new(command);
+    let extensions = std::env::var_os("PATHEXT")
+        .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into())
+        .to_string_lossy()
+        .split(';')
+        .filter(|extension| !extension.is_empty())
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+    let has_extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extensions.iter().any(|known| {
+                known
+                    .trim_start_matches('.')
+                    .eq_ignore_ascii_case(extension)
+            })
+        });
+    if path.is_absolute() || command.contains(['\\', '/']) {
+        if path.is_file() && has_extension {
+            return Some(path.to_path_buf());
+        }
+        return extensions
+            .iter()
+            .map(|extension| PathBuf::from(format!("{command}{extension}")))
+            .find(|candidate| candidate.is_file());
+    }
+    let search = std::env::var_os("PATH")?;
+    for directory in std::env::split_paths(&search) {
+        if has_extension {
+            let candidate = directory.join(command);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+            continue;
+        }
+        for extension in &extensions {
+            let candidate = directory.join(format!("{command}{extension}"));
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
 }
 
 /// Create a job whose last handle closing terminates every associated process,

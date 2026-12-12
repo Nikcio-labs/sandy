@@ -82,7 +82,7 @@ export function workflowHandlers(
     add(row: SandboxInfoDto): void;
   },
 ): void {
-  const mcp = mcpHandlers(mock);
+  const mcp = mcpHandlers(mock, (name) => sandboxes.find(name)?.state);
   const templates = new Map<string, TemplateDetailsDto>(
     templatesResponse.map((template) => [template.id, copy(templateDetailsResponse(template))]),
   );

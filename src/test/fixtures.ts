@@ -314,7 +314,7 @@ export function templateYaml({
     for (const server of mcpServers) {
       lines.push(
         "    - name: Load MCP server tools",
-        `      command: ${quote(`sbx mcp load "${server}" --sandbox "$SBX_SANDBOX_NAME"`)}`,
+        `      command: ${quote(`sbx mcp load "${server}" --sandbox "${name}"`)}`,
         "      timeout: 3m",
       );
     }

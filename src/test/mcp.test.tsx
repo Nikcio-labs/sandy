@@ -207,6 +207,123 @@ describe("MCP servers", () => {
     expect(row("linear")?.textContent).toContain("Ready");
   }, 90_000);
 
+  it("imports a local Azure DevOps JSON configuration into masked fields", async () => {
+    const mock = await openMcpPage();
+
+    await clickButton("Add MCP server");
+    await openDialog();
+    const local = [...document.querySelectorAll<HTMLLabelElement>(".mcp-kindoptions label")].find(
+      (candidate) => candidate.textContent?.includes("Local executable"),
+    );
+    await click(local?.querySelector("input"), "Local executable");
+    await waitFor(() => field("Executable") !== null);
+
+    await clickButton("Import JSON configuration");
+    await setValue(
+      field("MCP configuration JSON"),
+      JSON.stringify({
+        servers: {
+          ado: {
+            type: "stdio",
+            command: "npx",
+            args: ["-y", "@azure-devops/mcp", "{organization}", "--authentication", "azcli"],
+            env: { ado_mcp_project: "Contoso", ado_mcp_team: "Fabrikam Team" },
+          },
+        },
+      }),
+      "MCP configuration JSON",
+    );
+    await clickButton("Use configuration");
+
+    expect((field("Server name") as HTMLInputElement).value).toBe("ado");
+    expect((field("Executable") as HTMLInputElement).value).toBe("npx");
+    expect((field("Arguments (one per line)") as HTMLTextAreaElement).value).toBe(
+      "-y\n@azure-devops/mcp\n{organization}\n--authentication\nazcli",
+    );
+    const envInputs = [...document.querySelectorAll<HTMLInputElement>(".mcp-envrow input")];
+    expect(envInputs.map((input) => input.value)).toEqual([
+      "ado_mcp_project",
+      "Contoso",
+      "ado_mcp_team",
+      "Fabrikam Team",
+    ]);
+    expect(envInputs[1].type).toBe("password");
+    expect(envInputs[3].type).toBe("password");
+
+    const add = mock.handlers.get("add_mcp_server")!;
+    let added: McpInputDto | null = null;
+    mock.handle("add_mcp_server", (args) => {
+      added = args.input as McpInputDto;
+      return add(args);
+    });
+    await clickButton("Add server");
+    await waitFor(
+      () => document.querySelector(".pane")?.textContent?.includes("ado") ?? false,
+    );
+    expect(added).toMatchObject({
+      name: "ado",
+      kind: "command",
+      command: "npx",
+      args: ["-y", "@azure-devops/mcp", "{organization}", "--authentication", "azcli"],
+      env: [
+        { key: "ado_mcp_project", value: "Contoso" },
+        { key: "ado_mcp_team", value: "Fabrikam Team" },
+      ],
+    });
+    expect(document.body.textContent).not.toContain("Fabrikam Team");
+  }, 90_000);
+
+  it("shows which sandboxes have the server attached and refreshes after load", async () => {
+    await openMcpPage();
+
+    await openServer("notion");
+    await waitFor(() => document.querySelector('[data-mcp-attached="web"]') !== null);
+    expect(document.querySelector(".mcp-attached")?.textContent).toContain("web");
+    expect(document.querySelector('[data-mcp-attached="web"]')?.textContent).toContain("Running");
+
+    await clickButton("Back to notion");
+    await waitFor(() => row("linear") !== null);
+    await openServer("linear");
+    await waitFor(() => document.body.innerText.includes("Not attached to any sandbox."));
+
+    await clickButton("Load into sandbox");
+    await waitFor(() => document.body.innerText.includes("Loaded linear into web."));
+    await waitFor(() => document.querySelector('[data-mcp-attached="web"]') !== null);
+    expect(document.querySelector('[data-mcp-attached="web"]')?.textContent).toContain("Running");
+
+    await clickButton("Unload from sandbox");
+    await waitFor(() => document.body.innerText.includes("Unloaded linear from web."));
+    await waitFor(() => document.body.innerText.includes("Not attached to any sandbox."));
+  }, 90_000);
+
+  it("does not report unreadable sandboxes as detached", async () => {
+    const mock = await openMcpPage();
+    mock.handle("mcp_server_sandboxes", () => ({ sandboxes: [], unchecked: 2 }));
+    await openServer("filesystem");
+
+    await waitFor(() =>
+      document.body.innerText.includes(
+        "No attachments found in the sandboxes that could be checked.",
+      ),
+    );
+    expect(document.body.innerText).toContain("2 sandboxes could not be checked.");
+    expect(document.body.innerText).not.toContain("Not attached to any sandbox.");
+
+    mock.handle("mcp_server_sandboxes", () => {
+      throw new Error("sbx inspect failed");
+    });
+    await clickButton("Refresh attached sandboxes");
+    await waitFor(() => document.body.innerText.includes("Couldn’t check attached sandboxes."));
+    expect(document.body.innerText).toContain("sbx inspect failed");
+
+    mock.handle("mcp_server_sandboxes", () => ({
+      sandboxes: [{ name: "web", state: "running" }],
+      unchecked: 0,
+    }));
+    await clickButton("Try again");
+    await waitFor(() => document.querySelector('[data-mcp-attached="web"]') !== null);
+  }, 90_000);
+
   it("keeps a failed load visible and retries once the CLI recovers", async () => {
     const mock = await openMcpPage();
     let attempts = 0;

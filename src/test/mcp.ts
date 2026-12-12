@@ -17,7 +17,11 @@ export type McpHandlers = {
  * Registration input may carry secret environment values, so only the fields
  * needed by the list surface are kept in fixture state.
  */
-export function mcpHandlers(mock: TauriMock): McpHandlers {
+export function mcpHandlers(
+  mock: TauriMock,
+  sandboxState: (name: string) => string | undefined = (name) =>
+    name === "web" ? "running" : name === "experiments" ? "stopped" : "running",
+): McpHandlers {
   const servers = new Map<string, McpServerDto>(
     mcpServersResponse.map((server) => [server.name, { ...server }]),
   );
@@ -40,6 +44,15 @@ export function mcpHandlers(mock: TauriMock): McpHandlers {
     return attachment
       ? { mode: attachment.mode, servers: [...attachment.servers] }
       : { mode: null, servers: null };
+  });
+
+  mock.handle("mcp_server_sandboxes", (args) => {
+    const name = String(args.name);
+    const sandboxes = [...attachments.entries()]
+      .filter(([, attachment]) => attachment.servers.has(name))
+      .map(([sandbox]) => ({ name: sandbox, state: sandboxState(sandbox) ?? "unknown" }))
+      .sort((left, right) => left.name.localeCompare(right.name));
+    return { sandboxes, unchecked: 0 };
   });
 
   mock.handle("add_mcp_server", (args) => {
