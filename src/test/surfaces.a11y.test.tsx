@@ -1,7 +1,8 @@
 /**
  * Accessibility scans for the create wizard's later steps (agent choice,
- * mixins, review) and the settings panes — surfaces with option cards,
- * switch controls, and dense forms that the step-1 dialog scan cannot reach.
+ * mixins, review), the settings panes, and the rail's update shortcut —
+ * surfaces with option cards, switch controls, dense forms, and navigation
+ * the step-1 dialog scan cannot reach.
  */
 
 import { expect, describe, it, beforeAll, afterAll } from "vite-plus/test";
@@ -177,6 +178,80 @@ describe("Settings panes", () => {
       await expectNoViolations("update changelog dialog");
     } finally {
       tauri.handle("plugin:updater|check", () => null);
+    }
+  }, 90_000);
+});
+
+describe("Rail update shortcut", () => {
+  it("opens the Updates card from a pane when an update is available", async () => {
+    mounted?.unmount();
+    const previousCheck = tauri.handlers.get("plugin:updater|check")!;
+    tauri.handle("plugin:updater|check", () => ({
+      rid: 1,
+      currentVersion: "0.1.0",
+      version: "9.9.9",
+      date: "2026-12-12T00:00:00.000Z",
+      body: "Release notes",
+      rawJson: {},
+    }));
+    mounted = mountApp(<App />, tauri);
+    try {
+      await waitFor(() => document.querySelector(".railupdate") !== null);
+      const shortcut = document.querySelector<HTMLButtonElement>(".railversion-link");
+      expect(shortcut?.tagName, "no rail update shortcut").toBe("BUTTON");
+      const name = shortcut!.getAttribute("aria-label")!;
+      const visibleVersion = shortcut!.textContent!;
+      expect(name).toContain(visibleVersion);
+      expect(name).toContain("update available");
+      expect(name).toContain("Open Settings");
+
+      await act(async () => {
+        shortcut!.click();
+        await settle();
+      });
+      await waitFor(() => document.querySelector(".settings-stack") !== null);
+      expect(document.querySelector(".settings-stack")?.textContent).toContain("Updates");
+
+      await clickButton("Advanced");
+      await waitFor(() => document.querySelector(".pane") !== null);
+      const activeShortcut = document.querySelector<HTMLButtonElement>(".railversion-link");
+      expect(activeShortcut, "shortcut missing while Settings is active").not.toBeNull();
+      await act(async () => {
+        activeShortcut!.click();
+        await settle();
+      });
+      await waitFor(() => document.querySelector(".settings-stack") !== null);
+      expect(document.querySelector(".pane")).toBeNull();
+      expect(
+        document.querySelector('.rail button[aria-current="page"]')?.textContent,
+      ).toContain("Settings");
+      await expectNoViolations("settings from rail update shortcut");
+    } finally {
+      tauri.handle("plugin:updater|check", previousCheck);
+    }
+  }, 90_000);
+
+  it("keeps the version label inert without an update", async () => {
+    mounted?.unmount();
+    const previousCheck = tauri.handlers.get("plugin:updater|check")!;
+    tauri.handle("plugin:updater|check", () => null);
+    mounted = mountApp(<App />, tauri);
+    try {
+      await waitFor(() => document.querySelector(".railversion") !== null);
+      const label = document.querySelector(".railversion");
+      expect(label?.tagName).toBe("SPAN");
+      expect(document.querySelector(".railversion-link")).toBeNull();
+      expect(document.querySelector(".railupdate")).toBeNull();
+      expect(
+        [...document.querySelectorAll("button")].some((button) =>
+          (button.getAttribute("aria-label") ?? button.textContent ?? "").includes(
+            "update available",
+          ),
+        ),
+      ).toBe(false);
+      await expectNoViolations("rail without an update");
+    } finally {
+      tauri.handle("plugin:updater|check", previousCheck);
     }
   }, 90_000);
 });

@@ -2,7 +2,7 @@
 
 Settings is the app's configuration and diagnostics area. It holds the update card and four panes: Kit providers, Secrets, Sandbox settings, and Advanced. First-run setup is handled by its own window, not here.
 
-The pane list is a home screen; opening a pane replaces the list with a back-navigated detail view. Navigating away from Settings closes the open pane so its layout cannot remain behind another page. Each pane loads its own data and shows its own error and retry; a failure in one does not disable the others.
+The pane list is a home screen; opening a pane replaces the list with a back-navigated detail view. Navigating away from Settings closes the open pane so its layout cannot remain behind another page. The rail's update shortcut also returns to the home screen, so the Updates card is visible. Each pane loads its own data and shows its own error and retry; a failure in one does not disable the others.
 
 The Settings home also surfaces setup-check problems:
 

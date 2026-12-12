@@ -164,6 +164,28 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* With an update waiting, the version label becomes the shortcut to the
+   Settings card that installs it. The rail's nav-button rules must not turn
+   it into a full-width row, so its geometry and type are reset here. */
+.rail button.railversion-link {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  min-height: 24px;
+  gap: 7px;
+  margin-left: -4px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--brand-dark);
+}
+
+.rail button.railversion-link:hover:not(:disabled) {
+  background: var(--brand-soft);
+  text-decoration: underline;
+}
+
 .railupdate {
   color: var(--brand);
   flex-shrink: 0;
