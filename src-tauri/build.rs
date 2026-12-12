@@ -1,8 +1,9 @@
 use tauri_build::{AppManifest, Attributes};
 
 // tauri-build turns each name here into an `allow-<name>` / `deny-<name>`
-// permission. A command missing from this list has no permission to grant, so
-// it cannot be capability-gated and every local window could call it.
+// permission. With an app manifest present the ACL fails closed: a command
+// missing from this list has no permission to grant, so Tauri denies it on
+// every window.
 const COMMANDS: &[&str] = &[
     "check_setup",
     "reveal_main",

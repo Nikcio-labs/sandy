@@ -11,7 +11,6 @@
     "allow-check-setup",
     "allow-reveal-main",
     "allow-close-splash",
-    "allow-open-setup-window",
     "allow-quit-app",
     "allow-open-installer-terminal",
     "allow-enable-image-paste",

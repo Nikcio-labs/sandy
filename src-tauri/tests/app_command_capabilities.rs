@@ -143,7 +143,6 @@ fn setup_window_gets_only_its_command_subset() {
         "check_setup",
         "reveal_main",
         "close_splash",
-        "open_setup_window",
         "quit_app",
         "open_installer_terminal",
         "enable_image_paste",
