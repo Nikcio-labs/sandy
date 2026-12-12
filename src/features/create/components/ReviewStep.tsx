@@ -169,7 +169,7 @@ export function ReviewStep({
             )}
           </details>
         )}
-        <section className="catalog-mcp">
+        <section className="catalog-mcp" aria-labelledby={`${id}-mcp`}>
           <div className="sectionhead">
             <div>
               <h3 id={`${id}-mcp`}>MCP servers</h3>
