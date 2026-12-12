@@ -34,6 +34,8 @@ Leaving the Updates card does not cancel an in-flight download, but the progress
 
 ## Testing notes
 
+- In [browser testing mode](../testing-mode.md), open `?testing=update`, then Settings. The automatic check must show **Download update** even under React StrictMode. Follow the simulated download through **Restart now**.
+
 - The accessibility suite opens the changelog from a mocked available update and verifies in real Chromium that markdown renders while scripts, event-handler images, and `javascript:` links do not survive sanitization.
 - Fixture tests should cover: no update, update available with and without notes, a retryable check failure, a non-retryable configuration failure, **Not now**, the download/installing/ready states, and a failed relaunch.
 - The download, installer, and relaunch paths need a manual smoke test against a signed release on each packaged platform; they cannot be meaningfully exercised in CI.

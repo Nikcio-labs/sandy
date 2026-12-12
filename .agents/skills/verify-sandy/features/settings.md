@@ -1,0 +1,51 @@
+# Settings
+
+Settings is the app's configuration area: kit providers, stored secrets, the generic sandbox-settings editor, and the diagnostic log, with the Updates card above them. It also surfaces setup-check failures and retries; first-run setup lives in its own window.
+
+## Sub-features
+
+- `settings-navigation` — the home list opens one pane at a time; **Back to …** returns to the list, and leaving Settings closes the pane.
+- `settings-providers` — edit, enable, version, save, and validate GitHub kit providers; shared with the Create wizard.
+- `settings-secrets` — list secrets by scope, add a secret, replace a write-only value, and remove it.
+- `settings-sandbox` — edit every CLI setting by its reported type; booleans apply immediately, other values use **Apply** and **Reset**.
+- `settings-managed` — a setting the CLI could not read shows its error instead of a control.
+- `settings-advanced` — read the diagnostic log, filter errors, clear it, and copy/open its folder.
+- `settings-setup-check` — a failed setup check shows **Try again**; temporarily unavailable checks show **Check again**.
+
+## How to get to it (user POV)
+
+- Choose **Settings** in the rail.
+- Settings home → **Kit providers**, **Secrets**, **Sandbox settings**, or **Advanced**.
+- The Updates card is on the same home screen; see [Updates](./updates.md).
+
+## Driving it with Playwright
+
+Preconditions:
+
+- Run inside `withSandy("ready", async ({ page, capture, report }) => { ... })`; the doctor gates.
+- The fixture provides one GitHub provider, four settings (including a managed error), an empty secret list, and a three-entry diagnostic log.
+- Every journey starts from a fresh reload; provider, secret, and setting edits are in-memory.
+
+- **Open a pane.** Click `Settings` in the rail, then `Kit providers`: `await page.getByRole("button", { name: "Settings" }).click()` and `await page.getByRole("button", { name: /Kit providers/ }).click()`. Assert the pane `Kit providers` and its back button `Back to Kit providers`; choose it and the home list returns.
+- **Save a provider.** Open Kit providers and wait for the version select to contain `v1.2.0`. Change `Display name` to `Verify provider`: `await page.getByRole("textbox", { name: "Display name" }).fill("Verify provider")`. Click **Save providers**: `await page.getByRole("button", { name: "Save providers" }).click()`. The status reads `Provider configuration saved to disk.` and calls contain `save_providers` (plus `provider_versions` from the automatic fetch).
+- **Provider validation.** Clear `GitHub URL or owner/repository`: `await page.getByRole("textbox", { name: "GitHub URL or owner/repository" }).fill("")`, then click **Save providers**. Assert the alert `Provider configuration needs attention.` containing `Give each provider a name and a valid repository before saving.` No `save_providers` call is made for the invalid submission.
+- **Add a secret.** Back to Settings → **Secrets**. Assert the note `The CLI reported no stored secrets.` Choose **Add secret**, then fill the dialog: `await page.getByRole("combobox", { name: "Scope" }).fill("global")`, `await page.getByRole("combobox", { name: "Secret name" }).fill("github")`, and `await page.getByRole("dialog", { name: "Add secret" }).getByLabel("New value").fill("synthetic-token")`. Click the dialog's **Add secret**: `await page.getByRole("dialog", { name: "Add secret" }).getByRole("button", { name: "Add secret", exact: true }).click()`. The `Global (all sandboxes)` group shows `github` with `(stored)`; calls contain `set_secret` and the list reloads.
+- **Remove the secret.** Click the row's **Remove**, confirm `Remove github?`, and click **Remove secret**. The pane returns to the empty note and calls contain `remove_secret`.
+- **Toggle a boolean setting.** Open Sandbox settings and wait for the rows. The `clipboard.imagePaste` switch starts checked (fixture override `true`). Click it: `await page.getByRole("switch", { name: "clipboard.imagePaste" }).click()`. The switch becomes unchecked and calls contain `set_setting`. Click the switch row's **Reset**: `await page.locator("article.setting", { hasText: "clipboard.imagePaste" }).getByRole("button", { name: "Reset" }).click()`. The override is removed and the switch evaluates the fixture default `false`, so it stays unchecked; calls contain `unset_setting`.
+- **Apply a number.** Fill `sandbox.cpuCount` with `8`: `await page.getByRole("spinbutton", { name: "sandbox.cpuCount" }).fill("8")`. Click that row's **Apply**: `await page.locator("article.setting", { hasText: "sandbox.cpuCount" }).getByRole("button", { name: "Apply" }).click()`. The row gains the `override` badge, the input reads 8, and calls contain `set_setting`. **Reset** restores the default 4.
+- **Managed setting.** Fill `Filter settings` with `daemon`: `await page.getByRole("searchbox", { name: "Filter settings" }).fill("daemon")`. The `daemon.endpoint` row shows `Managed by your organization` and no input or switch.
+- **Filter the log.** Open Advanced and wait for `page.getByRole("log", { name: "Diagnostic log entries" })` with three entries. Select `Errors only` in the `Show` select: `await page.getByRole("combobox", { name: "Show" }).selectOption("errors")`. Only the `start_sandbox` error entry remains. Choose **Clear log**: `await page.getByRole("button", { name: "Clear log" }).click()`; the pane reads `Nothing logged yet.` and calls contain `clear_debug_log`.
+- **Setup-check notice.** In a `withSandy("ready", ...)` callback, navigate with the hash override `{ "check_setup": { "result": { "sbx_installed": true, "signed_in": true, "image_paste_on": true, "ssh_set_up": true, "issues": ["Authentication check timed out"] } } }` and open Settings. The status banner `Some setup checks are temporarily unavailable.` contains the issue and offers **Check again**. Click it; calls contain another `check_setup`.
+- **Proof.** Use `capture("settings-secret")`, `capture("settings-log")`, or similar, set `report.action` and `report.expected`, and attach the relevant ARIA snapshot. `report.calls` must contain the matching command.
+
+## Gotchas
+
+- The provider version fetch auto-selects `v1.2.0` and marks the editor dirty. Wait for it before saving; otherwise the dirty/version state can race the click.
+- Secrets are write-only. The fixture preview is `(stored)`; never paste a real credential, and never expect to read the value back.
+- The Add secret comboboxes accept free text. Filling `global` and `github` is enough; the popup does not need an option click.
+- The `clipboard.imagePaste` fixture starts as `true` with source `override`, but its default is `false`. **Reset** removes the override and the switch evaluates `false`; do not assert that reset restores `true`. A boolean click applies immediately; other types need **Apply**.
+- `daemon.endpoint` is deliberately unreadable. It is proof that an unknown value is not rendered as false or empty; do not try to edit it.
+- The log is rendered newest first and capped at 300 visible entries. The fixture's error is the `start_sandbox` command; filtering to errors must not remove the filter control or the count.
+- Copy and open-folder actions use the real browser clipboard or opener; grant permissions or treat denial as the documented error path.
+- Setup check overrides replace the whole status. Include all four verdict fields so the app does not render unrelated unknown states.
+- A reload restores the seeded provider, empty secrets, default settings, and full log.
