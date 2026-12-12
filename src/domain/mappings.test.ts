@@ -28,6 +28,7 @@ const kitDto: KitOptionDto = {
   kind: "agent",
   provider_id: "provider",
   required_agent: null,
+  reference: "v1.2.3",
   arguments: [
     {
       name: "MODEL",
@@ -69,6 +70,7 @@ describe("catalog mappings", () => {
       schemaVersion: 2,
       kind: "agent",
       providerId: "provider",
+      reference: "v1.2.3",
     });
     expect(catalog.kits[0].arguments[0]).toEqual(kitDto.arguments[0]);
 
@@ -86,12 +88,18 @@ describe("catalog mappings", () => {
       id: "kit:missing-arguments",
       arguments: undefined,
     } as unknown as KitOptionDto;
+    const invalidReference = {
+      ...kitDto,
+      id: "kit:invalid-reference",
+      reference: 3,
+    } as unknown as KitOptionDto;
     const dto: CatalogDto = {
       kits: [
         kitDto,
         unsupported,
         unknownKind,
         missingArguments,
+        invalidReference,
         null as unknown as KitOptionDto,
         { ...kitDto },
       ],
@@ -103,8 +111,18 @@ describe("catalog mappings", () => {
     expect(catalog.kits.map((kit) => kit.id)).toEqual(["kit:agent"]);
     expect(catalog.warnings).toEqual([
       "provider note",
-      "5 entries with incomplete, unsupported, or duplicate kit metadata were excluded.",
+      "6 entries with incomplete, unsupported, or duplicate kit metadata were excluded.",
     ]);
+  });
+
+  it("maps legacy kit metadata without a reference to an unknown version", () => {
+    const legacy = { ...kitDto };
+    delete legacy.reference;
+
+    const kit = toKitOption(legacy)!;
+
+    expect(kit.reference).toBeNull();
+    expect(toKitOptionDto(kit).reference).toBeNull();
   });
 
   it("round-trips a provider through its DTO", () => {

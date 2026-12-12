@@ -3,6 +3,8 @@ import type { FormEvent } from "react";
 import type { Provider } from "../../../domain/catalog";
 import { getProviders, saveProviders } from "../../../domain/catalog";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { useTrustedProviders } from "../../../common/hooks/useTrustedProviders";
+import { isProviderTrusted } from "../../../common/lib/providerSources";
 import { normalizeRepository, repositoryIsValid } from "../providerRepository";
 import { ProviderEditor } from "./ProviderEditor";
 
@@ -20,10 +22,12 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [reload, setReload] = useState(0);
+  const trusted = useTrustedProviders();
   const callbacks = useRef({ onChange, onDirtyChange });
   const lock = useRef(false);
   const id = useId();
   const dirty = providers !== null && JSON.stringify(providers) !== saved;
+  const shownError = error ?? trusted.error;
   // An empty reference is valid: discovery resolves it to the latest tag.
   const incomplete =
     providers?.some(
@@ -61,6 +65,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   const retry = () => {
     setLoading(true);
     setError(null);
+    trusted.reload();
     setReload((value) => value + 1);
   };
 
@@ -68,6 +73,17 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
     setProviders(next);
     setNotice("");
     setError(null);
+  };
+
+  const trustRepository = async (provider: Provider) => {
+    setNotice("");
+    setError(null);
+    try {
+      const result = await trusted.trust(normalizeRepository(provider.repository));
+      if (result) setNotice(result);
+    } catch (failure) {
+      setError(String(failure));
+    }
   };
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
@@ -123,23 +139,24 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
         )}
       </div>
       <p className="help">
-        Enabling a GitHub repository authorizes Sandy to add a repository-scoped entry to{" "}
-        <code>sbx kit.allowedSources</code> when you launch its kits. Existing policy entries are
-        preserved. Managed policy restrictions are reported rather than overridden.
+        Enabling a provider adds it to discovery. Launching a kit also requires its repository in
+        the sandbox&rsquo;s trusted providers (<code>kit.allowedSources</code>); Sandy offers to add
+        a missing repository and never removes a trusted entry when a provider is disabled. Managed
+        policy restrictions are reported rather than overridden.
       </p>
       {loading && (
         <p className="statusline" role="status">
           <span className="spinner" /> Loading saved providers…
         </p>
       )}
-      {error && (
+      {shownError && (
         <ErrorBanner
           title="Provider configuration needs attention."
-          actionLabel={providers === null ? "Try again" : undefined}
-          onAction={providers === null ? retry : undefined}
+          actionLabel={providers === null || trusted.error ? "Try again" : undefined}
+          onAction={providers === null || trusted.error ? retry : undefined}
           disabled={loading}
         >
-          <p>{error}</p>
+          <p>{shownError}</p>
         </ErrorBanner>
       )}
       {providers !== null && !loading && (
@@ -151,6 +168,12 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                 key={provider.id}
                 provider={provider}
                 disabled={disabled || saving}
+                trusted={isProviderTrusted(provider.repository, trusted.trusted)}
+                trusting={
+                  trusted.trusting !== null &&
+                  trusted.trusting === normalizeRepository(provider.repository)
+                }
+                onTrust={() => void trustRepository(provider)}
                 onUpdate={(next) =>
                   update(providers.map((item) => (item.id === provider.id ? next : item)))
                 }

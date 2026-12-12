@@ -83,6 +83,11 @@ describe("Dialogs", () => {
     await waitFor(() => document.querySelector(".rail button") !== null);
     await clickButton("Create sandbox");
     await waitFor(() => document.querySelector("dialog[open]") !== null);
+    await waitFor(() => document.querySelector(".provider-list") !== null);
+    // Providers can be toggled for this wizard, but provider editing lives
+    // only in Settings.
+    expect(document.querySelector("dialog")?.textContent).toContain("nikcio/docker-sandboxing");
+    expect(document.querySelector("dialog")?.textContent).not.toContain("Save providers");
     await expectNoViolations("create wizard step 1");
   }, 90_000);
 

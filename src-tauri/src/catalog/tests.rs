@@ -6,7 +6,7 @@ use sandy_external::github::Github;
 use sandy_external::kit::Descriptor;
 
 use super::descriptor::option_from_descriptor;
-use super::types::{Catalog, Provider};
+use super::types::{Catalog, KitOption, Provider};
 use super::{BUILTIN_AGENTS, discover_with, get_providers, save_providers};
 use crate::storage::unique_id;
 
@@ -77,6 +77,7 @@ fn github_api_resolves_selected_tag_and_discovers_descriptor() {
         result.kits[0].source,
         "git+https://github.com/team/kits.git#ref=abc123&dir=tool"
     );
+    assert_eq!(result.kits[0].reference.as_deref(), Some("v1.0"));
     assert_eq!(result.kits[0].required_agent.as_deref(), Some("claude"));
     assert_eq!(result.kits[0].arguments[0].choices, ["stable", "beta"]);
     worker.join().unwrap();
@@ -111,6 +112,8 @@ fn manual_github_branch_and_commit_do_not_list_tags() {
         assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
         assert_eq!(catalog.kits.len(), 1);
         assert!(catalog.kits[0].source.contains("#ref=abc123&dir=tool"));
+        // The configured reference is itself the version the sha resolved from.
+        assert_eq!(catalog.kits[0].reference.as_deref(), Some(reference));
         worker.join().unwrap();
     }
 }
@@ -166,6 +169,8 @@ fn discovery_falls_back_to_the_default_branch_without_a_tag_commit() {
     assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
     assert_eq!(catalog.kits.len(), 1);
     assert!(catalog.kits[0].source.contains("#ref=def456&dir=tool"));
+    // No tag resolved this commit, so its version is unknown.
+    assert_eq!(catalog.kits[0].reference, None);
     worker.join().unwrap();
 }
 
@@ -178,7 +183,8 @@ fn normalized_v3_and_typed_filtering() {
             &descriptor,
             "docker.io/docker/sbx-kit-claude:1",
             "hub",
-            "fallback"
+            "fallback",
+            Some("v1.2.3"),
         )
         .unwrap()
         .kind,
@@ -186,13 +192,13 @@ fn normalized_v3_and_typed_filtering() {
     );
     let descriptor = Descriptor::parse("schemaVersion: '3'\nkind: workload\n").unwrap();
     assert_eq!(
-        option_from_descriptor(&descriptor, "source", "id", "alpine")
+        option_from_descriptor(&descriptor, "source", "id", "alpine", None)
             .unwrap()
             .name,
         "alpine"
     );
     let descriptor = Descriptor::parse("schemaVersion: '1'\nkind: mixin\n").unwrap();
-    assert!(option_from_descriptor(&descriptor, "s", "p", "n").is_err());
+    assert!(option_from_descriptor(&descriptor, "s", "p", "n", None).is_err());
 }
 
 #[test]
@@ -233,8 +239,16 @@ fn descriptor_mapping_applies_defaults_to_malformed_optional_data() {
         "schemaVersion: '3'\nkind: mixin\ndescription: 7\ndisplayName: Friendly\nrequires: []\nargs:\n  channel:\n    description: 7\n    required: 1\n    default: [stable]\n    enum: not-a-list\n  valid:\n    description: Release channel\n    required: true\n    default: stable\n    enum: [stable, beta, 3]\n",
     )
     .unwrap();
-    let kit = option_from_descriptor(&descriptor, "source", "provider", "fallback").unwrap();
+    let kit = option_from_descriptor(
+        &descriptor,
+        "source",
+        "provider",
+        "fallback",
+        Some("v2.0.0"),
+    )
+    .unwrap();
     assert_eq!(kit.name, "fallback");
+    assert_eq!(kit.reference.as_deref(), Some("v2.0.0"));
     assert_eq!(kit.description, "Friendly");
     assert_eq!(kit.required_agent, None);
     assert_eq!(kit.arguments.len(), 2);
@@ -315,6 +329,7 @@ fn provider_failure_preserves_other_provider_results() {
     });
     let catalog = discover_with(&api, &providers).unwrap();
     assert_eq!(catalog.kits.len(), 1);
+    assert_eq!(catalog.kits[0].reference.as_deref(), Some("v3"));
     assert_eq!(catalog.warnings.len(), 1);
     assert!(catalog.warnings[0].contains("broken/kits"));
     worker.join().unwrap();
@@ -367,12 +382,22 @@ fn discovery_merges_builtins_before_caching_so_hits_match_fresh_results() {
         reference: String::new(),
         enabled: true,
     }];
+    // Only the saved configuration owns the catalog cache snapshot.
+    save_providers(&root, providers.to_vec()).unwrap();
     let fresh = super::discover_kits(&root, providers.to_vec(), false).unwrap();
     assert!(
         fresh.kits.iter().any(|kit| {
             kit.provider_id == "builtin" && kit.kind == "workload" && kit.schema_version == 3
         }),
         "a fresh discovery always reports the built-ins as v3 workloads",
+    );
+    assert!(
+        fresh
+            .kits
+            .iter()
+            .filter(|kit| kit.provider_id == "builtin")
+            .all(|kit| kit.reference.is_none()),
+        "built-in shortcuts have no GitHub reference",
     );
     // The cache must hold the same catalog a fresh discovery produces; a
     // catalog cached without the built-ins made every later discovery fall
@@ -383,6 +408,72 @@ fn discovery_merges_builtins_before_caching_so_hits_match_fresh_results() {
     let hit = super::discover_kits(&root, providers.to_vec(), false).unwrap();
     assert_eq!(hit.kits, fresh.kits);
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn ad_hoc_version_lookup_does_not_replace_the_configured_catalog_cache() {
+    let root = std::env::temp_dir().join(format!("sandy-ad-hoc-cache-{}", unique_id()));
+    let configured = [Provider {
+        id: "p".into(),
+        label: "P".into(),
+        kind: "github".into(),
+        repository: "team/kits".into(),
+        reference: String::new(),
+        enabled: true,
+    }];
+    save_providers(&root, configured.to_vec()).unwrap();
+    super::cache::write_catalog(
+        &root,
+        &configured,
+        &Catalog {
+            kits: Vec::new(),
+            warnings: vec!["configured".into()],
+        },
+    );
+
+    let mut ad_hoc = configured[0].clone();
+    ad_hoc.reference = "v2.0.0".into();
+    // A disabled provider needs no network; built-ins still make the lookup
+    // successful and exercise the cache-write path.
+    ad_hoc.enabled = false;
+    let result = super::discover_kits(&root, vec![ad_hoc.clone()], true).unwrap();
+    assert!(result.kits.iter().any(|kit| kit.provider_id == "builtin"));
+
+    let cached = super::cache::read_catalog(&root, &configured).expect("configured catalog");
+    assert_eq!(cached.warnings, ["configured"]);
+    assert!(super::cache::read_catalog(&root, std::slice::from_ref(&ad_hoc)).is_none());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn kit_reference_defaults_to_none_for_legacy_metadata() {
+    // Templates saved before kit.reference existed must keep decoding, and
+    // their unknown version must stay null rather than becoming an empty tag.
+    let kit: KitOption = serde_json::from_value(serde_json::json!({
+        "id": "provider:kits/tool",
+        "name": "tool",
+        "description": "",
+        "source": "git+https://github.com/team/kits.git#ref=abc123&dir=tool",
+        "schema_version": 2,
+        "kind": "mixin",
+        "provider_id": "provider",
+        "required_agent": null,
+        "arguments": [],
+    }))
+    .unwrap();
+    assert_eq!(kit.reference, None);
+    let encoded = serde_json::to_value(&kit).unwrap();
+    assert_eq!(encoded["reference"], serde_json::Value::Null);
+
+    // A resolved tag survives the template library's save/read round-trip.
+    let mut resolved = kit;
+    resolved.reference = Some("v1.2.3".into());
+    let encoded = serde_json::to_value(&resolved).unwrap();
+    assert_eq!(encoded["reference"], "v1.2.3");
+    assert_eq!(
+        serde_json::from_value::<KitOption>(encoded).unwrap(),
+        resolved
+    );
 }
 
 #[test]

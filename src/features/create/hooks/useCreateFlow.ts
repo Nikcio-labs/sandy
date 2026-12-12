@@ -5,9 +5,14 @@ import {
   getProviders,
   pickTemplatePath,
   pickWorkspace,
-  saveProviders,
 } from "../../../domain/catalog";
-import { argumentsAreValid, isCompatibleMixin, resolvedArguments } from "../kit";
+import {
+  applyProviderRefreshes,
+  argumentsAreValid,
+  isCompatibleMixin,
+  resolvedArguments,
+  transferInputs,
+} from "../kit";
 import {
   launchTemplate,
   readTemplateDetails,
@@ -19,28 +24,31 @@ import type {
   SaveTemplateRequest,
   UpdateTemplateRequest,
 } from "../../../domain/templates";
+import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
+import { useTrustedProviders } from "../../../common/hooks/useTrustedProviders";
+import { actionErrorMessage } from "../../../common/lib/actionTimeout";
 
 export interface CreateFlowOptions {
   onBusyChange?: (busy: boolean) => void;
   /** Present when the wizard edits an existing template instead of creating one. */
   templateId?: string;
-  /** Called with the sandbox name after a successful launch from the wizard. */
-  onLaunched?: (sandbox: string) => void;
   /** Called with the saved template once save_template or update_template succeeds. */
   onSaved?: (template: SavedTemplate) => void;
 }
 
-export function useCreateFlow({
-  onBusyChange,
-  templateId,
-  onLaunched,
-  onSaved,
-}: CreateFlowOptions) {
+export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowOptions) {
   const mounted = useMountedRef();
+  const launchProgress = useLaunchProgress();
+  const trustedProviders = useTrustedProviders();
   const [step, setStep] = useState(0);
   const [providers, setProviders] = useState<Provider[] | null>(null);
+  const [providersLoading, setProvidersLoading] = useState(true);
+  const [providersRevision, setProvidersRevision] = useState(0);
+  const [providerSelection, setProviderSelection] = useState<Record<string, boolean>>({});
+  const [freshCatalogs, setFreshCatalogs] = useState<Record<string, Catalog>>({});
+  const [freshProvider, setFreshProvider] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [agent, setAgent] = useState<KitOption | null>(null);
   const [mixins, setMixins] = useState<KitOption[]>([]);
@@ -58,72 +66,56 @@ export function useCreateFlow({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedTemplate | null>(null);
   const [launched, setLaunched] = useState(false);
-  const [launchOutput, setLaunchOutput] = useState("");
   const [copyNotice, setCopyNotice] = useState("");
   const lock = useRef(false);
-  // The id stays for the whole visit, so a provider reset (which drops the
-  // saved kit metadata) still saves back to the same template.
-  const [editingId] = useState(templateId ?? null);
+  const editingId = templateId;
+  const [loaded, setLoaded] = useState(false);
+  const manualDiscovery = useRef(false);
+  const discoveryCache = useRef(new Map<string, Catalog>());
 
-  // Load the saved provider configuration up front. The Providers editor still
-  // reports changes back; this only guarantees step 0 can render (with a
-  // surfaced error) even if that load fails.
+  // Step 0 edits the provider selection for this wizard only. Load the saved
+  // configuration up front so the toggles default to Settings; a load failure
+  // is retried from the error banner.
   useEffect(() => {
     let active = true;
+    setProvidersLoading(true);
     getProviders()
       .then((result) => {
-        if (active) setProviders((previous) => previous ?? result);
+        if (!active) return;
+        setProviders(result);
+        setProviderSelection(
+          Object.fromEntries(result.map((provider) => [provider.id, provider.enabled])),
+        );
+        setFreshCatalogs({});
+        discoveryCache.current.clear();
       })
       .catch((failure) => {
         if (active) setError(String(failure));
+      })
+      .finally(() => {
+        if (active) setProvidersLoading(false);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [providersRevision]);
 
-  // Edit mode: prefill everything from the saved template, then refresh the
-  // catalog in the background so the selection menus show all discovered
-  // kits, not only the template's saved ones. The saved kit metadata is
-  // merged into the discovery result so the current selections survive even
-  // when the provider now resolves to a newer revision.
   useEffect(() => {
     if (!templateId) return;
     let active = true;
     setBusy("load");
     readTemplateDetails(templateId)
-      .then(async (details) => {
+      .then((details) => {
         if (!active) return;
-        const savedKits = [details.agent, ...details.mixins];
-        // The saved kits are immediately usable as the catalog; the
-        // background discovery below replaces it with the full snapshot.
-        setCatalog({ kits: savedKits, warnings: [] });
+        setCatalog({ kits: [details.agent, ...details.mixins], warnings: [] });
         setAgent(details.agent);
         setMixins(details.mixins);
         setValues(details.arguments);
         setName(details.template.name);
         setWorkspace(details.template.workspace);
         setMountless(!details.template.workspace);
-        setStep(1);
-        try {
-          // The edit wizard never edits providers: discovery uses the saved
-          // configuration as-is, with no persistence round-trip.
-          const persisted = await getProviders();
-          const result = await discoverKits(persisted);
-          if (!active) return;
-          const kits = [...result.kits];
-          for (const kit of savedKits) {
-            if (!kits.some((fresh) => fresh.source === kit.source)) kits.push(kit);
-          }
-          setCatalog({ kits, warnings: result.warnings });
-        } catch (failure) {
-          if (!active) return;
-          // Discovery failed: the saved kits seeded above remain the catalog.
-          setCatalog({
-            kits: savedKits,
-            warnings: [`Discovery failed: ${String(failure)}`],
-          });
-        }
+        setStep(details.mixins.length ? 2 : 1);
+        setLoaded(true);
       })
       .catch((failure) => {
         if (active) setError(String(failure));
@@ -136,10 +128,42 @@ export function useCreateFlow({
     };
   }, [templateId]);
 
+  // Editing saved pins must work offline. A manual refresh takes precedence
+  // over this background lookup, even if the lookup finishes last.
+  useEffect(() => {
+    if (!loaded || !providers) return;
+    let active = true;
+    discoverKits(providers)
+      .then((result) => {
+        if (active && !manualDiscovery.current) setCatalog(result);
+      })
+      .catch((failure) => {
+        if (!active || manualDiscovery.current) return;
+        setCatalog((previous) =>
+          previous ? { ...previous, warnings: [`Discovery failed: ${String(failure)}`] } : null,
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, [loaded, providers]);
+
   useBusyReporting(busy !== null, onBusyChange);
 
-  const kits = catalog?.kits ?? [];
+  const providerEnabled = (provider: Provider) => providerSelection[provider.id] ?? provider.enabled;
+  const selectedProviders = (providers ?? []).filter(providerEnabled);
+  const freshEntries = selectedProviders.flatMap((provider) => {
+    const fresh = freshCatalogs[provider.id];
+    return fresh ? [{ provider, catalog: fresh }] : [];
+  });
+
   const selectedKits = agent ? [agent, ...mixins] : [];
+  // Discovery describes the configured releases. A template may pin a different
+  // release for each selection, even after an explicit refresh.
+  const kits = [...(catalog?.kits ?? [])];
+  for (const selected of selectedKits) {
+    if (!kits.some((kit) => kit.id === selected.id)) kits.push(selected);
+  }
   const compatible = agent ? kits.filter((kit) => isCompatibleMixin(kit, agent)) : [];
   const matchingMixins = compatible.filter(
     (kit) =>
@@ -192,40 +216,70 @@ export function useCreateFlow({
     setStep(next);
   };
 
-  // Discovery is a new snapshot. Keep selections whose kits are still in the
-  // catalog (matched by source); the rest cannot carry stale source
-  // references and are dropped. Kit ids embed the source, so a refreshed
-  // catalog can re-issue ids (a new GitHub commit, for example); entered
-  // values are remapped onto the fresh ids instead of being dropped.
-  const mergeSelections = (nextKits: KitOption[]) => {
-    const matchBySource = (kit: KitOption) => nextKits.find((fresh) => fresh.source === kit.source);
-    setAgent((previous) => (previous ? (matchBySource(previous) ?? null) : null));
-    setMixins((previous) => previous.map(matchBySource).filter((mixin) => mixin !== undefined));
-    setValues((previous) => {
-      const previousKits = [...(agent ? [agent] : []), ...mixins];
-      if (!previousKits.length) return previous;
-      const next: KitArguments = {};
-      for (const kit of previousKits) {
-        const fresh = matchBySource(kit);
-        const entered = previous[kit.id];
-        if (fresh && entered) next[fresh.id] = entered;
-      }
-      return next;
-    });
+  const reloadProviders = () => {
+    setError(null);
+    setProvidersRevision((revision) => revision + 1);
   };
 
-  const discover = async (refresh = false) => {
-    if (lock.current || !providers) return;
+  const toggleProvider = (providerId: string, enabled: boolean) => {
+    setProviderSelection((previous) => ({ ...previous, [providerId]: enabled }));
+    setError(null);
+  };
+
+  const trustProvider = async (provider: Provider) => {
+    setError(null);
+    try {
+      await trustedProviders.trust(provider.repository);
+    } catch (failure) {
+      if (mounted.current) setError(String(failure));
+    }
+  };
+
+  const fetchFreshKits = async (provider: Provider) => {
+    if (lock.current || freshProvider !== null || !providerEnabled(provider)) return;
+    lock.current = true;
+    setFreshProvider(provider.id);
+    setError(null);
+    try {
+      // Discover one provider so its refreshed kits can replace the cached
+      // snapshot for that source without refetching the others.
+      const result = await discoverKits([{ ...provider, enabled: true }], true);
+      if (!mounted.current) return;
+      setFreshCatalogs((previous) => ({
+        ...previous,
+        [provider.id]: {
+          kits: result.kits.filter((kit) => kit.providerId === provider.id),
+          warnings: result.warnings,
+        },
+      }));
+    } catch (failure) {
+      if (mounted.current) setError(String(failure));
+    } finally {
+      lock.current = false;
+      if (mounted.current) setFreshProvider(null);
+    }
+  };
+
+  const discover = async () => {
+    if (editingId && !loaded) return;
+    manualDiscovery.current = true;
+    if (lock.current || !providers || !selectedProviders.length) return;
     lock.current = true;
     setBusy("discover");
     setError(null);
     try {
-      // Defaults from get_providers may not have a file yet. Persist before discovery.
-      const persistedProviders = await saveProviders(providers);
-      const result = await discoverKits(persistedProviders, refresh);
+      // Keep the saved list shape and only replace each enabled flag so a
+      // selection that matches Settings still hits the stored catalog.
+      const discoveryProviders = providers.map((provider) => ({
+        ...provider,
+        enabled: providerEnabled(provider),
+      }));
+      const signature = JSON.stringify(discoveryProviders);
+      const cached = discoveryCache.current.get(signature);
+      const result = cached ?? (await discoverKits(discoveryProviders));
+      discoveryCache.current.set(signature, result);
       if (!mounted.current) return;
-      setCatalog(result);
-      mergeSelections(result.kits);
+      setCatalog(applyProviderRefreshes(result, freshEntries));
       setProviderFilter("");
       setStep(1);
     } catch (failure) {
@@ -260,15 +314,18 @@ export function useCreateFlow({
 
   const launch = async (template: SavedTemplate) => {
     // Always pass the saved configuration's name, not a generated launch label.
-    const output = await launchTemplate({
-      id: template.id,
-      name: template.name,
-      workspace: template.workspace,
-    });
+    await launchProgress.run((onProgress) =>
+      launchTemplate(
+        {
+          id: template.id,
+          name: template.name,
+          workspace: template.workspace,
+        },
+        onProgress,
+      ),
+    );
     if (!mounted.current) return;
-    setLaunchOutput(output);
     setLaunched(true);
-    onLaunched?.(template.name);
   };
 
   const submit = async (shouldLaunch: boolean) => {
@@ -306,7 +363,7 @@ export function useCreateFlow({
     } catch (failure) {
       if (mounted.current) {
         setError(
-          `${persisted ? "Template saved, but the sandbox could not be launched. " : ""}${String(failure)}`,
+          `${persisted ? "Template saved, but the sandbox could not be launched. " : ""}${actionErrorMessage(failure)}`,
         );
       }
     } finally {
@@ -323,7 +380,7 @@ export function useCreateFlow({
     try {
       await launch(saved);
     } catch (failure) {
-      if (mounted.current) setError(String(failure));
+      if (mounted.current) setError(actionErrorMessage(failure));
     } finally {
       lock.current = false;
       if (mounted.current) setBusy(null);
@@ -339,33 +396,6 @@ export function useCreateFlow({
       setCopyNotice(
         `Couldn’t copy YAML. Select the preview to copy it manually. ${String(failure)}`,
       );
-    }
-  };
-
-  const onProvidersChange = (next: Provider[]) => {
-    // Only invalidate the discovery snapshot when the configuration actually
-    // differs from the discovered one. Remounting the editor re-reports the
-    // unchanged saved configuration; that must not reset the wizard's progress.
-    const changed = providers !== null && JSON.stringify(providers) !== JSON.stringify(next);
-    setProviders(next);
-    if (changed && catalog) {
-      setCatalog(null);
-      setStep(0);
-      if (editingId) {
-        // The edited template's catalog is the saved kit metadata; a real
-        // discovery is the only way to verify alternative kits. The id stays:
-        // re-selecting kits after discovery updates the same template.
-        setAgent(null);
-        setMixins([]);
-        setValues({});
-        setError(
-          "Provider changes need a new discovery. This template stays in edit mode: re-select its kits and save to update it.",
-        );
-      } else {
-        setError(
-          "Provider changes need a new discovery. Review your sources and discover kits again.",
-        );
-      }
     }
   };
 
@@ -387,6 +417,11 @@ export function useCreateFlow({
     setMixins((previous) => previous.filter((item) => item.id !== kit.id));
   };
 
+  const replaceMixin = (from: KitOption, to: KitOption) => {
+    setMixins((previous) => previous.map((kit) => (kit.id === from.id ? to : kit)));
+    setValues((previous) => transferInputs(previous, from, to));
+  };
+
   const changeArgument = (kitId: string, argument: string, value: string) => {
     setValues((previous) => ({
       ...previous,
@@ -394,11 +429,12 @@ export function useCreateFlow({
     }));
   };
 
-  const editing = editingId !== null;
+  const editing = Boolean(editingId);
 
   return {
     /** True when the wizard edits an existing template instead of creating one. */
     editing,
+    loaded,
     step,
     moveTo,
     busy,
@@ -407,8 +443,16 @@ export function useCreateFlow({
     selectedKits,
     values,
     providers,
+    providersLoading,
+    reloadProviders,
+    providerSelection,
+    toggleProvider,
+    trustedProviders: trustedProviders.trusted,
+    trustingProvider: trustedProviders.trusting,
+    trustProvider,
+    freshProvider,
+    fetchFreshKits,
     catalog,
-    onProvidersChange,
     discover,
     agents,
     agent,
@@ -425,6 +469,7 @@ export function useCreateFlow({
     setProviderFilter,
     providerLabel,
     toggleMixin,
+    replaceMixin,
     removeMixin,
     changeArgument,
     inputValid,
@@ -442,7 +487,8 @@ export function useCreateFlow({
     browse,
     saved,
     launched,
-    launchOutput,
+    launchPhase: launchProgress.phase,
+    launchOutput: launchProgress.output,
     copyNotice,
     retryLaunch,
     copy,

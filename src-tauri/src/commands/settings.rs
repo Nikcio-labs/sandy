@@ -1,6 +1,6 @@
 //! Settings: CLI settings, stored secrets, and the diagnostic log.
 
-use crate::{logging, sbx};
+use crate::{environments, logging, sbx};
 
 use super::helpers::{blocking, data_dir, logged};
 
@@ -24,6 +24,22 @@ pub(super) async fn set_setting(key: String, value_json: String) -> Result<Strin
 pub(super) async fn unset_setting(key: String) -> Result<String, String> {
     logged("unset_setting", async move {
         blocking(move || sbx::unset_setting(&key)).await
+    })
+    .await
+}
+
+#[tauri::command]
+pub(super) async fn trusted_sources() -> Result<Vec<String>, String> {
+    logged("trusted_sources", async move {
+        blocking(environments::trusted_sources).await
+    })
+    .await
+}
+
+#[tauri::command]
+pub(super) async fn trust_source(repository: String) -> Result<String, String> {
+    logged("trust_source", async move {
+        blocking(move || environments::trust_source(&repository)).await
     })
     .await
 }

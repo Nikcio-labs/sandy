@@ -19,14 +19,16 @@ The launch dialog starts with the template's name and workspace. The user can ch
 
 If the entered name already exists, the dialog says it will **Resume** that sandbox and locks the workspace choices. Resuming keeps the existing sandbox's agent, kits, and workspace; the template is not applied again and no environment is recreated.
 
-For a new name, launch runs in the background, reports its phases (preparing, authorizing kit sources, creating, starting, ready), and streams `sbx env create` console lines into the dialog. The dialog stays open while a launch is running; closing and cancelling are disabled while it is progressing. If the CLI stops reporting progress for fifteen minutes (a launch can legitimately spend ten minutes downloading images or tools), the dialog treats the launch as stuck, shows a retryable error, and unlocks its controls; the command keeps running in the background, so check the sandbox list before launching the same name again.
+For a new name, launch runs in the background, reports its phases (preparing, checking trusted kit sources, creating, starting, ready), and streams the CLI console output for environment creation and startup. A resume streams the `sbx run --detach` startup output too. The dialog stays open while a launch is running; closing and cancelling are disabled while it is progressing. If the CLI stops reporting progress for fifteen minutes (a launch can legitimately spend ten minutes downloading images or tools), the dialog treats the launch as stuck, shows a retryable error, and unlocks its controls; the command keeps running in the background, so check the sandbox list before launching the same name again.
 
-- On success the dialog closes and the dashboard selects the sandbox once the CLI reports it.
+- The console stays visible for the whole dialog session: while creating, while starting, after a resume, and after a failure. A retry keeps the failed attempt's lines above the new attempt, so diagnostics are never lost.
+- Success does not close the dialog. It reports that the sandbox is ready and keeps the console on screen until the user chooses **View sandbox** (which selects it on the dashboard) or closes the dialog.
 - Each new launch uses a separate YAML snapshot. Name and workspace overrides preserve other settings, including extra keys on a workspace object. The saved template stays intact.
 - On a failure while creating or starting, the error stays in the dialog with a retry. The environment file used for that launch is retained on disk and named in the error so the user can diagnose or retry without losing the template.
 - A sandbox that was created but failed to start is not recreated on the next attempt; launching the same name resumes it.
 - Launching a mountless template stays mountless. Gaining a workspace requires editing the template, so an accidental launch cannot mount a host folder that the saved environment was designed to avoid.
-- Sources for Git-hosted kits must belong to an enabled GitHub provider. Launching authorizes that repository in `kit.allowedSources`; managed or administrator-locked policy is reported as an error rather than overridden.
+- Sources for Git-hosted kits must be trusted. Launch checks the sandbox's `kit.allowedSources` list rather than a provider's enabled switch, so disabling a provider for discovery does not break existing templates. A missing repository is reported with a pointer to Settings → Kit providers; managed or administrator-locked policy is reported rather than overridden.
+- Launching from the Create wizard (**Save & launch** or **Update & launch**) shows the same console on its finished panel, before the saved YAML. The panel stays until **View sandbox** or another explicit action. The YAML preview is collapsed under **Show saved YAML** to keep the launch result and console prominent.
 
 ## Editing and deleting
 
@@ -39,12 +41,13 @@ For a new name, launch runs in the background, reports its phases (preparing, au
 ## Dependencies
 
 - The template library: list, read details, save, update, delete, and warnings.
-- Sandbox launch, including resume detection, workspace/mountless handling, source authorization, and progress reporting.
+- Sandbox launch, including resume detection, workspace/mountless handling, source trust checks, and progress reporting.
 - The Create wizard for new templates and edit mode.
 - The dashboard, which receives a launched sandbox after the dialog closes.
 
 ## Testing notes
 
 - The accessibility suite scans the template list, detail pane, launch dialog, and delete dialog.
-- Fixture tests should cover: an empty library, no search matches, unreadable-file warnings, warnings-check failure, copy success/failure, launch with a new name, resume of an existing name with locked workspace controls, launch failure with retry, and deletion success/failure.
-- Backend tests cover in-place updates, managed and custom paths, refusing overwrites and symlinked template files, deletion cleanup, stale records, mountless launches, source authorization, and the resume-without-recreate path. Run `cargo test --all-targets` from `src-tauri`.
+- Fixture tests should cover: an empty library, no search matches, unreadable-file warnings, warnings-check failure, copy success/failure, launch with a new name, resume of an existing name with locked workspace controls, launch failure with retained console output and a retry, success that waits for **View sandbox**, and deletion success/failure.
+- The launch console is visible while creating or starting and remains after success or failure. The create/update finished panel places it above the collapsed saved YAML.
+- Backend tests cover in-place updates, managed and custom paths, refusing overwrites and symlinked template files, deletion cleanup, stale records, mountless launches, source trust checks, and the resume-without-recreate path. Run `cargo test --all-targets` from `src-tauri`.

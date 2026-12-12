@@ -109,10 +109,16 @@ pub fn discover_kits(
             kind: "workload".into(),
             provider_id: "builtin".into(),
             required_agent: None,
+            reference: None,
             arguments: Vec::new(),
         });
     }
-    cache::write_catalog(root, &providers, &catalog);
+    // Per-version lookups discover with an ad hoc provider reference. They
+    // must not replace the single configured catalog snapshot; only the saved
+    // configuration (including its defaults) owns that cache entry.
+    if get_providers(root).is_ok_and(|saved| saved == providers) {
+        cache::write_catalog(root, &providers, &catalog);
+    }
     Ok(catalog)
 }
 

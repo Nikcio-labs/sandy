@@ -34,6 +34,8 @@ export interface KitOption {
   kind: "agent" | "workload" | "mixin";
   providerId: string;
   requiredAgent: string | null;
+  /** The GitHub tag or configured provider reference the pinned source came from; null or absent when unknown or built in. */
+  reference?: string | null;
   arguments: KitArgument[];
 }
 
@@ -115,6 +117,11 @@ export function toKitOption(dto: KitOptionDto): KitOption | null {
     (dto.schema_version === 3 && dto.kind === "workload");
   if (!kindMatchesVersion) return null;
   if (dto.required_agent !== null && typeof dto.required_agent !== "string") return null;
+  // Older template records predate reference; only a present non-null value
+  // must be a string, so those records keep decoding with an unknown version.
+  if (dto.reference !== undefined && dto.reference !== null && typeof dto.reference !== "string") {
+    return null;
+  }
   if (!Array.isArray(dto.arguments)) return null;
 
   const arguments_: KitArgument[] = [];
@@ -133,6 +140,7 @@ export function toKitOption(dto: KitOptionDto): KitOption | null {
     kind: dto.kind,
     providerId: dto.provider_id,
     requiredAgent: dto.required_agent,
+    reference: dto.reference ?? null,
     arguments: arguments_,
   };
 }
@@ -147,6 +155,7 @@ export function toKitOptionDto(kit: KitOption): KitOptionDto {
     kind: kit.kind,
     provider_id: kit.providerId,
     required_agent: kit.requiredAgent,
+    reference: kit.reference,
     arguments: kit.arguments.map(toKitArgumentDto),
   };
 }

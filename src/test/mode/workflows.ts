@@ -22,7 +22,7 @@ import {
   settingsResponse,
   templateDetailsResponse,
   templatesResponse,
-  yamlFor,
+  templateYaml,
 } from "../fixtures";
 import type { TauriMock } from "../tauri-mock";
 
@@ -39,7 +39,21 @@ const templateRecord = (id: string, path: string, request: TemplateRequest): Tem
     workspace: request.workspace ?? "",
     agent: request.agent.name,
     kit_version: request.agent.schema_version,
-    content: yamlFor(request.name, request.agent.name, request.workspace),
+    content: templateYaml({
+      name: request.name,
+      agent: request.agent.name,
+      // Built-in shortcuts are named in `agent:` alone and have no kit line.
+      agentKit:
+        request.agent.provider_id === "builtin" &&
+        request.agent.source === request.agent.name &&
+        request.agent.schema_version === 3 &&
+        request.agent.kind === "workload"
+          ? undefined
+          : request.agent,
+      workspace: request.workspace ?? "",
+      mixins: request.mixins,
+      arguments: request.arguments,
+    }),
   };
   return copy({
     template,
@@ -135,8 +149,17 @@ export function workflowHandlers(
       | undefined;
     const report = (progress: LaunchProgressDto) => channel?.onmessage?.(progress);
     const existing = sandboxes.find(name);
-    if (!existing) report({ kind: "preparing" });
-    report({ kind: "starting" });
+    if (existing) {
+      report({ kind: "starting" });
+      report({ kind: "output", text: `Starting existing sandbox ${name}…` });
+    } else {
+      report({ kind: "preparing" });
+      report({ kind: "creating" });
+      report({ kind: "output", text: `Pulling sandbox image for ${name}…` });
+      report({ kind: "output", text: `Creating sandbox ${name} from the saved template…` });
+      report({ kind: "starting" });
+      report({ kind: "output", text: `Starting sandbox ${name}…` });
+    }
     sandboxes.add(
       existing
         ? { ...existing, state: "running" }

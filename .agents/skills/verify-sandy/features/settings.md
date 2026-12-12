@@ -5,7 +5,7 @@ Settings is the app's configuration area: kit providers, stored secrets, the gen
 ## Sub-features
 
 - `settings-navigation` — the home list opens one pane at a time; **Back to …** returns to the list, and leaving Settings closes the pane.
-- `settings-providers` — edit, enable, version, save, and validate GitHub kit providers; shared with the Create wizard.
+- `settings-providers` — edit, enable, version, save, and validate GitHub kit providers; this is the only place they are edited, while Create toggles the saved ones per template. An enabled provider missing from the sandbox's trusted providers offers **Add to trusted providers**.
 - `settings-secrets` — list secrets by scope, add a secret, replace a write-only value, and remove it.
 - `settings-sandbox` — edit every CLI setting by its reported type; booleans apply immediately, other values use **Apply** and **Reset**.
 - `settings-managed` — a setting the CLI could not read shows its error instead of a control.
@@ -28,6 +28,7 @@ Preconditions:
 
 - **Open a pane.** Click `Settings` in the rail, then `Kit providers`: `await page.getByRole("button", { name: "Settings" }).click()` and `await page.getByRole("button", { name: /Kit providers/ }).click()`. Assert the pane `Kit providers` and its back button `Back to Kit providers`; choose it and the home list returns.
 - **Save a provider.** Open Kit providers and wait for the version select to contain `v1.2.0`. Change `Display name` to `Verify provider`: `await page.getByRole("textbox", { name: "Display name" }).fill("Verify provider")`. Click **Save providers**: `await page.getByRole("button", { name: "Save providers" }).click()`. The status reads `Provider configuration saved to disk.` and calls contain `save_providers` (plus `provider_versions` from the automatic fetch).
+- **Trust an enabled provider.** The fixture's repository is already trusted, so no suggestion appears. Override `{ "trusted_sources": { "result": [] } }` before opening Settings: the enabled provider shows **Add to trusted providers**. Click it (`await page.getByRole("button", { name: "Add to trusted providers" }).click()`); calls contain `trust_source` and the button disappears after the trust list reloads. Disabling the provider does not call `trust_source` or remove the trusted repository.
 - **Provider validation.** Clear `GitHub URL or owner/repository`: `await page.getByRole("textbox", { name: "GitHub URL or owner/repository" }).fill("")`, then click **Save providers**. Assert the alert `Provider configuration needs attention.` containing `Give each provider a name and a valid repository before saving.` No `save_providers` call is made for the invalid submission.
 - **Add a secret.** Back to Settings → **Secrets**. Assert the note `The CLI reported no stored secrets.` Choose **Add secret**, then fill the dialog: `await page.getByRole("combobox", { name: "Scope" }).fill("global")`, `await page.getByRole("combobox", { name: "Secret name" }).fill("github")`, and `await page.getByRole("dialog", { name: "Add secret" }).getByLabel("New value").fill("synthetic-token")`. Click the dialog's **Add secret**: `await page.getByRole("dialog", { name: "Add secret" }).getByRole("button", { name: "Add secret", exact: true }).click()`. The `Global (all sandboxes)` group shows `github` with `(stored)`; calls contain `set_secret` and the list reloads.
 - **Remove the secret.** Click the row's **Remove**, confirm `Remove github?`, and click **Remove secret**. The pane returns to the empty note and calls contain `remove_secret`.
@@ -41,6 +42,7 @@ Preconditions:
 ## Gotchas
 
 - The provider version fetch auto-selects `v1.2.0` and marks the editor dirty. Wait for it before saving; otherwise the dirty/version state can race the click.
+- `save_providers` belongs to this pane. Create reads the saved list without writing it, so a Create journey must not produce a provider save. Provider enablement only controls discovery; launch checks `kit.allowedSources`, and disabling a provider never rewrites that trust list.
 - Secrets are write-only. The fixture preview is `(stored)`; never paste a real credential, and never expect to read the value back.
 - The Add secret comboboxes accept free text. Filling `global` and `github` is enough; the popup does not need an option click.
 - The `clipboard.imagePaste` fixture starts as `true` with source `override`, but its default is `false`. **Reset** removes the override and the switch evaluates `false`; do not assert that reset restores `true`. A boolean click applies immediately; other types need **Apply**.

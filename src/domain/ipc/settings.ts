@@ -17,6 +17,9 @@ export const listSettings = () => invoke<SettingRecordDto[]>("list_settings");
 export const setSetting = (key: string, value: unknown) =>
   invoke<string>("set_setting", { key, valueJson: JSON.stringify(value) });
 export const unsetSetting = (key: string) => invoke<string>("unset_setting", { key });
+export const trustedSources = () => invoke<string[]>("trusted_sources");
+export const trustSource = (repository: string) =>
+  invoke<string>("trust_source", { repository });
 
 export const readDebugLog = () => invoke<string>("read_debug_log");
 export const clearDebugLog = () => invoke<void>("clear_debug_log");

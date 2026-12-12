@@ -14,11 +14,18 @@ type VersionState = {
 export function ProviderEditor({
   provider,
   disabled,
+  trusted,
+  trusting,
+  onTrust,
   onUpdate,
   onRemove,
 }: {
   provider: Provider;
   disabled: boolean;
+  /** Null while the trust list is unavailable, so no misleading suggestion appears. */
+  trusted: boolean | null;
+  trusting: boolean;
+  onTrust: () => void;
   onUpdate: (provider: Provider) => void;
   onRemove: () => void;
 }) {
@@ -143,6 +150,30 @@ export function ProviderEditor({
           Remove
         </button>
       </div>
+      {provider.enabled && trusted === false && (
+        <div className="note">
+          <p>
+            <strong>Not trusted yet.</strong> Templates using this repository cannot launch until
+            it is in the sandbox&rsquo;s trusted providers.
+          </p>
+          <button
+            type="button"
+            className="btn small"
+            disabled={disabled || trusting}
+            onClick={onTrust}
+          >
+            {trusting ? (
+              <>
+                <span className="spinner" /> Adding…
+              </>
+            ) : (
+              <>
+                <Icon name="shield" size={14} /> Add to trusted providers
+              </>
+            )}
+          </button>
+        </div>
+      )}
       <div className="fields">
         <label className="field" htmlFor={`${id}-label`}>
           Display name

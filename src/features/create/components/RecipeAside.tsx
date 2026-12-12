@@ -23,16 +23,22 @@ export function RecipeAside({
       </div>
       <h3>Your environment</h3>
       <p>
-        <strong>{agent ? agent.name : "Choose a workload"}</strong>
+        <strong>{agent ? agent.name : "No agent chosen yet"}</strong>
       </p>
-      <p>{agent ? `Kit format v${agent.schemaVersion}` : "One agent or workload"}</p>
+      <p>
+        {agent
+          ? agent.kind === "workload"
+            ? "Workload"
+            : "Agent"
+          : "Pick one in the previous step"}
+      </p>
       {mixins.map((kit) => (
         <p key={kit.id}>
           <Icon name="plus" size={12} /> {kit.name}
         </p>
       ))}
-      <p>{mountless ? "No host workspace" : workspace.trim() || "Project folder comes next"}</p>
-      <p>Saved as a reusable environment file. Runs locally, in its own microVM.</p>
+      <p>{mountless ? "No project folder" : workspace.trim() || "Project folder not chosen yet"}</p>
+      <p>Saved as a reusable template.</p>
     </aside>
   );
 }

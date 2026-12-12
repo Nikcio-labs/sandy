@@ -16,7 +16,7 @@ Sandy is organized into feature slices. Each feature owns its components, hooks,
 | ----- | -------------- |
 | [Setup](features/setup.md) | First-run setup window, installing the CLI, signing in, SSH access, and the one-time clipboard image-paste tip. |
 | [Dashboard](features/dashboard.md) | The sandbox list, polling and refresh, lifecycle actions, removal, and the setup banner. |
-| [Create](features/create.md) | The four-step sandbox/template wizard: kit sources, agent choice, mixins and inputs, then project details. |
+| [Create](features/create.md) | Review saved sources, choose an agent, add or update individual mixins, and save or launch a template. |
 | [Connect](features/connect.md) | Opening a sandbox in a terminal, or connecting an editor over SSH. |
 | [Templates](features/templates.md) | Saved environment templates: browsing, launching, editing, warnings, and deletion. |
 | [Settings](features/settings.md) | Kit providers, secrets, sandbox settings, and the diagnostic log. |
@@ -25,6 +25,7 @@ Sandy is organized into feature slices. Each feature owns its components, hooks,
 ## Invariants shared by all features
 
 - **The `sbx` CLI is the source of truth.** Sandbox names, states, agents, workspaces, settings, and secrets come from the installed CLI. The catalog combines configured providers with Sandy's built-in agent shortcuts.
+- **Discovery enablement and launch trust are separate.** A provider's enabled switch decides what Create discovers; launching its kits checks the sandbox's `kit.allowedSources` trust list. Disabling a provider never revokes trust.
 - **Setup and dashboard refresh independently.** The dashboard refreshes its list every five seconds and on focus. Setup checks run at startup, on setup-window focus, after setup actions and on request.
 - **Destructive actions are confirmed.** Removing a sandbox deletes its internal files; deleting a template removes its saved file. Both dialogs say exactly what survives.
 - **Write-only secrets stay write-only.** Stored credential values are replaced, never displayed, and values never reach command-line arguments or the diagnostic log.

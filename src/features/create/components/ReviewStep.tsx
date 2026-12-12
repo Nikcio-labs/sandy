@@ -55,15 +55,15 @@ export function ReviewStep({
     >
       <h2>Bring your project</h2>
       <p className="help intro">
-        Choose the project folder to mount, then review the exact kit references.{" "}
+        Name this environment and choose the project folder it works in.{" "}
         {editing
           ? "Saving updates this template where it is saved today."
-          : "Your configuration is saved as a reusable template."}
+          : "Sandy saves it as a reusable template."}
       </p>
       <fieldset className="catalog-unframed" disabled={busy}>
         <legend className="sr-only">Project details</legend>
         <label className="field" htmlFor={`${id}-name`}>
-          Sandbox & template name <span className="sr-only">(required)</span>
+          Name <span className="sr-only">(required)</span>
           <input
             id={`${id}-name`}
             value={name}
@@ -74,8 +74,8 @@ export function ReviewStep({
             onChange={(event) => onName(event.target.value)}
           />
           <span className="help">
-            Start with a letter or number; use letters, numbers, dots, underscores, or hyphens. This
-            is the default launch name.
+            Used for the sandbox and its saved template. Start with a letter or number; use letters,
+            numbers, dots, underscores, or hyphens.
           </span>
         </label>
         <label className="check" htmlFor={`${id}-mountless`}>
@@ -85,23 +85,23 @@ export function ReviewStep({
             checked={mountless}
             onChange={(event) => onMountless(event.target.checked)}
           />
-          Run without a workspace (mountless)
+          Start without a project folder
         </label>
         <p className="help" id={`${id}-mountless-help`}>
-          The sandbox gets no folder from this computer, isolating it from the host file system.
-          Files stay inside the sandbox and are removed with it.
+          No folder from this computer is shared with the sandbox. Files stay inside it and are
+          removed with it.
         </p>
         {!mountless && (
           <>
             <label className="field" htmlFor={`${id}-workspace`}>
-              Workspace folder <span className="sr-only">(required)</span>
+              Project folder <span className="sr-only">(required)</span>
             </label>
             <div className="path-row">
               <input
                 id={`${id}-workspace`}
                 value={workspace}
                 required
-                placeholder="Absolute project path"
+                placeholder="Folder path"
                 aria-describedby={`${id}-workspace-help`}
                 onChange={(event) => onWorkspace(event.target.value)}
               />
@@ -110,13 +110,13 @@ export function ReviewStep({
               </button>
             </div>
             <p className="help" id={`${id}-workspace-help`}>
-              Choose an existing folder on this computer. The template stores this workspace for
-              reuse.
+              Choose an existing folder on this computer. The template remembers it for reuse.
             </p>
           </>
         )}
         {!editing && (
-          <>
+          <details className="catalog-technical">
+            <summary>Choose a custom save location</summary>
             <label className="field" htmlFor={`${id}-path`}>
               Save file location (optional)
             </label>
@@ -124,7 +124,7 @@ export function ReviewStep({
               <input
                 id={`${id}-path`}
                 value={savePath}
-                placeholder="Use managed template storage"
+                placeholder="Sandy’s default location"
                 aria-describedby={`${id}-path-help`}
                 onChange={(event) => onSavePath(event.target.value)}
               />
@@ -133,48 +133,57 @@ export function ReviewStep({
               </button>
             </div>
             <p className="help" id={`${id}-path-help`}>
-              Leave blank to use Sandy’s managed templates outside your workspace.
+              Leave blank to let Sandy store it for you, outside your project folder.
             </p>
             {savePath && (
               <button type="button" className="textbtn" onClick={() => onSavePath("")}>
-                Use managed storage
+                Use Sandy’s storage
               </button>
             )}
-          </>
+          </details>
         )}
         <div className="catalog-review">
-          <h3>Review your environment</h3>
+          <h3>What you’ll get</h3>
           <dl className="details catalog-review-grid">
-            <dt>Agent</dt>
+            <dt>Name</dt>
+            <dd>{name.trim() || "Not set"}</dd>
+            <dt>Agent or workload</dt>
             <dd>{agent.name}</dd>
-            <dt>Kit format</dt>
-            <dd>v{agent.schemaVersion} · environment schema v1</dd>
-            <dt>Mixins</dt>
-            <dd>{mixins.length} selected</dd>
-            <dt>Workspace</dt>
-            <dd>{mountless ? "None (mountless, isolated)" : workspace.trim() || "Not set"}</dd>
-            <dt>File location</dt>
+            <dt>Add-ons</dt>
             <dd>
-              {editing
-                ? "This template's saved file (unchanged)"
-                : savePath.trim() || "Sandy managed templates (outside the workspace)"}
+              {mixins.length
+                ? mixins
+                    .map((kit) => [kit.name, kit.reference].filter(Boolean).join(" "))
+                    .join(", ")
+                : "None"}
             </dd>
+            <dt>Project folder</dt>
+            <dd>{mountless ? "None (isolated)" : workspace.trim() || "Not set"}</dd>
+            {!editing && (
+              <>
+                <dt>Saves to</dt>
+                <dd>{savePath.trim() || "Sandy’s template storage"}</dd>
+              </>
+            )}
           </dl>
-          <ul className="catalog-reference-list">
-            {selectedKits.map((kit) => (
-              <li key={kit.id}>
-                <strong>{kit.name}</strong>
-                <code>{kit.source}</code>
-              </li>
-            ))}
-          </ul>
-          <h3>YAML preview</h3>
-          <pre className="catalog-yaml" aria-label="Environment YAML preview">
-            <code>{previewTemplate(request)}</code>
-          </pre>
-          <p className="help">
-            The saved file’s actual YAML and final path will appear after saving.
-          </p>
+          <details className="catalog-technical">
+            <summary>Technical details</summary>
+            <p className="help">Kit format v{agent.schemaVersion} · environment schema v1</p>
+            <h4>Exact kit references</h4>
+            <ul className="catalog-reference-list">
+              {selectedKits.map((kit) => (
+                <li key={kit.id}>
+                  <strong>{kit.name}</strong>
+                  <code>{kit.source}</code>
+                </li>
+              ))}
+            </ul>
+            <h4>File preview</h4>
+            <pre className="catalog-yaml" aria-label="Environment YAML preview">
+              <code>{previewTemplate(request)}</code>
+            </pre>
+            <p className="help">The real file and final path appear after saving.</p>
+          </details>
         </div>
         <div className="actionbar">
           <button type="button" className="btn" onClick={onBack}>

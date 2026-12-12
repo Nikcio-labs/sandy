@@ -1,19 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { LaunchProgress, SavedTemplate } from "../../../domain/templates";
+import type { SavedTemplate } from "../../../domain/templates";
 import { launchTemplate } from "../../../domain/templates";
 import { listSandboxes } from "../../../domain/sandbox";
-import { launchPhaseLabel } from "../launchPhases";
 import { pickWorkspace } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { LaunchConsole } from "../../../common/components/LaunchConsole";
+import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
-import {
-  LAUNCH_STALL_TIMEOUT_MS,
-  actionErrorMessage,
-  withActionTimeout,
-} from "../../../common/lib/actionTimeout";
-import "./LaunchDialog.css";
+import { actionErrorMessage } from "../../../common/lib/actionTimeout";
 
 export function LaunchDialog({
   template,
@@ -29,14 +25,19 @@ export function LaunchDialog({
   const mounted = useMountedRef();
   const actionLock = useRef(false);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
-  const consoleEnd = useRef<HTMLDivElement>(null);
   const [name, setName] = useState(template.name);
   const [workspace, setWorkspace] = useState(template.workspace);
   const [mountless, setMountless] = useState(!template.workspace);
   const [busy, setBusy] = useState<"launch" | "workspace" | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const [phase, setPhase] = useState<LaunchProgress | null>(null);
-  const [consoleLines, setConsoleLines] = useState<string[]>([]);
+  const launchProgress = useLaunchProgress();
+  // Distinguishes a failed launch (keep the console visible) from an error
+  // raised before any CLI work, such as a workspace-picker failure.
+  const [attempted, setAttempted] = useState(false);
+  // A successful launch keeps the dialog open so the CLI output can be read;
+  // the dashboard handoff happens only through View sandbox.
+  const [launched, setLaunched] = useState(false);
+  const [resumed, setResumed] = useState(false);
   // A sandbox with this name already exists: launching resumes it instead of
   // applying the template, so the workspace choices are locked.
   const [existing, setExisting] = useState(false);
@@ -47,10 +48,6 @@ export function LaunchDialog({
       dialog.current?.querySelector<HTMLInputElement>("input")?.focus();
     }
   }, []);
-
-  useEffect(() => {
-    consoleEnd.current?.scrollIntoView({ block: "end" });
-  }, [consoleLines]);
 
   useEffect(() => {
     const candidate = name.trim();
@@ -104,44 +101,39 @@ export function LaunchDialog({
     actionLock.current = true;
     setBusy("launch");
     setLaunchError(null);
-    setPhase({ kind: "preparing" });
-    setConsoleLines([]);
+    setLaunched(false);
+    setResumed(resume);
+    setAttempted(true);
     try {
-      await withActionTimeout(
-        LAUNCH_STALL_TIMEOUT_MS,
-        "The launch stopped reporting progress. Check the sandbox list, then try again.",
-        (reportActivity) =>
-          launchTemplate(
-            {
-              id: template.id,
-              name: name.trim(),
-              workspace: mountless ? "" : workspace.trim(),
-            },
-            (progress) => {
-              reportActivity();
-              if (!mounted.current) return;
-              if (progress.kind === "output") {
-                setConsoleLines((lines) => [...lines, progress.text]);
-              } else {
-                setPhase(progress);
-              }
-            },
-          ),
+      await launchProgress.run((onProgress) =>
+        launchTemplate(
+          {
+            id: template.id,
+            name: name.trim(),
+            workspace: mountless ? "" : workspace.trim(),
+          },
+          onProgress,
+        ),
       );
       if (!mounted.current) return;
-      onLaunched(`${name.trim()} launched from ${template.name}.`, name.trim());
-      // The sandbox exists: the dialog's job is done and the dashboard takes
-      // over. Close without waiting for the user to dismiss it.
-      dialog.current?.close();
+      setLaunched(true);
     } catch (failure) {
       if (mounted.current) setLaunchError(actionErrorMessage(failure));
     } finally {
       actionLock.current = false;
-      if (mounted.current) {
-        setBusy(null);
-        setPhase(null);
-      }
+      if (mounted.current) setBusy(null);
     }
+  };
+
+  const viewSandbox = () => {
+    const sandbox = name.trim();
+    onLaunched(
+      resumed
+        ? `${sandbox} resumed from ${template.name}.`
+        : `${sandbox} launched from ${template.name}.`,
+      sandbox,
+    );
+    dialog.current?.close();
   };
 
   return (
@@ -182,7 +174,7 @@ export function LaunchDialog({
             <span>Edit the details or try launching again.</span>
           </ErrorBanner>
         )}
-        {resume && (
+        {resume && !launched && (
           <div className="banner" role="status">
             <strong>Resume {name.trim()}</strong>
             <p>
@@ -191,7 +183,18 @@ export function LaunchDialog({
             </p>
           </div>
         )}
-        <fieldset className="catalog-unframed" disabled={busy !== null}>
+        {launched && (
+          <div className="banner" role="status">
+            <strong>{resumed ? `Resumed ${name.trim()}` : `Launched ${name.trim()}`}</strong>
+            <p>
+              {resumed
+                ? "The existing sandbox is running again."
+                : "The sandbox is ready in your sandboxes."}{" "}
+              Review the CLI output below, then view it.
+            </p>
+          </div>
+        )}
+        <fieldset className="catalog-unframed" disabled={busy !== null || launched}>
           <legend className="sr-only">Sandbox launch details</legend>
           <label className="field" htmlFor={`${id}-launch-name`}>
             Sandbox name
@@ -248,14 +251,25 @@ export function LaunchDialog({
               </div>
             </>
           )}
+        </fieldset>
+        {launched ? (
           <div className="actionbar end">
             <button type="button" className="btn" onClick={close}>
+              Close
+            </button>
+            <button type="button" className="btn primary" onClick={viewSandbox}>
+              View sandbox
+            </button>
+          </div>
+        ) : (
+          <div className="actionbar end">
+            <button type="button" className="btn" disabled={busy !== null} onClick={close}>
               Cancel
             </button>
             <button
               type="submit"
               className="btn primary"
-              disabled={!name.trim() || (!mountless && !workspace.trim())}
+              disabled={busy !== null || !name.trim() || (!mountless && !workspace.trim())}
             >
               {busy === "launch" ? (
                 <>
@@ -268,24 +282,20 @@ export function LaunchDialog({
               )}
             </button>
           </div>
-        </fieldset>
+        )}
         {busy === "workspace" && (
           <p className="statusline" role="status">
             Choose a workspace in the folder picker…
           </p>
         )}
-        {busy === "launch" && phase && (
-          <div className="catalog-launch-progress">
-            <p className="statusline" role="status">
-              <span className="spinner" /> {launchPhaseLabel(phase)}
-            </p>
-            {consoleLines.length > 0 && (
-              <pre className="console" role="log" aria-label="Sandbox creation console output">
-                {consoleLines.join("\n")}
-                <span ref={consoleEnd} />
-              </pre>
-            )}
-          </div>
+        {attempted && (
+          <LaunchConsole
+            phase={busy === "launch" || launched ? launchProgress.phase : null}
+            lines={launchProgress.output ? launchProgress.output.split("\n") : []}
+            emptyText={
+              launchError ? "The CLI reported no console output." : "Waiting for sbx output…"
+            }
+          />
         )}
       </form>
     </dialog>

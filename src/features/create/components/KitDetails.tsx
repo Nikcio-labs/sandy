@@ -5,14 +5,9 @@ export function KitDetails({ kit }: { kit: KitOption }) {
     <span className="option-body">
       <span className="option-title">
         <strong>{kit.name}</strong>
-        <span className="badge violet">
-          Kit v{kit.schemaVersion} ·{" "}
-          {kit.kind === "workload" ? "Workload" : kit.kind === "agent" ? "Agent" : "Mixin"}
-        </span>
+        {kit.reference && <span className="badge violet">{kit.reference}</span>}
       </span>
-      <span className="help intro">{kit.description || "No description provided."}</span>
-      <code className="option-source">{kit.source}</code>
-      {kit.requiredAgent && <span className="help">Requires agent: {kit.requiredAgent}</span>}
+      {kit.description && <span className="help intro">{kit.description}</span>}
     </span>
   );
 }

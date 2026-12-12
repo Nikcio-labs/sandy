@@ -5,13 +5,12 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
-use crate::catalog::{get_providers, github_repository};
 use crate::progress::LaunchProgress;
 use crate::storage::unique_id;
 
 use super::LIBRARY;
 use super::library::{read_template, records};
-use super::source_policy::allow_source_with;
+use super::source_policy::ensure_source_trusted_with;
 use super::validation::{
     canonicalize, ensure_outside, path_string, selected, validate_name, workspace_path,
 };
@@ -32,7 +31,7 @@ pub fn launch_template(
 pub(super) trait SandboxRuntime {
     fn run(&mut self, args: &[&str]) -> Result<String, String>;
     fn exists(&mut self, name: &str) -> Result<bool, String>;
-    fn start(&mut self, name: &str) -> Result<String, String>;
+    fn start(&mut self, name: &str, line: &mut dyn FnMut(&str)) -> Result<String, String>;
     fn create_streaming(
         &mut self,
         args: &[&str],
@@ -53,8 +52,8 @@ impl SandboxRuntime for SbxRuntime {
             .any(|sandbox| sandbox.name == name))
     }
 
-    fn start(&mut self, name: &str) -> Result<String, String> {
-        crate::sbx::start_sandbox(name)
+    fn start(&mut self, name: &str, line: &mut dyn FnMut(&str)) -> Result<String, String> {
+        crate::sbx::start_sandbox_streaming(name, line)
     }
 
     fn create_streaming(
@@ -92,9 +91,16 @@ pub(super) fn launch_with(
         .map_err(|error| format!("Cannot check whether sandbox {name} already exists:\n{error}"))?
     {
         progress(LaunchProgress::Starting);
-        let output = runtime.start(&name).map_err(|error| {
-            format!("Existing sandbox {name} could not be started. Retry with sbx run --detach --name {name}:\n{error}")
-        })?;
+        let output = runtime
+            .start(&name, &mut |text| {
+                progress(LaunchProgress::Output {
+                    line: text.to_string(),
+                });
+            })
+            .map_err(|error| {
+                format!("Existing sandbox {name} could not be started. Retry with sbx run --detach --name {name}:\n{error}")
+            })?;
+        progress(LaunchProgress::Ready);
         return Ok(format!(
             "Started existing sandbox {name} in the background using its existing agent, kits, and workspace.\n{output}"
         ));
@@ -109,31 +115,18 @@ pub(super) fn launch_with(
     if let Some(workspace) = workspace.as_deref() {
         ensure_outside(&original, workspace)?;
     }
-    let providers = get_providers(root)?;
-    let mut authorized = HashSet::new();
-    let mut authorized_any = false;
+    let mut checked = HashSet::new();
+    let mut checked_any = false;
     for kit in selected(&record.agent, &record.mixins) {
         if let Some(repository) = source_repository(&kit.source) {
-            let provider = providers
-                .iter()
-                .find(|p| {
-                    p.enabled
-                        && p.kind == "github"
-                        && github_repository(&p.repository).is_ok_and(|r| r == repository)
-                })
-                .ok_or_else(|| {
-                    format!(
-                        "Enable the GitHub provider for {repository} before launching this template"
-                    )
-                })?;
-            if authorized.insert(repository.to_string()) {
-                authorized_any = true;
+            if checked.insert(repository.to_string()) {
+                checked_any = true;
                 progress(LaunchProgress::Authorizing);
-                allow_source_with(provider, &mut |args| runtime.run(args))?;
+                ensure_source_trusted_with(repository, &mut |args| runtime.run(args))?;
             }
         } else {
             return Err(format!(
-                "Unsupported saved source: {}. Select a kit from an enabled GitHub provider",
+                "Unsupported saved source: {}. Select a kit from a trusted GitHub provider or a built-in agent",
                 kit.source
             ));
         }
@@ -171,7 +164,7 @@ pub(super) fn launch_with(
         .and_then(|_| file.sync_all())
         .map_err(|e| e.to_string())?;
     let path = path_string(&path)?;
-    progress(if authorized_any {
+    progress(if checked_any {
         LaunchProgress::Creating
     } else {
         LaunchProgress::Preparing
@@ -184,9 +177,15 @@ pub(super) fn launch_with(
         })
         .map_err(|e| format!("Environment creation failed. Launch file retained at {path} for diagnostics and retry:\n{e}"))?;
     progress(LaunchProgress::Starting);
-    let started = runtime.start(&name).map_err(|error| {
-        format!("Environment {name} was created, but it could not be started. Retry with sbx run --detach --name {name}; launching this name again will resume it without recreating it.\nLaunch file: {path}\nCreate output: {created}\n{error}")
-    })?;
+    let started = runtime
+        .start(&name, &mut |text| {
+            progress(LaunchProgress::Output {
+                line: text.to_string(),
+            });
+        })
+        .map_err(|error| {
+            format!("Environment {name} was created, but it could not be started. Retry with sbx run --detach --name {name}; launching this name again will resume it without recreating it.\nLaunch file: {path}\nCreate output: {created}\n{error}")
+        })?;
     progress(LaunchProgress::Ready);
     Ok(format!(
         "Created and started sandbox {name} in the background without attaching an interactive session.\nLaunch file: {path}\n{created}\n{started}"

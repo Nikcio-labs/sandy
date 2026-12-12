@@ -105,6 +105,7 @@ export default function App() {
         />
         {createDialog && (
           <CreateDialog
+            creatingTemplate={view === "templates"}
             key={createDialog.templateId ?? "create"}
             templateId={createDialog.templateId}
             onBusyChange={setBusy}

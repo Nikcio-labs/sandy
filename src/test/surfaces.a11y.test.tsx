@@ -51,7 +51,13 @@ const openAgentStep = async () => {
   await waitFor(() => document.querySelector(".rail button") !== null);
   await clickButton("Create sandbox");
   await waitFor(() => document.querySelector("dialog[open]") !== null);
-  await clickButton("Discover kits");
+  // The providers step loads the saved toggles; no editor save is involved.
+  await waitFor(() => document.querySelector(".provider-list") !== null);
+  const next = [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
+    accessibleName(button).includes("Next"),
+  );
+  await waitFor(() => next !== undefined && !next.disabled);
+  await clickButton("Next");
   await waitFor(() => document.querySelector('.option input[type="radio"]') !== null);
 };
 
