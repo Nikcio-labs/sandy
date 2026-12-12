@@ -5,13 +5,14 @@
 //! output into the `Result<String, String>` shape the rest of the app uses.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 pub use sandy_external::sbx::cli::SBX_COMMAND;
 
 #[cfg(test)]
 pub(crate) use sandy_external::sbx::cli::first_executable;
 
-use sandy_external::sbx::cli::{Captured, Error as CliError};
+use sandy_external::sbx::cli::{Captured, Error as CliError, READ_DEADLINE};
 
 pub(crate) fn sbx_executable() -> Result<PathBuf, String> {
     sandy_external::sbx::cli::sbx_executable().map_err(|error| error.to_string())
@@ -61,6 +62,26 @@ fn finish_capture(args: &[&str], captured: Captured) -> Result<String, String> {
         ));
     }
     Ok(text.trim().to_string())
+}
+
+/// Run `sbx` under the read deadline. Reads are queries against local state,
+/// and the few bounded non-reads only dispatch work (the daemon start the setup
+/// check performs), so stopping either is safe: nothing is half-applied and the
+/// caller's next step probes the real state. Writes use [`run_capture`]: they
+/// can legitimately wait for a user or download images, and killing one can
+/// leave the CLI's work half done.
+pub fn run_bounded(args: &[&str]) -> Result<String, String> {
+    run_bounded_within(args, READ_DEADLINE)
+}
+
+/// [`run_bounded`] with an explicit deadline. Tests use it to prove that a
+/// wedged command is stopped without waiting out the real one.
+pub(crate) fn run_bounded_within(args: &[&str], deadline: Duration) -> Result<String, String> {
+    let result = sandy_external::sbx::cli::capture_within(args, deadline)
+        .map_err(|error| cli_error(args, error))
+        .and_then(|captured| finish_capture(args, captured));
+    crate::logging::cli_call(args, &result);
+    result
 }
 
 /// Run `sbx` with args and `stdin` piped to the process, capturing stdout.
@@ -120,6 +141,14 @@ fn cli_error(args: &[&str], error: CliError) -> String {
             SBX_COMMAND,
             source,
             crate::logging::redact_text(args, stderr.trim())
+        ),
+        CliError::Timeout { after } => format!(
+            "{}: no answer within {after:?}, so {SBX_COMMAND} was stopped",
+            context()
+        ),
+        CliError::PipeStalled => format!(
+            "{}:\n{SBX_COMMAND} exited but left its output pipe open",
+            context()
         ),
     }
 }

@@ -3,7 +3,7 @@
 
 use sandy_external::sbx::{cli, commands, wire};
 
-use super::cli::run_capture;
+use super::cli::{run_bounded, run_capture};
 
 /// Machine-readable health/auth report from `sbx diagnose --format json`.
 /// A nonzero exit can describe an unrelated failed check (e.g. missing KVM),
@@ -11,7 +11,7 @@ use super::cli::run_capture;
 fn diagnose_report() -> Result<Vec<wire::DiagnoseCheck>, String> {
     let command = commands::diagnose();
     let result = (|| {
-        let out = cli::output(&command.arg_refs())
+        let out = cli::output_within(&command.arg_refs(), cli::READ_DEADLINE)
             .map_err(|e| format!("could not run sbx diagnose: {e}"))?;
         let report: wire::DiagnoseReport = serde_json::from_slice(&out.stdout).map_err(|e| {
             format!(
@@ -193,7 +193,7 @@ fn ssh_check(checks: &[wire::DiagnoseCheck]) -> (Result<bool, String>, Option<St
 fn daemon_running() -> Result<bool, String> {
     let command = commands::daemon_status();
     let result = (|| {
-        let out = cli::output(&command.arg_refs())
+        let out = cli::output_within(&command.arg_refs(), cli::READ_DEADLINE)
             .map_err(|e| format!("could not check sbx daemon: {e}"))?;
         let value: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| {
             format!(
@@ -231,7 +231,10 @@ pub fn ensure_daemon() -> Result<(), String> {
         return Ok(());
     }
     let start_command = commands::daemon_start();
-    let start = run_capture(&start_command.arg_refs());
+    // The start call only dispatches to the service manager, and the probes
+    // below own the verdict, so it is bounded like the reads around it: a start
+    // that never answers would hang the setup check exactly as a read does.
+    let start = run_bounded(&start_command.arg_refs());
     // Another process may have started it while our start command failed.
     for attempt in 0..10 {
         if daemon_running()? {
@@ -326,7 +329,7 @@ pub(crate) fn reset_daemon_cache() {
 pub fn get_setting(key: &str) -> Result<String, String> {
     ensure_daemon()?;
     let command = commands::settings_get(key);
-    normalize_setting(key, &run_capture(&command.arg_refs())?)
+    normalize_setting(key, &run_bounded(&command.arg_refs())?)
 }
 
 fn normalize_setting(key: &str, out: &str) -> Result<String, String> {

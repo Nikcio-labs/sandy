@@ -2,7 +2,7 @@
 
 Settings is the app's configuration and diagnostics area. It holds the update card and four panes: Kit providers, Secrets, Sandbox settings, and Advanced. First-run setup is handled by its own window, not here.
 
-The pane list is a home screen; opening a pane replaces the list with a frameless detail view whose pinned page-style header places back navigation above the title, keeping the window title bar clear. Navigating away from Settings closes the open pane so its layout cannot remain behind another page. The rail's update shortcut also returns to the home screen, so the Updates card is visible. Each pane loads its own data and shows its own error and retry; a failure in one does not disable the others.
+The pane list is a home screen; opening a pane replaces the list with a frameless detail view whose pinned page-style header places back navigation above the title, keeping the window title bar clear. Navigating away from Settings closes the open pane so its layout cannot remain behind another page. The rail's update shortcut also returns to the home screen, so the Updates card is visible. Each pane loads its own data and shows its own error and retry; a failure in one does not disable the others. A CLI read that stops answering is stopped and reported as a failure, so the pane's retry starts a new read instead of loading forever.
 
 Settings uses the same page width and gutter as the rest of the app: the home card fills the page like the Templates list, and each pane's header and body line up with the other full-window panes instead of sitting in a narrower centered column. Pane bodies cap their readable width like the template and MCP panes, so forms stay compact while their left edge matches the header.
 

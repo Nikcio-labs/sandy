@@ -8,7 +8,7 @@ The dashboard is the home page: every local Docker Sandbox the CLI knows about, 
 - The inspector's **Workspace** field shows one folder per line and becomes **Workspaces** when the CLI reports more than one. A path too long for the pane is truncated with an ellipsis; hovering it shows the full path. A mountless sandbox shows **None (mountless)**, and the boundary note below switches between "This folder is shared with your host" and "These folders are shared with your host".
 - The tile beside a name is derived from that name: one of 25 glyphs in one of eight tints. The list and inspector always agree, nothing is stored, and renaming a sandbox changes its tile.
 - Choose **All**, **Running**, **Stopped**, or **Inactive** (when present) to filter by state. Counts cover the full local list. Search narrows that view by name, agent or any workspace path. No matches offers **Clear search** or **Clear filters**; an empty list offers **Create sandbox**.
-- The dashboard refreshes on mount, every five seconds, on window focus, after lifecycle actions, and on request. Overlapping reads share a request. If an action finishes during a poll, a fresh read follows it. Results from a previous mount are discarded.
+- The dashboard refreshes on mount, every five seconds, on window focus, after lifecycle actions, and on request. Overlapping reads share a request. If an action finishes during a poll, a fresh read follows it. Results from a previous mount are discarded. A list read runs `sbx` with a deadline: a CLI that stops answering is stopped and reported as a failed refresh, so the next poll, focus event or **Try again** starts a new read instead of waiting on a promise that never settles.
 - The list only refreshes when the CLI is installed. Without it the page says to install the CLI and the refresh control is disabled.
 - In wide windows the inspector stays beside the list and initially previews the first match. Selecting a row keeps it open across refreshes and state changes. Closing the inspector keeps it closed across polls. Changing a filter resets the preview. The sun rises for a running sandbox and sets for other states, immediately with reduced motion.
 - Below 980px, down to the 600 × 480 minimum, the list gets the full width. Select a row to replace it with details. **All sandboxes** or Escape returns to the filtered list and focuses the row if still visible. Row actions work without opening details. Try stopping a sandbox while filtering by Running: its inspector stays open and the row drops out of the results when you go back.
@@ -50,7 +50,7 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 
 ## Errors and empty states
 
-- A failed first load shows an error banner with **Try again** above the panel; there are no rows to show.
+- A failed first load shows an error banner with **Try again** above the panel; there are no rows to show, and the panel stops reporting itself busy so the failure is announced as a finished load.
 - A failed refresh keeps the last known rows visible and puts the error above them, so the page recovers without replaying the list.
 - A failed action is reported as a toast and does not invent a new state for the sandbox; the refresh after the action determines what is shown next.
 - If setup cannot be checked at all, the app lands on Settings with the error rather than presenting an unverified dashboard.
@@ -69,5 +69,5 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 - Compare the **Dashboard** stories (**Dashboard**, **Stopped** and **Compact Dashboard**) under **Windows → Dashboard** in [Storybook](../storybook.md). Start and stop a sandbox and check both state labels with normal and reduced motion.
 
 - The accessibility suite scans the dashboard with fixtures, with a sandbox-list error, and at the narrow phone-width layout.
-- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, one and multiple workspace paths in the inspector, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, the daemon-restart error and its successful restart, and a pending launch selection.
+- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, one and multiple workspace paths in the inspector, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, a first load that never settles (error banner, a panel that is no longer busy, and a retry that issues a new read), removal cancellation/failure/success, the daemon-restart error and its successful restart, and a pending launch selection.
 - Rust lifecycle tests cover refusing to start a sandbox that does not exist, restart ordering, failure messages, and rejecting unsafe names before they reach the CLI. Run `cargo test --all-targets` from `src-tauri`.

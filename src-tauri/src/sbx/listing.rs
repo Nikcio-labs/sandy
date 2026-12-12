@@ -3,7 +3,7 @@
 use sandy_external::sbx::{commands, wire};
 use serde::Serialize;
 
-use super::cli::run_capture;
+use super::cli::run_bounded;
 
 #[derive(Debug, Serialize, Clone)]
 pub struct SandboxInfo {
@@ -30,7 +30,7 @@ impl From<wire::SandboxEntry> for SandboxInfo {
 /// error pointing at an upgrade instead of a silent misclassification.
 pub fn list_sandboxes() -> Result<Vec<SandboxInfo>, String> {
     let command = commands::list_sandboxes();
-    let out = run_capture(&command.arg_refs())?;
+    let out = run_bounded(&command.arg_refs())?;
     // Tolerate individual bad entries instead of discarding the whole
     // payload: parse as raw values, keep the ones that deserialize.
     let values: Vec<serde_json::Value> = serde_json::from_str(&out)

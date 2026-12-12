@@ -73,6 +73,7 @@ impl MockCli {
             "SBX_MOCK_STOP_FAIL",
             "SBX_MOCK_RUN_FAIL",
             "SBX_MOCK_START_FAIL",
+            "SBX_MOCK_HANG",
         ];
         let environment = keys
             .into_iter()
@@ -125,6 +126,10 @@ impl Drop for MockCli {
 #[cfg(unix)]
 const MOCK_CLI: &str = r##"#!/bin/sh
 printf '%s\n' "$*" >> "$SBX_TEST_ROOT/commands"
+if [ "$SBX_MOCK_HANG" = 1 ]; then
+printf '%s' $$ > "$SBX_TEST_ROOT/hung-pid"
+while :; do :; done
+fi
 if [ "$SBX_MOCK_FAIL" = 1 ]; then
 printf '%s\n' "sbx mock: simulated failure for $4" >&2
 exit 1
@@ -1193,5 +1198,41 @@ fn restart_daemon_runs_the_explicit_cli_command() {
         mock.commands().contains("daemon restart\n"),
         "{}",
         mock.commands()
+    );
+}
+
+/// A read that never answers is stopped, not merely abandoned: a surviving
+/// process would keep its daemon connection and a blocking worker for the rest
+/// of the session, because a rejected invoke cannot cancel it.
+#[test]
+#[cfg(unix)]
+fn read_deadline_stops_a_command_that_never_answers() {
+    let _guard = env_lock();
+    let mock = MockCli::new();
+    crate::sbx::test_env::set_var("SBX_MOCK_HANG", "1");
+
+    let started = std::time::Instant::now();
+    let error = crate::sbx::cli::run_bounded_within(
+        &["ls", "--json"],
+        std::time::Duration::from_millis(200),
+    )
+    .unwrap_err();
+    crate::sbx::test_env::remove_var("SBX_MOCK_HANG");
+
+    assert!(error.contains("no answer within"), "got: {error}");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "the caller must not wait for the command"
+    );
+    assert_eq!(mock.commands(), "ls --json\n");
+
+    // A killed and reaped child leaves no /proc entry. Without the kill the
+    // abandoned mock would still be spinning here.
+    let pid = std::fs::read_to_string(mock.root.join("hung-pid")).expect("mock pid");
+    assert!(!pid.trim().is_empty(), "the mock never started");
+    #[cfg(target_os = "linux")]
+    assert!(
+        !std::path::Path::new(&format!("/proc/{}/stat", pid.trim())).exists(),
+        "the command outlived its deadline"
     );
 }

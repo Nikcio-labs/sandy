@@ -32,7 +32,8 @@ pub fn launch_template(
 }
 
 pub(super) trait SandboxRuntime {
-    fn run(&mut self, args: &[&str]) -> Result<String, String>;
+    /// A read-only query, run under the CLI read deadline.
+    fn read(&mut self, args: &[&str]) -> Result<String, String>;
     fn exists(&mut self, name: &str) -> Result<bool, String>;
     fn start(&mut self, name: &str, line: &mut dyn FnMut(&str)) -> Result<String, String>;
     fn create_streaming(
@@ -45,8 +46,8 @@ pub(super) trait SandboxRuntime {
 struct SbxRuntime;
 
 impl SandboxRuntime for SbxRuntime {
-    fn run(&mut self, args: &[&str]) -> Result<String, String> {
-        crate::sbx::run_capture(args)
+    fn read(&mut self, args: &[&str]) -> Result<String, String> {
+        crate::sbx::run_bounded(args)
     }
 
     fn exists(&mut self, name: &str) -> Result<bool, String> {
@@ -184,7 +185,7 @@ pub(super) fn launch_with(
                 if checked.insert(repository.to_string()) {
                     checked_any = true;
                     progress(LaunchProgress::Authorizing);
-                    ensure_source_trusted_with(repository, &mut |args| runtime.run(args))?;
+                    ensure_source_trusted_with(repository, &mut |args| runtime.read(args))?;
                 }
             } else if Path::new(&kit.source).is_absolute() {
                 validate_local_kit_path(Path::new(&kit.source))?;
@@ -202,7 +203,7 @@ pub(super) fn launch_with(
                 if checked.insert(repository.to_string()) {
                     checked_any = true;
                     progress(LaunchProgress::Authorizing);
-                    ensure_source_trusted_with(repository, &mut |args| runtime.run(args))?;
+                    ensure_source_trusted_with(repository, &mut |args| runtime.read(args))?;
                 }
             } else if Path::new(&source).is_absolute() {
                 validate_local_kit_path(Path::new(&source))?;
@@ -265,7 +266,7 @@ fn launch_local_file(
             if checked.insert(repository.to_string()) {
                 checked_any = true;
                 progress(LaunchProgress::Authorizing);
-                ensure_source_trusted_with(repository, &mut |args| runtime.run(args))?;
+                ensure_source_trusted_with(repository, &mut |args| runtime.read(args))?;
             }
         } else if is_relative_local_path(&source) {
             validate_local_kit_path(&original_dir.join(&source))?;

@@ -54,8 +54,8 @@ fn assert_library_available() {
     }
 }
 
-impl SandboxRuntime for MockRuntime {
-    fn run(&mut self, args: &[&str]) -> Result<String, String> {
+impl MockRuntime {
+    fn invoke(&mut self, args: &[&str]) -> Result<String, String> {
         assert_library_available();
         self.calls
             .push(args.iter().map(|arg| arg.to_string()).collect());
@@ -70,6 +70,12 @@ impl SandboxRuntime for MockRuntime {
             return Err("create failed".into());
         }
         Ok("created".into())
+    }
+}
+
+impl SandboxRuntime for MockRuntime {
+    fn read(&mut self, args: &[&str]) -> Result<String, String> {
+        self.invoke(args)
     }
 
     fn exists(&mut self, name: &str) -> Result<bool, String> {
@@ -101,7 +107,7 @@ impl SandboxRuntime for MockRuntime {
         if !self.fail_create {
             line("pulling docker.io/team/claude:1.0");
         }
-        self.run(args)
+        self.invoke(args)
     }
 }
 

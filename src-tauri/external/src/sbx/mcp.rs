@@ -23,6 +23,21 @@ fn run(command: &CommandLine, summary: &str) -> Result<String, String> {
     ))
 }
 
+/// Gateway reads answer from the local daemon, so they run under the read
+/// deadline: a wedged `sbx mcp ls` must not leave the MCP page loading forever.
+fn run_read(command: &CommandLine, summary: &str) -> Result<String, String> {
+    let captured = cli::capture_within(&command.arg_refs(), cli::READ_DEADLINE)
+        .map_err(|error| error.to_string())?;
+    if captured.status.success() {
+        return Ok(captured.stdout.trim().to_string());
+    }
+    Err(failure(
+        summary,
+        captured.status.code().unwrap_or(-1),
+        &captured.stderr,
+    ))
+}
+
 fn failure(summary: &str, exit: i32, stderr: &str) -> String {
     let hint = if stderr.contains("sbx login") {
         "Sign in to Docker Sandboxes and try again."
@@ -40,14 +55,14 @@ fn failure(summary: &str, exit: i32, stderr: &str) -> String {
 /// Read the host's MCP registrations.
 pub fn list() -> Result<Vec<wire::McpServerEntry>, String> {
     let command = commands::mcp_list();
-    let output = run(&command, "mcp ls --json")?;
+    let output = run_read(&command, "mcp ls --json")?;
     parse_list(&output)
 }
 
 /// Read one host MCP registration's metadata via `sbx mcp inspect <name> --json`.
 pub fn inspect_server(name: &str) -> Result<wire::McpServerInspect, String> {
     let command = commands::mcp_inspect(name);
-    let output = run(&command, &format!("mcp inspect {name} --json"))?;
+    let output = run_read(&command, &format!("mcp inspect {name} --json"))?;
     serde_json::from_str(&output).map_err(|_| {
         "Unexpected sbx mcp inspect --json output. Update Docker Sandboxes and try again.".into()
     })
@@ -156,7 +171,7 @@ pub fn unload(name: &str, sandbox: &str) -> Result<(), String> {
 /// of the summary stay on stderr; only the JSON contract reaches the caller.
 pub fn inspect_sandbox(sandbox: &str) -> Result<wire::SandboxSummary, String> {
     let command = commands::sandbox_inspect(sandbox);
-    let output = run(&command, &format!("inspect {sandbox} --json"))?;
+    let output = run_read(&command, &format!("inspect {sandbox} --json"))?;
     serde_json::from_str(&output).map_err(|_| {
         "Unexpected sbx inspect --json output. Update Docker Sandboxes and try again.".into()
     })

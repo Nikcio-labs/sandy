@@ -32,6 +32,7 @@ Sandy is organized into feature slices. Each feature owns its components, hooks,
 - **Write-only secrets stay write-only.** Stored credential values are replaced, never displayed, and values never reach command-line arguments or the diagnostic log.
 - **Creating a template never overwrites a file.** Editing rewrites the template's existing file in place.
 - **A failed check is not an empty result.** For example, an unreadable sandbox list reports an error, and an unavailable sign-in check is distinct from a confirmed sign-out. Optional metadata can be absent, and a malformed kit does not hide the rest of the catalog.
+- **A read never outlives the CLI.** Sandy stops an `sbx` read that has not answered after 45 seconds — and the daemon start the setup check dispatches through — and reports it as a failure, so a wedged CLI or daemon surfaces as an error with a retry rather than an endlessly loading surface. Commands that change state are not put on that clock: they can legitimately wait, and stopping one can leave its work half done.
 
 ## Testing
 
