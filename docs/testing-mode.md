@@ -24,11 +24,12 @@ The `testing` query parameter selects a preset and is required; without it the n
 | `empty` | Setup complete, with no sandboxes. |
 | `setup` | The `sbx` CLI is missing, so the setup window opens at the install step. |
 | `login` | The CLI is installed but signed out, so the setup window opens at the sign-in step. |
+| `restart` | An `sbx` upgrade left the previous daemon running, so the main window shows a restart error with a **Restart service** action. |
 | `clipboard` | Setup complete, with clipboard image pasting off, so the main window shows the one-time tip. |
 | `update` | Setup complete, with version 0.2.0 available from the updater. |
 | `error` | Setup complete, but the sandbox list rejects, so the dashboard shows its error banner. |
 
-The setup and login presets open the setup window by default. Every other preset opens the main window. The presets can be walked forward: installing from the setup window makes the fixture CLI appear, signing in makes it signed in, lifecycle buttons change the in-memory sandbox states, and downloading the fake update moves it through progress to ready. The templates library, settings, secrets, provider configuration, and one-time tip dismissal are stateful too, so their dialogs and flows can be exercised.
+The setup and login presets open the setup window by default. Every other preset opens the main window. The presets can be walked forward: installing from the setup window makes the fixture CLI appear, restarting the service clears the daemon mismatch, signing in makes it signed in, lifecycle buttons change the in-memory sandbox states, and downloading the fake update moves it through progress to ready. The templates library, settings, secrets, provider configuration, and one-time tip dismissal are stateful too, so their dialogs and flows can be exercised.
 
 ## Choose a window
 

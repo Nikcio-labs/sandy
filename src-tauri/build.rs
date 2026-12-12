@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "quit_app",
     "open_installer_terminal",
     "setup_ssh",
+    "restart_daemon",
     "login",
     "sandboxes",
     "start_sandbox",

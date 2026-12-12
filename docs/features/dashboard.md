@@ -35,6 +35,10 @@ Remove is a confirmed, destructive action. The dialog says it deletes the sandbo
 
 When the setup status is known and either the CLI is not installed or the user is not signed in, a banner says setup must be finished before creating sandboxes. Existing sandboxes remain listed, so the banner never hides the page. **Finish setup** reopens the dedicated setup window. With setup complete but clipboard image pasting off, the main window shows a one-time lower-left tip pointing at Settings; see [Setup](setup.md#clipboard-image-paste-tip).
 
+## Daemon restart error
+
+sbx 0.55 and later refuse daemon-backed commands when the running daemon was started by a different build than the installed CLI, which happens after an `sbx` upgrade. The dashboard treats this as an app error rather than a setup step: an alert says **Docker Sandboxes needs to restart.**, explains that running sandboxes will be stopped, and offers **Restart service**. The failed list and its generic refresh error are suppressed while this error is shown. Restarting calls `sbx daemon restart`, re-runs the setup check, and reloads the list. A failed restart or a daemon that still reports a mismatch keeps the alert open with the failure.
+
 ## Errors and empty states
 
 - A failed first load shows an error banner with **Try again** above the panel; there are no rows to show.
@@ -52,5 +56,5 @@ When the setup status is known and either the CLI is not installed or the user i
 ## Testing notes
 
 - The accessibility suite scans the dashboard with fixtures, with a sandbox-list error, and at the narrow phone-width layout.
-- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, and a pending launch selection.
+- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, the daemon-restart error and its successful restart, and a pending launch selection.
 - Rust lifecycle tests cover refusing to start a sandbox that does not exist, restart ordering, failure messages, and rejecting unsafe names before they reach the CLI. Run `cargo test --all-targets` from `src-tauri`.

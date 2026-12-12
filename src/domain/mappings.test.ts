@@ -246,6 +246,7 @@ describe("setup and secret mappings", () => {
       signed_in: true,
       image_paste_on: null,
       ssh_set_up: false,
+      daemon_restart_required: true,
       auth_explanation: { message: "Signed in.", detail: "Details.", hint: null },
       ssh_explanation: null,
       warnings: ["A warning."],
@@ -259,6 +260,7 @@ describe("setup and secret mappings", () => {
     expect(status.sshExplanation).toBeNull();
     expect(status.warnings).toEqual(["A warning."]);
     expect(status.warnings).not.toBe(dto.warnings);
+    expect(status.daemonRestartRequired).toBe(true);
   });
 
   it("keeps unavailable setup checks absent", () => {
@@ -267,12 +269,14 @@ describe("setup and secret mappings", () => {
       signed_in: false,
       image_paste_on: null,
       ssh_set_up: null,
+      daemon_restart_required: false,
     });
 
     expect(status.authExplanation).toBeUndefined();
     expect(status.sshExplanation).toBeUndefined();
     expect(status.warnings).toBeUndefined();
     expect(status.issues).toBeUndefined();
+    expect(status.daemonRestartRequired).toBe(false);
   });
 
   it("maps the dismissed clipboard tip preference", () => {

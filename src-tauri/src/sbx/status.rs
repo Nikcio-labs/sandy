@@ -80,6 +80,10 @@ pub struct DiagnoseChecks {
     /// Set when the SSH verdict was downgraded from a `fail` to a
     /// "most likely fine" warning (see `ssh_check`).
     pub ssh_warning: Option<String>,
+    /// Set when the daemon is from a different sbx build than the CLI.
+    /// sbx refuses daemon-backed commands until the daemon is restarted,
+    /// and its own retry prompt cannot be answered from a GUI.
+    pub daemon_restart_required: bool,
 }
 
 /// Bring up the daemon and run `sbx diagnose` once, deriving both setup
@@ -97,6 +101,7 @@ pub fn diagnose_setup_checks() -> DiagnoseChecks {
         auth_explanation: None,
         ssh_explanation: None,
         ssh_warning: None,
+        daemon_restart_required: false,
     };
     match ensure_daemon().and_then(|_| diagnose_report()) {
         Ok(checks) => {
@@ -113,10 +118,26 @@ pub fn diagnose_setup_checks() -> DiagnoseChecks {
                 auth_explanation: named("Authentication"),
                 ssh_explanation: named("SSH client config"),
                 ssh_warning,
+                daemon_restart_required: version_mismatch(&checks),
             }
         }
         Err(error) => failure(error),
     }
+}
+
+/// sbx's `Version match` check reports a `warn` (or `fail`) when the running
+/// daemon was started by a different build than the CLI. A skipped check
+/// means the daemon could not be asked, which is not evidence of a mismatch.
+fn version_mismatch(checks: &[wire::DiagnoseCheck]) -> bool {
+    checks
+        .iter()
+        .find(|check| check.name.eq_ignore_ascii_case("Version match"))
+        .is_some_and(|check| {
+            matches!(
+                check.status.trim().to_ascii_lowercase().as_str(),
+                "warn" | "fail"
+            )
+        })
 }
 
 /// A check's CLI verdict from the `status` field: `pass` means the check is
@@ -227,6 +248,19 @@ pub fn ensure_daemon() -> Result<(), String> {
     Err(start
         .err()
         .unwrap_or_else(|| "sbx daemon did not become ready after starting".to_string()))
+}
+
+/// Stop and restart the daemon from the CLI. The CLI's automatic restart
+/// prompt cannot be answered when Sandy invokes it without a terminal, so a
+/// CLI upgrade that leaves the previous daemon running needs this explicit
+/// command. Restarting stops running sandboxes; the setup step warns first.
+pub fn restart_daemon() -> Result<String, String> {
+    static RESTART_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = RESTART_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let command = commands::daemon_restart();
+    let output = run_capture(&command.arg_refs())?;
+    mark_daemon_confirmed();
+    Ok(output)
 }
 
 /// How long a confirmed-running answer from `sbx daemon status` is reused.

@@ -12,6 +12,7 @@ export function SandboxList({
   sandboxes,
   visible,
   error,
+  blocked,
   refreshing,
   installed,
   selected,
@@ -26,6 +27,8 @@ export function SandboxList({
   sandboxes: SandboxInfo[] | null;
   visible: SandboxInfo[];
   error: string | null;
+  /** Another app-level error owns the empty list right now. */
+  blocked?: boolean;
   refreshing: boolean;
   installed: boolean;
   selected: string | null;
@@ -67,13 +70,13 @@ export function SandboxList({
             className="iconbtn"
             aria-label="Refresh sandboxes"
             title="Refresh sandboxes"
-            disabled={refreshing || loading || !installed}
+            disabled={refreshing || loading || !installed || blocked}
             onClick={onRefresh}
           >
             <Icon name="refresh" size={16} />
           </button>
         </div>
-        {loading && !error && installed && (
+        {loading && !error && installed && !blocked && (
           <div role="status">
             {Array.from({ length: 3 }, (_, index) => (
               <div className="skeleton" key={index} aria-hidden="true">
@@ -86,7 +89,7 @@ export function SandboxList({
             ))}
           </div>
         )}
-        {!loading && visible.length === 0 && (
+        {!loading && visible.length === 0 && !blocked && (
           <div className="empty">
             <span className={`avatar ${search ? "sand" : ""}`}>
               <Icon name={search ? "search" : "dune"} size={22} />

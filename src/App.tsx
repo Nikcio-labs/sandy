@@ -67,6 +67,7 @@ export default function App() {
             {view === "sandboxes" && (
               <SandboxesPage
                 status={status}
+                onCheckSetup={checkSetup}
                 pendingSelection={pendingSelection}
                 onPendingSelectionHandled={() => setPendingSelection(null)}
                 onCreate={() => setCreateDialog({})}

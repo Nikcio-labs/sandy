@@ -16,6 +16,10 @@ pub struct SetupStatus {
     pub signed_in: Option<bool>,
     pub image_paste_on: Option<bool>,
     pub ssh_set_up: Option<bool>,
+    /// The CLI and its daemon are from different sbx builds. sbx refuses
+    /// daemon-backed commands until `sbx daemon restart`, and its retry
+    /// prompt cannot be answered from Sandy.
+    pub daemon_restart_required: bool,
     /// The CLI's own explanation of the Authentication verdict (message,
     /// detail, hint) — available even when the check is unavailable.
     pub auth_explanation: Option<CheckExplanation>,
@@ -44,6 +48,7 @@ fn run_check() -> Result<SetupStatus, String> {
             signed_in: Some(false),
             image_paste_on: Some(false),
             ssh_set_up: Some(false),
+            daemon_restart_required: false,
             auth_explanation: None,
             ssh_explanation: None,
             warnings: Vec::new(),
@@ -90,25 +95,34 @@ fn run_check() -> Result<SetupStatus, String> {
         issues.push(error);
     }
     let warnings: Vec<String> = checks.ssh_warning.into_iter().collect();
+    let daemon_restart_required = checks.daemon_restart_required;
     let auth_explanation = checks.auth_explanation;
     let ssh_explanation = checks.ssh_explanation;
-    let image_paste_on = checked(
-        sbx::get_setting("clipboard.imagePaste").and_then(|value| {
-            if value.eq_ignore_ascii_case("true") {
-                Ok(true)
-            } else if value.eq_ignore_ascii_case("false") {
-                Ok(false)
-            } else {
-                Err("Could not determine whether clipboard image pasting is enabled".into())
-            }
-        }),
-        &mut issues,
-    );
+    // Every daemon-backed command, including this settings read, fails until
+    // the daemon is restarted. Probe it only when the daemon can answer, so
+    // the restart step is not buried under a redundant error.
+    let image_paste_on = if daemon_restart_required {
+        None
+    } else {
+        checked(
+            sbx::get_setting("clipboard.imagePaste").and_then(|value| {
+                if value.eq_ignore_ascii_case("true") {
+                    Ok(true)
+                } else if value.eq_ignore_ascii_case("false") {
+                    Ok(false)
+                } else {
+                    Err("Could not determine whether clipboard image pasting is enabled".into())
+                }
+            }),
+            &mut issues,
+        )
+    };
     Ok(SetupStatus {
         sbx_installed,
         signed_in,
         image_paste_on,
         ssh_set_up,
+        daemon_restart_required,
         auth_explanation,
         ssh_explanation,
         warnings,

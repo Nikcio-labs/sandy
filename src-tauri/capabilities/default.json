@@ -22,6 +22,7 @@
     },
     "allow-check-setup",
     "allow-open-setup-window",
+    "allow-restart-daemon",
     "allow-sandboxes",
     "allow-start-sandbox",
     "allow-stop-sandbox",

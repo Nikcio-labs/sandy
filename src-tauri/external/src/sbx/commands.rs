@@ -59,6 +59,10 @@ pub fn daemon_start() -> CommandLine {
     CommandLine::new(["daemon", "start", "--detach"])
 }
 
+pub fn daemon_restart() -> CommandLine {
+    CommandLine::new(["daemon", "restart"])
+}
+
 pub fn diagnose() -> CommandLine {
     CommandLine::new(["diagnose", "--format", "json"])
 }
@@ -124,6 +128,7 @@ mod tests {
             ["daemon", "status", "--format", "json"]
         );
         assert_eq!(args(daemon_start()), ["daemon", "start", "--detach"]);
+        assert_eq!(args(daemon_restart()), ["daemon", "restart"]);
         assert_eq!(args(diagnose()), ["diagnose", "--format", "json"]);
         assert_eq!(args(settings_list()), ["settings", "ls", "--json"]);
         assert_eq!(args(secret_list()), ["secret", "ls", "--json"]);

@@ -9,7 +9,7 @@ use crate::sbx::lifecycle::{
 use crate::sbx::listing::list_sandboxes;
 use crate::sbx::secrets::{list_secrets, remove_secret, set_secret};
 use crate::sbx::settings::list_settings;
-use crate::sbx::status::{diagnose_setup_checks, get_setting, run_login};
+use crate::sbx::status::{diagnose_setup_checks, get_setting, restart_daemon, run_login};
 
 use crate::sbx::terminal::{applescript_quote, open_terminal, powershell_quote, shell_quote};
 
@@ -69,6 +69,7 @@ impl MockCli {
             "SBX_MOCK_AUTH_HINT",
             "SBX_MOCK_SSH",
             "SBX_MOCK_SSH_STATUS",
+            "SBX_MOCK_VERSION_MATCH",
             "SBX_MOCK_STOP_FAIL",
             "SBX_MOCK_RUN_FAIL",
             "SBX_MOCK_START_FAIL",
@@ -141,6 +142,9 @@ daemon)
 if [ "$2" = start ]; then
     [ "$SBX_MOCK_START_FAIL" = 1 ] && exit 1
     printf ready > "$SBX_TEST_ROOT/daemon-ready"
+elif [ "$2" = restart ]; then
+    printf '%s\n' 'Stopped daemon'
+    printf ready > "$SBX_TEST_ROOT/daemon-ready"
 else
     if [ "$SBX_MOCK_DAEMON_TEXT" = 1 ]; then
         printf '%s\n' 'Status:  ● running'
@@ -162,10 +166,14 @@ case "$SBX_MOCK_DIAGNOSE" in
 invalid) printf '%s\n' 'not a report'; exit 1 ;;
 missing) printf '%s\n' '{"checks":[]}'; exit 0 ;;
 esac
+version_match=""
+if [ -n "$SBX_MOCK_VERSION_MATCH" ]; then
+    version_match=",{\"name\":\"Version match\",\"status\":\"$SBX_MOCK_VERSION_MATCH\",\"message\":\"CLI and daemon builds differ\",\"detail\":\"\",\"hint\":\"\"}"
+fi
 if [ "$SBX_MOCK_SIGNED_IN" = 1 ]; then
-    printf '{"checks":[{"name":"Virtualization","status":"fail","message":"no hypervisor present","detail":"/dev/kvm does not exist","hint":""},{"name":"Authentication","status":"%s","message":"%s","detail":"","hint":"%s"},{"name":"SSH client config","status":"%s","message":"%s","detail":"","hint":"Run: sbx setup ssh"}]}\n' "${SBX_MOCK_AUTH_STATUS:-pass}" "${SBX_MOCK_AUTH_MESSAGE:-authenticated}" "${SBX_MOCK_AUTH_HINT:-Run: sbx login}" "${SBX_MOCK_SSH_STATUS:-pass}" "${SBX_MOCK_SSH:-configured}"
+    printf '{"checks":[{"name":"Virtualization","status":"fail","message":"no hypervisor present","detail":"/dev/kvm does not exist","hint":""},{"name":"Authentication","status":"%s","message":"%s","detail":"","hint":"%s"},{"name":"SSH client config","status":"%s","message":"%s","detail":"","hint":"Run: sbx setup ssh"}%s]}\n' "${SBX_MOCK_AUTH_STATUS:-pass}" "${SBX_MOCK_AUTH_MESSAGE:-authenticated}" "${SBX_MOCK_AUTH_HINT:-Run: sbx login}" "${SBX_MOCK_SSH_STATUS:-pass}" "${SBX_MOCK_SSH:-configured}" "$version_match"
 else
-    printf '{"checks":[{"name":"Virtualization","status":"fail","message":"no hypervisor present","detail":"/dev/kvm does not exist","hint":""},{"name":"Authentication","status":"%s","message":"not signed in","detail":"","hint":"Run: sbx login"},{"name":"SSH client config","status":"%s","message":"%s","detail":"","hint":"Run: sbx setup ssh"}]}\n' "${SBX_MOCK_AUTH_STATUS:-fail}" "${SBX_MOCK_SSH_STATUS:-fail}" "${SBX_MOCK_SSH:-not configured}"
+    printf '{"checks":[{"name":"Virtualization","status":"fail","message":"no hypervisor present","detail":"/dev/kvm does not exist","hint":""},{"name":"Authentication","status":"%s","message":"not signed in","detail":"","hint":"Run: sbx login"},{"name":"SSH client config","status":"%s","message":"%s","detail":"","hint":"Run: sbx setup ssh"}%s]}\n' "${SBX_MOCK_AUTH_STATUS:-fail}" "${SBX_MOCK_SSH_STATUS:-fail}" "${SBX_MOCK_SSH:-not configured}" "$version_match"
 fi
 exit "${SBX_MOCK_DIAGNOSE_EXIT:-0}"
 ;;
@@ -1080,5 +1088,56 @@ fn platform_terminal_string_escaping_covers_path_metacharacters() {
     assert_eq!(
         powershell_quote("C:\\Tools & SDK's\\sbx.exe"),
         "'C:\\Tools & SDK''s\\sbx.exe'"
+    );
+}
+
+/// A CLI upgraded over a running daemon makes sbx refuse daemon-backed
+/// commands until the daemon restarts. The setup check must surface that as
+/// its own requirement and not add the resulting settings-read failure as a
+/// second, unrelated issue. Sequential + env-locked.
+#[test]
+#[cfg(unix)]
+fn daemon_version_mismatch_requires_restart_and_skips_the_settings_read() {
+    let _guard = env_lock();
+    let mock = MockCli::new();
+    crate::sbx::test_env::set_var("SBX_MOCK_SIGNED_IN", "1");
+    crate::sbx::test_env::set_var("SBX_MOCK_PASTE", "true");
+    crate::sbx::test_env::set_var("SBX_MOCK_VERSION_MATCH", "warn");
+    crate::sbx::status::set_daemon_confirmation_ttl(Some(std::time::Duration::from_secs(3600)));
+
+    let status = check_setup().unwrap();
+    assert!(status.daemon_restart_required);
+    assert_eq!(status.signed_in, Some(true));
+    assert_eq!(status.image_paste_on, None);
+    assert!(status.issues.is_empty(), "{:?}", status.issues);
+    assert!(
+        !mock.commands().contains("settings get"),
+        "a daemon that refuses settings reads must not be probed: {}",
+        mock.commands()
+    );
+
+    crate::sbx::test_env::set_var("SBX_MOCK_VERSION_MATCH", "pass");
+    let status = check_setup().unwrap();
+    assert!(!status.daemon_restart_required);
+    assert_eq!(status.image_paste_on, Some(true));
+    assert!(
+        mock.commands()
+            .contains("settings get clipboard.imagePaste --json")
+    );
+}
+
+/// The explicit restart command works without a terminal; the CLI's automatic
+/// version-mismatch prompt is the part that cannot be answered. Sequential +
+/// env-locked.
+#[test]
+#[cfg(unix)]
+fn restart_daemon_runs_the_explicit_cli_command() {
+    let _guard = env_lock();
+    let mock = MockCli::new();
+    assert_eq!(restart_daemon(), Ok("Stopped daemon".to_string()));
+    assert!(
+        mock.commands().contains("daemon restart\n"),
+        "{}",
+        mock.commands()
     );
 }
