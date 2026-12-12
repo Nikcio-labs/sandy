@@ -27,6 +27,14 @@ const MAX_DESCRIPTOR_BYTES: usize = 128 * 1024;
 /// must not become a bypass. Ordinary descriptors use a few asterisks at most.
 const MAX_ASTERISKS: usize = 32;
 
+/// `{` and `[` are the only ways to nest YAML on one line, and the tokenizer is
+/// quadratic in the flow-level depth it keeps for that line. Counting every
+/// opener (quotes and comments included) keeps the worst case at
+/// `MAX_FLOW_OPENERS²` scanner steps instead of letting 128 KiB ask for 26,000
+/// levels. A real descriptor uses a handful for inline maps and `enum` lists;
+/// 1,000 still leaves room for hundreds of them.
+const MAX_FLOW_OPENERS: usize = 1_000;
+
 /// Alias expansion can nest, so the asterisk bound alone is not a memory bound:
 /// a few nested anchors can multiply a small leaf into gigabytes. Counting
 /// expanded nodes without keeping them caps the real allocation and CPU work.
@@ -74,6 +82,15 @@ fn check_limits(text: &str) -> Result<(), String> {
     if asterisks > MAX_ASTERISKS {
         return Err(format!(
             "kit descriptor contains {asterisks} '*' characters; the limit is {MAX_ASTERISKS}"
+        ));
+    }
+    let flow_openers = text
+        .bytes()
+        .filter(|byte| matches!(byte, b'{' | b'['))
+        .count();
+    if flow_openers > MAX_FLOW_OPENERS {
+        return Err(format!(
+            "kit descriptor contains {flow_openers} flow-collection openers ('{{' or '['); the limit is {MAX_FLOW_OPENERS}"
         ));
     }
     Ok(())
@@ -347,8 +364,24 @@ pub fn comment_descriptor(text: &str) -> Option<String> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{
-        Descriptor, MAX_ASTERISKS, MAX_DESCRIPTOR_BYTES, SchemaVersion, comment_descriptor,
+        Descriptor, MAX_ASTERISKS, MAX_DESCRIPTOR_BYTES, MAX_FLOW_OPENERS, SchemaVersion,
+        comment_descriptor,
     };
+
+    /// Single-line nested flow mappings, the shape that makes libyaml's
+    /// tokenizer quadratic.
+    fn nested_flow_mappings(depth: usize) -> String {
+        format!("{}{}", "{a: ".repeat(depth), "}".repeat(depth))
+    }
+
+    /// A descriptor whose arguments are inline flow mappings, one `{` each.
+    fn inline_map_args(count: usize) -> String {
+        let mut text = String::from("schemaVersion: '3'\nkind: mixin\nargs:\n");
+        for index in 0..count {
+            text.push_str(&format!("  a{index}: {{description: d}}\n"));
+        }
+        text
+    }
 
     /// A compact flat fan-out that stays under the size limit even with 20,000
     /// aliases, so the asterisk guard is what must reject it.
@@ -541,6 +574,73 @@ mod tests {
         assert!(Descriptor::parse(&alias_fan_out("", MAX_ASTERISKS)).is_ok());
         let error = Descriptor::parse(&alias_fan_out("", MAX_ASTERISKS + 1)).unwrap_err();
         assert!(error.contains("'*'"), "{error}");
+    }
+
+    #[test]
+    fn rejects_deep_single_line_flow_nesting_before_tokenizing_it() {
+        let text = nested_flow_mappings(26_214);
+        assert_eq!(text.len(), 131_070);
+        assert!(text.len() <= MAX_DESCRIPTOR_BYTES);
+
+        let started = std::time::Instant::now();
+        let error = Descriptor::parse(&text).unwrap_err();
+        let elapsed = started.elapsed();
+
+        assert!(error.contains("flow-collection openers"), "{error}");
+        assert!(
+            elapsed < std::time::Duration::from_secs(2),
+            "flow shape guard took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn counts_flow_openers_inside_quotes_comments_and_block_scalars() {
+        let openers = "{".repeat(MAX_FLOW_OPENERS + 1);
+        for text in [
+            format!("description: '{openers}'\n"),
+            format!("description: \"{}\"\n", "[".repeat(MAX_FLOW_OPENERS + 1)),
+            format!("description: |\n  {openers}\n"),
+            format!("# {openers}\nname: tool\n"),
+        ] {
+            assert!(text.len() <= MAX_DESCRIPTOR_BYTES);
+            let error = Descriptor::parse(&text).unwrap_err();
+            assert!(error.contains("flow-collection openers"), "{error}");
+        }
+    }
+
+    #[test]
+    fn flow_opener_limit_is_exact() {
+        let at_limit = inline_map_args(MAX_FLOW_OPENERS);
+        let openers = at_limit
+            .bytes()
+            .filter(|byte| matches!(byte, b'{' | b'['))
+            .count();
+        assert_eq!(openers, MAX_FLOW_OPENERS);
+        let descriptor = Descriptor::parse(&at_limit).unwrap();
+        assert_eq!(descriptor.args.len(), MAX_FLOW_OPENERS);
+
+        let error = Descriptor::parse(&inline_map_args(MAX_FLOW_OPENERS + 1)).unwrap_err();
+        assert!(error.contains("flow-collection openers"), "{error}");
+    }
+
+    #[test]
+    fn ordinary_flow_collections_still_parse() {
+        let descriptor = Descriptor::parse(
+            "schemaVersion: '3'\nkind: workload\nrequires: {agent: claude}\nargs:\n  channel:\n    enum: [stable, beta]\n  note:\n    description: 'Braces { and brackets [ are literal text'\n",
+        )
+        .unwrap();
+        assert_eq!(
+            descriptor
+                .requires
+                .as_ref()
+                .and_then(|requires| requires.agent.as_deref()),
+            Some("claude")
+        );
+        assert_eq!(descriptor.args["channel"].choices, ["stable", "beta"]);
+        assert_eq!(
+            descriptor.args["note"].description.as_deref(),
+            Some("Braces { and brackets [ are literal text")
+        );
     }
 
     #[test]
