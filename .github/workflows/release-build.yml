@@ -129,6 +129,7 @@ jobs:
           mkdir -p artifacts
           find src-tauri/target -path '*release/bundle*' -name '*.AppImage' -exec cp {} artifacts/ \;
           find src-tauri/target -path '*release/bundle*' -name '*.deb' -exec cp {} artifacts/ \;
+          find src-tauri/target -path '*release/bundle*' -name '*.rpm' -exec cp {} artifacts/ \;
 
       - name: Prepare artifacts (macOS)
         if: runner.os == 'macOS'
@@ -192,7 +193,7 @@ jobs:
   # produced. Build outputs arrive through this run's workflow artifacts, not
   # the draft release, so release-asset write access is not signing authority.
   sign:
-    name: Sign updater artifacts
+    name: Sign release artifacts
     needs: sandy
     runs-on: ubuntu-latest
     permissions:
@@ -227,7 +228,7 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - name: Sign updater artifacts
+      - name: Sign release artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -241,6 +242,7 @@ jobs:
           # These are the updater bundles the builds produced and `tauri build`
           # would have signed. They come from this run's artifacts, so nothing
           # downloaded from the mutable draft release is ever signed here.
+          # A release with no updater bundle cannot update existing installs.
           mapfile -t bundles < <(find artifacts -maxdepth 1 -type f \( \
             -name '*.AppImage' \
             -o -name '*.app.tar.gz' \
@@ -248,6 +250,16 @@ jobs:
             -o -name '*-setup.exe' \) | sort)
           if [ "${#bundles[@]}" -eq 0 ]; then
             echo "No updater artifacts found in artifacts/" >&2
+            exit 1
+          fi
+          # Installing is a separate trust decision from updating: the updater
+          # key never sees a first install, so the .dmg, .deb, .rpm, Store .exe
+          # and the checksum files need their own detached signatures. Every
+          # artifact is signed rather than a list of extensions, so a bundle
+          # added by a future build leg cannot ship unsigned.
+          mapfile -t assets < <(find artifacts -maxdepth 1 -type f ! -name '*.sig' | sort)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "No artifacts found in artifacts/" >&2
             exit 1
           fi
           # `tauri build` warns when the signing key does not match the pubkey
@@ -263,17 +275,19 @@ jobs:
             printf '%s' "$1" | base64 -d | sed -n '2p' | base64 -d | od -An -tx1 -j2 -N8 | tr -d ' \n'
           }
           expected="$(key_id "$pubkey")"
-          for bundle in "${bundles[@]}"; do
+          for asset in "${assets[@]}"; do
             # The signature is bound to the version in latest.json, exactly as
-            # `tauri build` would have bound it while bundling.
+            # `tauri build` would have bound it while bundling. Installer
+            # signatures carry the same version in their trusted comment, so a
+            # download can be matched to its release as well.
             node node_modules/@tauri-apps/cli/tauri.js signer sign \
-              --app-version "$version" "$bundle"
-            if [ "$(key_id "$(cat "$bundle.sig")")" != "$expected" ]; then
-              echo "The signing key does not match plugins.updater.pubkey; ${TAG_NAME} would ship an unverifiable update" >&2
+              --app-version "$version" "$asset"
+            if [ "$(key_id "$(cat "$asset.sig")")" != "$expected" ]; then
+              echo "The signing key does not match plugins.updater.pubkey; ${TAG_NAME} would ship an unverifiable download" >&2
               exit 1
             fi
           done
-          # The draft release gets the exact bundles that were built, the real
+          # The draft release gets the exact assets that were built, the real
           # `.sig` files written next to them, and the per-target checksums.
           gh release upload "${TAG_NAME}" --clobber artifacts/*
 

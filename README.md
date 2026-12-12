@@ -28,10 +28,25 @@ Download the installer for your platform from the [releases page](https://github
 | macOS (Intel) | `.dmg` |
 | Windows | `.msi` or `.exe` |
 | Windows (ARM) | `.msi` or `.exe` |
-| Linux | `.AppImage` or `.deb` |
-| Linux (ARM) | `.AppImage` or `.deb` |
+| Linux | `.AppImage`, `.deb`, or `.rpm` |
+| Linux (ARM) | `.AppImage`, `.deb`, or `.rpm` |
 
 [Releases page](https://github.com/Nikcio-labs/sandy/releases)
+
+### Verifying a download
+
+Every installer and `SHA256SUMS-<target>` file on the release page has a detached [minisign](https://jedisct1.github.io/minisign/) signature next to it (`<file>.sig`), made with the same release key Sandy's updater trusts. Install `minisign` (`brew install minisign` or `sudo apt install minisign`), download the installer and its `.sig` file into the same folder, and verify it:
+
+```bash
+installer="Sandy_<version>_aarch64.dmg"   # the installer you downloaded
+base64 -d "$installer.sig" | minisign -Vm "$installer" -x /dev/stdin -P RWQoqjynX9kF452YGlwibveAn+IeZmw9TZdd8Lfm3qVnD8jNZDz58D9V
+```
+
+`Signature and comment signature verified` means the file is exactly the one this project's release key signed; do not install it if verification fails. The same key is embedded in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`), so a verified installer and the automatic updates it installs come from the same publisher. On Windows, run the same command from Git Bash or WSL with minisign's Windows build.
+
+Each release also ships `SHA256SUMS-<target>` files with their own `.sig`. Verifying that signature and then running `sha256sum -c SHA256SUMS-<target>` checks every installer for a platform at once.
+
+Sandy is not notarized by Apple, and its Windows installers have no Authenticode signature, so Gatekeeper or SmartScreen may still warn on first launch. The minisign signature is the publisher check that works on every platform.
 
 ## Building from source
 
