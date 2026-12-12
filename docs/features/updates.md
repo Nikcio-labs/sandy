@@ -23,7 +23,7 @@ Leaving the Updates card does not cancel an in-flight download, but the progress
 
 ## Release notes
 
-**See changes** renders the release notes as markdown. The notes are metadata from the update manifest and are not covered by the installer signature, so the rendered HTML is sanitized before display: scripts, event-handler attributes, and unsafe link schemes are removed. Links in the notes open in the system browser rather than navigating the app away. If the notes are empty, the button is not shown.
+**See changes** renders the release notes as markdown. The notes are metadata from the update manifest and are not covered by the installer signature, so the rendered HTML is sanitized before display: scripts, event-handler attributes, and unsafe link schemes are removed. Absolute `https` links in the notes open in the system browser rather than navigating the app away; `http` and other schemes are ignored. If the notes are empty, the button is not shown.
 
 ## Dependencies
 
