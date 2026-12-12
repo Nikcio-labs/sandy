@@ -19,7 +19,7 @@ The launch dialog starts with the template's name and workspace. The user can ch
 
 If the entered name already exists, the dialog says it will **Resume** that sandbox and locks the workspace choices. Resuming keeps the existing sandbox's agent, kits, and workspace; the template is not applied again and no environment is recreated.
 
-For a new name, launch runs in the background, reports its phases (preparing, authorizing kit sources, creating, starting, ready), and streams `sbx env create` console lines into the dialog. The dialog stays open while a launch is running; closing and cancelling are disabled until it settles.
+For a new name, launch runs in the background, reports its phases (preparing, authorizing kit sources, creating, starting, ready), and streams `sbx env create` console lines into the dialog. The dialog stays open while a launch is running; closing and cancelling are disabled while it is progressing. If the CLI stops reporting progress for two minutes, the dialog treats the launch as stuck, shows a retryable error, and unlocks its controls; the command keeps running in the background, so check the sandbox list before launching the same name again.
 
 - On success the dialog closes and the dashboard selects the sandbox once the CLI reports it.
 - Each new launch uses a separate YAML snapshot. Name and workspace overrides preserve other settings, including extra keys on a workspace object. The saved template stays intact.
@@ -33,7 +33,7 @@ For a new name, launch runs in the background, reports its phases (preparing, au
 - **Edit** opens the Create wizard in edit mode. Saving rewrites the template's existing file in place and keeps its location; the list reloads when the wizard reports a save.
 - **Delete** asks for confirmation, then permanently removes the saved template file and its library record. Existing sandboxes created from it keep working because they already have their own environment data.
 - A template file that is already missing can still be cleaned out of the library.
-- Delete failures keep the dialog open with a retry. Closing the delete dialog returns focus to a sensible control, including when the trigger button disappeared with the detail pane.
+- Delete failures keep the dialog open with a retry. A delete that has not finished after 30 seconds is treated as a retryable failure and unlocks the dialog. Closing the delete dialog returns focus to a sensible control, including when the trigger button disappeared with the detail pane.
 
 ## Dependencies
 

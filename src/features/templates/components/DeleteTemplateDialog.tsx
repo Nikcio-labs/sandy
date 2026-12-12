@@ -4,6 +4,11 @@ import { deleteTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import {
+  ACTION_TIMEOUT_MS,
+  actionErrorMessage,
+  withActionTimeout,
+} from "../../../common/lib/actionTimeout";
 
 /** Asks for confirmation, then deletes the saved template file and record. */
 export function DeleteTemplateDialog({
@@ -40,13 +45,17 @@ export function DeleteTemplateDialog({
     setBusy(true);
     setDeleteError(null);
     try {
-      await deleteTemplate(template.id);
+      await withActionTimeout(
+        ACTION_TIMEOUT_MS,
+        `Deleting ${template.name} did not finish. Try again.`,
+        () => deleteTemplate(template.id),
+      );
       if (!mounted.current) return;
       onDeleted();
       dialog.current?.close();
     } catch (failure) {
       if (mounted.current) {
-        setDeleteError(String(failure));
+        setDeleteError(actionErrorMessage(failure));
         actionLock.current = false;
         setBusy(false);
       }
