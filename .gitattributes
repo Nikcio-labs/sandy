@@ -1,4 +1,11 @@
-* text=auto
+# Check out and commit every text file with LF so Windows and Unix checkouts
+# stay identical. text=auto keeps Git's binary detection; eol=lf applies to the
+# files Git treats as text.
+* text=auto eol=lf
 
-# Shell scripts must stay LF
-*.sh text eol=lf
+# cmd.exe mis-parses LF-only batch files (labels and goto in particular), and
+# PowerShell tooling on Windows expects CRLF, so Windows scripts keep it in the
+# working tree while still being stored with LF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
