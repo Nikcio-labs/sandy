@@ -31,6 +31,7 @@ For a new name, launch runs in the background, reports its phases (preparing, au
 ## Editing and deleting
 
 - **Edit** opens the Create wizard in edit mode. Saving rewrites the template's existing file in place and keeps its location; the list reloads when the wizard reports a save.
+- Editing refuses a template file that has been replaced by a symlink: Sandy never follows the link, so both the link and the file it points at are left untouched. The error asks the user to save a new template instead. A symlinked template directory that resolves inside the selected workspace is rejected by the same outside-the-workspace rule as a direct path.
 - **Delete** asks for confirmation, then permanently removes the saved template file and its library record. Existing sandboxes created from it keep working because they already have their own environment data.
 - A template file that is already missing can still be cleaned out of the library.
 - Delete failures keep the dialog open with a retry. Closing the delete dialog returns focus to a sensible control, including when the trigger button disappeared with the detail pane.
@@ -46,4 +47,4 @@ For a new name, launch runs in the background, reports its phases (preparing, au
 
 - The accessibility suite scans the template list, detail pane, launch dialog, and delete dialog.
 - Fixture tests should cover: an empty library, no search matches, unreadable-file warnings, warnings-check failure, copy success/failure, launch with a new name, resume of an existing name with locked workspace controls, launch failure with retry, and deletion success/failure.
-- Backend tests cover in-place updates, managed and custom paths, refusing overwrites, deletion cleanup, stale records, mountless launches, source authorization, and the resume-without-recreate path. Run `cargo test --all-targets` from `src-tauri`.
+- Backend tests cover in-place updates, managed and custom paths, refusing overwrites and symlinked template files, deletion cleanup, stale records, mountless launches, source authorization, and the resume-without-recreate path. Run `cargo test --all-targets` from `src-tauri`.
