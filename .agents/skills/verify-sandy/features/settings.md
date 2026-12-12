@@ -14,7 +14,7 @@ Settings is the app's configuration area: kit providers, stored secrets, the gen
 
 ## How to get to it (user POV)
 
-- Choose **Settings** in the rail.
+- Choose **Settings** in the rail, or click the marked version label when an update is available.
 - Settings home → **Kit providers**, **Secrets**, **Sandbox settings**, or **Advanced**.
 - The Updates card is on the same home screen; see [Updates](./updates.md).
 
