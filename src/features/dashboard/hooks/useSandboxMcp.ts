@@ -101,14 +101,16 @@ export function useSandboxMcp({
   }, [running, refresh]);
 
   useEffect(() => {
-    if (!installed || !running) return;
-    const timer = setInterval(() => void refresh(), POLL_INTERVAL_MS);
+    if (!installed) return;
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
-    };
+    return () => window.removeEventListener("focus", onFocus);
+  }, [installed, refresh]);
+
+  useEffect(() => {
+    if (!installed || !running) return;
+    const timer = setInterval(() => void refresh(), POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
   }, [installed, refresh, running]);
 
   const snapshot = stored?.sandbox === sandbox ? stored.value : null;
