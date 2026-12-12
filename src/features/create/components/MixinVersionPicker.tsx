@@ -7,10 +7,19 @@ import { isCompatibleMixin, sameMixin } from "../kit";
 
 type TagState = { values: string[]; loading: boolean; loaded: boolean };
 
-/** Older templates only carry a source, so fall back to its commit. */
-export function mixinVersionLabel(kit: KitOption): string {
+/**
+ * Older templates only carry a source, so fall back to its commit. Discovery
+ * can still label the exact pinned commit when the configured release points
+ * at the same source.
+ */
+export function mixinVersionLabel(kit: KitOption, known: readonly KitOption[] = []): string {
+  const discovered = known.find(
+    (candidate) => candidate.source === kit.source && candidate.reference,
+  )?.reference;
+  const reference = kit.reference || discovered;
+  if (reference) return reference;
   const commit = /#ref=([0-9a-f]{7,40})/i.exec(kit.source)?.[1];
-  return kit.reference || (commit ? `commit ${commit.slice(0, 7)}` : kit.source);
+  return commit ? `commit ${commit.slice(0, 7)}` : kit.source;
 }
 
 export function MixinVersionPicker({
