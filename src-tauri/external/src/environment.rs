@@ -71,17 +71,30 @@ pub struct LifecycleCommand {
     pub timeout: Option<String>,
 }
 
+/// The lifecycle variable reference that the host shell expands. Commands run
+/// in the platform shell, so Windows uses cmd-style `%NAME%` and Unix uses
+/// `$NAME`.
+pub fn mcp_sandbox_name_token() -> &'static str {
+    if cfg!(windows) {
+        "%SBX_SANDBOX_NAME%"
+    } else {
+        "$SBX_SANDBOX_NAME"
+    }
+}
+
 /// The hooks that attach registered servers to a newly created sandbox. The
-/// sandbox name is written literally because the CLI does not expand
-/// `$SBX_SANDBOX_NAME` in lifecycle commands on every supported release;
-/// [`rewrite_yaml`] updates it when a launch overrides the name.
-pub fn mcp_lifecycle(servers: &[String], sandbox: &str) -> Option<Lifecycle> {
+/// platform's lifecycle token keeps a template portable across launch names;
+/// [`rewrite_yaml`] normalizes older generated hooks to this host's syntax.
+pub fn mcp_lifecycle(servers: &[String]) -> Option<Lifecycle> {
     (!servers.is_empty()).then(|| Lifecycle {
         post_create: servers
             .iter()
             .map(|server| LifecycleCommand {
                 name: "Load MCP server tools".to_string(),
-                command: format!("sbx mcp load \"{server}\" --sandbox \"{sandbox}\""),
+                command: format!(
+                    "sbx mcp load \"{server}\" --sandbox \"{}\"",
+                    mcp_sandbox_name_token()
+                ),
                 timeout: Some("3m".to_string()),
             })
             .collect(),
@@ -107,14 +120,15 @@ pub fn rewrite_yaml(content: &str, name: &str, workspace: Option<&str>) -> Resul
     } else {
         fields.remove("workspace");
     }
-    rewrite_mcp_hooks(&mut document, name);
+    rewrite_mcp_hooks(&mut document);
     serde_yaml_ng::to_string(&document).map_err(|e| e.to_string())
 }
 
-/// A launch may rename the sandbox, so the generated post-create commands must
-/// follow the same name. Other lifecycle commands are left byte-for-byte.
-fn rewrite_mcp_hooks(document: &mut serde_yaml_ng::Value, sandbox: &str) {
+/// Normalize the generated post-create commands to this host's lifecycle token.
+/// Other lifecycle commands are left byte-for-byte.
+fn rewrite_mcp_hooks(document: &mut serde_yaml_ng::Value) {
     use serde_yaml_ng::Value;
+    let token = mcp_sandbox_name_token();
     let Some(fields) = document.as_mapping_mut() else {
         return;
     };
@@ -139,7 +153,7 @@ fn rewrite_mcp_hooks(document: &mut serde_yaml_ng::Value, sandbox: &str) {
         }
         if let Some(index) = text.rfind("\" --sandbox \"") {
             let prefix = text[..index].to_string();
-            *text = format!("{prefix}\" --sandbox \"{sandbox}\"");
+            *text = format!("{prefix}\" --sandbox \"{token}\"");
         }
     }
 }
@@ -242,19 +256,19 @@ mod tests {
             agent: "claude".into(),
             workspace: None,
             kits: Vec::new(),
-            lifecycle: mcp_lifecycle(&servers, "demo"),
+            lifecycle: mcp_lifecycle(&servers),
         };
         let yaml = environment.to_yaml().expect("encode");
         assert!(yaml.contains("postCreate"));
-        assert!(yaml.contains("--sandbox \"demo\""));
+        assert!(yaml.contains(&format!("--sandbox \"{}\"", mcp_sandbox_name_token())));
         let parsed = Environment::from_yaml(&yaml).expect("decode");
         assert_eq!(parsed.mcp_servers(), servers);
-        assert!(mcp_lifecycle(&[], "demo").is_none());
+        assert!(mcp_lifecycle(&[]).is_none());
     }
 
     #[test]
     #[allow(clippy::expect_used)]
-    fn renamed_launch_updates_only_generated_mcp_hooks() {
+    fn launch_normalizes_only_generated_mcp_hooks_to_the_platform_token() {
         let environment = Environment {
             schema_version: "1".into(),
             name: "old".into(),
@@ -283,7 +297,10 @@ mod tests {
         let commands = &parsed.lifecycle.as_ref().expect("lifecycle").post_create;
         assert_eq!(
             commands[0].command,
-            "sbx mcp load \"notion\" --sandbox \"new\""
+            format!(
+                "sbx mcp load \"notion\" --sandbox \"{}\"",
+                mcp_sandbox_name_token()
+            )
         );
         assert_eq!(
             commands[1].command,

@@ -522,6 +522,6 @@ fn build_environment(
         agent: escape(&request.agent.name),
         workspace,
         kits,
-        lifecycle: mcp_lifecycle(&request.mcp_servers, &request.name),
+        lifecycle: mcp_lifecycle(&request.mcp_servers),
     })
 }

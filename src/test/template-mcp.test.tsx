@@ -175,6 +175,7 @@ describe("template MCP servers", () => {
     );
     expect(preview?.textContent).toContain("lifecycle:");
     expect(preview?.textContent).toContain("postCreate:");
+    expect(preview?.textContent).toMatch(/(\$SBX_SANDBOX_NAME|%SBX_SANDBOX_NAME%)/);
     expect(preview?.textContent?.match(/Load MCP server tools/g) ?? []).toHaveLength(2);
     expect(preview?.textContent).toContain("notion");
     expect(preview?.textContent).toContain("linear");

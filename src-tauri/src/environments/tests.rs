@@ -545,7 +545,10 @@ fn mcp_servers_round_trip_through_the_post_create_hook() {
     assert!(
         commands
             .iter()
-            .all(|command| command.command.contains("--sandbox \"second\""))
+            .all(|command| command.command.contains(&format!(
+                "--sandbox \"{}\"",
+                sandy_external::environment::mcp_sandbox_name_token()
+            )))
     );
     assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), saved.content);
 }

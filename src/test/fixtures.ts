@@ -310,11 +310,15 @@ export function templateYaml({
     }
   }
   if (mcpServers.length) {
+    const token =
+      typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)
+        ? "%SBX_SANDBOX_NAME%"
+        : "$SBX_SANDBOX_NAME";
     lines.push("lifecycle:", "  postCreate:");
     for (const server of mcpServers) {
       lines.push(
         "    - name: Load MCP server tools",
-        `      command: ${quote(`sbx mcp load "${server}" --sandbox "${name}"`)}`,
+        `      command: ${quote(`sbx mcp load "${server}" --sandbox "${token}"`)}`,
         "      timeout: 3m",
       );
     }
