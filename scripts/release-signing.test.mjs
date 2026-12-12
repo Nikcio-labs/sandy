@@ -1,0 +1,84 @@
+import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+// The release workflow cannot be executed by the test suite, so these checks
+// guard the property that no build-time code can read the updater key: the
+// secret may only appear in the isolated signing job, and that job must not run
+// the project's build, test or dependency lifecycle scripts.
+const source = readFileSync(new URL("../.github/workflows/release-build.yml", import.meta.url), "utf8");
+
+/**
+ * Split the workflow's top-level jobs into their raw source lines.
+ * @param {string} text
+ * @returns {Map<string, string[]>}
+ */
+function jobs(text) {
+  const lines = text.split("\n");
+  const start = lines.indexOf("jobs:");
+  assert.notEqual(start, -1, "release-build.yml must declare jobs");
+  /** @type {Map<string, string[]>} */
+  const result = new Map();
+  /** @type {string | undefined} */
+  let current;
+  for (const line of lines.slice(start + 1)) {
+    const header = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (header) {
+      current = header[1];
+      result.set(current, []);
+    } else if (current) {
+      result.get(current)?.push(line);
+    }
+  }
+  return result;
+}
+
+const byJob = jobs(source);
+
+/**
+ * @param {string} name
+ * @returns {string}
+ */
+function body(name) {
+  const lines = byJob.get(name);
+  assert.ok(lines, `missing job ${name}`);
+  // Comment lines above the next job are indented like the current one, and
+  // comments should not satisfy a check about what a job actually runs.
+  return lines.filter((line) => !line.trimStart().startsWith("#")).join("\n");
+}
+
+await test("the real updater key only appears in the signing job", () => {
+  for (const name of byJob.keys()) {
+    const references = body(name).match(/secrets\.UPDATER_SIGNING_KEY(?:_PASSWORD)?/g) ?? [];
+    if (name === "sign") {
+      assert.ok(references.length >= 2, "the signing job must read the key and its password");
+    } else {
+      assert.equal(references.length, 0, `job ${name} must not read the updater signing key`);
+    }
+  }
+});
+
+await test("build jobs sign with a throwaway key generated on the runner", () => {
+  const build = body("sandy");
+  assert.match(build, /signer generate --ci --write-keys src-tauri\/\.ephemeral-updater\.key/);
+  assert.match(build, /TAURI_SIGNING_PRIVATE_KEY: \.ephemeral-updater\.key/);
+  assert.doesNotMatch(build, /UPDATER_SIGNING_KEY/);
+});
+
+await test("the signing job executes no project build", () => {
+  const sign = body("sign");
+  assert.match(sign, /pnpm install --frozen-lockfile --ignore-scripts/);
+  assert.match(sign, /signer sign/);
+  assert.match(sign, /--app-version/);
+  // The build used to warn when the key did not match the app's pubkey; the
+  // signing job must keep that guarantee instead of publishing bad signatures.
+  assert.match(sign, /plugins\.updater\.pubkey/);
+  assert.doesNotMatch(sign, /tauri build/);
+  assert.doesNotMatch(sign, /cargo (?:build|run|test)/);
+  assert.doesNotMatch(sign, /pnpm (?:build|dev|test)/);
+});
+
+await test("the manifest waits until the signing job has uploaded signatures", () => {
+  assert.match(body("sign"), /gh release upload "\$\{TAG_NAME\}" --clobber "\$dir"\/\*\.sig/);
+  assert.match(body("manifest"), /needs: \[sandy, sign\]/);
+});
