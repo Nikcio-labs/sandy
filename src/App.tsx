@@ -22,9 +22,17 @@ export default function App() {
   // should select and inspect once its list load reports it.
   const [pendingSelection, setPendingSelection] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Opening Settings normally preserves its nested pane. The rail's update
+  // shortcut must always land on the Updates card, so it requests the home view.
+  const [settingsHomeRequest, setSettingsHomeRequest] = useState(0);
   const { status, statusError, loading, checkSetup } = useSetup({
     onNeedsSettings: () => setView("settings"),
   });
+
+  const showUpdates = () => {
+    setSettingsHomeRequest((request) => request + 1);
+    setView("settings");
+  };
 
   const showLaunchedSandbox = (sandbox: string) => {
     setPendingSelection(sandbox);
@@ -43,7 +51,13 @@ export default function App() {
           view={createDialog ? (createDialog.templateId ? "edit-template" : "create") : view}
         />
         <div className="app">
-          <Rail view={view} busy={busy} count={count} onNavigate={setView} />
+          <Rail
+            view={view}
+            busy={busy}
+            count={count}
+            onNavigate={setView}
+            onShowUpdates={showUpdates}
+          />
           <main className="main" id="main-content">
             {view === "sandboxes" && (
               <SandboxesPage
@@ -69,6 +83,7 @@ export default function App() {
                 statusError={statusError}
                 busy={busy}
                 active={view === "settings"}
+                homeRequest={settingsHomeRequest}
                 onCheckSetup={checkSetup}
               />
             </div>

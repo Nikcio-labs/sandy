@@ -12,6 +12,10 @@ use serde::de::DeserializeOwned;
 const MAX_BODY: u64 = 12 * 1024 * 1024;
 const CACHE_TTL: Duration = Duration::from_secs(300);
 const CACHE_ENTRIES: usize = 1024;
+/// A single repository can advertise hundreds of unique descriptor URLs, so the
+/// entry cap alone would let one discovery pin gigabytes of raw text for the
+/// whole TTL.
+pub(super) const CACHE_BYTES: usize = 64 * 1024 * 1024;
 
 type CacheMap = HashMap<String, (Instant, String)>;
 type Cache = Arc<Mutex<CacheMap>>;
@@ -63,14 +67,19 @@ impl Http {
         }
         let body = result?;
         let mut entries = self.cache.lock().map_err(|e| e.to_string())?;
-        if entries.len() > CACHE_ENTRIES {
-            entries.retain(|_, (at, _)| at.elapsed() < CACHE_TTL);
-        }
-        if entries.len() > CACHE_ENTRIES {
-            entries.clear();
-        }
         entries.insert(url.into(), (Instant::now(), body.clone()));
+        enforce_limits(&mut entries);
         Ok(body)
+    }
+
+    /// Retained body bytes, so tests can assert the cache budget instead of
+    /// measuring process memory.
+    #[cfg(test)]
+    pub(crate) fn retained_bytes(&self) -> usize {
+        self.cache
+            .lock()
+            .map(|entries| entries.values().map(|(_, body)| body.len()).sum())
+            .unwrap_or(0)
     }
 
     fn request_uncached(&self, url: &str) -> Result<String, String> {
@@ -97,6 +106,26 @@ impl Http {
             return Err(format!("Metadata from {url} exceeds 12 MiB"));
         }
         Ok(body)
+    }
+}
+
+/// Expired entries are dead weight, so drop them first; then evict the oldest
+/// responses until both the entry and byte caps hold. The newest response is
+/// kept unless it alone exceeds the byte budget.
+fn enforce_limits(entries: &mut CacheMap) {
+    entries.retain(|_, (at, _)| at.elapsed() < CACHE_TTL);
+    let mut bytes: usize = entries.values().map(|(_, body)| body.len()).sum();
+    while entries.len() > CACHE_ENTRIES || bytes > CACHE_BYTES {
+        let Some(oldest) = entries
+            .iter()
+            .min_by_key(|(_, (at, _))| *at)
+            .map(|(url, _)| url.clone())
+        else {
+            break;
+        };
+        if let Some((_, body)) = entries.remove(&oldest) {
+            bytes -= body.len();
+        }
     }
 }
 

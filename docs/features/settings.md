@@ -2,7 +2,7 @@
 
 Settings is the app's configuration and diagnostics area. It holds the update card and four panes: Kit providers, Secrets, Sandbox settings, and Advanced. First-run setup is handled by its own window, not here.
 
-The pane list is a home screen; opening a pane replaces the list with a back-navigated detail view. Navigating away from Settings closes the open pane so its layout cannot remain behind another page. Each pane loads its own data and shows its own error and retry; a failure in one does not disable the others.
+The pane list is a home screen; opening a pane replaces the list with a back-navigated detail view. Navigating away from Settings closes the open pane so its layout cannot remain behind another page. The rail's update shortcut also returns to the home screen, so the Updates card is visible. Each pane loads its own data and shows its own error and retry; a failure in one does not disable the others.
 
 The Settings home also surfaces setup-check problems:
 
@@ -17,7 +17,7 @@ Kit providers define where Create and Settings find agents, workloads, and mixin
 
 - Each provider has a display name, an enabled switch, and a repository written as `owner/repository` or a GitHub URL. A saved provider must have a name and a valid repository; all entries, enabled or not, are validated before saving.
 - When no configuration exists, a default GitHub provider is used. Old Docker Hub entries are no longer supported and are dropped when an old configuration is read.
-- The version list reuses a disk cache for the same provider configuration. **Refresh versions** bypasses that cache; the GitHub client can reuse successful HTTP responses for five minutes. A valid enabled provider with no reference loads tags automatically. Switching repositories while a request is pending must not apply the old repository's tags to the new one.
+- The version list reuses a disk cache for the same provider configuration. **Refresh versions** bypasses that cache; the GitHub client can reuse successful HTTP responses for five minutes, retaining at most 64 MiB in memory. Reaching that budget drops the oldest responses so a large provider repository cannot pin unbounded memory; dropped responses are fetched again if needed. A valid enabled provider with no reference loads tags automatically. Switching repositories while a request is pending must not apply the old repository's tags to the new one.
 - An empty reference resolves to the first tag GitHub returns, falling back to the default branch if that tag has no commit or there are no tags. **Enter reference manually** accepts a branch, tag or commit even if loading tags failed.
 - An enabled provider with an incomplete repository is called out before saving; saving and discovery reject any invalid entry.
 - Enabling a GitHub repository authorizes Sandy to add a repository-scoped entry to `sbx kit.allowedSources` when a template using that kit is launched. Existing policy entries are preserved. Managed or administrator-locked policy is reported rather than overridden.
@@ -37,7 +37,8 @@ Secrets are credentials stored by the `sbx` CLI. Sandy shows every secret the in
 - Secrets the CLI marks as shadowed are labelled: another stored credential takes precedence for that service at runtime.
 - When the CLI reports environment variables that look like credentials, the pane explains how many there are and suggests `sbx secret import`.
 - Custom secrets are displayed as reported by the CLI (targets, placeholder, sandbox environment variable, scope) but are not editable here; the CLI owns that schema.
-- Empty list, filtered-empty, loading, and failure states each have explicit copy. A failed refresh or mutation shows a banner; the list can be reloaded.
+- A report whose top level is not a JSON object is a failure, not an empty list: Sandy never presents "no secrets" for a payload it could not recognize. Missing or wrongly typed fields inside a valid report still degrade to empty lists.
+- Empty list, filtered-empty, loading, and failure states each have explicit copy. A failed refresh or mutation shows a banner; the list can be reloaded. A secret change that does not finish within 30 seconds is reported as a retryable failure and unlocks its dialog.
 
 ## Sandbox settings
 
@@ -47,6 +48,7 @@ This pane is a generic editor over every setting the installed `sbx` CLI reports
 - **Reset** removes a user override and lets the setting evaluate from its environment variable or default again. It is only enabled when the setting's source is an override.
 - The editor respects the reported type: strings and numbers use a text/number input, enumerated options use a select, and JSON uses a textarea that must contain a JSON object or array. Invalid numbers or JSON are rejected with a clear message.
 - A setting the CLI could not read (for example an administrator-managed key) shows the CLI's error instead of a control. Its value is unknown, not false or empty.
+- A record the CLI returns without a usable key is skipped, with the skip written to the diagnostic log, so the remaining settings still load. If the CLI returns settings but none of them can be read — a sign its JSON schema changed — the pane reports an error instead of showing an empty list.
 - Badges show the type, source, environment variable, and whether a daemon restart is required. Environment variables take precedence over user overrides.
 - Search filters by key and description. A change applies one setting at a time, reads the whole list again on success, and leaves the draft in place on failure so it can be corrected.
 
@@ -72,4 +74,4 @@ Advanced shows Sandy's diagnostic log: every CLI call, discovery HTTP request, c
 
 - The accessibility suite scans the Settings root, kit-provider pane, sandbox-settings pane, and Advanced pane with fixtures.
 - Fixture tests should cover: provider validation and save failure, cached vs refreshed versions, manual reference entry, secrets grouping and write-only dialogs, invalid scope/name, a managed setting with an error, boolean apply and reset, invalid JSON/number input, log filtering and the render limit, and copy/open/clear failures.
-- Rust tests cover tolerant CLI parsing, setting value redaction, secret output withholding, secret scope/name validation, and source-policy merging and managed-policy rejection. Run `cargo test --all-targets` from `src-tauri`.
+- Rust tests cover tolerant CLI parsing (including skipping settings records without a key and failing when no record maps), setting value redaction, secret output withholding, secret scope/name validation, and source-policy merging and managed-policy rejection. Run `cargo test --all-targets` from `src-tauri`.

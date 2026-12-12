@@ -24,4 +24,8 @@ Start with the [guide for the feature](README.md#feature-guides) you are changin
 
 Use the provider's field names, optionality and nesting in its wire types. Convert at the edge to an independently owned application model. An absent value must remain distinguishable from a negative verdict. For example, an unavailable authentication check is not a sign-out. Test real payload shapes, optional fields and failure cases at that boundary. UI fixtures should describe Sandy's contract, not GitHub or CLI responses.
 
+## Command capabilities
+
+Tauri enforces the ACL on custom commands only when the app declares an ACL manifest. `src-tauri/build.rs` declares every command registered in `src-tauri/src/commands/mod.rs`, so tauri-build generates an `allow-<command>`/`deny-<command>` permission for each. The capability files in `src-tauri/capabilities/` grant those permissions per window: `main` gets all of them, `setup` gets only the setup and window-handoff commands its window needs, and `splash` gets none. A new command needs its name in both `commands::handlers()` and the `COMMANDS` list in `build.rs`, plus an `allow-*` grant in every window that invokes it; otherwise the runtime rejects the call. Plugin permissions are separate and keep their existing scopes.
+
 Cargo builds the external crate independently of Sandy. Clippy blocks direct process creation in the application. `pnpm lint` applies type-aware Oxlint rules, checks cycles and import boundaries (including re-exports and dynamic imports), and checks each feature for a public API and linked guide. Both workspaces run in CI.

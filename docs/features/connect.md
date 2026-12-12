@@ -8,7 +8,7 @@ It is opened from the dashboard — the row's **Open** button or **Open sandbox*
 
 - The default method opens the computer's terminal with an interactive Bash session in the sandbox. This uses the `sbx` CLI directly, so it does not require SSH setup.
 - Sandy launches the platform's terminal application (macOS Terminal, Windows Terminal or PowerShell, or a Linux terminal emulator) and reports a failure inline if no supported terminal can be opened. The sandbox stays untouched.
-- The button is disabled while the sandbox is not running or while a terminal is being opened. Closing the dialog is blocked during that operation.
+- The button is disabled while the sandbox is not running or while a terminal is being opened. Closing the dialog is blocked during that operation; if it does not finish within 30 seconds, the dialog reports a retryable error and unlocks.
 - Success is announced in the dialog; the new terminal is a separate window that stays open independently of Sandy.
 
 ## SSH with an editor
