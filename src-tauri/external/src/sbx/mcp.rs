@@ -37,8 +37,8 @@ fn failure(summary: &str, exit: i32, stderr: &str) -> String {
     )
 }
 
-/// Read the host's MCP registrations and the gateway that serves them.
-pub fn list() -> Result<wire::McpListReport, String> {
+/// Read the host's MCP registrations.
+pub fn list() -> Result<Vec<wire::McpServerEntry>, String> {
     let command = commands::mcp_list();
     let output = run(&command, "mcp ls --json")?;
     parse_list(&output)
@@ -46,11 +46,35 @@ pub fn list() -> Result<wire::McpListReport, String> {
 
 /// Parse `sbx mcp ls --json`. A wrong-shaped report is an explicit error: a
 /// silent empty list would make the UI claim that every registration vanished.
-pub fn parse_list(output: &str) -> Result<wire::McpListReport, String> {
-    serde_json::from_str(output).map_err(|_| {
-        "could not read sbx mcp ls --json output (the CLI may be too old — please upgrade sbx)"
-            .into()
-    })
+pub fn parse_list(output: &str) -> Result<Vec<wire::McpServerEntry>, String> {
+    const INVALID: &str =
+        "Unexpected sbx mcp ls --json output. Expected a list of named MCP servers.";
+    let payload: serde_json::Value = serde_json::from_str(output).map_err(|_| INVALID)?;
+    // The local CLI can emit rows directly (including [] before the first
+    // registration). Also accept reports with a separate gateway and servers.
+    let rows = match payload {
+        serde_json::Value::Array(rows) => rows,
+        serde_json::Value::Object(mut report) => match report.remove("servers") {
+            Some(serde_json::Value::Array(rows)) => rows,
+            Some(serde_json::Value::Null) => Vec::new(),
+            _ => return Err(INVALID.into()),
+        },
+        _ => return Err(INVALID.into()),
+    };
+    rows.into_iter()
+        .map(|row| {
+            // Serde also accepts positional arrays for structs; these are not CLI
+            // registrations and cannot be used for the duplicate-name check.
+            if !row.is_object() {
+                return Err(INVALID.into());
+            }
+            let entry: wire::McpServerEntry = serde_json::from_value(row).map_err(|_| INVALID)?;
+            if entry.name.trim().is_empty() {
+                return Err(INVALID.into());
+            }
+            Ok(entry)
+        })
+        .collect()
 }
 
 /// Register a remote endpoint or, with `local`, a registry/manifest URL that
@@ -112,28 +136,60 @@ pub fn unload(name: &str, sandbox: &str) -> Result<(), String> {
 mod tests {
     use super::{failure, parse_list};
     use crate::sbx::commands;
-    use crate::sbx::wire;
 
     #[test]
-    fn parsed_list_is_the_cli_report_not_an_array() {
-        let report: wire::McpListReport = parse_list(
+    fn accepts_gateway_report() {
+        let rows = parse_list(
             r#"{
                 "gateway": {"name": "gateways/local", "local": true},
                 "servers": [{"name": "notion", "transport": "remote", "status": "ready"}]
             }"#,
         )
         .expect("report fixture");
-        assert_eq!(report.servers.len(), 1);
-        assert_eq!(report.servers[0].name, "notion");
-        assert_eq!(report.servers[0].transport.as_deref(), Some("remote"));
-        assert_eq!(report.servers[0].status.as_deref(), Some("ready"));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "notion");
+        assert_eq!(rows[0].transport.as_deref(), Some("remote"));
+        assert_eq!(rows[0].status.as_deref(), Some("ready"));
     }
 
     #[test]
-    fn an_array_is_not_a_list_report() {
-        let error = parse_list("[]").expect_err("array should be rejected");
-        assert!(error.contains("could not read sbx mcp ls --json output"));
-        assert!(error.contains("upgrade sbx"));
+    fn empty_cli_array_allows_first_registration() {
+        assert!(parse_list("[]\n").unwrap().is_empty());
+        assert!(parse_list(r#"{"servers":null}"#).unwrap().is_empty());
+    }
+
+    #[test]
+    fn reads_remote_and_local_rows_without_depending_on_gateway_metadata() {
+        let rows = parse_list(
+            r#"[
+            {"name":"notion","transport":"http","status":"ready","gateway":"local"},
+            {"name":"tools","transport":"stdio","status":"ready","gateway":{"local":true}}
+        ]"#,
+        )
+        .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].name, "notion");
+        assert_eq!(rows[0].transport.as_deref(), Some("http"));
+        assert_eq!(rows[1].name, "tools");
+        assert_eq!(rows[1].transport.as_deref(), Some("stdio"));
+    }
+
+    #[test]
+    fn malformed_lists_cannot_masquerade_as_empty_or_echo_payloads() {
+        for invalid in [
+            "",
+            "null",
+            "{}",
+            "[null]",
+            r#"[["tools"]]"#,
+            r#"{"servers":false}"#,
+            r#"[{"name":"valid"},{"detail":"sensitive"}]"#,
+            r#"[{"name":" "}]"#,
+        ] {
+            let error = parse_list(invalid).unwrap_err();
+            assert!(!error.contains("sensitive"));
+            assert!(!error.contains("upgrade"));
+        }
     }
 
     #[test]

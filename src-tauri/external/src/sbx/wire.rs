@@ -5,7 +5,7 @@
 //! types belong to the application's `sbx` modules. Unknown fields are ignored
 //! so a CLI that adds a field does not break existing commands.
 
-use serde::{Deserialize, Deserializer};
+use serde::Deserialize;
 use serde_json::Value;
 
 /// One entry from `sbx ls --json`.
@@ -20,53 +20,8 @@ pub struct SandboxEntry {
     pub workspaces: Option<Vec<String>>,
 }
 
-/// `sbx mcp ls --json`.
-///
-/// The local CLI wraps registrations in a report with the gateway that serves
-/// them. `servers` is an array in the schema but the Go encoder can emit
-/// `null` for an empty slice, so both shapes mean "no registered servers".
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct McpListReport {
-    #[serde(default)]
-    pub gateway: Option<McpGateway>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub servers: Vec<McpServerEntry>,
-}
-
-fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-where
-    D: Deserializer<'de>,
-    T: Deserialize<'de> + Default,
-{
-    Option::<T>::deserialize(deserializer).map(Option::unwrap_or_default)
-}
-
-/// The gateway cell of `sbx mcp ls --json`. Which fields are populated depends
-/// on where the gateway runs; ids, names, and the human-readable status are
-/// not Sandy-owned values.
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct McpGateway {
-    #[serde(default)]
-    pub name: Option<String>,
-    #[serde(default)]
-    pub url: Option<String>,
-    #[serde(default)]
-    pub local: bool,
-    #[serde(default)]
-    pub operator: Option<String>,
-    #[serde(default)]
-    pub org: Option<String>,
-    #[serde(default)]
-    pub decision: Option<String>,
-    #[serde(default, rename = "signed_in_as")]
-    pub signed_in_as: Option<String>,
-}
-
-/// One registered MCP server in [`McpListReport::servers`].
-///
-/// `transport` and `status` are required by the CLI's own encoder but stay
-/// optional here so one renamed or malformed field does not hide the whole
-/// list; the application decides what an unknown value means.
+/// One `sbx mcp ls --json` row. Only consume fields used for display and
+/// selection; gateway metadata and diagnostics can vary by CLI version.
 #[derive(Debug, Clone, Deserialize)]
 pub struct McpServerEntry {
     pub name: String,
@@ -76,12 +31,6 @@ pub struct McpServerEntry {
     pub status: Option<String>,
     #[serde(default, rename = "type")]
     pub server_type: Option<String>,
-    #[serde(default)]
-    pub detail: Option<String>,
-    #[serde(default)]
-    pub next_step: Option<String>,
-    #[serde(default)]
-    pub gateway: Option<McpGateway>,
 }
 
 /// `sbx diagnose --format json`.
@@ -295,81 +244,11 @@ mod tests {
     }
 
     #[test]
-    fn mcp_list_matches_the_cli_report_shape() {
-        let report: McpListReport = parse(json!({
-            "gateway": {
-                "name": "gateways/local",
-                "url": "https://gateway.docker.com/local",
-                "local": true,
-                "operator": "user",
-                "org": "acme",
-                "decision": "allowed",
-                "signed_in_as": "alice"
-            },
-            "servers": [
-                {
-                    "name": "notion",
-                    "transport": "remote",
-                    "status": "ready",
-                    "type": "remote",
-                    "detail": "OAuth credential available",
-                    "next_step": "Load into a sandbox",
-                    "gateway": {
-                        "name": "gateways/local",
-                        "local": true,
-                        "signed_in_as": "alice"
-                    }
-                },
-                {"name": "filesystem", "transport": "stdio", "status": "needs auth"}
-            ]
-        }));
-        let gateway = report.gateway.expect("gateway present");
-        assert_eq!(gateway.name.as_deref(), Some("gateways/local"));
-        assert_eq!(
-            gateway.url.as_deref(),
-            Some("https://gateway.docker.com/local")
-        );
-        assert!(gateway.local);
-        assert_eq!(gateway.operator.as_deref(), Some("user"));
-        assert_eq!(gateway.org.as_deref(), Some("acme"));
-        assert_eq!(gateway.decision.as_deref(), Some("allowed"));
-        assert_eq!(gateway.signed_in_as.as_deref(), Some("alice"));
-
-        assert_eq!(report.servers.len(), 2);
-        let notion = &report.servers[0];
-        assert_eq!(notion.name, "notion");
-        assert_eq!(notion.transport.as_deref(), Some("remote"));
-        assert_eq!(notion.status.as_deref(), Some("ready"));
-        assert_eq!(notion.server_type.as_deref(), Some("remote"));
-        assert_eq!(notion.detail.as_deref(), Some("OAuth credential available"));
-        assert_eq!(notion.next_step.as_deref(), Some("Load into a sandbox"));
-        let row_gateway = notion.gateway.as_ref().expect("row gateway present");
-        assert_eq!(row_gateway.signed_in_as.as_deref(), Some("alice"));
-        assert_eq!(report.servers[1].status.as_deref(), Some("needs auth"));
-    }
-
-    #[test]
-    fn mcp_list_tolerates_null_servers_and_unknown_fields() {
-        let report: McpListReport = parse(json!({
-            "gateway": {"name": "gateways/local", "local": true},
-            "servers": null,
-            "future_field": {"ignored": true}
-        }));
-        assert!(report.servers.is_empty());
-        assert_eq!(
-            report.gateway.expect("gateway").name.as_deref(),
-            Some("gateways/local")
-        );
-
-        assert!(serde_json::from_value::<McpListReport>(json!({})).is_err());
-    }
-
-    #[test]
-    fn mcp_list_entry_requires_a_name() {
-        assert!(
-            serde_json::from_value::<McpListReport>(json!({"servers": [{"transport": "stdio"}]}))
-                .is_err()
-        );
+    fn mcp_entry_requires_a_name_but_allows_missing_status() {
+        let entry: McpServerEntry = parse(json!({"name":"tools","type":"stdio"}));
+        assert_eq!(entry.server_type.as_deref(), Some("stdio"));
+        assert_eq!(entry.status, None);
+        assert!(serde_json::from_value::<McpServerEntry>(json!({"transport":"stdio"})).is_err());
     }
 
     #[test]

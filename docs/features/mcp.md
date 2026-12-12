@@ -14,7 +14,7 @@ Local programs run with your host permissions **outside sandbox isolation**. The
 
 ## Manage access
 
-Search or refresh to see the CLI's registration list, transport and status. An unreadable list is an error, not an empty catalog. The page reloads after changes; refresh manually after external changes or a timeout, since the CLI operation may still finish.
+Search or refresh to see the CLI's registration list, transport and status. Sandy accepts `sbx mcp ls --json` rows directly or inside a `servers` field. An empty array (`[]`) means no registrations: the page shows **No MCP servers yet** and you can add the first server. Invalid output or a failed command shows an error instead. The page reloads after changes; refresh manually after external changes or a timeout, since the CLI operation may still finish.
 
 Select a registration and a running sandbox to load or unload tools for connected agents. The running list comes independently from `sbx ls`. Both actions work in dynamic and static modes and persist across restarts. Unloading does not revoke the registration or prevent dynamic rediscovery. Sandy does not select a startup mode or infer attachments from the host list; use `sbx inspect <sandbox>` to check the gateway.
 

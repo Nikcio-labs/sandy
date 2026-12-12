@@ -139,11 +139,10 @@ fn lock(root: &Path) -> Result<RegistrationLock, String> {
 
 pub(crate) fn list() -> Result<Vec<Server>, String> {
     Ok(gateway::list()?
-        .servers
         .into_iter()
         .map(|entry| Server {
             name: entry.name,
-            transport: entry.transport.unwrap_or_default(),
+            transport: entry.transport.or(entry.server_type).unwrap_or_default(),
             status: entry.status.unwrap_or_default(),
         })
         .collect())

@@ -125,6 +125,19 @@ printf '%s\n' "sbx mock: simulated failure for $4" >&2
 exit 1
 fi
 case "$1" in
+mcp)
+case "$*" in
+"mcp ls --json")
+    if [ -f "$SBX_TEST_ROOT/mcp-added" ]; then
+        printf '%s\n' '[{"name":"tools","type":"stdio","status":"ready","detail":"private"}]'
+    else
+        printf '%s\n' '[]'
+    fi
+    ;;
+"mcp add tools --command server") printf added > "$SBX_TEST_ROOT/mcp-added" ;;
+*) exit 1 ;;
+esac
+;;
 daemon)
 if [ "$2" = start ]; then
     [ "$SBX_MOCK_START_FAIL" = 1 ] && exit 1
@@ -421,6 +434,32 @@ fn cli_mock_failure_paths() {
     assert!(is_signed_in().is_err());
 
     crate::sbx::test_env::remove_var("SBX_MOCK_FAIL");
+}
+
+#[test]
+#[cfg(unix)]
+fn empty_mcp_array_allows_first_add_then_prevents_replacement() {
+    let _guard = env_lock();
+    let mock = MockCli::new();
+    let input = || {
+        serde_json::from_value(serde_json::json!({
+            "kind": "command", "name": "tools", "command": "server", "args": [], "env": [],
+            "dir": "", "url": "", "skipAuth": false, "clientId": ""
+        }))
+        .unwrap()
+    };
+    assert!(crate::mcp::list().unwrap().is_empty());
+    crate::mcp::add(&mock.root, input()).unwrap();
+    assert_eq!(
+        serde_json::to_value(crate::mcp::list().unwrap()).unwrap(),
+        serde_json::json!([{"name":"tools","transport":"stdio","status":"ready"}])
+    );
+    assert!(
+        crate::mcp::add(&mock.root, input())
+            .unwrap_err()
+            .contains("already registered")
+    );
+    assert_eq!(mock.commands().matches("mcp add").count(), 1);
 }
 
 /// Installation checks against the mock on PATH.
