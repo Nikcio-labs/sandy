@@ -16,12 +16,14 @@ async function doctor(page, scenario) {
     error: /Could not reach the sandbox daemon\./,
     setup: "Install the sbx CLI",
     login: "Sign in to Docker",
-    update: "Update available",
   };
   if (scenario === "ready") {
     for (const name of [expected.ready, "Start experiments"]) {
       await page.getByRole("button", { name, exact: true }).waitFor();
     }
+    assert.equal(await page.getByRole("button", { name: /update available/ }).count(), 0);
+  } else if (scenario === "update") {
+    await page.getByRole("button", { name: /update available.*Open Settings to update/ }).waitFor();
   } else {
     await page.getByText(expected[scenario], { exact: true }).waitFor();
   }

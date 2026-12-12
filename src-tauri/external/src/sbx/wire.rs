@@ -46,11 +46,13 @@ pub struct DaemonStatus {
 
 /// `sbx secret ls --json`.
 ///
-/// Parsing is deliberately permissive: older CLIs may omit arrays, and
-/// individual entries keep their fields optional so the application can
-/// report exactly which field is missing.
+/// The top level must be an object: a different shape means the payload is not
+/// the secret report, and treating it as an empty report would hide every
+/// configured secret. Inside a valid object parsing stays permissive because
+/// older CLIs may omit arrays, and individual entries keep their fields
+/// optional so the application can report exactly which field is missing.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(from = "Value")]
+#[serde(try_from = "Value")]
 pub struct SecretListReport {
     pub secrets: Vec<SecretEntry>,
     pub custom_secrets: Vec<CustomSecretEntry>,
@@ -58,10 +60,15 @@ pub struct SecretListReport {
     pub env_only_count: u64,
 }
 
-impl From<Value> for SecretListReport {
-    fn from(value: Value) -> Self {
+impl TryFrom<Value> for SecretListReport {
+    type Error = String;
+
+    fn try_from(value: Value) -> Result<Self, Self::Error> {
+        if !value.is_object() {
+            return Err("expected a JSON object".to_string());
+        }
         let array = |name: &str| value.get(name).and_then(Value::as_array);
-        Self {
+        Ok(Self {
             secrets: array("secrets")
                 .map(|entries| entries.iter().cloned().map(SecretEntry::from).collect())
                 .unwrap_or_default(),
@@ -80,7 +87,7 @@ impl From<Value> for SecretListReport {
                 .get("env_only_count")
                 .and_then(Value::as_u64)
                 .unwrap_or(0),
-        }
+        })
     }
 }
 
@@ -221,6 +228,20 @@ mod tests {
         assert_eq!(entry.name, "box");
         assert_eq!(entry.status, None);
         assert_eq!(entry.workspaces, None);
+    }
+
+    #[test]
+    fn secret_report_requires_a_json_object_at_the_top_level() {
+        for payload in ["[]", "null", "42", "\"oops\""] {
+            assert!(
+                serde_json::from_str::<SecretListReport>(payload).is_err(),
+                "{payload} should be rejected"
+            );
+        }
+
+        let report: SecretListReport = serde_json::from_str("{}").expect("object report");
+        assert!(report.secrets.is_empty());
+        assert_eq!(report.env_only_count, 0);
     }
 
     #[test]
