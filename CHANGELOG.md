@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.8.0](https://github.com/Nikcio-labs/sandy/compare/v0.7.2...v0.8.0) (2026-12-12)
+
+
+### Features
+
+* **create:** recommend the shell workload ([#150](https://github.com/Nikcio-labs/sandy/issues/150)) ([885137e](https://github.com/Nikcio-labs/sandy/commit/885137e9c5da4b867051f9a945386c8ada2f736d))
+* open updates from the rail version label ([#129](https://github.com/Nikcio-labs/sandy/issues/129)) ([d18832e](https://github.com/Nikcio-labs/sandy/commit/d18832ea44019700de1cb0d27850572484a89512))
+* **setup:** replace clipboard step with a one-time tip ([#130](https://github.com/Nikcio-labs/sandy/issues/130)) ([f66c271](https://github.com/Nikcio-labs/sandy/commit/f66c271288e73df98b8b2fd0cc4da045414d6870))
+* **templates:** simplify setup, version mixins independently and show launch output ([#147](https://github.com/Nikcio-labs/sandy/issues/147)) ([c594740](https://github.com/Nikcio-labs/sandy/commit/c594740d2234b9e6c70e6d4cd1eb0fb4f71ffb2d))
+
+
+### Bug Fixes
+
+* **catalog:** reject oversized and alias-heavy kit descriptors ([#146](https://github.com/Nikcio-labs/sandy/issues/146)) ([66da4ca](https://github.com/Nikcio-labs/sandy/commit/66da4cae952996a3383e47b6fe05a475518ffefc))
+* **create:** label legacy template tools with discovered release ([#151](https://github.com/Nikcio-labs/sandy/issues/151)) ([907e770](https://github.com/Nikcio-labs/sandy/commit/907e770d6642aaed263bc8c7e15938df095d6abc))
+* **dashboard:** keep kit volumes out of the removal promise ([#153](https://github.com/Nikcio-labs/sandy/issues/153)) ([ebba04d](https://github.com/Nikcio-labs/sandy/commit/ebba04dd892d5a4f4b06306d274eea88606e204d))
+* **dialogs:** unlock dialogs when a CLI call never settles ([#135](https://github.com/Nikcio-labs/sandy/issues/135)) ([69a524a](https://github.com/Nikcio-labs/sandy/commit/69a524a4e34fba146bab296f7053fe7001fc08d6))
+* **environments:** refuse symlinked template files on update ([#136](https://github.com/Nikcio-labs/sandy/issues/136)) ([fab5626](https://github.com/Nikcio-labs/sandy/commit/fab5626a9dc946cdb706bb60122786b7b05c84e5))
+* gate app commands behind the acl manifest ([#142](https://github.com/Nikcio-labs/sandy/issues/142)) ([8cfabdf](https://github.com/Nikcio-labs/sandy/commit/8cfabdfd73986339dd7ad8a9cd75a5cbca16a82a))
+* **github:** bound the response cache by bytes ([#131](https://github.com/Nikcio-labs/sandy/issues/131)) ([c671c7b](https://github.com/Nikcio-labs/sandy/commit/c671c7bbf34c90f67231facf10e95a0f7130f78e))
+* **release:** keep the updater key out of release build environments ([#144](https://github.com/Nikcio-labs/sandy/issues/144)) ([ff95690](https://github.com/Nikcio-labs/sandy/commit/ff9569028c53cb5ff069da0f3da8c041b6d478cc))
+* **secrets:** reject non-object secret list reports ([#132](https://github.com/Nikcio-labs/sandy/issues/132)) ([b63c029](https://github.com/Nikcio-labs/sandy/commit/b63c029c412ba69b840c846255cff9784bff33bf))
+* **settings:** skip key-less records instead of failing the list ([#138](https://github.com/Nikcio-labs/sandy/issues/138)) ([85fea32](https://github.com/Nikcio-labs/sandy/commit/85fea320fc43a35db18a7af3362de338bb3833d6))
+* **updates:** allow opening release-note links ([#141](https://github.com/Nikcio-labs/sandy/issues/141)) ([8062b42](https://github.com/Nikcio-labs/sandy/commit/8062b42f49463cc8690ab85d13df9c2645ae3b6a))
+* **updates:** bind the manifest version to the signed release ([#137](https://github.com/Nikcio-labs/sandy/issues/137)) ([9607bbf](https://github.com/Nikcio-labs/sandy/commit/9607bbfa96204109faf8a1d9b5583ea68fd6c268))
+* **updates:** keep changelog links from navigating the webview ([#139](https://github.com/Nikcio-labs/sandy/issues/139)) ([3803a49](https://github.com/Nikcio-labs/sandy/commit/3803a49df71eadf7b51b33b4cf88b6a4258562ad))
+* **updates:** paint download progress without an inline style ([#133](https://github.com/Nikcio-labs/sandy/issues/133)) ([98f3d47](https://github.com/Nikcio-labs/sandy/commit/98f3d472452f1dacec24e78b8715bd5eddb757b1))
+* **updates:** restrict release notes to markdown markup ([#134](https://github.com/Nikcio-labs/sandy/issues/134)) ([ead88f4](https://github.com/Nikcio-labs/sandy/commit/ead88f4b1f87bc5aa73eda6f0b700f3572bf2b97))
+
 ## [0.7.2](https://github.com/Nikcio-labs/sandy/compare/v0.7.1...v0.7.2) (2026-12-09)
 
 
