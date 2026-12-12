@@ -90,8 +90,9 @@ export function RemoveSandboxDialog({
           </button>
         </div>
         <p className="help intro" id={`${id}-remove-description`}>
-          This permanently deletes the sandbox {sandbox.name} and the files inside it. A workspace
-          folder shared from your computer keeps its files.
+          This permanently deletes the sandbox {sandbox.name} and its internal files. A folder
+          shared with your computer keeps its files, and persistent kit volumes are kept until you
+          remove them separately.
         </p>
         {removeError && (
           <ErrorBanner title="Couldn’t remove this sandbox.">
