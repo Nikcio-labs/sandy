@@ -41,6 +41,8 @@ describe("create agent step", () => {
 
     const info = options[0].querySelector<HTMLElement>(".infotip-trigger");
     expect(info, "shell has no info icon").toBeDefined();
+    expect(options[0].querySelector(":scope > .option-infotip")).toBeDefined();
+    expect(options[0].querySelector(".option-title .infotip")).toBeNull();
     expect(info!.getAttribute("aria-label")).toContain("most freedom");
     expect(info!.getAttribute("aria-label")).toContain("exact tools");
   }, 90_000);

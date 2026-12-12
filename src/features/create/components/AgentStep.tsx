@@ -59,12 +59,7 @@ export function AgentStep({
                 <span className="option-body">
                   <span className="option-title">
                     <strong>{kit.name}</strong>
-                    {isRecommendedAgent(kit) && (
-                      <>
-                        <span className="badge green">Recommended</span>
-                        <InfoTip label={SHELL_RECOMMENDATION} />
-                      </>
-                    )}
+                    {isRecommendedAgent(kit) && <span className="badge green">Recommended</span>}
                     <span className="badge violet">
                       {kit.kind === "workload" ? "Workload" : "Agent"}
                       {kit.reference && ` · ${kit.reference}`}
@@ -74,6 +69,9 @@ export function AgentStep({
                     {kit.description || "No description provided."}
                   </span>
                 </span>
+                {isRecommendedAgent(kit) && (
+                  <InfoTip className="option-infotip" label={SHELL_RECOMMENDATION} />
+                )}
               </label>
             ))}
           </div>
