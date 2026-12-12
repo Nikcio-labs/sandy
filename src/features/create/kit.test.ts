@@ -4,8 +4,10 @@ import {
   applyProviderRefreshes,
   argumentsAreValid,
   isCompatibleMixin,
+  isRecommendedAgent,
   resolvedArguments,
   sameMixin,
+  sortAgents,
   transferInputs,
   type KitOption,
 } from "./kit";
@@ -111,5 +113,35 @@ describe("changing one mixin release", () => {
       version: "24",
       registry: "local",
     });
+  });
+});
+
+describe("recommended agent", () => {
+  const shell: KitOption = {
+    ...mixin,
+    id: "builtin:shell",
+    name: "shell",
+    source: "shell",
+    providerId: "builtin",
+    kind: "workload",
+  };
+  const claude: KitOption = {
+    ...shell,
+    id: "builtin:claude",
+    name: "claude",
+    source: "claude",
+  };
+
+  it("leads the agent list with the built-in shell workload", () => {
+    const agents = [claude, shell];
+    expect(sortAgents(agents).map((kit) => kit.name)).toEqual(["shell", "claude"]);
+    expect(agents.map((kit) => kit.name)).toEqual(["claude", "shell"]);
+  });
+
+  it("only marks the built-in shell workload, not same-named provider kits", () => {
+    expect(isRecommendedAgent(shell)).toBe(true);
+    expect(isRecommendedAgent(claude)).toBe(false);
+    expect(isRecommendedAgent({ ...shell, providerId: "tools" })).toBe(false);
+    expect(isRecommendedAgent({ ...shell, source: "git+https://example.test/shell" })).toBe(false);
   });
 });

@@ -17,6 +17,7 @@ The wizard opens as a wide modal over the page the user came from. **Create sand
 ## Step 2: Agent or workload
 
 - Choose one agent or workload. Sandy uses its kit format to show compatible tools in the next step.
+- The built-in `shell` workload is listed first and marked **Recommended**. It leaves the choice of tools open, which gives the most freedom to pick exactly what the environment should contain. The info icon explains this on hover or keyboard focus. Shell is otherwise an ordinary v3 workload: it combines with v3 mixins and is saved like any other selection.
 - Search matches name, description, and source.
 - Empty results offer **Clear search** or **Review providers**.
 - The review sidebar updates as the environment is assembled.
