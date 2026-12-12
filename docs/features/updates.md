@@ -23,7 +23,7 @@ Leaving the Updates card does not cancel an in-flight download, but the progress
 
 ## Release notes
 
-**See changes** renders the release notes as markdown. The notes are metadata from the update manifest and are not covered by the installer signature, so the rendered HTML is sanitized before display: scripts, event-handler attributes, and unsafe link schemes are removed. Links in the notes open in the system browser rather than navigating the app away. If the notes are empty, the button is not shown.
+**See changes** renders the release notes as markdown. The notes are metadata from the update manifest and are not covered by the installer signature, so the rendered HTML is sanitized before display. The sanitizer is restricted to the markdown subset the dialog renders — headings, paragraphs, lists, emphasis, code, blockquotes, tables, rules and links. Forms, form controls, `<style>` elements and `style` attributes, images, SVG and other interactive or embedded content are removed, so release notes cannot draw a credential prompt or restyle the dialog. Scripts, event-handler attributes, and unsafe link schemes are removed as well. In packaged builds the app's Content Security Policy also sets `form-action 'none'`, so even a missed form could not submit. Links in the notes open in the system browser rather than navigating the app away. If the notes are empty, the button is not shown.
 
 ## Dependencies
 
@@ -37,5 +37,6 @@ Leaving the Updates card does not cancel an in-flight download, but the progress
 - In [browser testing mode](../testing-mode.md), open `?testing=update`, then Settings. The automatic check must show **Download update** even under React StrictMode. Follow the simulated download through **Restart now**.
 
 - The accessibility suite opens the changelog from a mocked available update and verifies in real Chromium that markdown renders while scripts, event-handler images, and `javascript:` links do not survive sanitization.
+- `src/test/changelog.sanitize.test.ts` runs the changelog sanitizer on a payload containing a password form, a `<style>` block, an inline `style` attribute and a tracking image, and asserts the interactive markup is gone while headings, lists, tables, code and normal links remain.
 - Fixture tests should cover: no update, update available with and without notes, a retryable check failure, a non-retryable configuration failure, **Not now**, the download/installing/ready states, and a failed relaunch.
 - The download, installer, and relaunch paths need a manual smoke test against a signed release on each packaged platform; they cannot be meaningfully exercised in CI.
