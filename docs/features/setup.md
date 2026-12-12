@@ -48,6 +48,8 @@ The setup window stays alive after its first pass. The dashboard's setup banner 
 
 ## Testing notes
 
+- In [browser testing mode](../testing-mode.md), start at `?testing=login&window=main`, select **Finish setup**, sign in, and finish the wizard. The same tab returns to the dashboard with the setup banner gone.
+
 - The browser-mode accessibility suite mounts the setup window with mocked setup statuses for both the install step and a wizard with pending steps.
 - Cover at least: CLI missing, CLI installed but signed out, optional step incomplete with required complete, a failed check, and a check that returns unknown values after a previously successful one. Verify that unknown is not rendered as signed out.
 - Backend mock-CLI tests cover diagnose parsing, daemon startup and the reuse window, the SSH false-alarm downgrade, missing CLI short-circuiting, and platform executable discovery. Run them from `src-tauri` with `cargo test --all-targets`.

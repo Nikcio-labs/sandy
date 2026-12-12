@@ -120,7 +120,7 @@ export const catalogResponse: CatalogDto = {
   warnings: [],
 };
 
-const yamlFor = (name: string, agent: string, workspace: string) =>
+export const yamlFor = (name: string, agent: string, workspace: string) =>
   [
     'schemaVersion: "1"',
     `name: ${JSON.stringify(name)}`,
