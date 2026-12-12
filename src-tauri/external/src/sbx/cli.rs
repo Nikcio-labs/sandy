@@ -1,5 +1,6 @@
 //! Discovery of the native `sbx` executable and the generic command runner.
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
@@ -28,6 +29,22 @@ const DEADLINE_POLL: Duration = Duration::from_millis(20);
 /// own ends at once, but a surviving grandchild can inherit them, and waiting on
 /// that is exactly the hang the deadline exists to end.
 const PIPE_GRACE: Duration = Duration::from_secs(2);
+
+/// A provider-supplied kit controls the build output, so every launch line is
+/// untrusted and potentially endless. These budgets keep the pipe reader, the
+/// progress channel, and the webview console bounded regardless of what the
+/// CLI prints.
+const MAX_LINE_BYTES: usize = 8 * 1024;
+const MAX_STREAMED_BYTES: usize = 256 * 1024;
+const MAX_STREAMED_LINES: usize = 2_000;
+const MAX_CAPTURED_BYTES: usize = 64 * 1024;
+const MAX_STDERR_BYTES: usize = 32 * 1024;
+
+/// Sent once through the line callback when the total budget is reached. The
+/// frontend shows it as a normal console line so a truncated log is visible.
+const OUTPUT_TRUNCATED: &str = "… [output truncated]";
+const LINE_TRUNCATED: &str = " … [line truncated] … ";
+const CAPTURE_TRUNCATED: &str = "… [earlier output truncated]\n";
 
 /// Locate the native `sbx` executable.
 ///
@@ -322,8 +339,162 @@ pub fn capture_stdin(args: &[&str], stdin: &str) -> Result<Captured, Error> {
     output.map(Captured::from).map_err(Error::Wait)
 }
 
+/// One line, keeping its first and last [`MAX_LINE_BYTES`] halves. A line is
+/// assembled from pipe chunks rather than read whole, so a single line cannot
+/// allocate without bound before it is capped.
+#[derive(Default)]
+struct BoundedLine {
+    head: Vec<u8>,
+    tail: VecDeque<u8>,
+    truncated: bool,
+}
+
+impl BoundedLine {
+    fn push(&mut self, bytes: &[u8]) {
+        let half = MAX_LINE_BYTES / 2;
+        let mut rest = bytes;
+        if self.head.len() < half {
+            let take = (half - self.head.len()).min(rest.len());
+            self.head.extend_from_slice(&rest[..take]);
+            rest = &rest[take..];
+        }
+        if !rest.is_empty() {
+            self.tail.extend(rest.iter().copied());
+            if self.tail.len() > half {
+                // Only dropping a byte from the middle counts as truncation; a
+                // line that merely spills into `tail` is still complete.
+                self.tail.drain(..self.tail.len() - half);
+                self.truncated = true;
+            }
+        }
+    }
+
+    fn finish(&mut self) -> String {
+        let mut text = String::from_utf8_lossy(&self.head).into_owned();
+        if self.truncated {
+            text.push_str(LINE_TRUNCATED);
+        }
+        let tail: Vec<u8> = self.tail.iter().copied().collect();
+        text.push_str(&String::from_utf8_lossy(&tail));
+        // `BufRead::lines` strips CRLF; preserve that for the console.
+        if text.ends_with('\r') {
+            text.pop();
+        }
+        self.head.clear();
+        self.tail.clear();
+        self.truncated = false;
+        text
+    }
+}
+
+/// Read a stream line by line without letting one line allocate without bound.
+fn for_each_line(mut reader: impl BufRead, mut on_line: impl FnMut(String)) -> std::io::Result<()> {
+    let mut line = BoundedLine::default();
+    let mut pending = false;
+    loop {
+        let buffer = reader.fill_buf()?;
+        if buffer.is_empty() {
+            if pending {
+                on_line(line.finish());
+            }
+            return Ok(());
+        }
+        let mut consumed = 0;
+        while consumed < buffer.len() {
+            let rest = &buffer[consumed..];
+            if let Some(end) = rest.iter().position(|&byte| byte == b'\n') {
+                line.push(&rest[..end]);
+                on_line(line.finish());
+                pending = false;
+                consumed += end + 1;
+            } else {
+                line.push(rest);
+                pending = true;
+                consumed = buffer.len();
+            }
+        }
+        reader.consume(consumed);
+    }
+}
+
+/// Drain a stream into a bounded tail for a diagnostic message. The whole
+/// stream is still read so the child never blocks on a full pipe.
+fn read_tail(mut reader: impl Read, limit: usize) -> String {
+    let mut tail = VecDeque::with_capacity(limit);
+    let mut chunk = [0_u8; 8 * 1024];
+    let mut truncated = false;
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(read) => push_tail(&mut tail, &mut truncated, &chunk[..read], limit),
+        }
+    }
+    let bytes: Vec<u8> = tail.iter().copied().collect();
+    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    if truncated {
+        text.insert_str(0, CAPTURE_TRUNCATED);
+    }
+    text
+}
+
+/// Append bytes to a bounded tail, dropping the oldest bytes past `limit`.
+fn push_tail(tail: &mut VecDeque<u8>, truncated: &mut bool, bytes: &[u8], limit: usize) {
+    tail.extend(bytes.iter().copied());
+    if tail.len() > limit {
+        tail.drain(..tail.len() - limit);
+        *truncated = true;
+    }
+}
+
+/// Read stdout, forwarding at most [`MAX_STREAMED_LINES`] lines and
+/// [`MAX_STREAMED_BYTES`] bytes before one truncation marker. The returned
+/// text is a bounded tail so a failure message built from it stays small.
+fn read_stream(reader: impl BufRead, line: &mut dyn FnMut(&str)) -> Result<String, Error> {
+    let mut forwarded_lines = 0_usize;
+    let mut forwarded_bytes = 0_usize;
+    let mut truncation_sent = false;
+    let mut captured = VecDeque::with_capacity(MAX_CAPTURED_BYTES);
+    let mut captured_truncated = false;
+    for_each_line(reader, |text| {
+        push_tail(
+            &mut captured,
+            &mut captured_truncated,
+            text.as_bytes(),
+            MAX_CAPTURED_BYTES,
+        );
+        push_tail(
+            &mut captured,
+            &mut captured_truncated,
+            b"\n",
+            MAX_CAPTURED_BYTES,
+        );
+        if truncation_sent {
+            return;
+        }
+        let next = forwarded_bytes + text.len() + 1;
+        if forwarded_lines < MAX_STREAMED_LINES && next <= MAX_STREAMED_BYTES {
+            line(&text);
+            forwarded_lines += 1;
+            forwarded_bytes = next;
+        } else {
+            truncation_sent = true;
+            line(OUTPUT_TRUNCATED);
+        }
+    })
+    .map_err(|source| Error::StreamRead {
+        source,
+        stderr: String::new(),
+    })?;
+    let bytes: Vec<u8> = captured.iter().copied().collect();
+    let mut stdout = String::from_utf8_lossy(&bytes).into_owned();
+    if captured_truncated {
+        stdout.insert_str(0, CAPTURE_TRUNCATED);
+    }
+    Ok(stdout)
+}
+
 /// Run `sbx` with args, streaming each stdout line as it is printed to a
-/// callback, and returning the full captured output. Lines arrive in
+/// callback, and returning a bounded capture of the output. Lines arrive in
 /// near-real time; `sbx env create` writes progress while it pulls images and
 /// provisions containers, so this drives UI progress displays.
 /// stderr is not streamed: it is drained on a thread so a chatty subprocess
@@ -334,29 +505,12 @@ pub fn capture_lines(args: &[&str], line: &mut dyn FnMut(&str)) -> Result<Captur
         .stderr(Stdio::piped())
         .spawn()
         .map_err(Error::Spawn)?;
-    let stderr_thread = child.stderr.take().map(|mut handle| {
-        std::thread::spawn(move || {
-            let mut text = String::new();
-            let _ = handle.read_to_string(&mut text);
-            text
-        })
-    });
+    let stderr_thread = child
+        .stderr
+        .take()
+        .map(|handle| std::thread::spawn(move || read_tail(handle, MAX_STDERR_BYTES)));
     let stdout = child.stdout.take().ok_or(Error::MissingPipe)?;
-    let stdout_result: Result<String, Error> = BufReader::new(stdout)
-        .lines()
-        .map(|result| {
-            result.map_err(|source| Error::StreamRead {
-                source,
-                stderr: String::new(),
-            })
-        })
-        .try_fold(String::new(), |mut all, current| {
-            let text = current?;
-            line(&text);
-            all.push_str(&text);
-            all.push('\n');
-            Ok(all)
-        });
+    let stdout_result = read_stream(BufReader::new(stdout), line);
     // When reading failed the stderr thread may still be draining; join it
     // before returning so no diagnostics are lost.
     let stderr = stderr_thread

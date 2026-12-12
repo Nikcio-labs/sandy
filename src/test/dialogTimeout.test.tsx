@@ -11,6 +11,7 @@ import { LaunchPage } from "../features/templates/components/LaunchPage";
 import {
   ACTION_TIMEOUT_MS,
   LAUNCH_STALL_TIMEOUT_MS,
+  LAUNCH_TOTAL_TIMEOUT_MS,
   withActionTimeout,
 } from "../common/lib/actionTimeout";
 import type { SandboxInfo } from "../domain/sandbox";
@@ -184,5 +185,50 @@ describe("surfaces waiting on a hung CLI call", () => {
       button("View sandbox")?.click();
     });
     expect(launched).toHaveBeenCalledWith("web2");
+  });
+
+  it("ends a launch that keeps reporting progress after the total deadline", async () => {
+    vi.useFakeTimers();
+    const mock = installTauri();
+    let report: (progress: unknown) => void = () => {};
+    mock.handle("launch_template", (args) => {
+      report = (progress) => {
+        const channel = args.onProgress as { onmessage?: (value: unknown) => void };
+        channel.onmessage?.(progress);
+      };
+      return new Promise<string>(() => {});
+    });
+    mounted = mountApp(
+      <LaunchPage template={template} onLaunched={() => {}} onClose={() => {}} />,
+      mock,
+    );
+    await flush();
+
+    await act(async () => {
+      button("Launch sandbox")?.click();
+    });
+    await flush();
+
+    // Progress inside each idle window keeps the idle deadline from firing.
+    const step = LAUNCH_STALL_TIMEOUT_MS - 1_000;
+    for (let index = 0; index < 4; index += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(step);
+      });
+      await act(async () => {
+        report({ kind: "output", text: `still building ${index}` });
+      });
+    }
+    expect(document.body.textContent, "the idle deadline is still pushed back").not.toContain(
+      "stopped reporting progress",
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LAUNCH_TOTAL_TIMEOUT_MS - step * 4 + 1);
+    });
+    expect(document.body.textContent).toContain("running for over an hour");
+    expect(button("Cancel")?.matches(":disabled"), "Cancel unlocks after the total limit").toBe(
+      false,
+    );
   });
 });

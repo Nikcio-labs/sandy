@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { LaunchProgress } from "../../domain/templates";
 import "./LaunchConsole.css";
 
@@ -31,12 +31,15 @@ export function LaunchConsole({
   emptyText?: string;
 }) {
   const end = useRef<HTMLSpanElement>(null);
+  // Joining the bounded ring buffer only when its lines change keeps phase
+  // updates from rebuilding the rendered text on every render.
+  const text = useMemo(() => lines.join("\n"), [lines]);
 
   useEffect(() => {
     // For long builds the user watches the tail; keep it in view without
     // scrolling the surrounding page.
     end.current?.scrollIntoView({ block: "nearest" });
-  }, [lines]);
+  }, [text]);
 
   const status = launchPhaseLabel(phase);
 
@@ -48,7 +51,7 @@ export function LaunchConsole({
         </p>
       )}
       <pre className="console" role="log" aria-label={label}>
-        {lines.length ? lines.join("\n") : emptyText}
+        {lines.length ? text : emptyText}
         {lines.length > 0 && <span ref={end} aria-hidden="true" />}
       </pre>
     </div>

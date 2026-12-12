@@ -17,6 +17,13 @@ export const ACTION_TIMEOUT_MS = 30_000;
  */
 export const LAUNCH_STALL_TIMEOUT_MS = 15 * 60_000;
 
+/**
+ * A launch that keeps printing progress never trips the idle deadline. The
+ * total deadline still ends the blocked launch surface, while the CLI is left
+ * running like every other timed-out action.
+ */
+export const LAUNCH_TOTAL_TIMEOUT_MS = 60 * 60_000;
+
 export class ActionTimeoutError extends Error {
   constructor(message: string) {
     super(message);
@@ -28,18 +35,28 @@ export class ActionTimeoutError extends Error {
 export const actionErrorMessage = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
 
+/** A deadline that is not pushed back by progress. */
+export interface TotalActionTimeout {
+  timeoutMs: number;
+  message: string;
+}
+
 /**
  * Races an action against a deadline. `reportActivity` restarts the countdown,
  * which is what lets a streaming launch use an idle timeout while one-shot
- * commands use a total one. Rejecting with a clear message is enough to show
- * the retry and re-enable the dialog; the action itself is left running.
+ * commands use a total one. An optional total deadline also ends an action
+ * that keeps reporting activity forever. Rejecting with a clear message is
+ * enough to show the retry and re-enable the dialog; the action itself is left
+ * running.
  */
 export function withActionTimeout<T>(
   timeoutMs: number,
   message: string,
   action: (reportActivity: () => void) => Promise<T>,
+  total?: TotalActionTimeout,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let totalTimer: ReturnType<typeof setTimeout> | undefined;
   let expire: (error: Error) => void = () => {};
   const expired = new Promise<never>((_, reject) => {
     expire = reject;
@@ -49,5 +66,14 @@ export function withActionTimeout<T>(
     timer = setTimeout(() => expire(new ActionTimeoutError(message)), timeoutMs);
   };
   reportActivity();
-  return Promise.race([action(reportActivity), expired]).finally(() => clearTimeout(timer));
+  if (total) {
+    totalTimer = setTimeout(
+      () => expire(new ActionTimeoutError(total.message)),
+      total.timeoutMs,
+    );
+  }
+  return Promise.race([action(reportActivity), expired]).finally(() => {
+    clearTimeout(timer);
+    clearTimeout(totalTimer);
+  });
 }

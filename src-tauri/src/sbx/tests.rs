@@ -1,7 +1,9 @@
 // Tests may unwrap/expect freely — a panic is exactly the failure mode we want.
 use std::path::PathBuf;
 
-use crate::sbx::cli::{first_executable, is_sbx_installed, run_capture, setup_ssh};
+use crate::sbx::cli::{
+    first_executable, is_sbx_installed, run_capture, run_capture_lines, setup_ssh,
+};
 use crate::sbx::install::open_installer_terminal;
 use crate::sbx::lifecycle::{
     connection_info, remove_sandbox, restart_sandbox, start_sandbox, stop_sandbox,
@@ -245,6 +247,30 @@ printf '%s\n' sandbox-id
 ;;
 stop) [ "$SBX_MOCK_STOP_FAIL" = 1 ] && exit 1; exit 0 ;;
 rm|setup) exit 0 ;;
+stream)
+case "$2" in
+many)
+    i=0
+    while [ "$i" -lt 20000 ]; do
+        printf 'line-%05d a payload that resembles build output\n' "$i"
+        i=$((i + 1))
+    done
+    ;;
+long)
+    i=0
+    while [ "$i" -lt 117250 ]; do printf 'xxxxxxxx'; i=$((i + 1)); done
+    printf '\n'
+    ;;
+fail)
+    i=0
+    while [ "$i" -lt 20000 ]; do
+        printf 'line-%05d a payload that resembles build output\n' "$i"
+        i=$((i + 1))
+    done
+    exit 1
+    ;;
+esac
+;;
 login) printf '%s\n' 'You are signed in [username: fixture]' ;;
 *) printf '%s\n' 'sbx mock: unknown command' >&2; exit 1 ;;
 esac
@@ -971,6 +997,69 @@ fn restart_does_not_start_after_failed_stop_and_reports_failed_resume() {
     crate::sbx::test_env::set_var("SBX_MOCK_RUN_FAIL", "1");
     let error = restart_sandbox("demo").unwrap_err();
     assert!(error.contains("was stopped but could not be started"));
+}
+
+/// A launch stream is provider-controlled: cap each line, stop forwarding
+/// after a fixed budget with one marker, and return only a bounded tail.
+#[test]
+#[cfg(unix)]
+fn launch_stream_caps_lines_output_and_failure_body() {
+    let _guard = env_lock();
+    let _mock = MockCli::new();
+
+    let mut lines = Vec::new();
+    let output = run_capture_lines(&["stream", "many"], &mut |line| {
+        lines.push(line.to_string())
+    })
+    .expect("stream exits 0");
+    assert_eq!(
+        lines.len(),
+        2_001,
+        "2,000 forwarded lines plus one truncation marker"
+    );
+    assert!(
+        lines
+            .last()
+            .is_some_and(|line| line.contains("output truncated")),
+        "the stream tells the console it stopped forwarding"
+    );
+    let streamed: usize = lines.iter().map(|line| line.len() + 1).sum();
+    assert!(
+        streamed <= 256 * 1024,
+        "forwarded output must stay bounded, got {streamed} bytes"
+    );
+    assert!(
+        output.len() <= 64 * 1024 + 64,
+        "returned output must be a bounded tail, got {} bytes",
+        output.len()
+    );
+    assert!(
+        output.contains("line-19999"),
+        "the bounded tail keeps the newest lines"
+    );
+
+    let mut longest = 0;
+    let output = run_capture_lines(&["stream", "long"], &mut |line| longest = line.len())
+        .expect("stream exits 0");
+    assert!(
+        longest <= 8 * 1024 + 64,
+        "one line must be capped, got {longest} bytes"
+    );
+    assert!(output.len() <= 8 * 1024 + 64);
+
+    let mut failed_lines = 0;
+    let error = run_capture_lines(&["stream", "fail"], &mut |_| failed_lines += 1)
+        .expect_err("the mock exits 1");
+    assert_eq!(failed_lines, 2_001);
+    assert!(
+        error.len() <= 70 * 1024,
+        "a failure body built from stdout must stay bounded, got {} bytes",
+        error.len()
+    );
+    assert!(
+        error.contains("line-19999"),
+        "the failure body still names the final line"
+    );
 }
 
 #[test]
