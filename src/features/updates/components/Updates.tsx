@@ -123,15 +123,18 @@ export default function Updates() {
           <p className="setup-progress-label">
             {progress !== null ? `Downloading… ${progress}%` : "Downloading…"}
           </p>
-          <div
+          {/* A native progress element carries the value as an attribute: the
+              app's CSP (`style-src 'self'`) blocks inline style attributes, so
+              a style-driven fill would never paint. */}
+          <progress
             className="progress-track"
             role="progressbar"
+            max={100}
+            value={progress ?? 0}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={progress ?? undefined}
-          >
-            <span style={{ transform: `scaleX(${(progress ?? 0) / 100})` }} />
-          </div>
+            aria-valuenow={progress ?? 0}
+          />
         </div>
       )}
 

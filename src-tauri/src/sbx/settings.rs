@@ -5,6 +5,7 @@
 
 use sandy_external::sbx::{commands, wire};
 use serde::Serialize;
+use tauri_plugin_log::log;
 
 /// One record from `sbx settings ls --json`.
 #[derive(Serialize)]
@@ -58,12 +59,29 @@ pub fn list_settings() -> Result<Vec<SettingRecord>, String> {
     let out = crate::sbx::run_capture(&command.arg_refs())?;
     let parsed: Vec<wire::SettingEntry> = serde_json::from_str(&out)
         .map_err(|e| format!("sbx settings ls --json did not return JSON: {e}"))?;
-    // Field-by-field mapping (rather than a wholesale deserialize) keeps one
-    // unusual record from hiding every other setting.
-    let records = parsed
+    map_settings(parsed)
+}
+
+/// Map the CLI payload record by record so one unreadable entry cannot hide
+/// the others. A non-empty payload where nothing maps means the CLI changed
+/// its schema, not that there are no settings, so that case fails loudly.
+fn map_settings(parsed: Vec<wire::SettingEntry>) -> Result<Vec<SettingRecord>, String> {
+    let total = parsed.len();
+    let records: Vec<SettingRecord> = parsed
         .into_iter()
-        .map(SettingRecord::try_from)
-        .collect::<Result<Vec<_>, String>>()?;
+        .filter_map(|entry| match SettingRecord::try_from(entry) {
+            Ok(record) => Some(record),
+            Err(error) => {
+                log::warn!(target: "app", "Skipping an unreadable sbx setting record: {error}");
+                None
+            }
+        })
+        .collect();
+    if total > 0 && records.is_empty() {
+        return Err(format!(
+            "sbx settings ls --json returned {total} entries but none matched the expected schema — the CLI may be too old — please upgrade sbx"
+        ));
+    }
     records
         .iter()
         .all(|record| !record.key.is_empty())
@@ -88,12 +106,18 @@ pub fn unset_setting(key: &str) -> Result<String, String> {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
-    use super::SettingRecord;
+    use super::{SettingRecord, map_settings};
     use sandy_external::sbx::wire;
 
     fn map(value: serde_json::Value) -> Result<SettingRecord, String> {
         let entry: wire::SettingEntry = serde_json::from_value(value).expect("setting fixture");
         SettingRecord::try_from(entry)
+    }
+
+    fn map_payload(payload: serde_json::Value) -> Result<Vec<SettingRecord>, String> {
+        let entries: Vec<wire::SettingEntry> =
+            serde_json::from_value(payload).expect("settings fixture");
+        map_settings(entries)
     }
 
     #[test]
@@ -156,5 +180,31 @@ mod tests {
                 .expect("missing key fails"),
             "setting record without a key"
         );
+    }
+
+    #[test]
+    fn key_less_records_are_skipped_so_the_valid_ones_survive() {
+        let records = map_payload(serde_json::json!([
+            {"key": "proxy", "value": "http://p"},
+            {"value": true},
+            {"key": "other"}
+        ]))
+        .expect("one key-less record must not fail the batch");
+        let keys: Vec<&str> = records.iter().map(|record| record.key.as_str()).collect();
+        assert_eq!(keys, ["proxy", "other"]);
+    }
+
+    #[test]
+    fn non_empty_payload_with_no_mappable_record_fails_loudly() {
+        let error = map_payload(serde_json::json!([{"value": true}, {"value": false}]))
+            .err()
+            .expect("all key-less records must fail");
+        assert!(error.contains("2 entries but none matched"), "got: {error}");
+    }
+
+    #[test]
+    fn empty_payload_maps_to_an_empty_list() {
+        let records = map_payload(serde_json::json!([])).expect("empty payload succeeds");
+        assert!(records.is_empty());
     }
 }
