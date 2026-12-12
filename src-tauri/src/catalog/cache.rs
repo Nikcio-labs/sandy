@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tauri_plugin_log::log;
 
-use super::types::{Catalog, Provider};
+use super::types::{CATALOG_METADATA_BUDGET, Catalog, Provider};
 use crate::storage::write_json;
 
 /// Cache files live in their own directory, matching the `templates/`
@@ -29,12 +29,21 @@ fn versions_path(root: &Path) -> PathBuf {
 }
 
 /// Bumped whenever the shape or post-processing of a cached catalog changes,
-/// so entries written by older builds are never served. v5 adds kit argument
-/// patterns, which older entries decode as absent and would silently stop
-/// enforcing; v4 adds the resolved kit reference; v3 reflected sbx v0.51.0
-/// resolving built-in agent names to published v3 kits, because catalogs
-/// cached by older builds still describe the built-ins as v2 agents.
-const CATALOG_CACHE_VERSION: u32 = 5;
+/// so entries written by older builds are never served. v6 is this build: it
+/// bounds the retained kit metadata while also enforcing v5's kit argument
+/// patterns. v5 added kit argument patterns, which older entries decode as
+/// absent and would silently stop enforcing; v4 adds the resolved kit
+/// reference; v3 reflected sbx v0.51.0 resolving built-in agent names to
+/// published v3 kits, because catalogs cached by older builds still describe
+/// the built-ins as v2 agents.
+pub(super) const CATALOG_CACHE_VERSION: u32 = 6;
+
+/// A cache file larger than this cannot have been written by this build, whose
+/// discovery output is bounded by `CATALOG_METADATA_BUDGET`. Checking the size
+/// before reading keeps a cache written by an older, unbounded build from being
+/// materialized just to discover that its value is stale. Twice the catalog
+/// budget leaves room for the JSON envelope and discovery warnings.
+const MAX_CACHED_BYTES: u64 = 2 * CATALOG_METADATA_BUDGET as u64;
 
 /// A stable fingerprint of the provider configuration: the cache must only
 /// serve results that were produced by exactly this configuration.
@@ -123,11 +132,57 @@ pub fn write_versions(root: &Path, provider: &Provider, values: &[String]) {
 }
 
 fn read_cached<T: for<'de> Deserialize<'de>>(path: &Path, fingerprint: &str) -> Option<T> {
+    let size = std::fs::metadata(path).ok()?.len();
+    if size > MAX_CACHED_BYTES {
+        log::warn!(target: "app", "Ignoring the {size}-byte discovery cache at {}: it was written before discovery bounded its output", path.display());
+        return None;
+    }
     let bytes = std::fs::read(path).ok()?;
     // A cache we cannot parse is as good as absent; the next successful
     // refresh rewrites it.
     match serde_json::from_slice::<Cached<T>>(&bytes) {
         Ok(cached) if cached.fingerprint == fingerprint => Some(cached.value),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use std::io::{self, Read, Write};
+
+    use serde::{Deserialize, Deserializer};
+
+    use super::{MAX_CACHED_BYTES, read_cached};
+    use crate::storage::unique_id;
+
+    struct PanicOnDeserialize;
+
+    impl<'de> Deserialize<'de> for PanicOnDeserialize {
+        fn deserialize<D: Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
+            panic!("an oversized cache value was deserialized instead of rejected by size");
+        }
+    }
+
+    #[test]
+    fn oversized_cache_is_rejected_without_deserializing_its_value() {
+        let root = std::env::temp_dir().join(format!("sandy-cache-{}", unique_id()));
+        let path = root.join("cache").join("catalog.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut file = std::fs::File::create(&path).unwrap();
+        write!(
+            file,
+            r#"{{"fingerprint":"4:stale","fetched_at":"","value":""#
+        )
+        .unwrap();
+        // A build without the metadata budget could write a catalog of this
+        // size; reading it back is exactly the spike the size check prevents.
+        let payload = MAX_CACHED_BYTES + 1 - file.metadata().unwrap().len();
+        io::copy(&mut io::repeat(b'x').take(payload), &mut file).unwrap();
+        write!(file, "\"}}").unwrap();
+        drop(file);
+
+        assert!(read_cached::<PanicOnDeserialize>(&path, "5:current").is_none());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

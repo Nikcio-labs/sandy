@@ -27,6 +27,7 @@ Kit providers define where Create finds agents, workloads, and mixins. This pane
 - An enabled provider with an incomplete repository or folder path is called out before saving; saving and discovery reject any invalid entry.
 - The enabled switch controls discovery only. Launching a Git-hosted kit requires its repository in the sandbox's trusted providers (`kit.allowedSources`). When an enabled GitHub provider's repository is missing from that list, the editor shows **Add to trusted providers** and adds both repository spellings. Existing trusted entries are preserved, and disabling a provider never removes one. Managed or administrator-locked policy is reported rather than overridden.
 - Saving writes the configuration to disk. Discovery never writes provider settings. Create lists the saved providers, starts each toggle from its saved enabled state, and discovers from the selected ones. Reopen Create after changing providers here to use the new configuration.
+- Discovery caps the kit metadata it retains at 4 MiB per provider and 8 MiB for the assembled catalog, measuring each kit by its serialized size. One kit is always admitted before the cap, so a single oversized kit can exceed the nominal limit by itself; later kits are skipped with a warning. The cap applies to GitHub repositories and local kit folders alike, so neither kind can grow the cached catalog or the Create wizard's payload without bound. A cache written by a build without the cap is ignored for its size before it is read.
 
 ## Secrets
 

@@ -24,8 +24,10 @@ pub(crate) use store::github_repository;
 pub use store::{get_providers, save_providers};
 #[cfg(test)]
 pub use types::KitArgument;
+use types::{CATALOG_METADATA_BUDGET, MetadataBudget, PROVIDER_METADATA_BUDGET};
 pub use types::{Catalog, KitOption, Provider};
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use sandy_external::github::Github;
@@ -103,8 +105,10 @@ pub fn discover_kits(
         if !refresh && let Some(cached) = cache::read_catalog(root, &providers) {
             return Ok(cached);
         }
-        let mut catalog = discover_with(&Github::public()?, &providers)?;
-        append_builtins(&mut catalog);
+        let catalog = assemble(
+            discover_with(&Github::public()?, &providers)?,
+            Catalog::default(),
+        );
         // Per-version lookups discover with an ad hoc provider reference. They
         // must not replace the single configured catalog snapshot; only the saved
         // configuration (including its defaults) owns that cache entry.
@@ -125,12 +129,17 @@ pub fn discover_kits(
         .cloned()
         .collect();
 
-    let mut catalog = if remote_providers.iter().any(|provider| provider.enabled) {
+    let remote = if remote_providers.iter().any(|provider| provider.enabled) {
         if !refresh && let Some(cached) = cache::read_catalog(root, &remote_providers) {
             cached
         } else {
-            let mut remote = discover_with(&Github::public()?, &remote_providers)?;
-            append_builtins(&mut remote);
+            // A cache hit has to return the same catalog a fresh discovery of
+            // these providers produces, so the built-ins are merged before the
+            // result is stored.
+            let remote = assemble(
+                discover_with(&Github::public()?, &remote_providers)?,
+                Catalog::default(),
+            );
             let saved_remote = get_providers(root).ok().map(|saved| {
                 saved
                     .into_iter()
@@ -146,16 +155,28 @@ pub fn discover_kits(
         Catalog::default()
     };
 
-    let mut local = discover_local_providers(&local_providers);
-    catalog.kits.append(&mut local.kits);
-    catalog.warnings.append(&mut local.warnings);
+    Ok(assemble(remote, discover_local_providers(&local_providers)))
+}
+
+/// Assembles the catalog that discovery serves and caches: the GitHub (or
+/// cached) result, the freshly scanned local folders, and the built-in agent
+/// shortcuts. Every provider cap bounds one source only, so the combination is
+/// bounded here — the same function runs for both provider-kind branches, which
+/// is what keeps the cache and the webview payload under one cap.
+fn assemble(remote: Catalog, local: Catalog) -> Catalog {
+    let mut catalog = remote;
+    catalog.kits.extend(local.kits);
+    catalog.warnings.extend(local.warnings);
     append_builtins(&mut catalog);
     catalog
         .kits
         .sort_by(|a, b| (&a.kind, &a.name, &a.source).cmp(&(&b.kind, &b.name, &b.source)));
     catalog.kits.dedup_by(|a, b| a.id == b.id);
-    Ok(catalog)
+    bound_catalog(catalog)
 }
+
+/// The provider id of the built-in agent shortcuts `append_builtins` adds.
+pub(crate) const BUILTIN_PROVIDER: &str = "builtin";
 
 fn append_builtins(catalog: &mut Catalog) {
     // Since sbx v0.51.0 the built-in agent names resolve to published v3 kits
@@ -177,7 +198,7 @@ fn append_builtins(catalog: &mut Catalog) {
             source: (*name).into(),
             schema_version: 3,
             kind: "workload".into(),
-            provider_id: "builtin".into(),
+            provider_id: BUILTIN_PROVIDER.into(),
             required_agent: None,
             reference: None,
             arguments: Vec::new(),
@@ -199,6 +220,100 @@ fn discover_local_providers(providers: &[Provider]) -> Catalog {
         }
     }
     catalog
+}
+
+/// Keeps the kits that fit under the per-catalog cap, in the order they were
+/// merged. Every assembled catalog goes through it before it is cached or
+/// returned, so no mix of enabled provider kinds can grow the cached file or the
+/// webview payload past one bound.
+pub(super) fn bound_catalog(mut catalog: Catalog) -> Catalog {
+    let mut budget = MetadataBudget::new(CATALOG_METADATA_BUDGET);
+    let mut kept = Vec::new();
+    let mut skipped = 0usize;
+    for kit in catalog.kits.drain(..) {
+        // The built-in shortcuts are a fixed local set, not provider metadata;
+        // dropping them would remove agent choices rather than limit a source.
+        if kit.provider_id == BUILTIN_PROVIDER || budget.admit(&kit) {
+            kept.push(kit);
+        } else {
+            skipped += 1;
+        }
+    }
+    catalog.kits = kept;
+    if skipped > 0 {
+        let noun = if skipped == 1 { "kit" } else { "kits" };
+        catalog.warnings.push(format!(
+            "Kit metadata from the enabled providers reached the {} MiB catalog discovery budget; skipped {skipped} additional {noun}. Use focused kit repositories or folders for complete discovery",
+            CATALOG_METADATA_BUDGET / (1024 * 1024)
+        ));
+    }
+    catalog
+}
+
+/// One provider's discovered kits under the per-provider cap. Both discovery
+/// paths share it so the cap, its warning, and the ambiguous-directory rule
+/// cannot drift apart and a new provider kind cannot skip the bound.
+pub(super) struct ProviderKits {
+    pub(super) catalog: Catalog,
+    label: String,
+    /// Sources already claimed, so two descriptors in one kit directory are
+    /// refused instead of producing two kits `sbx` cannot tell apart.
+    sources: HashSet<String>,
+    budget: MetadataBudget,
+    skipped: usize,
+}
+
+impl ProviderKits {
+    pub(super) fn new(label: &str) -> Self {
+        Self {
+            catalog: Catalog::default(),
+            label: label.into(),
+            sources: HashSet::new(),
+            budget: MetadataBudget::new(PROVIDER_METADATA_BUDGET),
+            skipped: 0,
+        }
+    }
+
+    /// Records a mapped kit, unless the provider already reached its cap.
+    /// Returns `false` when an earlier descriptor claimed the same source: that
+    /// kit is dropped and the caller reports the offending path, because `sbx`
+    /// requires an unambiguous kit directory.
+    pub(super) fn admit(&mut self, kit: KitOption) -> bool {
+        if !self.sources.insert(kit.source.clone()) {
+            if let Some(index) = self
+                .catalog
+                .kits
+                .iter()
+                .position(|existing| existing.source == kit.source)
+            {
+                let dropped = self.catalog.kits.remove(index);
+                self.budget.forget(&dropped);
+            }
+            return false;
+        }
+        if self.budget.admit(&kit) {
+            self.catalog.kits.push(kit);
+        } else {
+            self.skipped += 1;
+        }
+        true
+    }
+
+    /// Finishes the provider's result with one aggregate warning when the cap
+    /// hid kits. The scan itself continues past the cap so later malformed
+    /// descriptors still get their own path-specific warning.
+    pub(super) fn finish(mut self) -> Catalog {
+        if self.skipped > 0 {
+            let noun = if self.skipped == 1 { "kit" } else { "kits" };
+            self.catalog.warnings.push(format!(
+                "{}: kit metadata reached the {} MiB discovery budget; skipped {} additional {noun}. Use a focused kit repository or folder for complete discovery",
+                self.label,
+                PROVIDER_METADATA_BUDGET / (1024 * 1024),
+                self.skipped
+            ));
+        }
+        self.catalog
+    }
 }
 
 fn discover_with(github: &Github, providers: &[Provider]) -> Result<Catalog, String> {
@@ -223,7 +338,7 @@ fn discover_with(github: &Github, providers: &[Provider]) -> Result<Catalog, Str
         .kits
         .sort_by(|a, b| (&a.kind, &a.name, &a.source).cmp(&(&b.kind, &b.name, &b.source)));
     catalog.kits.dedup_by(|a, b| a.id == b.id);
-    Ok(catalog)
+    Ok(bound_catalog(catalog))
 }
 
 fn repository_name(repository: &str) -> Option<&str> {

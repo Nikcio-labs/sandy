@@ -6,18 +6,26 @@ use sandy_external::github::Github;
 use sandy_external::kit::Descriptor;
 
 use super::descriptor::option_from_descriptor;
-use super::types::{Catalog, KitOption, Provider};
+use super::types::{
+    CATALOG_METADATA_BUDGET, Catalog, KitOption, PROVIDER_METADATA_BUDGET, Provider,
+};
 use super::{BUILTIN_AGENTS, discover_with, get_providers, save_providers};
 use crate::storage::unique_id;
 
 fn fixture(routes: Vec<(&str, &str)>) -> (Github, std::thread::JoinHandle<()>) {
+    fixture_owned(
+        routes
+            .into_iter()
+            .map(|(path, body)| (path.to_string(), body.to_string()))
+            .collect(),
+    )
+}
+
+fn fixture_owned(routes: Vec<(String, String)>) -> (Github, std::thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let expected = routes.len();
-    let mut routes: HashMap<String, String> = routes
-        .into_iter()
-        .map(|(p, b)| (p.to_string(), b.to_string()))
-        .collect();
+    let mut routes: HashMap<String, String> = routes.into_iter().collect();
     let worker = std::thread::spawn(move || {
         // Descriptor raw files are fetched in parallel, so requests arrive in
         // batches and their order is not deterministic. Every expected path
@@ -47,6 +55,362 @@ fn fixture(routes: Vec<(&str, &str)>) -> (Github, std::thread::JoinHandle<()>) {
     });
     let api = Github::new(base.clone(), base).unwrap();
     (api, worker)
+}
+
+/// A GitHub provider's commit, tree, and descriptor bodies, so a test only
+/// states the files it serves.
+fn add_github_files(
+    routes: &mut Vec<(String, String)>,
+    repository: &str,
+    reference: &str,
+    sha: &str,
+    files: &[(String, String)],
+) {
+    routes.push((
+        format!("/repos/{repository}/commits/{reference}"),
+        format!(r#"{{"sha":"{sha}"}}"#),
+    ));
+    let entries = files
+        .iter()
+        .map(|(path, _)| format!(r#"{{"type":"blob","path":"{path}"}}"#))
+        .collect::<Vec<_>>()
+        .join(",");
+    routes.push((
+        format!("/repos/{repository}/git/trees/{sha}?recursive=1"),
+        format!(r#"{{"tree":[{entries}],"truncated":false}}"#),
+    ));
+    for (path, body) in files {
+        routes.push((format!("/{repository}/{sha}/{path}"), body.clone()));
+    }
+}
+
+fn github_provider(repository: &str) -> Provider {
+    Provider {
+        id: repository.replace('/', "-"),
+        label: "Team".into(),
+        kind: "github".into(),
+        repository: repository.into(),
+        reference: "abc123".into(),
+        enabled: true,
+    }
+}
+
+/// A descriptor whose argument descriptions expand to `fan_out * leaf` bytes
+/// while the document itself stays under the per-file size limit.
+fn expanding_descriptor(leaf: usize, fan_out: usize) -> String {
+    let mut text = String::from("schemaVersion: '3'\nkind: mixin\nargs:\n");
+    text.push_str(&format!(
+        "  a0: {{description: &leaf \"{}\"}}\n",
+        "x".repeat(leaf)
+    ));
+    for index in 1..fan_out {
+        text.push_str(&format!("  a{index}: {{description: *leaf}}\n"));
+    }
+    text
+}
+
+/// A descriptor whose `enum` aliases expand to many empty choice strings. The
+/// text stays empty, but every choice still serializes as a quoted string, so
+/// measuring visible length would report this kit as almost free.
+fn enum_choices_descriptor(choices: usize, fan_out: usize) -> String {
+    let mut text =
+        String::from("schemaVersion: '3'\nkind: mixin\nargs:\n  a0:\n    enum: &choices [");
+    for index in 0..choices {
+        if index > 0 {
+            text.push(',');
+        }
+        text.push_str("''");
+    }
+    text.push_str("]\n");
+    for index in 1..fan_out {
+        text.push_str(&format!("  a{index}:\n    enum: *choices\n"));
+    }
+    text
+}
+
+#[test]
+fn kit_metadata_accounting_measures_the_serialized_option() {
+    // A field added to `KitOption` later must count against the budget without
+    // anyone remembering to update the accounting, which is why it is derived
+    // from `Serialize` rather than summed field by field.
+    let kit = KitOption {
+        id: "provider:source".into(),
+        name: "name".into(),
+        display_name: Some("label".into()),
+        description: "d".repeat(1000),
+        source: "source".into(),
+        schema_version: 3,
+        kind: "mixin".into(),
+        provider_id: "provider".into(),
+        required_agent: Some("claude".into()),
+        reference: Some("v1.0.0".into()),
+        arguments: vec![super::types::KitArgument {
+            name: "argument".into(),
+            description: "description".into(),
+            required: true,
+            default: Some("value".into()),
+            choices: vec!["a".into(), "b".into()],
+            pattern: None,
+        }],
+    };
+    assert_eq!(
+        kit.retained_bytes(),
+        serde_json::to_vec(&kit).unwrap().len()
+    );
+}
+
+fn kits_bytes(catalog: &Catalog) -> usize {
+    catalog
+        .kits
+        .iter()
+        .filter(|kit| kit.provider_id != super::BUILTIN_PROVIDER)
+        .map(KitOption::retained_bytes)
+        .sum()
+}
+
+#[test]
+fn discovery_stops_retaining_kits_at_the_provider_metadata_budget() {
+    let descriptor = expanding_descriptor(100 * 1024, 21);
+    let files: Vec<_> = (0..4)
+        .map(|index| (format!("kit{index}/spec.yaml"), descriptor.clone()))
+        .collect();
+    let mut routes = Vec::new();
+    add_github_files(&mut routes, "team/kits", "abc123", "abc123", &files);
+    let (github, worker) = fixture_owned(routes);
+
+    let catalog = discover_with(&github, &[github_provider("team/kits")]).unwrap();
+    worker.join().unwrap();
+
+    assert_eq!(catalog.kits.len(), 1, "{:?}", catalog.warnings);
+    assert!(kits_bytes(&catalog) <= PROVIDER_METADATA_BUDGET);
+    assert!(
+        catalog.warnings.iter().any(|warning| {
+            warning.contains("4 MiB discovery budget") && warning.contains("3 additional kits")
+        }),
+        "{:?}",
+        catalog.warnings
+    );
+}
+
+#[test]
+fn kit_metadata_accounting_counts_alias_expanded_enum_choices() {
+    // Without counting the choice storage, these kits look like a few hundred
+    // bytes each and every one of them would be retained.
+    let descriptor = enum_choices_descriptor(3000, 32);
+    assert!(descriptor.len() < 128 * 1024, "{} bytes", descriptor.len());
+    let files: Vec<_> = (0..15)
+        .map(|index| (format!("kit{index}/spec.yaml"), descriptor.clone()))
+        .collect();
+    let mut routes = Vec::new();
+    add_github_files(&mut routes, "team/kits", "abc123", "abc123", &files);
+    let (github, worker) = fixture_owned(routes);
+
+    let catalog = discover_with(&github, &[github_provider("team/kits")]).unwrap();
+    worker.join().unwrap();
+
+    let measured = kits_bytes(&catalog);
+    assert_eq!(catalog.kits.len(), 14, "{:?}", catalog.warnings);
+    assert!(measured <= PROVIDER_METADATA_BUDGET, "{measured}");
+    // 96,000 empty choices per kit still serialize to about 288 KB.
+    assert!(catalog.kits[0].retained_bytes() > 200 * 1024);
+    assert!(
+        catalog.warnings.iter().any(|warning| {
+            warning.contains("4 MiB discovery budget") && warning.contains("1 additional kit")
+        }),
+        "{:?}",
+        catalog.warnings
+    );
+}
+
+#[test]
+fn discovery_reports_malformed_descriptors_after_the_budget() {
+    let descriptor = expanding_descriptor(100 * 1024, 21);
+    let mut files: Vec<_> = (0..4)
+        .map(|index| (format!("kit{index}/spec.yaml"), descriptor.clone()))
+        .collect();
+    files.push((
+        "kit4/spec.yaml".into(),
+        "schemaVersion: '3'\nkind: mixin\nargs: [\n".into(),
+    ));
+    let mut routes = Vec::new();
+    add_github_files(&mut routes, "team/kits", "abc123", "abc123", &files);
+    let (github, worker) = fixture_owned(routes);
+
+    let catalog = discover_with(&github, &[github_provider("team/kits")]).unwrap();
+    worker.join().unwrap();
+
+    assert_eq!(catalog.kits.len(), 1, "{:?}", catalog.warnings);
+    assert!(
+        catalog
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("Team / kit4/spec.yaml")),
+        "{:?}",
+        catalog.warnings
+    );
+    assert!(
+        catalog
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("4 MiB discovery budget")),
+        "{:?}",
+        catalog.warnings
+    );
+}
+
+#[test]
+fn discovery_keeps_normal_catalogs_without_a_budget_warning() {
+    let files: Vec<_> = (0..24)
+        .map(|index| {
+            (
+                format!("tool{index}/spec.yaml"),
+                format!(
+                    "schemaVersion: '3'\nkind: mixin\nname: tool{index}\ndescription: Tool number {index}\nargs:\n  channel:\n    description: Release channel\n    default: stable\n    enum: [stable, beta]\n"
+                ),
+            )
+        })
+        .collect();
+    let mut routes = Vec::new();
+    add_github_files(&mut routes, "team/kits", "abc123", "abc123", &files);
+    let (github, worker) = fixture_owned(routes);
+
+    let catalog = discover_with(&github, &[github_provider("team/kits")]).unwrap();
+    worker.join().unwrap();
+
+    let measured = kits_bytes(&catalog);
+    assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+    assert_eq!(catalog.kits.len(), 24);
+    assert!(measured < PROVIDER_METADATA_BUDGET, "{measured}");
+    assert!(measured < CATALOG_METADATA_BUDGET, "{measured}");
+}
+
+#[test]
+fn catalog_metadata_budget_spans_providers() {
+    let descriptor = expanding_descriptor(100 * 1024, 21);
+    let mut routes = Vec::new();
+    let mut configured = Vec::new();
+    for index in 0..4 {
+        let repository = format!("team/kits{index}");
+        let sha = format!("sha{index}");
+        let files = vec![("kit/spec.yaml".to_string(), descriptor.clone())];
+        add_github_files(&mut routes, &repository, "abc123", &sha, &files);
+        configured.push(github_provider(&repository));
+    }
+    let (github, worker) = fixture_owned(routes);
+
+    let catalog = discover_with(&github, &configured).unwrap();
+    worker.join().unwrap();
+
+    let measured = kits_bytes(&catalog);
+    assert_eq!(catalog.kits.len(), 3, "{:?}", catalog.warnings);
+    assert!(measured <= CATALOG_METADATA_BUDGET, "{measured}");
+    assert!(
+        catalog.warnings.iter().any(|warning| {
+            warning.contains("8 MiB catalog discovery budget")
+                && warning.contains("1 additional kit")
+        }),
+        "{:?}",
+        catalog.warnings
+    );
+}
+
+#[test]
+fn local_provider_stops_retaining_kits_at_the_provider_metadata_budget() {
+    let root = std::env::temp_dir().join(format!("sandy-local-budget-{}", unique_id()));
+    let kits_root = root.join("kits");
+    let descriptor = expanding_descriptor(100 * 1024, 21);
+    for index in 0..4 {
+        let directory = kits_root.join(format!("kit{index}"));
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(directory.join("spec.yaml"), &descriptor).unwrap();
+    }
+    let canonical = dunce::canonicalize(&kits_root).unwrap();
+    let provider = Provider {
+        id: "local".into(),
+        label: "Local kits".into(),
+        kind: "local".into(),
+        repository: canonical.to_string_lossy().into_owned(),
+        reference: String::new(),
+        enabled: true,
+    };
+
+    let catalog = super::discover_kits(&root, vec![provider], false).unwrap();
+
+    let local: Vec<_> = catalog
+        .kits
+        .iter()
+        .filter(|kit| kit.provider_id == "local")
+        .collect();
+    assert_eq!(local.len(), 1, "{:?}", catalog.warnings);
+    assert!(kits_bytes(&catalog) <= PROVIDER_METADATA_BUDGET);
+    assert!(
+        catalog.warnings.iter().any(|warning| {
+            warning.contains("Local kits: kit metadata reached the 4 MiB discovery budget")
+                && warning.contains("3 additional kits")
+        }),
+        "{:?}",
+        catalog.warnings
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn catalog_metadata_budget_spans_github_and_local_providers() {
+    let root = std::env::temp_dir().join(format!("sandy-mixed-budget-{}", unique_id()));
+    let descriptor = expanding_descriptor(50 * 1024, 21);
+    let mut routes = Vec::new();
+    let mut configured = Vec::new();
+    for index in 0..2 {
+        let repository = format!("team/kits{index}");
+        let sha = format!("sha{index}");
+        let files: Vec<_> = (0..3)
+            .map(|kit| (format!("kit{kit}/spec.yaml"), descriptor.clone()))
+            .collect();
+        add_github_files(&mut routes, &repository, "abc123", &sha, &files);
+        configured.push(github_provider(&repository));
+    }
+    let kits_root = root.join("local-kits");
+    for index in 0..3 {
+        let directory = kits_root.join(format!("kit{index}"));
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(directory.join("spec.yaml"), &descriptor).unwrap();
+    }
+    let canonical = dunce::canonicalize(&kits_root).unwrap();
+    configured.push(Provider {
+        id: "local".into(),
+        label: "Local kits".into(),
+        kind: "local".into(),
+        repository: canonical.to_string_lossy().into_owned(),
+        reference: String::new(),
+        enabled: true,
+    });
+    // Only the GitHub providers use the fixture server; local folders are
+    // scanned from disk. Discovery assembles both the same way `discover_kits`
+    // does, and that assembly is what the aggregate cap has to cover: each
+    // source stays under its own provider cap.
+    let (github, worker) = fixture_owned(routes);
+    let remote = discover_with(&github, &configured[..2]).unwrap();
+    let local = super::discover_local_providers(&configured[2..]);
+    let catalog = super::assemble(remote, local);
+    worker.join().unwrap();
+
+    let measured = kits_bytes(&catalog);
+    assert_eq!(
+        catalog.kits.len(),
+        7 + BUILTIN_AGENTS.len(),
+        "{:?}",
+        catalog.warnings
+    );
+    assert!(measured <= CATALOG_METADATA_BUDGET, "{measured}");
+    assert!(
+        catalog.warnings.iter().any(|warning| {
+            warning.contains("8 MiB catalog discovery budget")
+                && warning.contains("2 additional kits")
+        }),
+        "{:?}",
+        catalog.warnings
+    );
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -568,12 +932,18 @@ fn discovery_cache_serves_same_configuration_and_misses_on_change() {
     changed.reference = "v9.9.9".into();
     assert!(super::cache::read_catalog(&root, std::slice::from_ref(&changed)).is_none());
 
-    // A v4 entry matches this provider configuration but predates kit argument
-    // patterns, so decoding it would hide every provider pattern.
+    // A stale entry written by an older build is a miss even when it matches
+    // this provider configuration: it predates kit argument patterns (so
+    // decoding it would hide every provider pattern) and the bounded catalog.
     let path = root.join("cache").join("catalog.json");
     let mut entry: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    entry["fingerprint"] = format!("4:{}", serde_json::to_string(&providers).unwrap()).into();
+    entry["fingerprint"] = format!(
+        "{}:{}",
+        super::cache::CATALOG_CACHE_VERSION - 1,
+        serde_json::to_string(&providers).unwrap()
+    )
+    .into();
     std::fs::write(&path, serde_json::to_vec(&entry).unwrap()).unwrap();
     assert!(super::cache::read_catalog(&root, &providers).is_none());
 

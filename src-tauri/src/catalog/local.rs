@@ -2,11 +2,11 @@
 //! folder containing multiple kits/mixins using the same descriptor validation
 //! rules as GitHub discovery.
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use sandy_external::kit::{Descriptor, comment_descriptor};
 
+use super::ProviderKits;
 use super::descriptor::{option_from_descriptor, schema_version};
 use super::store::local_folder;
 use super::types::{Catalog, Provider};
@@ -25,7 +25,7 @@ pub(super) fn discover_local(provider: &Provider) -> Result<Catalog, String> {
         return Err(format!("Local kit folder {configured} is not a directory"));
     }
 
-    let mut catalog = Catalog::default();
+    let mut found = ProviderKits::new(&provider.label);
     let mut candidates = Vec::new();
     let mut visited = 0usize;
     let mut truncated = false;
@@ -36,12 +36,12 @@ pub(super) fn discover_local(provider: &Provider) -> Result<Catalog, String> {
         &mut visited,
         &mut truncated,
         &mut candidates,
-        &mut catalog.warnings,
+        &mut found.catalog.warnings,
         &provider.label,
     );
 
     if truncated {
-        catalog.warnings.push(format!(
+        found.catalog.warnings.push(format!(
             "{}: folder scan reached the {MAX_VISITED_ENTRIES}-entry limit; choose a more focused kit folder for complete discovery",
             provider.label
         ));
@@ -49,7 +49,7 @@ pub(super) fn discover_local(provider: &Provider) -> Result<Catalog, String> {
 
     candidates.sort_by_key(|(relative, _)| (!is_spec_yaml(relative), relative.clone()));
     if candidates.len() > MAX_CANDIDATES {
-        catalog.warnings.push(format!(
+        found.catalog.warnings.push(format!(
             "{}: folder contains {} possible descriptors; only the first {MAX_CANDIDATES} are read (spec.yaml first). Use a focused kit folder for complete discovery",
             provider.label,
             candidates.len()
@@ -57,12 +57,12 @@ pub(super) fn discover_local(provider: &Provider) -> Result<Catalog, String> {
         candidates.truncate(MAX_CANDIDATES);
     }
 
-    let mut directories = HashSet::new();
     for (relative, full_path) in candidates {
         let metadata = match std::fs::symlink_metadata(&full_path) {
             Ok(metadata) => metadata,
             Err(error) => {
-                catalog
+                found
+                    .catalog
                     .warnings
                     .push(format!("{} / {relative}: {error}", provider.label));
                 continue;
@@ -73,7 +73,7 @@ pub(super) fn discover_local(provider: &Provider) -> Result<Catalog, String> {
         }
         if metadata.len() > MAX_READ_BYTES {
             if is_spec_yaml(&relative) {
-                catalog.warnings.push(format!(
+                found.catalog.warnings.push(format!(
                     "{} / {relative}: kit descriptor is {} bytes; the limit is {MAX_READ_BYTES} bytes",
                     provider.label,
                     metadata.len()
@@ -84,7 +84,8 @@ pub(super) fn discover_local(provider: &Provider) -> Result<Catalog, String> {
         let text = match std::fs::read_to_string(&full_path) {
             Ok(text) => text,
             Err(error) => {
-                catalog
+                found
+                    .catalog
                     .warnings
                     .push(format!("{} / {relative}: {error}", provider.label));
                 continue;
@@ -95,7 +96,8 @@ pub(super) fn discover_local(provider: &Provider) -> Result<Catalog, String> {
             Ok(descriptor) => descriptor,
             Err(error) => {
                 if text.contains("schemaVersion:") && text.contains("kind:") {
-                    catalog
+                    found
+                        .catalog
                         .warnings
                         .push(format!("{} / {relative}: {error}", provider.label));
                 }
@@ -112,7 +114,7 @@ pub(super) fn discover_local(provider: &Provider) -> Result<Catalog, String> {
             continue;
         };
         let Some(source) = directory.to_str() else {
-            catalog.warnings.push(format!(
+            found.catalog.warnings.push(format!(
                 "{} / {relative}: kit directory path is not valid Unicode",
                 provider.label
             ));
@@ -124,31 +126,30 @@ pub(super) fn discover_local(provider: &Provider) -> Result<Catalog, String> {
             .filter(|name| !name.is_empty())
             .unwrap_or(&provider.label);
         match option_from_descriptor(&descriptor, source, &provider.id, fallback, None) {
-            Ok(kit) if directories.insert(directory.to_path_buf()) => catalog.kits.push(kit),
             Ok(kit) => {
-                catalog
-                    .kits
-                    .retain(|existing| existing.source != kit.source);
-                catalog.warnings.push(format!(
-                    "{} / {relative}: multiple kit descriptors in one directory; sbx requires an unambiguous directory",
-                    provider.label
-                ));
+                if !found.admit(kit) {
+                    found.catalog.warnings.push(format!(
+                        "{} / {relative}: multiple kit descriptors in one directory; sbx requires an unambiguous directory",
+                        provider.label
+                    ));
+                }
             }
-            Err(error) => catalog
+            Err(error) => found
+                .catalog
                 .warnings
                 .push(format!("{} / {relative}: {error}", provider.label)),
         }
     }
 
-    if catalog.kits.is_empty() && catalog.warnings.is_empty() {
-        catalog.warnings.push(format!(
+    if found.catalog.kits.is_empty() && found.catalog.warnings.is_empty() {
+        found.catalog.warnings.push(format!(
             "{}: no v2 or v3 kit descriptors were found in {}",
             provider.label,
             root.display()
         ));
     }
 
-    Ok(catalog)
+    Ok(found.finish())
 }
 
 #[allow(clippy::too_many_arguments)]

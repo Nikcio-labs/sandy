@@ -2,15 +2,13 @@
 //! kit descriptors into catalog entries. GitHub transport and wire types live
 //! in `sandy_external::github`; every filtering and mapping decision stays here.
 
-use std::collections::HashSet;
-
 use sandy_external::github::{Github, Tag, git_source};
 use sandy_external::kit::{Descriptor, comment_descriptor};
 
 use super::descriptor::{option_from_descriptor, schema_version};
 use super::store::github_repository;
 use super::types::{Catalog, Provider};
-use super::{METADATA_BATCH, repository_name};
+use super::{METADATA_BATCH, ProviderKits, repository_name};
 
 pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Catalog, String> {
     let repository = github_repository(&provider.repository)?;
@@ -58,20 +56,19 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
         })
         .map(String::from)
         .collect();
-    let mut catalog = Catalog::default();
+    let mut found = ProviderKits::new(&provider.label);
     if tree.truncated {
-        catalog.warnings.push(format!(
+        found.catalog.warnings.push(format!(
             "{}: GitHub truncated the repository tree; some kits may be missing",
             provider.label
         ));
     }
     candidates.sort_by_key(|path| (!path.ends_with("spec.yaml"), path.clone()));
     if candidates.len() > 512 {
-        catalog.warnings.push(format!("{}: repository contains {} possible descriptors; only the first 512 are read (spec.yaml first). Use a focused kit repository for complete discovery", provider.label, candidates.len()));
+        found.catalog.warnings.push(format!("{}: repository contains {} possible descriptors; only the first 512 are read (spec.yaml first). Use a focused kit repository for complete discovery", provider.label, candidates.len()));
         candidates.truncate(512);
     }
     // Fetch raw descriptors in small batches. Ignore ordinary YAML; malformed kit descriptors remain visible.
-    let mut directories = HashSet::new();
     for chunk in candidates.chunks(METADATA_BATCH) {
         let repository = &repository;
         let commit = &commit;
@@ -92,7 +89,8 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
             let text = match text {
                 Ok(text) => text,
                 Err(e) => {
-                    catalog
+                    found
+                        .catalog
                         .warnings
                         .push(format!("{} / {path}: {e}", provider.label));
                     continue;
@@ -103,7 +101,8 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
                 Ok(descriptor) => descriptor,
                 Err(e) => {
                     if text.contains("schemaVersion:") && text.contains("kind:") {
-                        catalog
+                        found
+                            .catalog
                             .warnings
                             .push(format!("{} / {path}: {e}", provider.label));
                     }
@@ -134,20 +133,19 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
                 fallback,
                 reference.as_deref(),
             ) {
-                Ok(kit) if directories.insert(directory.to_string()) => catalog.kits.push(kit),
                 Ok(kit) => {
-                    catalog
-                        .kits
-                        .retain(|existing| existing.source != kit.source);
-                    catalog.warnings.push(format!("{} / {path}: multiple kit descriptors in one directory; sbx requires an unambiguous directory", provider.label));
+                    if !found.admit(kit) {
+                        found.catalog.warnings.push(format!("{} / {path}: multiple kit descriptors in one directory; sbx requires an unambiguous directory", provider.label));
+                    }
                 }
-                Err(e) => catalog
+                Err(e) => found
+                    .catalog
                     .warnings
                     .push(format!("{} / {path}: {e}", provider.label)),
             }
         }
     }
-    Ok(catalog)
+    Ok(found.finish())
 }
 
 fn tag_sha(tag: &Tag) -> Option<&str> {
