@@ -96,22 +96,22 @@ fn add_permission(
     }
 
     let manifest = &manifests[OPENER];
-    let definition = if permission == "default" {
-        manifest.get("default_permission")
-    } else {
-        manifest
-            .get("permissions")
-            .and_then(|all| all.get(permission))
-    };
-    let Some(definition) = definition else {
+    let Some(definition) = permission_definition(manifest, permission) else {
         return;
     };
 
     // A permission set (`opener:default`) expands to its member permissions;
-    // each member carries the command allow/deny lists and scopes.
+    // each member carries the command allow/deny lists and scopes. The ACL
+    // manifest lists members by bare name, so qualify them before recursing.
     if let Some(children) = definition.get("permissions").and_then(Value::as_array) {
         for child in children {
-            add_permission(manifests, child.as_str().unwrap(), None, grants, visited);
+            add_permission(
+                manifests,
+                &qualified(plugin, child.as_str().unwrap()),
+                None,
+                grants,
+                visited,
+            );
         }
     }
 
@@ -129,6 +129,28 @@ fn add_permission(
         if let Some(deny) = entry.get("deny") {
             add_scope_entries(deny, true, grants);
         }
+    }
+}
+
+fn permission_definition<'a>(manifest: &'a Value, permission: &str) -> Option<&'a Value> {
+    if permission == "default" {
+        return manifest.get("default_permission");
+    }
+    manifest
+        .get("permissions")
+        .and_then(|all| all.get(permission))
+        .or_else(|| {
+            manifest
+                .get("permission_sets")
+                .and_then(|all| all.get(permission))
+        })
+}
+
+fn qualified(plugin: &str, permission: &str) -> String {
+    if permission.contains(':') {
+        permission.to_owned()
+    } else {
+        format!("{plugin}:{permission}")
     }
 }
 
@@ -165,6 +187,33 @@ fn add_scope_entries(entries: &Value, deny: bool, grants: &mut Grants) {
             };
             target.insert(path.to_owned());
         }
+    }
+}
+
+#[test]
+fn resolver_expands_the_default_permission_set() {
+    let mut grants = Grants::default();
+    let mut visited = BTreeSet::new();
+    add_permission(
+        &acl_manifests(),
+        "opener:default",
+        None,
+        &mut grants,
+        &mut visited,
+    );
+
+    assert!(
+        grants.commands.contains("open_url"),
+        "commands: {:?}",
+        grants.commands
+    );
+    assert!(
+        grants.commands.contains("reveal_item_in_dir"),
+        "commands: {:?}",
+        grants.commands
+    );
+    for url in ["mailto:*", "tel:*", "http://*", "https://*"] {
+        assert!(grants.urls.contains(url), "urls: {:?}", grants.urls);
     }
 }
 
