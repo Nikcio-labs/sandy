@@ -61,6 +61,19 @@ const openAgentStep = async () => {
   await waitFor(() => document.querySelector('.option input[type="radio"]') !== null);
 };
 
+/** The wizard leads with shell, so later-step scans pick a v2 agent by name. */
+const chooseAgent = async (name: string) => {
+  const option = [...document.querySelectorAll<HTMLElement>("label.option")].find((candidate) =>
+    candidate.textContent?.includes(name),
+  );
+  const input = option?.querySelector<HTMLInputElement>('input[type="radio"]');
+  expect(input, `no agent option labelled ${name}`).toBeDefined();
+  await act(async () => {
+    input!.click();
+    await settle();
+  });
+};
+
 describe("Create wizard steps", () => {
   it("agent step has no violations", async () => {
     await openAgentStep();
@@ -69,12 +82,7 @@ describe("Create wizard steps", () => {
 
   it("mixin step has no violations", async () => {
     await openAgentStep();
-    const agent = document.querySelector<HTMLInputElement>('.option input[type="radio"]');
-    expect(agent, "no agent options rendered").toBeDefined();
-    await act(async () => {
-      agent!.click();
-      await settle();
-    });
+    await chooseAgent("Claude Code");
     await clickButton("Choose mixins");
     await waitFor(() => document.querySelector('.option input[type="checkbox"]') !== null);
     await expectNoViolations("create wizard mixin step");
@@ -82,11 +90,7 @@ describe("Create wizard steps", () => {
 
   it("review step has no violations", async () => {
     await openAgentStep();
-    const agent = document.querySelector<HTMLInputElement>('.option input[type="radio"]');
-    await act(async () => {
-      agent!.click();
-      await settle();
-    });
+    await chooseAgent("Claude Code");
     await clickButton("Choose mixins");
     await clickButton("Project details");
     await waitFor(() => document.querySelector(".catalog-review") !== null);

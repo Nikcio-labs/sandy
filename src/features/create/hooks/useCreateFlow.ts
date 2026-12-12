@@ -11,6 +11,7 @@ import {
   argumentsAreValid,
   isCompatibleMixin,
   resolvedArguments,
+  sortAgents,
   transferInputs,
 } from "../kit";
 import {
@@ -173,12 +174,14 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
         .includes(mixinSearch.trim().toLowerCase()),
   );
   const mixinGroups = [...new Set(matchingMixins.map((kit) => kit.providerId))];
-  const agents = kits.filter(
-    (kit) =>
-      kit.kind !== "mixin" &&
-      `${kit.name} ${kit.description} ${kit.source}`
-        .toLowerCase()
-        .includes(agentSearch.trim().toLowerCase()),
+  const agents = sortAgents(
+    kits.filter(
+      (kit) =>
+        kit.kind !== "mixin" &&
+        `${kit.name} ${kit.description} ${kit.source}`
+          .toLowerCase()
+          .includes(agentSearch.trim().toLowerCase()),
+    ),
   );
   const providerLabel = (providerId: string) =>
     providers?.find((provider) => provider.id === providerId)?.label ??

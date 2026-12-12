@@ -138,6 +138,24 @@
   margin-bottom: 12px;
 }
 
+/* Keep the recommendation explanation in the card corner instead of crowding
+   the name and badges; the title reserves the icon's width so they never run
+   into each other. */
+.option > .option-infotip {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+}
+
+.option:has(> .option-infotip) .option-title {
+  padding-right: 24px;
+}
+
+.option > .option-infotip .infotip-bubble {
+  right: 0;
+  left: auto;
+}
+
 /* ---- The wizard's environment summary rail ---- */
 
 .wizardgrid {
