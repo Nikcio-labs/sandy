@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Catalog, Provider } from "../../domain/catalog";
+import { mixinVersionLabel } from "./components/MixinVersionPicker";
 import {
   applyProviderRefreshes,
   argumentsAreValid,
@@ -73,6 +74,26 @@ describe("per-provider fresh kits", () => {
   it("keeps the cached catalog when no provider was refreshed", () => {
     const cached: Catalog = { kits: [mixin], warnings: [] };
     expect(applyProviderRefreshes(cached, [])).toBe(cached);
+  });
+});
+
+describe("mixin version labels", () => {
+  const legacy = { ...mixin, reference: null };
+
+  it("prefers the saved reference over any discovered candidate", () => {
+    expect(mixinVersionLabel(mixin, [{ ...mixin, reference: "v2" }])).toBe("v1");
+  });
+
+  it("labels a saved commit with the release discovery resolved from the same source", () => {
+    expect(mixinVersionLabel(legacy, [newer, mixin])).toBe("v1");
+  });
+
+  it("keeps the short commit when discovery resolved a different source", () => {
+    const pinned = {
+      ...legacy,
+      source: "git+https://github.com/team/tools.git#ref=0bdc64f&dir=node",
+    };
+    expect(mixinVersionLabel(pinned, [newer, mixin])).toBe("commit 0bdc64f");
   });
 });
 

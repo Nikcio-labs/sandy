@@ -65,7 +65,7 @@ export function MixinStep({
       const duplicateName =
         !selected &&
         (agent.name === current.name || mixins.some((item) => item.name === current.name));
-      const version = mixinVersionLabel(current);
+      const version = mixinVersionLabel(current, compatible);
       return (
         <label className={`option ${selected ? "selected" : ""}`} key={kit.id}>
           <input
@@ -106,7 +106,7 @@ export function MixinStep({
           <h3>Selected tools · applied in this order</h3>
           <ol className="mixin-selected">
             {mixins.map((kit) => {
-              const version = mixinVersionLabel(kit);
+              const version = mixinVersionLabel(kit, compatible);
               return (
                 <li key={kit.id}>
                   <div className="mixin-selected-card">
