@@ -150,3 +150,36 @@
   padding: 0;
   min-width: 0;
 }
+
+.switch {
+  padding: 3px;
+  border: 0;
+  width: 38px;
+  height: 22px;
+  border-radius: 12px;
+  background: var(--field-border);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.switch span {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform var(--panel) var(--out);
+}
+
+.switch[aria-checked="true"] {
+  background: var(--brand);
+}
+
+.switch[aria-checked="true"] span {
+  transform: translateX(16px);
+}

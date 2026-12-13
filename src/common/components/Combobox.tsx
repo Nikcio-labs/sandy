@@ -11,6 +11,7 @@ import "./Combobox.css";
  * the final value.
  */
 export function Combobox({
+  id: inputId,
   value,
   onChange,
   options,
@@ -21,7 +22,11 @@ export function Combobox({
   emptyHint,
   describedBy,
   inputRef,
+  onOpen,
+  className,
 }: {
+  /** Optional id for pairing the input with an external `<label htmlFor>`. */
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   options: string[];
@@ -37,17 +42,23 @@ export function Combobox({
   describedBy?: string;
   /** Ref for focusing the input from outside (dialog open autofocus). */
   inputRef?: Ref<HTMLInputElement>;
+  /** Called whenever the popup transitions from closed to open. */
+  onOpen?: () => void;
+  className?: string;
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  // Only filter after the user types while the popup is open, so opening a
+  // prefilled combobox (e.g. a saved version or "global") still shows all options.
+  const [filtering, setFiltering] = useState(false);
   const [active, setActive] = useState(0);
   const show = renderOption ?? ((option: string) => option);
   // The same value can arrive from several sources (a name stored in many
   // scopes, a sandbox that already has secrets); the popup shows it once.
   const unique = useMemo(() => [...new Set(options)], [options]);
 
-  const needle = value.trim().toLowerCase();
+  const needle = filtering ? value.trim().toLowerCase() : "";
   const matches = needle
     ? unique.filter((option) => option.toLowerCase().includes(needle))
     : unique;
@@ -56,12 +67,23 @@ export function Combobox({
   const activeIndex = Math.min(active, Math.max(matches.length - 1, 0));
   if (activeIndex !== active) setActive(activeIndex);
 
+  const openPopup = () => {
+    if (!open) {
+      setOpen(true);
+      setFiltering(false);
+      onOpen?.();
+    }
+  };
+
   // A pointerdown anywhere else closes the popup; outside clicks must not
   // race the option's own pointerdown selection.
   useEffect(() => {
     if (!open) return;
     const close = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      if (!root.current?.contains(event.target as Node)) {
+        setOpen(false);
+        setFiltering(false);
+      }
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
@@ -70,11 +92,12 @@ export function Combobox({
   const pick = (option: string) => {
     onChange(option);
     setOpen(false);
+    setFiltering(false);
   };
 
   const keyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (!open) {
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") setOpen(true);
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") openPopup();
       return;
     }
     if (event.key === "ArrowDown") {
@@ -96,12 +119,14 @@ export function Combobox({
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
+      setFiltering(false);
     }
   };
 
   return (
-    <div className="combobox" ref={root}>
+    <div className={className ? `combobox ${className}` : "combobox"} ref={root}>
       <input
+        id={inputId}
         ref={inputRef}
         role="combobox"
         aria-expanded={open}
@@ -118,9 +143,12 @@ export function Combobox({
         value={value}
         onChange={(event) => {
           onChange(event.target.value);
+          if (!open) onOpen?.();
           setOpen(true);
+          setFiltering(true);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={openPopup}
+        onClick={openPopup}
         onKeyDown={keyDown}
       />
       <Icon name="chevron-right" size={14} className="comboboxchevron" />

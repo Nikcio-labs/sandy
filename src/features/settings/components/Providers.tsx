@@ -3,14 +3,17 @@ import type { FormEvent } from "react";
 import type { Provider } from "../../../domain/catalog";
 import { getProviders, saveProviders } from "../../../domain/catalog";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import Icon from "../../../common/components/Icon";
 import { useTrustedProviders } from "../../../common/hooks/useTrustedProviders";
 import { isProviderTrusted } from "../../../common/lib/providerSources";
 import {
+  defaultProviderLabel,
   normalizeProviderLocation,
   normalizeRepository,
   providerLocationIsValid,
 } from "../providerRepository";
 import { ProviderEditor } from "./ProviderEditor";
+import "./Providers.css";
 
 export interface ProvidersProps {
   onChange?: (providers: Provider[]) => void;
@@ -94,14 +97,14 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
     event.preventDefault();
     if (lock.current || !providers) return;
     const invalidProviders = providers.filter(
-      (provider) => !provider.label.trim() || !providerLocationIsValid(provider.kind, provider.repository),
+      (provider) => !providerLocationIsValid(provider.kind, provider.repository),
     );
     if (invalidProviders.length > 0) {
       const hasInvalidLocal = invalidProviders.some((provider) => provider.kind === "local");
       setError(
         hasInvalidLocal
-          ? "Give each provider a name and a valid repository or absolute local folder path before saving."
-          : "Give each provider a name and a valid repository before saving.",
+          ? "Give each provider a valid repository or absolute local folder path before saving."
+          : "Give each provider a valid repository before saving.",
       );
       return;
     }
@@ -111,12 +114,15 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
     setNotice("");
     try {
       const result = await saveProviders(
-        providers.map((provider) => ({
-          ...provider,
-          label: provider.label.trim(),
-          repository: normalizeProviderLocation(provider.kind, provider.repository),
-          reference: provider.kind === "local" ? "" : provider.reference.trim(),
-        })),
+        providers.map((provider) => {
+          const repository = normalizeProviderLocation(provider.kind, provider.repository);
+          return {
+            ...provider,
+            label: provider.label.trim() || defaultProviderLabel(provider.kind, repository),
+            repository,
+            reference: provider.kind === "local" ? "" : provider.reference.trim(),
+          };
+        }),
       );
       setProviders(result);
       setSaved(JSON.stringify(result));
@@ -130,28 +136,21 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
     }
   };
 
+  const enabledCount = providers?.filter((provider) => provider.enabled).length ?? 0;
+
   return (
     <section
-      className="group group-body"
+      className="pane-section"
       aria-labelledby={`${id}-title`}
       aria-busy={loading || saving}
     >
-      <div className="sectionhead">
-        <div>
-          <h2 id={`${id}-title`} className="sr-only">
-            Provider configuration
-          </h2>
-          <p className="help intro">
-            Enable a GitHub repository or local kit folder to find its kits in Create. Trust GitHub
-            repositories separately to allow launches.
-          </p>
-        </div>
-        {providers !== null && (
-          <span className="badge pill">
-            {providers.filter((provider) => provider.enabled).length} enabled
-          </span>
-        )}
-      </div>
+      <h2 id={`${id}-title`} className="sr-only">
+        Provider configuration
+      </h2>
+      <p className="paneintro">
+        Enable GitHub repositories or local folders to discover their kits in Create. Leave Version
+        blank for the latest release, or pick or type any tag, branch, or commit.
+      </p>
       {loading && (
         <p className="statusline" role="status">
           <span className="spinner" /> Loading saved providers…
@@ -168,103 +167,111 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
         </ErrorBanner>
       )}
       {providers !== null && !loading && (
-        <form onSubmit={(event) => void save(event)}>
+        <form noValidate onSubmit={(event) => void save(event)}>
           <fieldset className="catalog-unframed" disabled={disabled || saving}>
             <legend className="sr-only">Provider configuration</legend>
-            {providers.map((provider) => (
-              <ProviderEditor
-                key={provider.id}
-                provider={provider}
-                disabled={disabled || saving}
-                trusted={isProviderTrusted(provider.repository, trusted.trusted, provider.kind)}
-                trusting={
-                  provider.kind === "github" &&
-                  trusted.trusting !== null &&
-                  trusted.trusting === normalizeRepository(provider.repository)
-                }
-                onTrust={() => void trustRepository(provider)}
-                onUpdate={(next) =>
-                  update(providers.map((item) => (item.id === provider.id ? next : item)))
-                }
-                onRemove={() => update(providers.filter((item) => item.id !== provider.id))}
-              />
-            ))}
-            {!providers.length && (
-              <p className="note">
-                No providers configured. Add a GitHub repository or a local kit folder to get
-                started.
-              </p>
-            )}
-            <div className="actionbar">
-              <button
-                type="button"
-                className="btn"
-                onClick={() =>
-                  update([
-                    ...providers,
-                    {
-                      id: crypto.randomUUID(),
-                      label: "",
-                      kind: "github",
-                      repository: "",
-                      reference: "",
-                      enabled: true,
-                    },
-                  ])
-                }
-              >
-                Add provider
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() =>
-                  update([
-                    ...providers,
-                    {
-                      id: crypto.randomUUID(),
-                      label: "",
-                      kind: "local",
-                      repository: "",
-                      reference: "",
-                      enabled: true,
-                    },
-                  ])
-                }
-              >
-                Add local folder
-              </button>
-              {!providers.some(
-                (provider) =>
-                  provider.kind === "github" &&
-                  normalizeRepository(provider.repository) === "nikcio/docker-sandboxing",
-              ) && (
+            <div className="providers-toolbar">
+              <span className="badge pill">{enabledCount} enabled</span>
+              <div className="actions">
                 <button
                   type="button"
-                  className="textbtn"
+                  className="btn small"
                   onClick={() =>
                     update([
                       ...providers,
                       {
                         id: crypto.randomUUID(),
-                        label: "Docker sandboxing",
+                        label: "",
                         kind: "github",
-                        repository: "nikcio/docker-sandboxing",
+                        repository: "",
                         reference: "",
                         enabled: true,
                       },
                     ])
                   }
                 >
-                  Add docker-sandboxing
+                  <Icon name="plus" size={14} /> Add GitHub repo
                 </button>
-              )}
+                <button
+                  type="button"
+                  className="btn small"
+                  onClick={() =>
+                    update([
+                      ...providers,
+                      {
+                        id: crypto.randomUUID(),
+                        label: "",
+                        kind: "local",
+                        repository: "",
+                        reference: "",
+                        enabled: true,
+                      },
+                    ])
+                  }
+                >
+                  <Icon name="folder" size={14} /> Add local folder
+                </button>
+                {!providers.some(
+                  (provider) =>
+                    provider.kind === "github" &&
+                    normalizeRepository(provider.repository) === "nikcio/docker-sandboxing",
+                ) && (
+                  <button
+                    type="button"
+                    className="textbtn"
+                    onClick={() =>
+                      update([
+                        ...providers,
+                        {
+                          id: crypto.randomUUID(),
+                          label: "nikcio/docker-sandboxing",
+                          kind: "github",
+                          repository: "nikcio/docker-sandboxing",
+                          reference: "",
+                          enabled: true,
+                        },
+                      ])
+                    }
+                  >
+                    Add docker-sandboxing
+                  </button>
+                )}
+              </div>
             </div>
+
+            {providers.length > 0 ? (
+              <div className="provider-cards">
+                {providers.map((provider) => (
+                  <ProviderEditor
+                    key={provider.id}
+                    provider={provider}
+                    disabled={disabled || saving}
+                    trusted={isProviderTrusted(provider.repository, trusted.trusted, provider.kind)}
+                    trusting={
+                      provider.kind === "github" &&
+                      trusted.trusting !== null &&
+                      trusted.trusting === normalizeRepository(provider.repository)
+                    }
+                    onTrust={() => void trustRepository(provider)}
+                    onUpdate={(next) =>
+                      update(providers.map((item) => (item.id === provider.id ? next : item)))
+                    }
+                    onRemove={() => update(providers.filter((item) => item.id !== provider.id))}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="note">
+                No providers configured. Add a GitHub repository or a local kit folder to get
+                started.
+              </p>
+            )}
+
             <div className="actionbar provider-save">
               <span className="help" role="status">
                 {notice ||
                   (incomplete
-                    ? "Give each enabled provider a valid repository URL or absolute folder path."
+                    ? "Give each enabled provider a valid repository or absolute folder path."
                     : dirty
                       ? "Unsaved provider changes"
                       : "Using the saved provider configuration")}

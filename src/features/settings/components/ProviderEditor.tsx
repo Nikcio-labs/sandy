@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Provider } from "../../../domain/catalog";
 import { pickKitFolder, providerVersions } from "../../../domain/catalog";
+import { Combobox } from "../../../common/components/Combobox";
 import Icon from "../../../common/components/Icon";
-import { normalizeRepository, repositoryIsValid } from "../providerRepository";
-
-const folderBasename = (path: string) =>
-  path
-    .trim()
-    .replace(/[\\/]+$/, "")
-    .split(/[\\/]/)
-    .pop() ?? "";
+import {
+  defaultProviderLabel,
+  normalizeRepository,
+  repositoryIsValid,
+} from "../providerRepository";
 
 type VersionState = {
   values: string[];
@@ -44,22 +42,45 @@ export function ProviderEditor({
     loading: false,
     error: null,
   });
-  const [manual, setManual] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [pickingFolder, setPickingFolder] = useState(false);
   const [folderError, setFolderError] = useState<string | null>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const labelBeforeRename = useRef("");
+  const userEditedVersion = useRef(false);
   const repositoryKey = `${provider.kind}:${normalizeRepository(provider.repository)}`;
   const currentKey = useRef(repositoryKey);
   const inFlight = useRef(new Set<string>());
-  // Latest values for the async version fetch, without making it a render effect.
+  // Latest values for async version/folder callbacks without re-triggering effects.
   const providerRef = useRef(provider);
   const onUpdateRef = useRef(onUpdate);
-  const manualRef = useRef(manual);
   useEffect(() => {
     currentKey.current = repositoryKey;
     onUpdateRef.current = onUpdate;
     providerRef.current = provider;
-    manualRef.current = manual;
-  }, [repositoryKey, onUpdate, provider, manual]);
+  }, [repositoryKey, onUpdate, provider]);
+
+  useEffect(() => {
+    if (renaming) {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }
+  }, [renaming]);
+
+  const updateLocation = (nextRepository: string) => {
+    const current = providerRef.current;
+    const previousDefault = defaultProviderLabel(current.kind, current.repository);
+    const keepAutoLabel = !current.label.trim() || current.label.trim() === previousDefault;
+    const nextLabel = keepAutoLabel
+      ? defaultProviderLabel(current.kind, nextRepository)
+      : current.label;
+    onUpdateRef.current({
+      ...current,
+      label: nextLabel,
+      repository: nextRepository,
+      reference: current.kind === "local" ? "" : current.reference,
+    });
+  };
 
   const browseFolder = async () => {
     if (disabled || pickingFolder) return;
@@ -67,16 +88,7 @@ export function ProviderEditor({
     setFolderError(null);
     try {
       const selected = await pickKitFolder();
-      if (selected) {
-        const current = providerRef.current;
-        const suggestedLabel = current.label.trim() || folderBasename(selected);
-        onUpdateRef.current({
-          ...current,
-          label: suggestedLabel,
-          repository: selected,
-          reference: "",
-        });
-      }
+      if (selected) updateLocation(selected);
     } catch (failure) {
       setFolderError(String(failure));
     } finally {
@@ -107,17 +119,15 @@ export function ProviderEditor({
           loading: false,
           error: values.length
             ? null
-            : "No versions were returned. Enter a reference manually or try again.",
+            : "No releases were returned. Type any tag, branch, or commit directly.",
           fetchedAt: new Date().toLocaleTimeString(),
         };
         cache.current.set(key, next);
         if (currentKey.current === key) {
           setVersions(next);
-          if (!values.length) setManual(true);
-          // With nothing chosen yet, default to the newest release. Discovery
-          // treats an empty reference as "latest", so only fill a concrete
-          // selection while the user has not started typing a manual reference.
-          if (values.length && !manualRef.current && !providerRef.current.reference.trim()) {
+          // With nothing chosen yet, default to the newest release while the user
+          // has not started typing a custom reference.
+          if (values.length && !userEditedVersion.current && !providerRef.current.reference.trim()) {
             onUpdateRef.current({ ...providerRef.current, reference: values[0] });
           }
         }
@@ -128,7 +138,6 @@ export function ProviderEditor({
             loading: false,
             error: String(failure),
           }));
-          setManual(true);
         }
       } finally {
         inFlight.current.delete(key);
@@ -138,6 +147,7 @@ export function ProviderEditor({
   );
 
   useEffect(() => {
+    userEditedVersion.current = false;
     setVersions(
       cache.current.get(repositoryKey) ?? {
         values: [],
@@ -145,9 +155,8 @@ export function ProviderEditor({
         error: null,
       },
     );
-    setManual(false);
-    // Auto-fetch the version list for enabled, valid GitHub providers with no
-    // chosen reference so the latest release can be selected without extra clicks.
+    // Auto-fetch releases for enabled, valid GitHub providers with no chosen
+    // reference so the latest release is populated without extra clicks.
     const latest = providerRef.current;
     if (
       !disabled &&
@@ -160,36 +169,114 @@ export function ProviderEditor({
     }
   }, [repositoryKey, provider.id, disabled, isLocal, loadVersions]);
 
-  const hasCurrentReference = versions.values.includes(provider.reference);
+  const fallbackName = defaultProviderLabel(provider.kind, provider.repository);
+  const displayTitle =
+    provider.label.trim() ||
+    fallbackName ||
+    (isLocal ? "New local folder" : "New GitHub repository");
+  const isPlaceholderTitle = !provider.label.trim() && !fallbackName;
+
+  const startRename = () => {
+    labelBeforeRename.current = provider.label;
+    setRenaming(true);
+  };
 
   return (
-    <fieldset className="fieldset" disabled={disabled}>
-      <legend className="legend">{provider.label || provider.repository || "Provider"}</legend>
-      <div className="sectionhead">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={provider.enabled}
-            onChange={(event) => onUpdate({ ...provider, enabled: event.target.checked })}
-          />
-          Enabled for discovery
-        </label>
-        <span className="badge pill">{isLocal ? "Local folder" : "GitHub"}</span>
-        <button
-          type="button"
-          className="textbtn"
-          onClick={onRemove}
-          aria-label={`Remove ${provider.label || provider.repository}`}
-        >
-          Remove
-        </button>
+    <article
+      className={provider.enabled ? "provider-card" : "provider-card provider-card-off"}
+      aria-label={displayTitle}
+    >
+      <div className="provider-card-head">
+        <div className="provider-card-identity">
+          <span className="provider-card-icon" aria-hidden="true">
+            <Icon name={isLocal ? "folder" : "globe"} size={16} />
+          </span>
+          <div className="provider-card-title-group">
+            {renaming ? (
+              <input
+                ref={renameInputRef}
+                className="fieldcontrol provider-rename-input"
+                aria-label="Display name"
+                disabled={disabled}
+                value={provider.label}
+                placeholder={fallbackName || "Provider name"}
+                onChange={(event) => onUpdate({ ...provider, label: event.target.value })}
+                onBlur={() => setRenaming(false)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    setRenaming(false);
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    onUpdate({ ...provider, label: labelBeforeRename.current });
+                    setRenaming(false);
+                  }
+                }}
+              />
+            ) : (
+              <>
+                <h3
+                  className={
+                    isPlaceholderTitle
+                      ? "provider-card-title is-placeholder"
+                      : "provider-card-title"
+                  }
+                >
+                  {displayTitle}
+                </h3>
+                <button
+                  type="button"
+                  className="iconbtn provider-rename-btn"
+                  disabled={disabled}
+                  aria-label={`Rename ${displayTitle}`}
+                  title="Rename display name"
+                  onClick={startRename}
+                >
+                  <Icon name="edit" size={14} />
+                </button>
+              </>
+            )}
+            <span className="badge">{isLocal ? "Local folder" : "GitHub"}</span>
+          </div>
+        </div>
+        <div className="provider-card-controls">
+          <label className="provider-toggle" htmlFor={`${id}-enabled`}>
+            <span>{provider.enabled ? "Enabled" : "Off"}</span>
+            <button
+              id={`${id}-enabled`}
+              type="button"
+              role="switch"
+              className="switch"
+              disabled={disabled}
+              aria-checked={provider.enabled}
+              aria-label={`Enable ${displayTitle} for discovery`}
+              onClick={() => onUpdate({ ...provider, enabled: !provider.enabled })}
+            >
+              <span />
+            </button>
+          </label>
+          <button
+            type="button"
+            className="iconbtn provider-remove-btn"
+            disabled={disabled}
+            onClick={onRemove}
+            aria-label={`Remove ${displayTitle}`}
+            title="Remove provider"
+          >
+            <Icon name="trash" size={16} />
+          </button>
+        </div>
       </div>
+
       {!isLocal && provider.enabled && trusted === false && (
-        <div className="note">
-          <p>
-            <strong>Not trusted yet.</strong> Templates using this repository cannot launch until
-            it is in the sandbox&rsquo;s trusted providers.
-          </p>
+        <div className="provider-trust-bar">
+          <div className="provider-trust-copy">
+            <Icon name="shield" size={15} />
+            <span>
+              <strong>Not trusted yet.</strong> Add this repository to trusted providers to launch
+              its kits.
+            </span>
+          </div>
           <button
             type="button"
             className="btn small"
@@ -201,59 +288,49 @@ export function ProviderEditor({
                 <span className="spinner" /> Adding…
               </>
             ) : (
-              <>
-                <Icon name="shield" size={14} /> Add to trusted providers
-              </>
+              "Add to trusted providers"
             )}
           </button>
         </div>
       )}
+
       {isLocal ? (
         <>
-          <div className="fields">
-            <label className="field" htmlFor={`${id}-label`}>
-              Display name
-              <input
-                id={`${id}-label`}
-                required
-                value={provider.label}
-                placeholder="Local kits name"
-                onChange={(event) => onUpdate({ ...provider, label: event.target.value })}
-              />
+          <div className="provider-field">
+            <label className="provider-field-label" htmlFor={`${id}-folder`}>
+              Kit folder
             </label>
-            <div className="field">
-              <label htmlFor={`${id}-folder`}>Kit folder path</label>
-              <div className="path-row">
-                <input
-                  id={`${id}-folder`}
-                  required
-                  value={provider.repository}
-                  placeholder="Absolute path to a kit or kits folder"
-                  aria-describedby={`${id}-folder-help`}
-                  onChange={(event) =>
-                    onUpdate({ ...provider, repository: event.target.value, reference: "" })
-                  }
-                />
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={disabled || pickingFolder}
-                  onClick={() => void browseFolder()}
-                >
-                  {pickingFolder ? (
-                    <>
-                      <span className="spinner" /> Choosing…
-                    </>
-                  ) : (
-                    "Browse…"
-                  )}
-                </button>
-              </div>
-              <span className="help" id={`${id}-folder-help`}>
-                Select a folder containing a single kit/mixin, or a parent folder containing
-                multiple kits.
-              </span>
+            <div className="provider-input-group">
+              <input
+                id={`${id}-folder`}
+                className="fieldcontrol"
+                required
+                disabled={disabled}
+                value={provider.repository}
+                placeholder="Absolute path to a kit or folder of kits"
+                aria-describedby={`${id}-folder-help`}
+                onChange={(event) => updateLocation(event.target.value)}
+              />
+              <button
+                type="button"
+                className="btn provider-browse-btn"
+                disabled={disabled || pickingFolder}
+                onClick={() => void browseFolder()}
+              >
+                {pickingFolder ? (
+                  <>
+                    <span className="spinner" /> Choosing…
+                  </>
+                ) : (
+                  <>
+                    <Icon name="folder" size={15} /> Browse…
+                  </>
+                )}
+              </button>
             </div>
+            <span className="help provider-field-help" id={`${id}-folder-help`}>
+              Select a single kit/mixin folder or a parent folder containing multiple kits.
+            </span>
           </div>
           {folderError && (
             <div className="inline-error" role="alert">
@@ -263,117 +340,84 @@ export function ProviderEditor({
         </>
       ) : (
         <>
-          <div className="fields">
-            <label className="field" htmlFor={`${id}-label`}>
-              Display name
-              <input
-                id={`${id}-label`}
-                required
-                value={provider.label}
-                placeholder="Provider name"
-                onChange={(event) => onUpdate({ ...provider, label: event.target.value })}
-              />
-            </label>
-            <label className="field" htmlFor={`${id}-repository`}>
-              GitHub URL or owner/repository
+          <div className="provider-fields">
+            <div className="provider-field">
+              <label className="provider-field-label" htmlFor={`${id}-repository`}>
+                Repository
+              </label>
               <input
                 id={`${id}-repository`}
+                className="fieldcontrol"
                 required
+                disabled={disabled}
                 value={provider.repository}
-                placeholder="owner/repository"
-                aria-describedby={`${id}-repository-help`}
-                onChange={(event) => onUpdate({ ...provider, repository: event.target.value })}
+                placeholder="owner/repository or GitHub URL"
+                onChange={(event) => updateLocation(event.target.value)}
               />
-              <span className="help" id={`${id}-repository-help`}>
-                Use the repository root; choose its revision below.
-              </span>
-            </label>
-          </div>
-          <div className="fields">
-            <label className="field" htmlFor={`${id}-version`}>
-              Version / reference
-              <select
-                id={`${id}-version`}
-                value={hasCurrentReference ? provider.reference : ""}
-                disabled={!versions.values.length || versions.loading || manual}
-                onChange={(event) => onUpdate({ ...provider, reference: event.target.value })}
-              >
-                <option value="" disabled>
-                  {provider.reference
-                    ? `Current: ${provider.reference}`
-                    : versions.loading
-                      ? "Fetching versions…"
-                      : "Latest release"}
-                </option>
-                {versions.values.map((reference) => (
-                  <option key={reference} value={reference}>
-                    {reference}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="actionbar">
-              <button
-                type="button"
-                className="btn"
-                disabled={versions.loading || !repositoryIsValid(provider.repository)}
-                onClick={() => void loadVersions(true)}
-              >
-                {versions.loading ? (
-                  <span className="spinner" />
-                ) : (
-                  <Icon name="refresh" size={16} />
-                )}
-                {versions.loading
-                  ? "Fetching versions…"
-                  : versions.fetchedAt
-                    ? "Refresh versions"
-                    : "Fetch versions"}
-              </button>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={manual}
-                  onChange={(event) => setManual(event.target.checked)}
-                />
-                Enter reference manually
+            </div>
+            <div className="provider-field">
+              <label className="provider-field-label" htmlFor={`${id}-version`}>
+                Version
               </label>
+              <div className="provider-input-group">
+                <Combobox
+                  id={`${id}-version`}
+                  value={provider.reference}
+                  onChange={(next) => {
+                    userEditedVersion.current = true;
+                    onUpdate({ ...provider, reference: next });
+                  }}
+                  options={versions.values}
+                  placeholder={versions.loading ? "Loading versions…" : "Latest release"}
+                  label="Version"
+                  disabled={disabled}
+                  onOpen={() => {
+                    if (
+                      !disabled &&
+                      !versions.fetchedAt &&
+                      !versions.loading &&
+                      repositoryIsValid(provider.repository)
+                    ) {
+                      void loadVersions(false);
+                    }
+                  }}
+                  emptyHint={
+                    versions.loading
+                      ? "Loading versions…"
+                      : versions.values.length
+                        ? "Custom tag, branch, or commit will be used as typed."
+                        : "Type any tag, branch, or commit, or refresh to load releases."
+                  }
+                />
+                <button
+                  type="button"
+                  className="btn provider-addon-btn"
+                  disabled={disabled || versions.loading || !repositoryIsValid(provider.repository)}
+                  onClick={() => void loadVersions(true)}
+                  aria-label={versions.loading ? "Refreshing versions…" : "Refresh versions"}
+                  title={
+                    versions.fetchedAt
+                      ? `Refresh versions (loaded ${versions.fetchedAt})`
+                      : "Refresh versions"
+                  }
+                >
+                  {versions.loading ? (
+                    <span className="spinner" />
+                  ) : (
+                    <Icon name="refresh" size={15} />
+                  )}
+                </button>
+              </div>
             </div>
           </div>
-          {(manual || (!versions.values.length && !versions.loading)) && (
-            <label className="field" htmlFor={`${id}-reference`}>
-              Tag, branch, or commit
-              <input
-                id={`${id}-reference`}
-                value={provider.reference}
-                required={provider.enabled}
-                placeholder="Reference"
-                onChange={(event) => onUpdate({ ...provider, reference: event.target.value })}
-              />
-            </label>
-          )}
-          <p className="help">
-            Selected reference:{" "}
-            <code>
-              {provider.reference || (versions.loading ? "Fetching latest…" : "Latest release")}
-            </code>
-            {versions.fetchedAt
-              ? ` · Version list cached in this view at ${versions.fetchedAt}`
-              : versions.loading
-                ? " · Loading remote versions…"
-                : " · Remote versions have not been loaded for this repository."}
-          </p>
           {versions.error && (
             <div className="inline-error" role="alert">
-              <strong>Couldn’t load remote versions.</strong> {versions.error}
-              <span>
-                {" "}
-                Your selected reference is kept. You can enter one manually or fetch again.
-              </span>
+              <strong>Couldn&rsquo;t load remote versions.</strong> {versions.error}{" "}
+              <span>Your reference is kept — type one directly or refresh to retry.</span>
             </div>
           )}
         </>
       )}
-    </fieldset>
+    </article>
   );
 }

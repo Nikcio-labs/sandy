@@ -68,20 +68,17 @@ describe("local kit providers and local template files", () => {
     await waitFor(() => document.body.innerText.includes("Local folder"));
     // Local providers never prompt for GitHub trust or fetch GitHub tags.
     expect(document.body.innerText).not.toContain("Not trusted yet");
-    expect(document.body.innerText).not.toContain("Fetch versions");
+    expect(button("Refresh versions")).toBeUndefined();
     expect(versionCalls).toBe(0);
 
     await click(button("Browse…"), "Browse…");
     await waitFor(() => {
       const folderInput = document.querySelector<HTMLInputElement>(
-        'input[placeholder="Absolute path to a kit or kits folder"]',
+        'input[placeholder="Absolute path to a kit or folder of kits"]',
       );
       return folderInput?.value === "/home/user/local-kits";
     });
-    const labelInput = document.querySelector<HTMLInputElement>(
-      'input[placeholder="Local kits name"]',
-    );
-    expect(labelInput?.value).toBe("local-kits");
+    expect(document.querySelector(".provider-card-title")?.textContent).toBe("local-kits");
 
     await click(button("Save providers"), "Save providers");
     await waitFor(() => document.body.innerText.includes("Provider configuration saved to disk."));
@@ -94,6 +91,80 @@ describe("local kit providers and local template files", () => {
       enabled: true,
     });
     expect(versionCalls).toBe(0);
+  }, 60_000);
+
+  it("edits a GitHub provider with the combined Version combobox and inline rename", async () => {
+    const mock = installTauri();
+    let savedProviders: ProviderDto[] = [];
+    const refreshFlags: boolean[] = [];
+    mock.handle("get_providers", () => [
+      {
+        id: "gh-1",
+        label: "nikcio/docker-sandboxing",
+        kind: "github",
+        repository: "nikcio/docker-sandboxing",
+        reference: "",
+        enabled: true,
+      },
+    ]);
+    mock.handle("trusted_sources", () => ["nikcio/docker-sandboxing"]);
+    mock.handle("provider_versions", (args) => {
+      refreshFlags.push(Boolean(args.refresh));
+      return ["v4.0.0", "v3.9.0"];
+    });
+    mock.handle("save_providers", (args) => {
+      savedProviders = args.providers as ProviderDto[];
+      return savedProviders;
+    });
+
+    mounted = mountApp(<Providers />, mock);
+    await waitFor(() => {
+      const versionInput = document.querySelector<HTMLInputElement>(
+        'input[role="combobox"][aria-label="Version"]',
+      );
+      return versionInput?.value === "v4.0.0";
+    });
+
+    // Opening the prefilled Version combobox shows all releases so the user can switch easily.
+    const versionInput = document.querySelector<HTMLInputElement>(
+      'input[role="combobox"][aria-label="Version"]',
+    )!;
+    await act(async () => {
+      versionInput.focus();
+      versionInput.click();
+      await settle(50);
+    });
+    const options = [...document.querySelectorAll<HTMLLIElement>('[role="option"]')].map(
+      (option) => option.textContent,
+    );
+    expect(options).toEqual(["v4.0.0", "v3.9.0"]);
+
+    await click(button("Refresh versions"), "Refresh versions");
+    await waitFor(() => refreshFlags.includes(true));
+
+    await click(button("Rename nikcio/docker-sandboxing"), "Rename");
+    const renameInput = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Display name"]',
+    );
+    expect(renameInput).not.toBeNull();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        renameInput,
+        "Official Sandboxing",
+      );
+      renameInput!.dispatchEvent(new Event("input", { bubbles: true }));
+      renameInput!.blur();
+      await settle(50);
+    });
+    expect(document.querySelector(".provider-card-title")?.textContent).toBe("Official Sandboxing");
+
+    await click(button("Save providers"), "Save providers");
+    await waitFor(() => document.body.innerText.includes("Provider configuration saved to disk."));
+    expect(savedProviders[0]).toMatchObject({
+      label: "Official Sandboxing",
+      repository: "nikcio/docker-sandboxing",
+      reference: "v4.0.0",
+    });
   }, 60_000);
 
   it("discovers and selects a local mixin in Create without remote trust or version switching", async () => {
