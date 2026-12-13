@@ -43,10 +43,6 @@
   color: var(--red);
 }
 
-.setupwindow-close:focus-visible {
-  outline-offset: -2px;
-}
-
 .setupwindow-body {
   flex: 1;
   overflow: auto;

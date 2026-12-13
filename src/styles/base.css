@@ -134,7 +134,14 @@ button:disabled {
   }
 }
 
-:where(button, a, input, select, textarea, summary) {
+/* Bordered controls place the ring on their border so it traces one edge
+   instead of drawing a second outline; text-level elements keep the ring
+   clear of their glyphs. */
+:where(button, input, select, textarea) {
+  outline-offset: var(--focus-ring-offset);
+}
+
+:where(a, summary) {
   outline-offset: 3px;
 }
 
@@ -152,6 +159,12 @@ input[type="radio"] {
   accent-color: var(--brand);
   width: 15px;
   height: 15px;
+}
+
+/* The aligned ring would cover the small native control; keep it outside. */
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+  outline-offset: 2px;
 }
 
 select {
