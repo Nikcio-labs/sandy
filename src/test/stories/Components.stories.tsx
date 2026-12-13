@@ -27,6 +27,7 @@ import {
   requiredValue,
   urlCheck,
   validateWith,
+  wholeValuePattern,
 } from "../../common/lib/validation";
 import "./gallery.css";
 
@@ -144,6 +145,9 @@ export function Fields() {
   const [name, setName] = useState("web-app");
   const [agent, setAgent] = useState("shell");
   const [note, setNote] = useState("");
+  const [sources, setSources] = useState(
+    '[\n  "docker.io/",\n  "dhi.io/",\n  "github.com/nikcio/docker-sandboxing",\n  "github.com/nikcio/docker-sandboxing.git"\n]',
+  );
   const [workspace, setWorkspace] = useState("/home/user/projects/web");
   const [checked, setChecked] = useState(true);
   const [readOnly, setReadOnly] = useState(false);
@@ -176,6 +180,24 @@ export function Fields() {
         value={note}
         placeholder="Optional launch notes"
         onChange={(event) => setNote(event.target.value)}
+      />
+      <TextAreaField
+        label="Kit sources (JSON)"
+        rows={3}
+        maxRows={10}
+        autoGrow
+        mono
+        value={sources}
+        validate={validateWith((value) => {
+          try {
+            JSON.parse(value);
+            return null;
+          } catch {
+            return "Enter valid JSON.";
+          }
+        })}
+        help="Grows with the value and scrolls after ten rows."
+        onChange={(event) => setSources(event.target.value)}
       />
       <PathField
         label="Workspace folder"
@@ -272,6 +294,19 @@ export function ValidationStates() {
           }
         })}
         showValidation
+        onChange={() => {}}
+      />
+      <TextField
+        label="Kit pattern (invalid)"
+        value="1.2.3"
+        validate={(value) => {
+          const pattern = wholeValuePattern("^$|^v[0-9]+(\\.[0-9]+)*$");
+          return pattern && !pattern.test(value)
+            ? { state: "invalid", message: "Use a value that matches this setting’s pattern." }
+            : { state: "valid" };
+        }}
+        showValidation
+        help="The provider's pattern is applied live when the browser can compile it."
         onChange={() => {}}
       />
       <SelectField

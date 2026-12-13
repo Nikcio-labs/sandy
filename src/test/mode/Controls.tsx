@@ -113,6 +113,10 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
           <TextAreaField
             label="Command overrides"
             value={text}
+            rows={3}
+            maxRows={12}
+            autoGrow
+            mono
             spellCheck={false}
             placeholder='{"sandboxes": { "result": [] }}'
             validate={validateWith(overridesProblem)}

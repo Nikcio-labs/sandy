@@ -48,6 +48,32 @@
   padding-right: 28px;
 }
 
+/* Textareas are multi-line editors: keep them resizeable and readable, and let
+   callers opt into a content-fit height and code-like content. */
+.field-textarea {
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.field-textarea.field-auto {
+  resize: none;
+  overflow-y: auto;
+}
+
+.field-textarea.field-mono {
+  font-family: var(--mono);
+  font-size: var(--type-meta);
+  line-height: 1.6;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.field-textarea::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+
 .secret-input {
   position: relative;
   display: flex;

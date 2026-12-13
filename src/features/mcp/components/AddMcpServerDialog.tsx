@@ -656,6 +656,7 @@ export function AddMcpServerDialog({
                     id={`${id}-args`}
                     label="Arguments (one per line)"
                     rows={4}
+                    mono
                     value={args}
                     placeholder={
                       command.trim() === "docker"

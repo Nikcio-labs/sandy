@@ -203,8 +203,9 @@ function SettingRow({
 }) {
   const overridden = setting.source === "override";
   const dirty = setting.type !== "bool" && draft !== currentText(setting);
+  const wide = setting.type === "json";
   return (
-    <article className="setting">
+    <article className={wide ? "setting setting-wide" : "setting"}>
       <div className="settinginfo">
         <strong>{setting.key}</strong>
         <p>{setting.description}</p>
@@ -244,9 +245,12 @@ function SettingRow({
           </SelectField>
         ) : setting.type === "json" ? (
           <TextAreaField
-            className="fieldcontrol settingvalue"
+            className="settingvalue"
             aria-label={setting.key}
             rows={3}
+            maxRows={14}
+            autoGrow
+            mono
             disabled={busy}
             value={draft}
             validate={validateWith(jsonProblem)}
