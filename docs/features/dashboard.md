@@ -5,6 +5,7 @@ The dashboard is the home page: every local Docker Sandbox the CLI knows about, 
 ## The list
 
 - Rows show the sandbox name, agent, workspace, and a state pill. A sandbox with no host workspace is labelled "No host workspace" and is mountless.
+- The tile beside a name is derived from that name: one of 25 glyphs in one of eight tints. The list and inspector always agree, nothing is stored, and renaming a sandbox changes its tile.
 - Choose **All**, **Running**, **Stopped**, or **Inactive** (when present) to filter by state. Counts cover the full local list. Search narrows that view by name, agent or workspace. No matches offers **Clear search** or **Clear filters**; an empty list offers **Create sandbox**.
 - The dashboard refreshes on mount, every five seconds, on window focus, after lifecycle actions, and on request. Overlapping reads share a request. If an action finishes during a poll, a fresh read follows it. Results from a previous mount are discarded.
 - The list only refreshes when the CLI is installed. Without it the page says to install the CLI and the refresh control is disabled.

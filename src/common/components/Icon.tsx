@@ -133,6 +133,109 @@ const paths = {
       <path d="M3 12h18M12 3c2.7 2.6 4 5.6 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.6-4-9s1.3-6.4 4-9Z" />
     </>
   ),
+  // Decorative motifs for the name-derived sandbox tile; kept here so avatars
+  // share the app's stroke weight and sizing instead of shipping a second set.
+  cactus: (
+    <>
+      <path d="M10 21V8a2 2 0 0 1 4 0v13" />
+      <path d="M10 14H8a2 2 0 0 1-2-2V9" />
+      <path d="M14 16h2a2 2 0 0 0 2-2v-3" />
+      <path d="M9 21h6" />
+    </>
+  ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" />
+    </>
+  ),
+  moon: <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />,
+  palm: (
+    <>
+      <path d="M11 21c0-5 1-9 4-12" />
+      <path d="M15 9c-3-3-6-3-9-1m9 1c1-4 4-5 7-4m-7 4c3 1 5 3 6 6m-6-6c-4 1-6 3-7 6" />
+      <path d="M8 21h6" />
+    </>
+  ),
+  tent: (
+    <>
+      <path d="M3 20 12 4l9 16Z" />
+      <path d="m9.5 20 2.5-6 2.5 6" />
+    </>
+  ),
+  compass: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15.5 8.5-2 5-5 2 2-5Z" />
+    </>
+  ),
+  wave: (
+    <>
+      <path d="M3 8c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0" />
+      <path d="M3 15c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0" />
+    </>
+  ),
+  shell: (
+    <>
+      <path d="M12 21 4 12a8 8 0 0 1 16 0Z" />
+      <path d="M12 21V4M12 21 6.3 6.3M12 21l5.7-14.7" />
+    </>
+  ),
+  campfire: (
+    <>
+      <path d="M12 3c3 4 4 6 4 9a4 4 0 0 1-8 0c0-3 1-5 4-9Z" />
+      <path d="m3 17 18 4M21 17 3 21" />
+    </>
+  ),
+  mountain: (
+    <>
+      <path d="m2 19 7-12 4 7 2-3 7 8Z" />
+      <path d="m7.5 9 1.5-2 1.5 2" />
+    </>
+  ),
+  map: (
+    <>
+      <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z" />
+      <path d="M9 3v15m6-12v15" />
+    </>
+  ),
+  flag: <path d="M5 21V3m0 0h13l-2 4 2 4H5" />,
+  bolt: <path d="M13 2 4 14h7l-1 8 9-12h-7Z" />,
+  leaf: (
+    <>
+      <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+      <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+    </>
+  ),
+  cloud: <path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z" />,
+  star: <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9Z" />,
+  anchor: (
+    <>
+      <circle cx="12" cy="5" r="2.5" />
+      <path d="M12 7.5V21M5 13H2a10 10 0 0 0 20 0h-3" />
+    </>
+  ),
+  sailboat: (
+    <>
+      <path d="M12 2v15" />
+      <path d="M11 4 4 16h7Z" />
+      <path d="M13 7l5 9h-5Z" />
+      <path d="M3 18c6 2 12 2 18 0l-3 4H6Z" />
+    </>
+  ),
+  telescope: (
+    <>
+      <path d="M13 4 21 2l1.5 5-8 2Z" />
+      <path d="M14 6.5 6 10l1 2.5 8-3.5" />
+      <path d="M10 13 7 21m3-8 4 8M10 13v-3" />
+    </>
+  ),
+  hourglass: (
+    <>
+      <path d="M7 3h10v4l-4 5 4 5v4H7v-4l4-5-4-5Z" />
+      <path d="M9 6h6m-6 12h6" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;
