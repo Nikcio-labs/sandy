@@ -135,7 +135,7 @@ export const LaunchSettings = screen(
 );
 export const Saved = screen("ready", saved, /Sign-in needed/);
 export const SignIn = screen("ready", [...saved, /^linear/], /Not used in any sandbox\./);
-export const Connected = screen("ready", [...saved, /^notion/], /Stopping removes/);
+export const Connected = screen("ready", [...saved, /^notion/], /Stop using/);
 export const Remove = screen("ready", [...saved, /^notion/, "Remove server"], /Remove notion\?/);
 export const SandboxPicker = screen("ready", ["Add server"], /filesystem/);
 export const TemplateCatalog = screen("ready", [...review, "Browse catalog"], /MCP catalog/);

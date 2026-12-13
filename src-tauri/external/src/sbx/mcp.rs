@@ -44,6 +44,15 @@ pub fn list() -> Result<Vec<wire::McpServerEntry>, String> {
     parse_list(&output)
 }
 
+/// Read one host MCP registration's metadata via `sbx mcp inspect <name> --json`.
+pub fn inspect_server(name: &str) -> Result<wire::McpServerInspect, String> {
+    let command = commands::mcp_inspect(name);
+    let output = run(&command, &format!("mcp inspect {name} --json"))?;
+    serde_json::from_str(&output).map_err(|_| {
+        "Unexpected sbx mcp inspect --json output. Update Docker Sandboxes and try again.".into()
+    })
+}
+
 /// Parse `sbx mcp ls --json`. A wrong-shaped report is an explicit error: a
 /// silent empty list would make the UI claim that every registration vanished.
 pub fn parse_list(output: &str) -> Result<Vec<wire::McpServerEntry>, String> {

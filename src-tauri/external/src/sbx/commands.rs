@@ -91,6 +91,10 @@ pub fn mcp_list() -> CommandLine {
     CommandLine::new(["mcp", "ls", "--json"])
 }
 
+pub fn mcp_inspect(name: &str) -> CommandLine {
+    CommandLine::new(["mcp", "inspect", name, "--json"])
+}
+
 #[derive(Default)]
 pub struct McpRemote<'a> {
     pub skip_auth: bool,
@@ -463,6 +467,10 @@ mod tests {
             ["mcp", "rm", "--force", "notion"]
         );
         assert_eq!(args(mcp_auth("notion")), ["mcp", "auth", "notion"]);
+        assert_eq!(
+            args(mcp_inspect("notion")),
+            ["mcp", "inspect", "notion", "--json"]
+        );
         assert_eq!(
             args(mcp_load("notion", "box")),
             ["mcp", "load", "notion", "--sandbox", "box"]

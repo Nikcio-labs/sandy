@@ -4,6 +4,7 @@ import { listMcpServers } from "../../../domain/mcp";
 import type { SandboxInfo } from "../../../domain/sandbox";
 import { listSandboxes } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
+import { Avatar } from "../../../common/components/Avatar";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { PageHead } from "../../../common/components/PageHead";
 import { SearchField } from "../../../common/components/SearchField";
@@ -15,7 +16,7 @@ import { McpCatalog } from "./McpCatalog";
 import type { Setup } from "../catalog";
 import { McpServerPane } from "./McpServerPane";
 import { RemoveMcpServerDialog } from "./RemoveMcpServerDialog";
-import { serverIcon, serverMeta, statusLabel, statusTone } from "../labels";
+import { serverMeta, statusLabel, statusTone } from "../labels";
 import "./McpServersPage.css";
 
 export default function McpServersPage() {
@@ -241,7 +242,7 @@ export default function McpServersPage() {
                         data-mcp-row={server.name}
                         onClick={() => setSelected(server.name)}
                       >
-                        <Icon name={serverIcon(server)} size={20} />
+                        <Avatar name={server.name} />
                         <span>
                           <strong>{server.name}</strong>
                           <small>{serverMeta(server)}</small>

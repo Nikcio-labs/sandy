@@ -9,14 +9,14 @@ MCP servers is the computer-wide list of Model Context Protocol servers. The pag
 - `mcp-browse` — **Saved** rows show name, plain server type, and status; the header counts the saved servers.
 - `mcp-search` — search matches name and status, with a result count and a no-match state that offers **Clear search**.
 - `mcp-refresh` — **Refresh servers** re-reads the server list and running sandboxes; a failed read keeps the previous rows and offers **Try again**.
-- `mcp-detail` — a row opens a pane with its status and type, the sandboxes using it, **Sign in** when needed, and **Remove server** in the header.
-- `mcp-used` — **Sandboxes** lists local sandboxes that have the server, including stopped ones; unreadable sandboxes are counted, and the list refreshes after a change.
+- `mcp-detail` — a row opens a pane with its catalog logo (when `sbx mcp inspect` matches a bundled preset) or sandbox-style avatar, status and type, the sandboxes using it, **Sign in** when needed, and **Remove server** in the header.
+- `mcp-used` — **Sandboxes** lists local sandboxes that have the server, including stopped ones, with **Stop using** (trash icon) on running rows; stopped sandboxes that could not be checked are reported separately from unreadable running sandboxes, and the list refreshes after a change.
 - `mcp-add-remote` — add a hosted web server, with **Sign in later** and an optional client ID under **Advanced**.
 - `mcp-add-package` — add a Docker package from a manifest URL.
 - `mcp-add-local` — add a local app with one argument per line, an optional folder, and hidden environment values.
 - `mcp-add-validation` — name, URL, program, and environment-variable problems stay in the dialog and block the add.
-- `mcp-sign-in` — **Sign in** appears only while a remote server reports **Sign-in needed**, runs the browser sign-in, and changes the status to **Ready**; **Use in sandbox** stays disabled until then.
-- `mcp-use` — choose a running sandbox and **Use in sandbox**, or **Stop using** it there; neither action changes the saved server.
+- `mcp-sign-in` — **Sign in** appears only while a remote server reports **Sign-in needed**, runs the browser sign-in, and changes the status to **Ready**; **Add to sandbox** stays disabled until then.
+- `mcp-use` — choose an unattached running sandbox under **Add to sandbox**, or **Stop using** it from its row in **Sandboxes**; neither action changes the saved server.
 - `mcp-remove` — the confirmation names what is deleted; removing closes the pane and drops the row.
 - `mcp-empty` — a list with no servers explains how to add one; a search with no matches has its own state.
 
@@ -26,7 +26,7 @@ MCP servers is the computer-wide list of Model Context Protocol servers. The pag
 - Choose a provider or **Custom server**. From **Saved**, **Add server** returns to the catalog.
 - Select a saved row to open its detail pane; **Back to MCP servers** returns to the list.
 - In the list, use **Search servers** or **Refresh servers**.
-- In a server's pane, use **Sign in**, choose a **Sandbox** and use **Use in sandbox** or **Stop using**, or remove it with **Remove server**.
+- In a server's pane, use **Sign in**, choose an available sandbox under **Add to sandbox**, click **Stop using** on an attached running sandbox row, or remove the server with **Remove server**.
 
 ## Driving it with Playwright
 
@@ -47,10 +47,10 @@ Preconditions:
 - **Sign in.** Click **Sign in** in the pane. The toast reads `Signed in to verify-remote.`, the status becomes `Ready`, and calls contain `authorize_mcp_server`. Testing mode completes this synchronously; it does not exercise the browser sign-in.
 - **Add a local app with a hidden environment value.** In **Custom server**, click the `Local app` option card, fill `Name` with `verify-local`, replace `npx` in `Program` with `/usr/local/bin/mcp-tool`, enter `--port` and `8080` on separate lines in `Arguments`, and choose a `Folder`. Choose **Add variable**, fill `Environment variable name, row 1` with `MCP_TOKEN` and `Environment variable value, row 1` with a synthetic value. Assert that value input has `type="password"` and the synthetic value is absent from the page. Submit; the pane opens with status `Ready` and calls contain another `add_mcp_server`.
 - **Add a Docker package.** In **Custom server**, click `Docker package`, fill `Name` with `verify-package` and `Package URL` with `https://example.com/mcp-manifest.json`, then submit. The toast reads `verify-package added.`, the pane opens, and calls contain `add_mcp_server`.
-- **See where it is used.** Open `notion`; under **Sandboxes**, wait for `[data-mcp-attached="web"]` and assert it shows `web` and `Running`. Open `linear` and assert `Not used in any sandbox.` The fixture reads usage from each sandbox's summary. Use **Refresh sandboxes** to re-read.
-- **Use and stop using.** Open `linear`, click **Sign in**, wait for `Signed in to linear.`, choose the `Sandbox` value `web`, and click **Use in sandbox**. The toast reads `Added linear to web.` and **Sandboxes** now lists `web`. Click **Stop using** and wait for `Removed linear from web.`; the section returns to `Not used in any sandbox.`. Calls contain `load_mcp_server` and `unload_mcp_server`; the server row and saved setup do not change.
-- **Unreadable usage checks.** Force `mcp_server_sandboxes` to return `{"sandboxes":[],"unchecked":2}` and open a server: the pane says `Not used in any sandbox that could be checked.` and `Couldn’t check 2 sandboxes.`, never `Not used in any sandbox.` A command failure shows **Couldn’t check sandboxes.** with **Try again**.
-- **No running sandbox.** Stop `web` from its dashboard inspector, then open `MCP servers` → `Saved` → `notion`. The pane reads `Start a sandbox to use this server.`; there is no `Sandbox` select, **Use in sandbox**, or **Stop using** button. A reload restarts `web`.
+- **See where it is used.** Open `notion`; verify the catalog logo renders from `inspect_mcp_server`, wait for `[data-mcp-attached="web"]` under **Sandboxes**, assert it shows `web`, `Running`, and a **Stop using** button, and confirm **Add to sandbox** is absent while all running sandboxes already have it. Open `linear` and assert `Not used in any sandbox.` The fixture reads usage from each sandbox's summary. Use **Refresh sandboxes** to re-read.
+- **Use and stop using.** Open `linear`, click **Sign in**, wait for `Signed in to linear.`, choose the `Add to sandbox` value `web`, and click **Add to sandbox**. The toast reads `Added linear to web.`, **Sandboxes** now lists `web`, and `web` is removed from the dropdown. Click **Stop using** on the `web` row and wait for `Removed linear from web.`; the section returns to `Not used in any sandbox.` and `web` reappears in **Add to sandbox**. Calls contain `load_mcp_server` and `unload_mcp_server`; the server row and saved setup do not change.
+- **Stopped and unreadable usage checks.** Force `mcp_server_sandboxes` to return `{"sandboxes":[],"stopped":2,"unchecked":0}` and open a server: the pane says `Not used in any running sandbox.` and `2 stopped sandboxes were not checked.`. Force `{"sandboxes":[],"stopped":0,"unchecked":2}`: the pane says `Not used in any sandbox that could be checked.` and `Couldn’t check 2 sandboxes.`, never `Not used in any sandbox.` A command failure shows **Couldn’t check sandboxes.** with **Try again**.
+- **No running sandbox.** Stop `web` from its dashboard inspector, then open `MCP servers` → `Saved` → `notion`. The pane reads `Start a sandbox to use this server.`; there is no `Add to sandbox` select or button, and stopped rows have no **Stop using** button. A reload restarts `web`.
 - **Remove a server.** Open `notion` and click **Remove server** in the pane header. The dialog `Remove notion?` says what is deleted; click its **Remove server**. The toast reads `notion removed.`, the list returns, the `notion` row is gone, and calls contain `remove_mcp_server`.
 - **Refresh failure and retry.** With rows visible, force a temporary failure: `await page.evaluate(() => window.sandyTesting.setOverrides({ mcp_servers: { error: "MCP list unavailable" } }))`. Click **Refresh servers**; the alert `Couldn’t load servers.` contains the message and the previous rows stay visible. Restore with `setOverrides({})` and click **Try again**; the alert clears and the rows remain.
 - **Empty list.** Remove all three seeded servers; `No servers yet` appears with **Add server** and the count reads `0`. Refresh and verify the empty state persists without an error. Add a first server, return to the list and verify the row and `add_mcp_server` call. A reload restores the seeded list.
@@ -61,7 +61,7 @@ Preconditions:
 - The CLI reports both local programs and Docker packages as `local stdio`; only inspection distinguishes the saved definitions, so the list may show a package as a local app.
 - The **Sandboxes** list verifies itself after a change; do not assert only the toast. A failed or unavailable per-sandbox check is not evidence that a server is unused.
 - Sign-in is simulated. The fixture flips the status to `Ready` without a browser round trip, and the pane stops offering **Sign in** after a successful run. Do not use this to prove the real browser handoff.
-- A server that reports **Sign-in needed** disables **Use in sandbox**. Sign in first, or choose the seeded `notion` server for use/stop checks.
+- A server that reports **Sign-in needed** disables **Add to sandbox**. Sign in first, or choose the seeded `notion` server for use/stop checks.
 - Remote registration simulates successful consent (`Ready`) unless **Sign in later** is checked under **Advanced**. Use that option or the seeded `linear` server to verify the transition from `Sign-in needed` to `Ready`.
 - Environment values are hidden. Assert the value input is a password field and that the synthetic value disappears after the dialog closes; never paste a real token.
 - The radio inputs sit under their option cards, so clicking the input can be intercepted. Click the card label (`page.locator("label.option", { hasText: "Local app" })`) or the option text.

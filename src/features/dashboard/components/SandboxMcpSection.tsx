@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { unloadMcpServer } from "../../../domain/mcp";
 import type { ToastNotice } from "../../../common/components/Toast";
+import { Avatar } from "../../../common/components/Avatar";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
@@ -139,7 +140,7 @@ export function SandboxMcpSection({
             <ul className="insmcp-list" aria-label="MCP servers in this sandbox">
               {attached.map((name) => (
                 <li className="insmcp-row" key={name} data-sandbox-mcp={name}>
-                  <Icon name="mcp" size={15} />
+                  <Avatar name={name} />
                   <span className="insmcp-name">{name}</span>
                   {running && (
                     <button
@@ -156,7 +157,7 @@ export function SandboxMcpSection({
                         </>
                       ) : (
                         <>
-                          <Icon name="stop" size={12} /> Stop using
+                          <Icon name="trash" size={13} /> Stop using
                         </>
                       )}
                     </button>

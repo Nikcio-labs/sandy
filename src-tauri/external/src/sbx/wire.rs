@@ -33,6 +33,19 @@ pub struct McpServerEntry {
     pub server_type: Option<String>,
 }
 
+/// `sbx mcp inspect <name> --json` fields used for identifying a saved server.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct McpServerInspect {
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub registry_url: Option<String>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub command: Option<Vec<String>>,
+}
+
 /// `sbx inspect <sandbox> --json` fields used here. The CLI omits empty
 /// optional fields, and reports `-` for MCP information it cannot read.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -261,6 +274,47 @@ mod tests {
         assert_eq!(entry.server_type.as_deref(), Some("stdio"));
         assert_eq!(entry.status, None);
         assert!(serde_json::from_value::<McpServerEntry>(json!({"transport":"stdio"})).is_err());
+    }
+
+    #[test]
+    fn mcp_inspect_tolerates_remote_local_and_manifest_shapes() {
+        let remote: McpServerInspect = parse(json!({
+            "name": "linear",
+            "type": "remote",
+            "url": "https://mcp.linear.app/mcp",
+            "requires_oauth": true
+        }));
+        assert_eq!(remote.url.as_deref(), Some("https://mcp.linear.app/mcp"));
+        assert!(remote.command.is_none());
+
+        let local: McpServerInspect = parse(json!({
+            "name": "playwright",
+            "type": "local",
+            "command": ["npx", "-y", "@playwright/mcp@latest"]
+        }));
+        assert_eq!(
+            local.command.as_deref(),
+            Some(
+                [
+                    "npx".to_string(),
+                    "-y".to_string(),
+                    "@playwright/mcp@latest".to_string()
+                ]
+                .as_slice()
+            )
+        );
+
+        let manifest: McpServerInspect = parse(json!({
+            "name": "docker",
+            "type": "local",
+            "image": "docker.io/dockersamples/mcp-docker-release-information:0.3.0",
+            "registry_url": "https://registry.modelcontextprotocol.io/v0.1/servers/example"
+        }));
+        assert_eq!(
+            manifest.registry_url.as_deref(),
+            Some("https://registry.modelcontextprotocol.io/v0.1/servers/example")
+        );
+        assert!(manifest.image.is_some());
     }
 
     #[test]

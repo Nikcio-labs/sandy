@@ -152,10 +152,20 @@ pub(crate) struct SandboxMcp {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct ServerDetails {
+    url: Option<String>,
+    registry_url: Option<String>,
+    image: Option<String>,
+    command: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct ServerAttachments {
     sandboxes: Vec<AttachedSandbox>,
-    /// Local sandboxes whose gateway state could not be read. They are not
-    /// evidence that the server is detached.
+    /// Stopped sandboxes whose gateway state could not be read.
+    stopped: u32,
+    /// Running or unknown-state sandboxes whose gateway state could not be read.
     unchecked: u32,
 }
 
@@ -177,6 +187,27 @@ fn server_name(value: &serde_json::Value) -> Option<String> {
     }
 }
 
+fn is_stopped(state: &str) -> bool {
+    state
+        .trim_start_matches(['•', '○'])
+        .trim()
+        .eq_ignore_ascii_case("stopped")
+}
+
+fn server_details(raw: sandy_external::sbx::wire::McpServerInspect) -> ServerDetails {
+    ServerDetails {
+        url: raw.url.filter(|value| !value.is_empty()),
+        registry_url: raw.registry_url.filter(|value| !value.is_empty()),
+        image: raw.image.filter(|value| !value.is_empty()),
+        command: raw.command.unwrap_or_default(),
+    }
+}
+
+pub(crate) fn inspect_server(name: &str) -> Result<ServerDetails, String> {
+    validate_name(name)?;
+    Ok(server_details(gateway::inspect_server(name)?))
+}
+
 pub(crate) fn inspect(sandbox: &str) -> Result<SandboxMcp, String> {
     crate::sbx::validate_sandbox_name(sandbox)?;
     sandbox_mcp(gateway::inspect_sandbox(sandbox)?)
@@ -184,11 +215,12 @@ pub(crate) fn inspect(sandbox: &str) -> Result<SandboxMcp, String> {
 
 /// Find the local sandboxes whose gateway currently has this registration
 /// attached. `sbx mcp ls` only reports host registrations, so attachment state
-/// has to come from each sandbox's summary. A sandbox that cannot be read is
-/// counted as unchecked rather than treated as detached.
+/// has to come from each sandbox's summary. Stopped sandboxes that cannot be
+/// checked are counted separately from unreadable running sandboxes.
 pub(crate) fn attachments(name: &str) -> Result<ServerAttachments, String> {
     validate_name(name)?;
     let mut sandboxes = Vec::new();
+    let mut stopped = 0u32;
     let mut unchecked = 0u32;
     for sandbox in crate::sbx::list_sandboxes()? {
         match gateway::inspect_sandbox(&sandbox.name)
@@ -203,6 +235,7 @@ pub(crate) fn attachments(name: &str) -> Result<ServerAttachments, String> {
                 });
             }
             Some(_) => {}
+            None if is_stopped(&sandbox.state) => stopped += 1,
             // Missing MCP fields or an unreadable summary cannot prove the
             // server is absent from this sandbox.
             None => unchecked += 1,
@@ -211,6 +244,7 @@ pub(crate) fn attachments(name: &str) -> Result<ServerAttachments, String> {
     sandboxes.sort_by(|left, right| left.name.cmp(&right.name));
     Ok(ServerAttachments {
         sandboxes,
+        stopped,
         unchecked,
     })
 }
@@ -423,5 +457,30 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[test]
+    fn stopped_state_and_server_details_normalize_cli_fields() {
+        assert!(is_stopped("stopped"));
+        assert!(is_stopped("○ Stopped"));
+        assert!(!is_stopped("running"));
+        assert!(!is_stopped(""));
+
+        let details = server_details(sandy_external::sbx::wire::McpServerInspect {
+            url: Some(String::new()),
+            registry_url: Some("https://registry.example/server.json".into()),
+            image: Some("docker.io/example/mcp:latest".into()),
+            command: None,
+        });
+        assert_eq!(details.url, None);
+        assert_eq!(
+            details.registry_url.as_deref(),
+            Some("https://registry.example/server.json")
+        );
+        assert_eq!(
+            details.image.as_deref(),
+            Some("docker.io/example/mcp:latest")
+        );
+        assert!(details.command.is_empty());
     }
 }

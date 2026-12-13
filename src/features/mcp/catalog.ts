@@ -1,6 +1,6 @@
-import type { McpServer } from "../../domain/mcp";
+import type { McpServer, McpServerDetails } from "../../domain/mcp";
 
-type Preset = {
+export type Preset = {
   id: string;
   title: string;
   description: string;
@@ -151,4 +151,74 @@ export function logo(id: string) {
   return id === "context7" || id === "firecrawl"
     ? new URL(`./logos/${id}.png`, import.meta.url).href
     : new URL(`./logos/${id}.svg`, import.meta.url).href;
+}
+
+const LOCAL_SIGNATURES: Record<string, RegExp> = {
+  "azure-devops": /^@azure-devops\/mcp(?:@|$)/i,
+  github: /(?:^|\/)ghcr\.io\/github\/github-mcp-server(?::|@|$)/i,
+  playwright: /^@playwright\/mcp(?:@|$)/i,
+  mongodb: /^mongodb-mcp-server(?:@|$)/i,
+  brave: /^@brave\/brave-search-mcp-server(?:@|$)/i,
+  firecrawl: /^firecrawl-mcp(?:@|$)/i,
+  perplexity: /^@perplexity-ai\/mcp-server(?:@|$)/i,
+};
+
+const normalizePath = (pathname: string) => pathname.replace(/\/+$/, "") || "/";
+
+function matchesUrl(candidate: string, expectedUrl: string, presetId: string): boolean {
+  let parsed: URL;
+  let expected: URL;
+  try {
+    parsed = new URL(candidate);
+    expected = new URL(expectedUrl);
+  } catch {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase();
+  const expectedHost = expected.hostname.toLowerCase();
+  if (presetId === "datadog") {
+    return (
+      host === "mcp.datadoghq.com" ||
+      host === "mcp.datadoghq.eu" ||
+      /^mcp\.[a-z0-9-]+\.datadoghq\.com$/.test(host)
+    );
+  }
+  if (host !== expectedHost) return false;
+  const base = normalizePath(expected.pathname);
+  if (base === "/") return true;
+  const actual = normalizePath(parsed.pathname);
+  return actual === base || actual.startsWith(`${base}/`);
+}
+
+/**
+ * Identify a catalog preset from `sbx mcp inspect` metadata (never by server
+ * name alone). Returns null when the registration is custom or unrecognized.
+ */
+export function matchCatalogPreset(details: McpServerDetails): Preset | null {
+  for (const preset of catalog) {
+    if (preset.kind === "remote") {
+      if (details.url && matchesUrl(details.url, preset.url, preset.id)) return preset;
+      continue;
+    }
+    if (preset.kind === "manifest") {
+      if (
+        (details.registryUrl && matchesUrl(details.registryUrl, preset.url, preset.id)) ||
+        (details.url && matchesUrl(details.url, preset.url, preset.id)) ||
+        (preset.id === "docker" &&
+          details.image?.toLowerCase().includes("dockersamples/mcp-docker-release-information"))
+      ) {
+        return preset;
+      }
+      continue;
+    }
+    const pattern = LOCAL_SIGNATURES[preset.id];
+    if (
+      pattern &&
+      (details.command.some((token) => pattern.test(token)) ||
+        (details.image !== null && pattern.test(details.image)))
+    ) {
+      return preset;
+    }
+  }
+  return null;
 }

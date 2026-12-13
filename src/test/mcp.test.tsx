@@ -487,47 +487,86 @@ describe("MCP servers", () => {
       loaded.push({ name: String(args.name), sandbox: String(args.sandbox) });
       return load(args);
     });
-    await clickButton("Use in sandbox");
+    await clickButton("Add to sandbox");
     await waitFor(() => loaded.length === 1);
     expect(loaded[0]).toEqual({ name: "linear", sandbox: "web" });
     await waitFor(() => document.body.innerText.includes("Added linear to web."));
     await waitFor(() => reads >= 2);
+    // Once attached, the sandbox leaves the Add dropdown and offers Stop using on its row.
+    await waitFor(() => document.querySelector("#mcp-sandbox-select") === null);
+    expect(document.body.innerText).toContain("Already added to every running sandbox.");
 
     await clickButton("Back to MCP servers");
     await waitFor(() => row("linear") !== null);
     expect(row("linear")?.textContent).toContain("Ready");
   }, 90_000);
 
-  it("shows which sandboxes have the server attached and refreshes after load", async () => {
-    await openMcpPage();
+  it("shows catalog logos from inspect metadata, sandbox avatars otherwise, and row-level stop using", async () => {
+    const mock = await openMcpPage();
 
+    // Saved list rows use the shared sandbox Avatar tile.
+    expect(row("notion")?.querySelector(".avatar")).not.toBeNull();
+    expect(row("filesystem")?.querySelector(".avatar")).not.toBeNull();
+
+    // Known catalog server displays its logo in the detail header based on sbx mcp inspect.
     await openServer("notion");
+    await waitFor(() => document.querySelector('[data-mcp-logo="notion"]') !== null);
     await waitFor(() => document.querySelector('[data-mcp-attached="web"]') !== null);
     expect(document.querySelector(".mcp-attached")?.textContent).toContain("web");
     expect(document.querySelector('[data-mcp-attached="web"]')?.textContent).toContain("Running");
+    expect(
+      button("Stop using", document.querySelector('[data-mcp-attached="web"]')!),
+    ).toBeDefined();
+    expect(document.querySelector("#mcp-sandbox-select")).toBeNull();
 
+    // Unrecognized custom server keeps the generated Avatar tile without a catalog logo.
+    await clickButton("Back to MCP servers");
+    await waitFor(() => row("filesystem") !== null);
+    await openServer("filesystem");
+    await waitFor(() => document.body.innerText.includes("Not used in any sandbox."));
+    expect(document.querySelector("[data-mcp-logo]")).toBeNull();
+    expect(document.querySelector(".mcp-meta .avatar")).not.toBeNull();
+
+    // Renamed catalog server still matches by inspected URL, not by name.
+    mock.handle("inspect_mcp_server", () => ({
+      url: "https://mcp.datadoghq.eu/v1/mcp?toolsets=apm",
+      registryUrl: null,
+      image: null,
+      command: [],
+    }));
     await clickButton("Back to MCP servers");
     await waitFor(() => row("linear") !== null);
     await openServer("linear");
+    await waitFor(() => document.querySelector('[data-mcp-logo="datadog"]') !== null);
     await waitFor(() => document.body.innerText.includes("Not used in any sandbox."));
     await clickButton("Sign in");
     await waitFor(() => document.body.innerText.includes("Signed in to linear."));
 
-    await clickButton("Use in sandbox");
+    await clickButton("Add to sandbox");
     await waitFor(() => document.body.innerText.includes("Added linear to web."));
     await waitFor(() => document.querySelector('[data-mcp-attached="web"]') !== null);
     expect(document.querySelector('[data-mcp-attached="web"]')?.textContent).toContain("Running");
+    expect(document.querySelector("#mcp-sandbox-select")).toBeNull();
 
-    await clickButton("Stop using");
+    await clickButton("Stop using", document.querySelector('[data-mcp-attached="web"]')!);
     await waitFor(() => document.body.innerText.includes("Removed linear from web."));
     await waitFor(() => document.body.innerText.includes("Not used in any sandbox."));
+    await waitFor(() => document.querySelector("#mcp-sandbox-select") !== null);
   }, 90_000);
 
-  it("does not report unreadable sandboxes as detached", async () => {
+  it("reports stopped sandboxes that were not checked separately from unreadable sandboxes", async () => {
     const mock = await openMcpPage();
-    mock.handle("mcp_server_sandboxes", () => ({ sandboxes: [], unchecked: 2 }));
+    mock.handle("mcp_server_sandboxes", () => ({ sandboxes: [], stopped: 2, unchecked: 0 }));
     await openServer("filesystem");
 
+    await waitFor(() =>
+      document.body.innerText.includes("2 stopped sandboxes were not checked."),
+    );
+    expect(document.body.innerText).toContain("Not used in any running sandbox.");
+    expect(document.body.innerText).not.toContain("Couldn’t check");
+
+    mock.handle("mcp_server_sandboxes", () => ({ sandboxes: [], stopped: 0, unchecked: 2 }));
+    await clickButton("Refresh sandboxes");
     await waitFor(() =>
       document.body.innerText.includes("Not used in any sandbox that could be checked."),
     );
@@ -543,6 +582,7 @@ describe("MCP servers", () => {
 
     mock.handle("mcp_server_sandboxes", () => ({
       sandboxes: [{ name: "web", state: "running" }],
+      stopped: 0,
       unchecked: 0,
     }));
     await clickButton("Try again");
@@ -560,13 +600,13 @@ describe("MCP servers", () => {
     });
 
     await openServer("filesystem");
-    await clickButton("Use in sandbox");
+    await clickButton("Add to sandbox");
     await waitFor(() => document.body.innerText.includes("Couldn’t add this server"));
     expect(document.body.innerText).toContain("cannot reach the sandbox daemon");
     expect(document.querySelector(".pane")).not.toBeNull();
-    expect(button("Use in sandbox")?.disabled).toBe(false);
+    expect(button("Add to sandbox")?.disabled).toBe(false);
 
-    await clickButton("Use in sandbox");
+    await clickButton("Add to sandbox");
     await waitFor(() => attempts === 2);
     await waitFor(() => document.body.innerText.includes("Added filesystem to web."));
     expect(document.body.innerText).not.toContain("Couldn’t add this server");

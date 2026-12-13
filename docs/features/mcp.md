@@ -45,19 +45,19 @@ Enter complete header values, including any scheme. An optional provider API key
 
 The program and arguments must already work on this computer; Sandy does not install packages. For Node-based servers, `npx` resolves from `PATH`; on Windows, package-manager shims such as `npx.cmd` are launched correctly. Environment values are stored in the OS credential store as described below, so they never enter the CLI registration. Copy the command, arguments, folder and variable names from the server's documentation; Sandy does not import client configuration files.
 
-After adding a server, select it in the list. A remote server that still needs consent shows **Sign-in needed** and a **Sign in** button in the pane. Choose a running sandbox and **Use in sandbox** to give that sandbox the server's tools.
+After adding a server, select it in the list. A remote server that still needs consent shows **Sign-in needed** and a **Sign in** button in the pane. Choose a running sandbox under **Add to sandbox** to give that sandbox the server's tools.
 
 ## Manage access
 
 Search or refresh to see the CLI's registration list, plain server type and status. Sandy accepts the [array returned by `sbx mcp ls --json` since v0.48.0](https://docs.docker.com/ai/sandboxes/workflows/automation/#update-scripts-for-v0480) and the older report with a `servers` field. An empty array (`[]`) means no registrations: the page shows **No servers yet** and you can add the first server. Invalid output or a failed command shows an error instead. The page reloads after changes; refresh manually after external changes or a timeout, since the CLI operation may still finish.
 
-The CLI lists both local executables and resolved OCI manifests as `local stdio`. Remote HTTP endpoints use `remote http`; `needs-auth` appears as **Sign-in needed**. The registration list does not indicate which sandboxes are using each server.
+The CLI lists both local executables and resolved OCI manifests as `local stdio`. Remote HTTP endpoints use `remote http`; `needs-auth` appears as **Sign-in needed**. The registration list does not indicate which sandboxes are using each server. Saved servers use the same name-derived avatar tile as sandboxes; opening a server inspects it with `sbx mcp inspect` and displays the matching catalog logo when its endpoint, package manifest, or command matches a bundled preset.
 
 The dashboard's sandbox inspector and template setup use the same host registrations from this page. The inspector reads `sbx inspect` to list the servers added to the selected sandbox, including while it is stopped, and can add or remove them in a running sandbox. Template setup records selected names only; a new sandbox adds them after creation, while a resumed sandbox keeps its current servers.
 
-Selecting a registration shows **Sandboxes**, the local sandboxes that have the server, including stopped ones. Sandy checks each sandbox's `sbx inspect` summary; the host registration list does not report this. A sandbox whose state cannot be read is counted as unchecked rather than shown as not using the server. The list refreshes when the pane opens, after a successful change, and on request.
+Selecting a registration shows **Sandboxes**, the local sandboxes that have the server, including stopped ones. Sandy checks each sandbox's `sbx inspect` summary; the host registration list does not report this. Stopped sandboxes whose gateway state cannot be read are reported as stopped sandboxes that were not checked, separately from unreadable running sandboxes. The list refreshes when the pane opens, after a successful change, and on request.
 
-Select a registration and a running sandbox to use the server there, or **Stop using** it. The running list comes independently from `sbx ls`. Both actions work in dynamic and static modes and persist across restarts. Stopping does not revoke the registration or prevent dynamic rediscovery. Sandy does not select a startup mode or infer usage from the host list.
+Each running sandbox in the **Sandboxes** list offers **Stop using** to detach the server there. **Add to sandbox** lists only running sandboxes from `sbx ls` that do not already have the server. Both actions work in dynamic and static modes and persist across restarts. Stopping does not revoke the registration or prevent dynamic rediscovery. Sandy does not select a startup mode or infer usage from the host list.
 
 Stop using the server in each sandbox **before** confirming removal if you want to end access. Removing a registration does not stop existing processes. The CLI removes the OAuth access token but can retain separately stored client or header secrets.
 

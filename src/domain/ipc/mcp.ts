@@ -36,19 +36,30 @@ export interface McpInputDto {
   };
 }
 
+/** The `sbx mcp inspect` metadata used to identify a saved registration. */
+export interface McpServerDetailsDto {
+  url: string | null;
+  registryUrl: string | null;
+  image: string | null;
+  command: string[];
+}
+
 /** The gateway state `sbx inspect` reports for one sandbox. */
 export interface SandboxMcpDto {
   mode: string | null;
   servers: string[] | null;
 }
 
-/** Local sandboxes with a registration attached, plus unreadable ones. */
+/** Local sandboxes with a registration attached, plus stopped and unreadable ones. */
 export interface ServerSandboxesDto {
   sandboxes: { name: string; state: string }[];
+  stopped?: number;
   unchecked: number;
 }
 
 export const listMcpServers = () => invoke<McpServerDto[]>("mcp_servers");
+export const inspectMcpServer = (name: string) =>
+  invoke<McpServerDetailsDto>("inspect_mcp_server", { name });
 export const inspectSandboxMcp = (sandbox: string) =>
   invoke<SandboxMcpDto>("inspect_sandbox_mcp", { sandbox });
 export const mcpServerSandboxes = (name: string) =>

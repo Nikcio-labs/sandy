@@ -1,6 +1,27 @@
-import type { McpInputDto, McpServerDto } from "../domain/ipc/mcp";
+import type { McpInputDto, McpServerDetailsDto, McpServerDto } from "../domain/ipc/mcp";
 import { mcpServersResponse } from "./fixtures";
 import type { TauriMock } from "./tauri-mock";
+
+const SEEDED_DETAILS: Record<string, McpServerDetailsDto> = {
+  notion: {
+    url: "https://mcp.notion.com/mcp",
+    registryUrl: null,
+    image: null,
+    command: [],
+  },
+  linear: {
+    url: "https://mcp.linear.app/mcp",
+    registryUrl: null,
+    image: null,
+    command: [],
+  },
+  filesystem: {
+    url: null,
+    registryUrl: null,
+    image: null,
+    command: ["npx", "-y", "@modelcontextprotocol/server-filesystem", "/workspace"],
+  },
+};
 
 type SandboxAttachment = {
   mode: string;
@@ -25,6 +46,12 @@ export function mcpHandlers(
   const servers = new Map<string, McpServerDto>(
     mcpServersResponse.map((server) => [server.name, { ...server }]),
   );
+  const details = new Map<string, McpServerDetailsDto>(
+    Object.entries(SEEDED_DETAILS).map(([name, info]) => [
+      name,
+      { ...info, command: [...info.command] },
+    ]),
+  );
   const attachments = new Map<string, SandboxAttachment>([
     // The running web fixture starts in dynamic mode with notion attached,
     // independently of the host registration list.
@@ -39,6 +66,15 @@ export function mcpHandlers(
 
   mock.handle("mcp_servers", () => [...servers.values()].map((server) => ({ ...server })));
 
+  mock.handle("inspect_mcp_server", (args) => {
+    const name = String(args.name);
+    requireServer(name);
+    const info = details.get(name);
+    return info
+      ? { ...info, command: [...info.command] }
+      : { url: null, registryUrl: null, image: null, command: [] };
+  });
+
   mock.handle("inspect_sandbox_mcp", (args) => {
     const attachment = attachments.get(String(args.sandbox));
     return attachment
@@ -52,7 +88,7 @@ export function mcpHandlers(
       .filter(([, attachment]) => attachment.servers.has(name))
       .map(([sandbox]) => ({ name: sandbox, state: sandboxState(sandbox) ?? "unknown" }))
       .sort((left, right) => left.name.localeCompare(right.name));
-    return { sandboxes, unchecked: 0 };
+    return { sandboxes, stopped: 0, unchecked: 0 };
   });
 
   mock.handle("add_mcp_server", (args) => {
@@ -71,6 +107,12 @@ export function mcpHandlers(
           ? "ready"
           : "needs-auth",
     });
+    details.set(input.name, {
+      url: input.kind === "remote" ? input.url : null,
+      registryUrl: input.kind === "manifest" ? input.url : null,
+      image: null,
+      command: input.kind === "command" ? [input.command, ...input.args] : [],
+    });
   });
 
   mock.handle("remove_mcp_server", (args) => {
@@ -79,6 +121,7 @@ export function mcpHandlers(
     // Removing a registration does not detach it from sandboxes that already
     // loaded it, matching the CLI.
     servers.delete(name);
+    details.delete(name);
   });
 
   mock.handle("authorize_mcp_server", (args) => {

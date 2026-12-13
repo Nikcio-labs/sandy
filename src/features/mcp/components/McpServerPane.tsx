@@ -1,7 +1,13 @@
-import { useRef, useState } from "react";
-import type { McpServer } from "../../../domain/mcp";
-import { authorizeMcpServer, loadMcpServer, unloadMcpServer } from "../../../domain/mcp";
+import { useEffect, useRef, useState } from "react";
+import type { McpServer, McpServerDetails } from "../../../domain/mcp";
+import {
+  authorizeMcpServer,
+  inspectMcpServer,
+  loadMcpServer,
+  unloadMcpServer,
+} from "../../../domain/mcp";
 import type { SandboxInfo } from "../../../domain/sandbox";
+import { Avatar } from "../../../common/components/Avatar";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { Pane } from "../../../common/components/Pane";
@@ -13,10 +19,10 @@ import {
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
 import { stateKind } from "../../../common/lib/sandboxState";
+import { logo, matchCatalogPreset } from "../catalog";
 import { useServerSandboxes } from "../hooks/useServerSandboxes";
 import {
   kindLabel,
-  serverIcon,
   serverKind,
   serverSupportsAuthorization,
   statusLabel,
@@ -69,9 +75,30 @@ export function McpServerPane({
   const mounted = useMountedRef();
   const actionLock = useRef(false);
   const [busy, setBusy] = useState<BusyAction | null>(null);
+  const [unloadingSandbox, setUnloadingSandbox] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ title: string; message: string } | null>(null);
   const [chosenSandbox, setChosenSandbox] = useState("");
+  const [inspected, setInspected] = useState<{ name: string; details: McpServerDetails } | null>(
+    null,
+  );
   const attachments = useServerSandboxes(server.name);
+
+  useEffect(() => {
+    let active = true;
+    void inspectMcpServer(server.name)
+      .then((details) => {
+        if (active && mounted.current) setInspected({ name: server.name, details });
+      })
+      .catch(() => {
+        // Inspection is optional progressive enhancement for showing a catalog logo.
+      });
+    return () => {
+      active = false;
+    };
+  }, [mounted, server.name]);
+
+  const matchedPreset =
+    inspected?.name === server.name ? matchCatalogPreset(inspected.details) : null;
 
   const kind = serverKind(server);
   const supportsAuthorization = serverSupportsAuthorization(server);
@@ -79,20 +106,15 @@ export function McpServerPane({
     supportsAuthorization &&
     /needs-auth|unauthori[sz]ed|expired|revoked|auth.required/i.test(server.status);
   const running = (sandboxes ?? []).filter((sandbox) => stateKind(sandbox.state) === "running");
-  // A refreshed list may drop the chosen sandbox; the first running one takes
-  // its place without an effect that would lag a render behind.
-  const sandboxName = running.some((sandbox) => sandbox.name === chosenSandbox)
+  const attachedNames = new Set(
+    (attachments.value?.sandboxes ?? []).map((sandbox) => sandbox.name),
+  );
+  const available = running.filter((sandbox) => !attachedNames.has(sandbox.name));
+  // A refreshed list or new attachment may drop the chosen sandbox; pick the
+  // first remaining running sandbox without an effect lagging a render behind.
+  const sandboxName = available.some((sandbox) => sandbox.name === chosenSandbox)
     ? chosenSandbox
-    : (running[0]?.name ?? "");
-  // Null while the usage list is still unknown, so the buttons stay available
-  // instead of guessing that the server is not in the selected sandbox.
-  const selectedAttached = attachments.value?.sandboxes.some(
-    (sandbox) => sandbox.name === sandboxName,
-  )
-    ? true
-    : !attachments.value || attachments.value.unchecked > 0
-      ? null
-      : false;
+    : (available[0]?.name ?? "");
 
   const run = async (
     action: BusyAction,
@@ -100,10 +122,12 @@ export function McpServerPane({
     timeoutMessage: string,
     call: () => Promise<void>,
     success: string,
+    targetSandbox?: string,
   ) => {
     if (actionLock.current) return;
     actionLock.current = true;
     setBusy(action);
+    setUnloadingSandbox(action === "unload" ? (targetSandbox ?? null) : null);
     setFailure(null);
     try {
       await withActionTimeout(timeoutMs, timeoutMessage, call);
@@ -119,7 +143,10 @@ export function McpServerPane({
       });
     } finally {
       actionLock.current = false;
-      if (mounted.current) setBusy(null);
+      if (mounted.current) {
+        setBusy(null);
+        setUnloadingSandbox(null);
+      }
     }
   };
 
@@ -132,7 +159,7 @@ export function McpServerPane({
       `Signed in to ${server.name}.`,
     );
 
-  const useInSandbox = () => {
+  const addToSandbox = () => {
     if (!sandboxName) return;
     void run(
       "load",
@@ -143,14 +170,14 @@ export function McpServerPane({
     );
   };
 
-  const stopUsing = () => {
-    if (!sandboxName) return;
+  const stopUsing = (targetSandbox: string) => {
     void run(
       "unload",
       ACTION_TIMEOUT_MS,
-      `Removing ${server.name} from ${sandboxName} didn’t finish. Try again.`,
-      () => unloadMcpServer(server.name, sandboxName),
-      `Removed ${server.name} from ${sandboxName}.`,
+      `Removing ${server.name} from ${targetSandbox} didn’t finish. Try again.`,
+      () => unloadMcpServer(server.name, targetSandbox),
+      `Removed ${server.name} from ${targetSandbox}.`,
+      targetSandbox,
     );
   };
 
@@ -186,9 +213,13 @@ export function McpServerPane({
       }
     >
       <div className="mcp-meta">
-        <span className="avatar">
-          <Icon name={serverIcon(server)} size={20} />
-        </span>
+        {matchedPreset ? (
+          <span className="avatar mcp-logo-tile" data-mcp-logo={matchedPreset.id}>
+            <img src={logo(matchedPreset.id)} width={24} height={24} alt="" />
+          </span>
+        ) : (
+          <Avatar name={server.name} />
+        )}
         <strong>{server.name}</strong>
         <span className={`mcp-status ${statusTone(server.status)}`}>
           <span className="dot" aria-hidden="true" />
@@ -262,21 +293,49 @@ export function McpServerPane({
               <p className="help">
                 {attachments.value.unchecked > 0
                   ? "Not used in any sandbox that could be checked."
-                  : "Not used in any sandbox."}
+                  : attachments.value.stopped > 0
+                    ? "Not used in any running sandbox."
+                    : "Not used in any sandbox."}
               </p>
             ) : (
               <ul className="mcp-attached" aria-label="Sandboxes using this server">
                 {attachments.value.sandboxes.map((sandbox) => (
                   <li key={sandbox.name} data-mcp-attached={sandbox.name}>
                     <Icon name="box" size={15} />
-                    <span>{sandbox.name}</span>
+                    <span className="mcp-attached-name">{sandbox.name}</span>
                     <span className="badge">{attachmentState(sandbox.state)}</span>
+                    {stateKind(sandbox.state) === "running" && (
+                      <button
+                        type="button"
+                        className="btn small mcp-attached-remove"
+                        aria-label={`Stop using in ${sandbox.name}`}
+                        title={`Stop using ${server.name} in ${sandbox.name}`}
+                        disabled={busy !== null || attachments.loading}
+                        onClick={() => stopUsing(sandbox.name)}
+                      >
+                        {unloadingSandbox === sandbox.name ? (
+                          <>
+                            <span className="spinner" aria-hidden="true" /> Removing…
+                          </>
+                        ) : (
+                          <>
+                            <Icon name="trash" size={14} /> Stop using
+                          </>
+                        )}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
+            {attachments.value.stopped > 0 && (
+              <p className="help mcp-checknote">
+                {attachments.value.stopped} stopped sandbox
+                {attachments.value.stopped === 1 ? " was" : "es were"} not checked.
+              </p>
+            )}
             {attachments.value.unchecked > 0 && (
-              <p className="help">
+              <p className="help mcp-checknote">
                 Couldn’t check {attachments.value.unchecked} sandbox
                 {attachments.value.unchecked === 1 ? "" : "es"}.
               </p>
@@ -302,17 +361,20 @@ export function McpServerPane({
         {sandboxes !== null && running.length === 0 && (
           <p className="help">Start a sandbox to use this server.</p>
         )}
-        {running.length > 0 && (
+        {running.length > 0 && available.length === 0 && !attachments.loading && (
+          <p className="help mcp-checknote">Already added to every running sandbox.</p>
+        )}
+        {available.length > 0 && (
           <div className="mcp-loadrow">
             <div className="field">
-              <label htmlFor="mcp-sandbox-select">Sandbox</label>
+              <label htmlFor="mcp-sandbox-select">Add to sandbox</label>
               <select
                 id="mcp-sandbox-select"
                 value={sandboxName}
                 disabled={busy !== null}
                 onChange={(event) => setChosenSandbox(event.target.value)}
               >
-                {running.map((sandbox) => (
+                {available.map((sandbox) => (
                   <option key={sandbox.name} value={sandbox.name}>
                     {sandbox.name}
                   </option>
@@ -320,48 +382,23 @@ export function McpServerPane({
               </select>
             </div>
             <div className="actions">
-              {selectedAttached !== true && (
-                <button
-                  type="button"
-                  className="btn primary"
-                  disabled={busy !== null || !sandboxName || needsSignIn || attachments.loading}
-                  onClick={useInSandbox}
-                >
-                  {busy === "load" ? (
-                    <>
-                      <span className="spinner" /> Adding…
-                    </>
-                  ) : (
-                    <>
-                      <Icon name="plus" size={16} /> Use in sandbox
-                    </>
-                  )}
-                </button>
-              )}
-              {selectedAttached !== false && (
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={busy !== null || !sandboxName || attachments.loading}
-                  onClick={stopUsing}
-                >
-                  {busy === "unload" ? (
-                    <>
-                      <span className="spinner" /> Removing…
-                    </>
-                  ) : (
-                    <>
-                      <Icon name="stop" size={16} /> Stop using
-                    </>
-                  )}
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy !== null || !sandboxName || needsSignIn || attachments.loading}
+                onClick={addToSandbox}
+              >
+                {busy === "load" ? (
+                  <>
+                    <span className="spinner" /> Adding…
+                  </>
+                ) : (
+                  <>
+                    <Icon name="plus" size={16} /> Add to sandbox
+                  </>
+                )}
+              </button>
             </div>
-            {selectedAttached === true && (
-              <p className="help">
-                Stopping removes these tools from {sandboxName} and keeps the server saved.
-              </p>
-            )}
           </div>
         )}
       </section>

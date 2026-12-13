@@ -107,9 +107,15 @@
   border-bottom: 0;
 }
 
-.insmcp-row > .icon {
-  flex: none;
-  color: var(--brand-dark);
+.insmcp-row > .avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-md);
+}
+
+.insmcp-row > .avatar .icon {
+  width: 13px;
+  height: 13px;
 }
 
 .insmcp-name {
@@ -175,12 +181,18 @@
   opacity: 0.65;
 }
 
-.mcp-picker-row > .icon {
-  flex: none;
-  color: var(--brand-dark);
+.mcp-picker-row > .avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
 }
 
-.mcp-picker-row > span:first-of-type {
+.mcp-picker-row > .avatar .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.mcp-picker-info {
   flex: 1;
   min-width: 0;
 }

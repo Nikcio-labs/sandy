@@ -21,10 +21,14 @@
   background: var(--surface-sunken);
 }
 
-/* The row's content column already absorbs free width; the status is a
-   fixed trailing label, not a second growing column. */
+/* The row's content column already absorbs free width; the avatar and status
+   are fixed elements, not growing columns. */
+.linkrow > .avatar,
 .linkrow > .mcp-status {
   flex: 0 0 auto;
+}
+
+.linkrow > .mcp-status {
   margin-left: auto;
 }
 
@@ -53,6 +57,15 @@
 .mcp-meta strong {
   font-size: var(--type-heading);
   overflow-wrap: anywhere;
+}
+
+.avatar.mcp-logo-tile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.avatar.mcp-logo-tile img {
+  object-fit: contain;
 }
 
 .mcphome .panecontent > * {
@@ -221,13 +234,21 @@
   background: var(--surface);
 }
 
-.mcp-attached li > span:nth-child(2) {
+.mcp-attached-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
+}
+
+.mcp-attached-remove {
+  color: var(--muted);
+}
+
+.mcp-checknote {
+  margin-top: 10px;
 }
 
 .mcp-risk {

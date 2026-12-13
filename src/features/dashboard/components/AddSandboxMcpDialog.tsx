@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { McpServer } from "../../../domain/mcp";
 import { listMcpServers, loadMcpServer } from "../../../domain/mcp";
+import { Avatar } from "../../../common/components/Avatar";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { SearchField } from "../../../common/components/SearchField";
@@ -204,8 +205,8 @@ export function AddSandboxMcpDialog({
                     disabled={busy !== null}
                     onClick={() => void add(server.name)}
                   >
-                    <Icon name="mcp" size={18} />
-                    <span>
+                    <Avatar name={server.name} />
+                    <span className="mcp-picker-info">
                       <strong>{server.name}</strong>
                       <small>{pickerMeta(server)}</small>
                     </span>

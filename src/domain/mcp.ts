@@ -1,6 +1,12 @@
 import { shareInFlight } from "./inFlight";
 import * as mcpIpc from "./ipc/mcp";
-import type { McpInputDto, McpServerDto, SandboxMcpDto } from "./ipc/mcp";
+import type {
+  McpInputDto,
+  McpServerDetailsDto,
+  McpServerDto,
+  SandboxMcpDto,
+  ServerSandboxesDto,
+} from "./ipc/mcp";
 
 /**
  * How a server is registered: a remote endpoint, a manifest URL discovered
@@ -44,15 +50,24 @@ export interface McpInput {
   remote?: McpRemoteSettings;
 }
 
+/** Metadata reported by `sbx mcp inspect` for one host registration. */
+export interface McpServerDetails {
+  url: string | null;
+  registryUrl: string | null;
+  image: string | null;
+  command: string[];
+}
+
 /** How a sandbox's MCP gateway starts and which registrations are attached. */
 export interface SandboxMcp {
   mode: string | null;
   servers: string[] | null;
 }
 
-/** Sandboxes a host registration is attached to, and how many could not be read. */
+/** Sandboxes a host registration is attached to, plus stopped and unreadable ones. */
 export interface ServerSandboxes {
   sandboxes: { name: string; state: string }[];
+  stopped: number;
   unchecked: number;
 }
 
@@ -64,10 +79,27 @@ export function toMcpServer(dto: McpServerDto): McpServer {
   };
 }
 
+export function toMcpServerDetails(dto: McpServerDetailsDto): McpServerDetails {
+  return {
+    url: dto.url || null,
+    registryUrl: dto.registryUrl || null,
+    image: dto.image || null,
+    command: Array.isArray(dto.command) ? [...dto.command] : [],
+  };
+}
+
 export function toSandboxMcp(dto: SandboxMcpDto): SandboxMcp {
   return {
     mode: dto.mode,
     servers: dto.servers ? [...dto.servers] : null,
+  };
+}
+
+export function toServerSandboxes(dto: ServerSandboxesDto): ServerSandboxes {
+  return {
+    sandboxes: dto.sandboxes.map(({ name, state }) => ({ name, state })),
+    stopped: dto.stopped ?? 0,
+    unchecked: dto.unchecked ?? 0,
   };
 }
 
@@ -104,11 +136,14 @@ export const listMcpServers = shareInFlight(async () =>
   (await mcpIpc.listMcpServers()).map(toMcpServer),
 );
 
+export const inspectMcpServer = async (name: string): Promise<McpServerDetails> =>
+  toMcpServerDetails(await mcpIpc.inspectMcpServer(name));
+
 export const inspectSandboxMcp = async (sandbox: string): Promise<SandboxMcp> =>
   toSandboxMcp(await mcpIpc.inspectSandboxMcp(sandbox));
 
-export const listMcpServerSandboxes = (name: string): Promise<ServerSandboxes> =>
-  mcpIpc.mcpServerSandboxes(name);
+export const listMcpServerSandboxes = async (name: string): Promise<ServerSandboxes> =>
+  toServerSandboxes(await mcpIpc.mcpServerSandboxes(name));
 
 export const addMcpServer = (input: McpInput) => mcpIpc.addMcpServer(toMcpInputDto(input));
 export const removeMcpServer = (name: string) => mcpIpc.removeMcpServer(name);

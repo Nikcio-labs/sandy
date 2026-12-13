@@ -11,6 +11,14 @@ pub(super) async fn mcp_servers() -> Result<Vec<mcp::Server>, String> {
 }
 
 #[tauri::command]
+pub(super) async fn inspect_mcp_server(name: String) -> Result<mcp::ServerDetails, String> {
+    logged("inspect_mcp_server", async move {
+        blocking(move || mcp::inspect_server(&name)).await
+    })
+    .await
+}
+
+#[tauri::command]
 pub(super) async fn inspect_sandbox_mcp(sandbox: String) -> Result<mcp::SandboxMcp, String> {
     logged("inspect_sandbox_mcp", async move {
         blocking(move || mcp::inspect(&sandbox)).await

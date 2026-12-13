@@ -1,4 +1,3 @@
-import type { IconName } from "../../common/components/Icon";
 import type { McpServer, McpServerKind } from "../../domain/mcp";
 
 const ACRONYMS: Record<string, string> = {
@@ -60,17 +59,6 @@ export function serverSupportsAuthorization(server: McpServer): boolean {
     serverKind(server) === "remote" ||
     /(oauth|authoriz)/i.test(`${server.transport} ${server.status}`)
   );
-}
-
-export function serverIcon(server: McpServer): IconName {
-  switch (serverKind(server)) {
-    case "remote":
-      return "globe";
-    case "manifest":
-      return "template";
-    case "command":
-      return "terminal";
-  }
 }
 
 export function kindLabel(kind: McpServerKind): string {

@@ -12,7 +12,7 @@ import type { SetupStatusDto } from "./ipc/sandbox";
 import type { SecretListDto } from "./ipc/secrets";
 import type { SettingRecordDto } from "./ipc/settings";
 import type { TemplateDetailsDto } from "./ipc/templates";
-import { toSandboxMcp } from "./mcp";
+import { toMcpServerDetails, toSandboxMcp, toServerSandboxes } from "./mcp";
 import { toPreferences } from "./preferences";
 import { toSandboxInfo, toSetupStatus } from "./sandbox";
 import { toSecretList } from "./secrets";
@@ -312,6 +312,40 @@ describe("MCP mappings", () => {
     expect(toSandboxMcp({ mode: null, servers: null })).toEqual({
       mode: null,
       servers: null,
+    });
+  });
+
+  it("maps inspected server metadata and server sandbox attachments", () => {
+    const command = ["npx", "-y", "@playwright/mcp@latest"];
+    const details = toMcpServerDetails({
+      url: "",
+      registryUrl: null,
+      image: null,
+      command,
+    });
+    expect(details).toEqual({
+      url: null,
+      registryUrl: null,
+      image: null,
+      command: ["npx", "-y", "@playwright/mcp@latest"],
+    });
+    expect(details.command).not.toBe(command);
+
+    expect(
+      toServerSandboxes({
+        sandboxes: [{ name: "web", state: "running" }],
+        stopped: 2,
+        unchecked: 1,
+      }),
+    ).toEqual({
+      sandboxes: [{ name: "web", state: "running" }],
+      stopped: 2,
+      unchecked: 1,
+    });
+    expect(toServerSandboxes({ sandboxes: [], unchecked: 0 })).toEqual({
+      sandboxes: [],
+      stopped: 0,
+      unchecked: 0,
     });
   });
 });
