@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent, ReactNode, RefObject } from "react";
 import type { AdditionalWorkspaceDraft, KitOption } from "../kit";
 import {
   kitLabel,
@@ -48,6 +48,10 @@ export function ReviewStep({
   editing,
   busy,
   request,
+  advancedOpen,
+  advancedDrawerId,
+  advancedButtonRef,
+  onAdvancedOpenChange,
   onSubmit,
   onBrowse,
   onBack,
@@ -78,6 +82,10 @@ export function ReviewStep({
   editing: boolean;
   busy: boolean;
   request: SaveTemplateRequest;
+  advancedOpen: boolean;
+  advancedDrawerId: string;
+  advancedButtonRef: RefObject<HTMLButtonElement | null>;
+  onAdvancedOpenChange: (open: boolean) => void;
   onSubmit: (launch: boolean) => void;
   onBrowse: (target: "workspace" | "path" | { additional: string }) => void;
   onBack: () => void;
@@ -87,8 +95,6 @@ export function ReviewStep({
   const [mainTouched, setMainTouched] = useState(false);
   const [extraTouched, setExtraTouched] = useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const advancedButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const wasAdvancedOpen = useRef(false);
@@ -100,7 +106,7 @@ export function ReviewStep({
       advancedButtonRef.current?.focus();
     }
     wasAdvancedOpen.current = advancedOpen;
-  }, [advancedOpen]);
+  }, [advancedOpen, advancedButtonRef]);
 
   useEffect(() => {
     if (!advancedOpen) return;
@@ -109,7 +115,7 @@ export function ReviewStep({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setAdvancedOpen(false);
+        onAdvancedOpenChange(false);
         return;
       }
       if (event.key !== "Tab") return;
@@ -133,7 +139,7 @@ export function ReviewStep({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [advancedOpen]);
+  }, [advancedOpen, onAdvancedOpenChange]);
 
   const nameError = validateTemplateName(name);
   // Show errors live as soon as the user types anything invalid, or after blur/submit when empty.
@@ -153,7 +159,6 @@ export function ReviewStep({
   const canSubmit = nameValid && !mainPathError && additionalValid;
 
   const workspaceCount = (hasWorkspace ? 1 : 0) + additionalWorkspaces.length;
-  const hasCustomSavePath = !editing && Boolean(savePath.trim());
 
   return (
     <form
@@ -167,36 +172,6 @@ export function ReviewStep({
         onSubmit(submitter?.getAttribute("value") === "launch");
       }}
     >
-      <div className="review-head">
-        <div className="review-head-copy">
-          <h2>Review template</h2>
-          <p className="help intro">
-            {editing
-              ? "Review your changes before updating the saved file."
-              : "Name your template and optionally add workspaces and MCP servers."}
-          </p>
-        </div>
-        <button
-          ref={advancedButtonRef}
-          type="button"
-          className="btn small review-advanced-btn"
-          aria-expanded={advancedOpen}
-          aria-controls={`${id}-advanced-sidebar`}
-          disabled={busy}
-          onClick={() => setAdvancedOpen((open) => !open)}
-        >
-          <Icon name="settings" size={14} />
-          <span>Advanced</span>
-          {hasCustomSavePath && (
-            <span
-              className="review-advanced-dot"
-              role="img"
-              aria-label="Custom save location set"
-            />
-          )}
-        </button>
-      </div>
-
       <fieldset className="catalog-unframed" disabled={busy}>
         <legend className="sr-only">Template details</legend>
 
@@ -255,7 +230,7 @@ export function ReviewStep({
 
         <section className="review-workspaces" aria-labelledby={`${id}-workspaces-title`}>
           <div className="review-section-head">
-            <h3 id={`${id}-workspaces-title`}>Workspaces</h3>
+            <h2 id={`${id}-workspaces-title`}>Workspaces</h2>
             <span className={`badge ${workspaceCount > 0 ? "accent" : ""}`}>
               {workspaceCount === 0
                 ? "None"
@@ -526,24 +501,24 @@ export function ReviewStep({
             className="review-advanced-backdrop"
             aria-label="Close advanced options"
             tabIndex={-1}
-            onClick={() => setAdvancedOpen(false)}
+            onClick={() => onAdvancedOpenChange(false)}
           />
           <aside
             ref={drawerRef}
-            id={`${id}-advanced-sidebar`}
+            id={advancedDrawerId}
             className="review-advanced-drawer"
             role="dialog"
             aria-modal="true"
             aria-labelledby={`${id}-advanced-title`}
           >
             <div className="review-advanced-head">
-              <h3 id={`${id}-advanced-title`}>Advanced options</h3>
+              <h2 id={`${id}-advanced-title`}>Advanced options</h2>
               <button
                 ref={drawerCloseRef}
                 type="button"
                 className="iconbtn"
                 aria-label="Close advanced options"
-                onClick={() => setAdvancedOpen(false)}
+                onClick={() => onAdvancedOpenChange(false)}
               >
                 <Icon name="close" size={16} />
               </button>
@@ -551,7 +526,7 @@ export function ReviewStep({
             <div className="review-advanced-body">
               {!editing && (
                 <section className="review-advanced-section" aria-labelledby={`${id}-save-title`}>
-                  <h4 id={`${id}-save-title`}>Save location</h4>
+                  <h3 id={`${id}-save-title`}>Save location</h3>
                   <label className="sr-only" htmlFor={`${id}-path`}>
                     Template file path (optional)
                   </label>
@@ -596,7 +571,7 @@ export function ReviewStep({
               )}
 
               <section className="review-advanced-section" aria-labelledby={`${id}-env-title`}>
-                <h4 id={`${id}-env-title`}>Environment file</h4>
+                <h3 id={`${id}-env-title`}>Environment file</h3>
                 <pre className="catalog-yaml" aria-label="Environment YAML preview">
                   <code>{previewTemplate(request)}</code>
                 </pre>
@@ -604,7 +579,7 @@ export function ReviewStep({
               </section>
 
               <section className="review-advanced-section" aria-labelledby={`${id}-tech-title`}>
-                <h4 id={`${id}-tech-title`}>Technical details</h4>
+                <h3 id={`${id}-tech-title`}>Technical details</h3>
                 <div className="review-advanced-meta">
                   <span className="badge">Kit format v{agent.schemaVersion}</span>
                   <span className="badge">Environment schema v1</span>

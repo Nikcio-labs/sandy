@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { SavedTemplate } from "../../../domain/templates";
 import { Dunes } from "../../../common/components/Dunes";
 import Icon from "../../../common/components/Icon";
+import { launchPhaseLabel } from "../../../common/components/LaunchConsole";
 import { PaneHeader } from "../../../common/components/Pane";
 import { useRailSlot } from "../../../common/components/RailSlot";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
@@ -51,6 +53,8 @@ export default function CreatePage({
   const stage = useRef<HTMLDivElement>(null);
   const mountedStep = useRef(false);
   const [stageScrolled, setStageScrolled] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const advancedButtonRef = useRef<HTMLButtonElement>(null);
   const {
     editing,
     step,
@@ -116,13 +120,17 @@ export default function CreatePage({
   } = flow;
 
   const resolvedBackLabel = backLabel ?? (creatingTemplate || editing ? "Templates" : "Sandboxes");
-  const title = saved
-    ? "Your template is ready"
-    : editing
-      ? "Edit template"
-      : creatingTemplate
-        ? "Create template"
-        : "Create a sandbox";
+  const flowLabel = editing
+    ? "Edit template"
+    : creatingTemplate
+      ? "Create template"
+      : "Create a sandbox";
+  const advancedDrawerId = `${id}-advanced-sidebar`;
+  const hasCustomSavePath = !editing && Boolean(savePath.trim());
+
+  useEffect(() => {
+    if (step !== 3 || saved) setAdvancedOpen(false);
+  }, [step, saved]);
 
   useEffect(() => {
     if (!mountedStep.current) {
@@ -135,6 +143,104 @@ export default function CreatePage({
     setStageScrolled(false);
     body.focus({ preventScroll: true });
   }, [step, saved, error]);
+
+  let headerContext: string | undefined;
+  let headerLeading: ReactNode;
+  let headerTitle = flowLabel;
+  let headerSubtitle: ReactNode;
+  let headerSubtitleRole: "status" | undefined;
+  let headerActions: ReactNode;
+
+  if (editing && !flow.loaded) {
+    headerTitle = "Edit template";
+  } else if (saved) {
+    const launchLines = launchOutput ? launchOutput.split("\n") : [];
+    const attempted = launched || busy !== null || error !== null || launchLines.length > 0;
+    const failed = attempted && busy === null && !launched && error !== null;
+    const iconTone = launched ? "green" : failed ? "red" : "";
+    headerContext = flowLabel;
+    headerLeading = (
+      <span className={`empty-icon finished-status-icon ${iconTone}`.trim()} aria-hidden="true">
+        {busy !== null ? (
+          <span className="spinner finished-spinner" />
+        ) : (
+          <Icon name={launched ? "check" : failed ? "close" : "template"} size={22} />
+        )}
+      </span>
+    );
+    headerTitle =
+      busy !== null
+        ? "Launching sandbox"
+        : launched
+          ? "Sandbox launched"
+          : failed
+            ? "Launch failed"
+            : editing
+              ? "Template updated"
+              : "Template saved";
+    headerSubtitle =
+      busy !== null
+        ? (launchPhaseLabel(launchPhase) ?? "Launching your sandbox…")
+        : launched
+          ? `${saved.name} is ready in your sandboxes.`
+          : failed
+            ? `${saved.name} is saved. Review the console output and retry when ready.`
+            : editing
+              ? `${saved.name} was saved over its existing file. You can launch it now, or reuse it from Templates later.`
+              : "You can launch this template now, or reuse it from Templates later.";
+    headerSubtitleRole = attempted ? "status" : undefined;
+  } else if (step === 0) {
+    headerContext = flowLabel;
+    headerTitle = "Choose kit providers";
+    headerSubtitle =
+      "These sources supply agents and tools. Changes here apply only to this setup.";
+  } else if (catalog) {
+    if (step === 1) {
+      headerContext = flowLabel;
+      headerTitle = "Choose an agent or workload";
+    } else if (step === 2 && agent) {
+      headerContext = flowLabel;
+      headerTitle = "Choose tools";
+      headerSubtitle = `Add tools for ${agent.name} and configure each mixin in place, or continue without extras.`;
+      headerActions = (
+        <div className="wizard-summary" aria-label="Environment summary">
+          <span className="badge">{agent.name}</span>
+          {mixins.length > 0 && (
+            <span className="badge accent">
+              {mixins.length} {mixins.length === 1 ? "tool" : "tools"}
+            </span>
+          )}
+        </div>
+      );
+    } else if (step === 3 && request && agent) {
+      headerContext = flowLabel;
+      headerTitle = "Review template";
+      headerSubtitle = editing
+        ? "Review your changes before updating the saved file."
+        : "Name your template and optionally add workspaces and MCP servers.";
+      headerActions = (
+        <button
+          ref={advancedButtonRef}
+          type="button"
+          className="btn review-advanced-btn"
+          aria-expanded={advancedOpen}
+          aria-controls={advancedDrawerId}
+          disabled={busy !== null}
+          onClick={() => setAdvancedOpen((open) => !open)}
+        >
+          <Icon name="settings" size={16} />
+          <span>Advanced</span>
+          {hasCustomSavePath && (
+            <span
+              className="review-advanced-dot"
+              role="img"
+              aria-label="Custom save location set"
+            />
+          )}
+        </button>
+      );
+    }
+  }
 
   const stepsInRail = wideRail && railSlot !== null;
   const showSteps = !saved && (!editing || flow.loaded);
@@ -186,26 +292,19 @@ export default function CreatePage({
       aria-busy={busy !== null}
     >
       <PaneHeader
-        label={title}
+        label={headerTitle}
         backLabel={resolvedBackLabel}
+        context={headerContext}
+        leading={headerLeading}
+        subtitle={headerSubtitle}
+        subtitleRole={headerSubtitleRole}
         headingId={`${id}-title`}
         headingLevel={1}
         backDisabled={busy !== null}
         onBack={onClose}
         scrolled={stageScrolled && !topStepsBar}
         className="catalog-pane-head"
-        actions={
-          !saved && agent ? (
-            <div className="wizard-summary" aria-label="Environment summary">
-              <span className="badge">{agent.name}</span>
-              {mixins.length > 0 && (
-                <span className="badge accent">
-                  {mixins.length} {mixins.length === 1 ? "tool" : "tools"}
-                </span>
-              )}
-            </div>
-          ) : undefined
-        }
+        actions={headerActions}
       />
 
       {railContent && railSlot && createPortal(railContent, railSlot)}
@@ -258,12 +357,10 @@ export default function CreatePage({
               <FinishedPanel
                 saved={saved}
                 launched={launched}
-                launchPhase={launchPhase}
                 launchOutput={launchOutput}
                 busy={busy !== null}
                 error={error}
                 copyNotice={copyNotice}
-                edited={editing}
                 onRetryLaunch={() => void retryLaunch()}
                 onCopy={() => void copy()}
                 onTemplates={onTemplates}
@@ -274,10 +371,6 @@ export default function CreatePage({
               <>
                 {step === 0 && (
                   <div className="panel catalog-panel catalog-measure">
-                    <h2>Choose kit providers</h2>
-                    <p className="help intro">
-                      These sources supply agents and tools. Changes here apply only to this setup.
-                    </p>
                     <DiscoveryStep
                       providers={providers}
                       selection={providerSelection}
@@ -401,6 +494,10 @@ export default function CreatePage({
                         editing={editing}
                         busy={busy !== null}
                         request={request}
+                        advancedOpen={advancedOpen}
+                        advancedDrawerId={advancedDrawerId}
+                        advancedButtonRef={advancedButtonRef}
+                        onAdvancedOpenChange={setAdvancedOpen}
                         onSubmit={(launch) => void submit(launch)}
                         onBrowse={(target) => void browse(target)}
                         onBack={() => moveTo(2)}

@@ -207,14 +207,14 @@
 
 /* Provider rows on step 1; toggles and per-provider refresh only affect this
    wizard and never write the saved Settings configuration. */
-.provider-sources {
-  margin-top: 4px;
+.catalog-page .provider-sources {
+  margin-top: 0;
 }
 
 .provider-list {
   list-style: none;
   padding: 0;
-  margin: 16px 0 0;
+  margin: 0;
   display: grid;
   gap: 8px;
 }
@@ -397,7 +397,6 @@ pre.catalog-yaml {
 }
 
 @media (max-width: 660px) {
-  .catalog-pane-head .panehead-actions,
   .wizard-summary {
     display: none;
   }

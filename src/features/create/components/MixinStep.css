@@ -11,10 +11,6 @@
   min-height: 0;
 }
 
-.tools-step-head {
-  flex-shrink: 0;
-}
-
 .tools-workbench {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(284px, 28%, 324px);
@@ -68,7 +64,7 @@
   background: transparent;
 }
 
-.tools-pane-head h3 {
+.tools-pane-head h2 {
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.1px;
@@ -638,7 +634,7 @@
   height: 36px;
 }
 
-.tools-selected-empty h4 {
+.tools-selected-empty h3 {
   margin: 0 0 4px;
   font-size: 15px;
 }

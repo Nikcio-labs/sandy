@@ -3,13 +3,17 @@ import type { ReactNode } from "react";
 import Icon from "./Icon";
 
 /**
- * Shared pane header: back navigation tucked above a PageHead-scale title row
- * with optional trailing actions, pinned above the pane's scrollable body.
+ * Shared pane header: back navigation (with optional breadcrumb context) tucked
+ * above a PageHead-scale title row, optional trailing actions, and optional
+ * subtitle, pinned above the pane's scrollable body.
  */
 export function PaneHeader({
   label,
   backLabel,
+  context,
   leading,
+  subtitle,
+  subtitleRole,
   actions,
   onBack,
   backDisabled,
@@ -21,7 +25,12 @@ export function PaneHeader({
 }: {
   label: string;
   backLabel: string;
+  /** Optional workflow label shown beside the back link (e.g. "Create a sandbox"). */
+  context?: string;
+  /** Optional tile or icon displayed beside the title. */
   leading?: ReactNode;
+  subtitle?: ReactNode;
+  subtitleRole?: "status";
   actions?: ReactNode;
   onBack: () => void;
   backDisabled?: boolean;
@@ -53,16 +62,26 @@ export function PaneHeader({
   return (
     <header className={classes}>
       <div className="panehead-inner">
-        <button
-          type="button"
-          className="textbtn pane-back"
-          aria-label={`Back to ${backLabel}`}
-          disabled={backDisabled}
-          onClick={onBack}
-        >
-          <Icon name="back" size={14} />
-          <span>{backLabel}</span>
-        </button>
+        <div className="panehead-nav">
+          <button
+            type="button"
+            className="textbtn pane-back"
+            aria-label={`Back to ${backLabel}`}
+            disabled={backDisabled}
+            onClick={onBack}
+          >
+            <Icon name="back" size={14} />
+            <span>{backLabel}</span>
+          </button>
+          {context && (
+            <>
+              <span className="panehead-sep" aria-hidden="true">
+                /
+              </span>
+              <span className="panehead-context">{context}</span>
+            </>
+          )}
+        </div>
         <div className="panehead-row">
           <div className="panehead-title">
             {leading}
@@ -78,6 +97,11 @@ export function PaneHeader({
           </div>
           {actions && <div className="panehead-actions">{actions}</div>}
         </div>
+        {subtitle && (
+          <p className="panehead-subtitle" role={subtitleRole}>
+            {subtitle}
+          </p>
+        )}
       </div>
     </header>
   );
@@ -92,7 +116,9 @@ export function PaneHeader({
 export function Pane({
   label,
   backLabel,
+  context,
   leading,
+  subtitle,
   actions,
   onBack,
   active = true,
@@ -100,8 +126,11 @@ export function Pane({
 }: {
   label: string;
   backLabel: string;
+  /** Optional workflow label shown beside the back link. */
+  context?: string;
   /** Optional tile or icon displayed beside the title. */
   leading?: ReactNode;
+  subtitle?: ReactNode;
   /** Buttons pinned on the right of the title row. */
   actions?: ReactNode;
   onBack: () => void;
@@ -116,7 +145,9 @@ export function Pane({
       <PaneHeader
         label={label}
         backLabel={backLabel}
+        context={context}
         leading={leading}
+        subtitle={subtitle}
         actions={actions}
         onBack={onBack}
         active={active}

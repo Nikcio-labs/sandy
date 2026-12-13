@@ -202,9 +202,9 @@ describe("template launch console", () => {
       () =>
         launchConsole()?.textContent?.includes("pulling image for the updated template") ?? false,
     );
-    // Progress status sits beside the icon, not duplicated above the console.
-    expect(document.querySelector(".finished-header")?.textContent).toContain("Launching sandbox");
-    expect(document.querySelector(".finished-header")?.textContent).toContain(
+    // Progress status sits beside the icon in the pane header, not duplicated above the console.
+    expect(document.querySelector(".panehead")?.textContent).toContain("Launching sandbox");
+    expect(document.querySelector(".panehead")?.textContent).toContain(
       "Creating the sandbox image and container…",
     );
     expect(document.querySelector(".launch-console .statusline")).toBeNull();
@@ -219,7 +219,7 @@ describe("template launch console", () => {
     await waitFor(() =>
       document.body.innerText.includes("Template saved, but the sandbox could not be launched."),
     );
-    expect(document.querySelector(".finished-header")?.textContent).toContain("Launch failed");
+    expect(document.querySelector(".panehead")?.textContent).toContain("Launch failed");
     expect(launchConsole()?.textContent).toContain("pulling image for the updated template");
 
     await clickButton("Retry launch");
@@ -236,7 +236,7 @@ describe("template launch console", () => {
       await settle(50);
     });
     await waitFor(() => document.body.innerText.includes("Sandbox launched"));
-    expect(document.querySelector(".finished-header")?.textContent).toContain(
+    expect(document.querySelector(".panehead")?.textContent).toContain(
       "web-app is ready in your sandboxes.",
     );
     expect(document.querySelector(".launch-console .statusline")).toBeNull();
