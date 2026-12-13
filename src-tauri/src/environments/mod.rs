@@ -25,7 +25,7 @@ pub use launch::launch_template;
 pub use library::{
     SaveTemplateRequest, SavedTemplate, TemplateDetails, UpdateTemplateRequest, add_local_template,
     delete_template, list_templates, read_template_details, save_template, template_warnings,
-    update_template,
+    update_template, update_template_yaml,
 };
 
 use std::sync::Mutex;

@@ -192,6 +192,8 @@ export const readTemplateDetails = async (id: string) =>
   toTemplateDetails(await templatesIpc.readTemplateDetails(id));
 export const updateTemplate = async (id: string, request: UpdateTemplateRequest) =>
   toSavedTemplate(await templatesIpc.updateTemplate(id, toUpdateTemplateRequestDto(request)));
+export const updateTemplateYaml = async (id: string, content: string) =>
+  toSavedTemplate(await templatesIpc.updateTemplateYaml(id, content));
 export const launchTemplate = (
   request: LaunchTemplateRequest,
   onProgress?: (progress: LaunchProgress) => void,

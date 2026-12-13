@@ -1,0 +1,598 @@
+/*
+ * Specialized CSP-safe YAML editor for `sbxenv.yaml`.
+ * All syntax highlighting, diagnostics, active-line tinting, and autocomplete
+ * popovers use static CSS classes with zero inline `style` attributes so they
+ * work identically under the packaged app's `style-src 'self'` CSP.
+ */
+
+.yaml-editor-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+
+.yaml-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-soft);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.yaml-toolbar-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.yaml-toolbar-title h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.yaml-status-btn {
+  border: 0;
+  cursor: pointer;
+}
+
+.yaml-status-btn:hover {
+  filter: brightness(0.95);
+}
+
+.yaml-toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.yaml-insert-wrap {
+  position: relative;
+}
+
+.yaml-insert-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  width: 310px;
+  max-height: 380px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-floating);
+  padding: 6px;
+}
+
+.yaml-insert-group + .yaml-insert-group {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+.yaml-insert-group-label {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 4px 10px;
+}
+
+.yaml-insert-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+}
+
+.yaml-insert-item:hover,
+.yaml-insert-item:focus-visible {
+  background: var(--surface-soft);
+}
+
+.yaml-insert-item strong {
+  font-size: 13.5px;
+  font-weight: 580;
+}
+
+.yaml-insert-item small {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.yaml-banner {
+  padding: 12px 16px 0;
+}
+
+/*
+ * Editor stage: line-number gutter beside a layered syntax-highlight <pre> and
+ * transparent <textarea>. Exact integer line-height (22px) and identical font,
+ * padding, and tab-size keep caret, selection, and syntax tokens aligned.
+ */
+.yaml-stage {
+  --yaml-line-h: 22px;
+  --yaml-pad-y: 14px;
+  --yaml-pad-x: 16px;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  height: clamp(280px, 44vh, 460px);
+  overflow: hidden;
+  background: var(--surface);
+  position: relative;
+}
+
+.yaml-gutter {
+  height: 100%;
+  overflow: hidden;
+  padding: var(--yaml-pad-y) 0;
+  box-sizing: border-box;
+  background: var(--surface-soft);
+  border-right: 1px solid var(--line);
+  user-select: none;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: var(--yaml-line-h);
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+
+.yaml-gutter-line {
+  height: var(--yaml-line-h);
+  padding: 0 10px 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.yaml-gutter-line.active {
+  background: var(--brand-faint);
+  color: var(--brand-dark);
+  font-weight: 600;
+}
+
+.yaml-gutter-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.yaml-gutter-line.sev-error .yaml-gutter-dot {
+  background: var(--red);
+}
+
+.yaml-gutter-line.sev-warning .yaml-gutter-dot {
+  background: var(--sand);
+}
+
+.yaml-gutter-line.sev-info .yaml-gutter-dot {
+  background: var(--blue);
+}
+
+.yaml-surface {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.yaml-highlight,
+.yaml-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: var(--yaml-pad-y) var(--yaml-pad-x);
+  border: 0;
+  border-radius: 0;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  line-height: var(--yaml-line-h);
+  letter-spacing: 0;
+  tab-size: 2;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  box-sizing: border-box;
+}
+
+.yaml-highlight {
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--surface);
+  color: var(--ink);
+  max-height: none;
+}
+
+.yaml-line {
+  min-height: var(--yaml-line-h);
+  margin-inline: calc(var(--yaml-pad-x) * -1);
+  padding-inline: var(--yaml-pad-x);
+}
+
+.yaml-line.active {
+  background: var(--brand-faint);
+}
+
+.yaml-line.sev-error {
+  background: var(--red-soft);
+}
+
+.yaml-line.sev-warning {
+  background: var(--sand-soft);
+}
+
+.yaml-input {
+  overflow: auto;
+  resize: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+}
+
+.yaml-input::selection {
+  background: #efbb9266;
+  color: transparent;
+}
+
+.yaml-input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* Syntax highlight tokens — WCAG AA contrast on --surface (#fff) */
+.yaml-tok-plain {
+  color: var(--ink);
+}
+
+.yaml-tok-key {
+  color: var(--brand-dark);
+  font-weight: 600;
+}
+
+.yaml-tok-punct {
+  color: var(--muted);
+}
+
+.yaml-tok-string {
+  color: var(--teal);
+}
+
+.yaml-tok-number {
+  color: var(--blue);
+}
+
+.yaml-tok-bool {
+  color: var(--violet);
+  font-weight: 600;
+}
+
+.yaml-tok-null {
+  color: var(--rose);
+  font-style: italic;
+}
+
+.yaml-tok-comment {
+  color: var(--faint);
+  font-style: italic;
+}
+
+.yaml-tok-expr {
+  color: var(--brand-dark);
+  background: var(--sand-soft);
+  border-radius: 3px;
+  font-weight: 600;
+}
+
+.yaml-tok-expr-escaped {
+  color: var(--muted);
+}
+
+.yaml-tok-envvar {
+  color: var(--violet);
+  background: var(--violet-soft);
+  border-radius: 3px;
+  font-weight: 600;
+}
+
+/* Docked autocomplete tray directly below the editor stage so it never obscures code */
+.yaml-completions {
+  border-top: 1px solid var(--brand-border);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.yaml-completions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.yaml-completions-head code {
+  font-size: 11.5px;
+}
+
+.yaml-completions-close {
+  font-size: 12px;
+  padding: 2px 4px;
+}
+
+.yaml-completions-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.yaml-completion-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.yaml-completion-item.active,
+.yaml-completion-item:hover {
+  background: var(--brand-faint);
+}
+
+.yaml-completion-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.yaml-completion-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: transparent;
+  padding: 0;
+}
+
+.yaml-completion-detail {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.yaml-completion-desc {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.yaml-kind {
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--surface-sunken);
+  color: var(--muted);
+}
+
+.yaml-kind-key {
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+
+.yaml-kind-enum,
+.yaml-kind-value {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.yaml-kind-expr {
+  background: var(--sand-soft);
+  color: var(--sand);
+}
+
+.yaml-kind-envvar {
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.yaml-kind-snippet {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+/* Live schema field inspector footer bar */
+.yaml-inspector-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-soft);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.yaml-inspector-bar:last-child {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.yaml-inspector-doc {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.yaml-inspector-path {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.yaml-inspector-default {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.yaml-inspector-desc {
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.yaml-inspector-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 12.5px;
+}
+
+.yaml-inspector-sep {
+  color: var(--line-strong);
+}
+
+.yaml-suggest-btn,
+.yaml-docs-btn {
+  font-size: 12.5px;
+  padding: 2px 0;
+}
+
+.yaml-cursor-pos {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* Diagnostics list */
+.yaml-diagnostics {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.yaml-diagnostics-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.yaml-diag {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: var(--radius-md);
+}
+
+.yaml-diag:hover {
+  background: var(--surface-soft);
+}
+
+.yaml-diag-jump {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  text-align: left;
+  color: var(--ink);
+  font-size: 13px;
+  flex: 1;
+  min-width: 0;
+}
+
+.yaml-diag-badge {
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.yaml-diag-badge-error {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.yaml-diag-badge-warning {
+  background: var(--sand-soft);
+  color: var(--sand);
+}
+
+.yaml-diag-badge-info {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.yaml-diag-loc {
+  font-size: 12px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.yaml-diag-msg {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.yaml-diag-fix {
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .yaml-toolbar {
+    padding: 10px 12px;
+  }
+
+  .yaml-insert-menu {
+    left: 0;
+    right: auto;
+    width: min(310px, calc(100vw - 32px));
+  }
+
+  .yaml-stage {
+    grid-template-columns: 42px minmax(0, 1fr);
+    height: 260px;
+  }
+}

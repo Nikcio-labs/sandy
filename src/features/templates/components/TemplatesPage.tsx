@@ -5,6 +5,7 @@ import {
   listTemplates,
   pickLocalTemplateFile,
   templateWarnings,
+  updateTemplateYaml,
 } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
@@ -103,13 +104,31 @@ export default function TemplatesPage({
   );
   const detail = (templates ?? []).find((template) => template.id === inspected) ?? null;
 
-  const copyYaml = async (template: SavedTemplate) => {
+  const copyYaml = async (content: string) => {
     try {
-      await copyText(template.content);
+      await copyText(content);
       setNotice({ kind: "success", text: "YAML copied" });
     } catch {
       setNotice({ kind: "error", text: "Couldn’t copy the YAML. Select and copy it manually." });
     }
+  };
+
+  const copyPath = async (path: string) => {
+    try {
+      await copyText(path);
+      setNotice({ kind: "success", text: "Template path copied" });
+    } catch {
+      setNotice({ kind: "error", text: "Couldn’t copy the file path." });
+    }
+  };
+
+  const saveYaml = async (id: string, content: string) => {
+    const updated = await updateTemplateYaml(id, content);
+    if (!mounted.current) return;
+    setTemplates((previous) =>
+      previous ? previous.map((item) => (item.id === updated.id ? updated : item)) : [updated],
+    );
+    setNotice({ kind: "success", text: "Environment YAML saved." });
   };
 
   const addLocalFile = async () => {
@@ -153,7 +172,9 @@ export default function TemplatesPage({
             setDeleting(template);
           }}
           onLaunch={onLaunch}
-          onCopyYaml={() => void copyYaml(detail)}
+          onCopyYaml={(content) => void copyYaml(content)}
+          onCopyPath={(path) => void copyPath(path)}
+          onSaveYaml={(content) => saveYaml(detail.id, content)}
         />
       ) : (
         <>

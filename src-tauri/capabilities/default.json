@@ -57,6 +57,7 @@
     "allow-template-warnings",
     "allow-read-template-details",
     "allow-update-template",
+    "allow-update-template-yaml",
     "allow-delete-template",
     "allow-launch-template",
     "allow-mcp-servers",

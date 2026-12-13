@@ -427,12 +427,10 @@ pub(super) fn read_template(
         validate_local_environment(Path::new(&record.path), &environment)?;
         return Ok((template, environment));
     }
-    let agent = record.agent.as_ref().ok_or_else(|| {
-        format!(
-            "{}: saved template is missing recorded agent metadata",
-            record.path
-        )
-    })?;
+    let Some(agent) = record.agent.as_ref() else {
+        validate_local_environment(Path::new(&record.path), &environment)?;
+        return Ok((template, environment));
+    };
     validate_selection(agent, &record.mixins)?;
     validate_name(&environment.name)?;
     if environment.schema_version != "1" || environment.agent_name() != agent.name {
@@ -484,7 +482,7 @@ pub fn read_template_details(root: &Path, id: &str) -> Result<TemplateDetails, S
     let (template, environment) = read_template(record)?;
     let agent = record.agent.as_ref().ok_or_else(|| {
         format!(
-            "{}: saved template is missing recorded agent metadata",
+            "{}: this template was customized in YAML; edit its YAML directly instead",
             record.path
         )
     })?;
@@ -639,6 +637,85 @@ pub fn update_template(
     write_json(&root.join("templates.json"), &library)
         .map_err(|error| format!("Template library could not be saved: {error}"))?;
     Ok(summary(&updated, &environment, content))
+}
+
+fn matches_recorded_kits(record: &TemplateRecord, environment: &Environment) -> bool {
+    let Some(agent) = record.agent.as_ref() else {
+        return false;
+    };
+    if environment.agent_name() != agent.name {
+        return false;
+    }
+    let expected = selected(agent, &record.mixins);
+    if environment
+        .kits
+        .iter()
+        .map(KitEntry::source)
+        .ne(expected.iter().map(|kit| kit.source.as_str()))
+    {
+        return false;
+    }
+    environment
+        .kits
+        .iter()
+        .zip(expected)
+        .all(|(entry, kit)| validate_arguments(kit, &entry.arguments()).is_ok())
+}
+
+fn ensure_outside_existing_workspace(template_path: &Path, candidate: &str) -> Result<(), String> {
+    let trimmed = candidate.trim();
+    if trimmed.is_empty() || trimmed.contains("${{") || !Path::new(trimmed).is_absolute() {
+        return Ok(());
+    }
+    if let Ok(canonical) = canonicalize(trimmed)
+        && canonical.is_dir()
+    {
+        ensure_outside(template_path, &canonical)?;
+    }
+    Ok(())
+}
+
+/// Persists direct YAML edits in place for either a managed template or a
+/// linked local environment file, refusing symlinks and writing atomically.
+/// When a managed template's `agent` or `kits` diverge from the wizard's
+/// recorded metadata, the stale wizard metadata is cleared so launching uses
+/// the edited YAML directly instead of failing with a drift error.
+pub fn update_template_yaml(root: &Path, id: &str, content: &str) -> Result<SavedTemplate, String> {
+    let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
+    let mut library = records(root)?;
+    let index = library
+        .iter()
+        .position(|record| record.id == id)
+        .ok_or("Unknown saved template")?;
+    let mut record = library[index].clone();
+    let environment = Environment::from_yaml(content)
+        .map_err(|e| format!("{}: invalid environment YAML: {e}", record.path))?;
+    validate_local_environment(Path::new(&record.path), &environment)?;
+    let (path, permissions) = update_path(Path::new(&record.path))?;
+    if let Some(workspace) = environment.workspace.as_ref() {
+        ensure_outside_existing_workspace(&path, &workspace.path())?;
+    }
+    for extra in &environment.additional_workspaces {
+        ensure_outside_existing_workspace(&path, &extra.host_path())?;
+        if let Some(target) = extra.target_path()
+            && !target.trim().is_empty()
+            && !target.contains("${{")
+        {
+            validate_additional_target(target.trim())?;
+        }
+    }
+    write_template(&path, content, permissions)?;
+    if record.source == TemplateSource::Managed
+        && record.agent.is_some()
+        && !matches_recorded_kits(&record, &environment)
+    {
+        record.agent = None;
+        record.mixins.clear();
+        library[index] = record.clone();
+        write_json(&root.join("templates.json"), &library)
+            .map_err(|error| format!("Template library could not be saved: {error}"))?;
+    }
+    Ok(summary(&record, &environment, content.to_string()))
 }
 
 /// Removes a saved template: its file and the library record for managed

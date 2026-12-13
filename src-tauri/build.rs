@@ -48,6 +48,7 @@ const COMMANDS: &[&str] = &[
     "template_warnings",
     "read_template_details",
     "update_template",
+    "update_template_yaml",
     "delete_template",
     "launch_template",
     "mcp_servers",

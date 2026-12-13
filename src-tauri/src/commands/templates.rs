@@ -86,6 +86,19 @@ pub(super) async fn update_template(
 }
 
 #[tauri::command]
+pub(super) async fn update_template_yaml(
+    app: tauri::AppHandle,
+    id: String,
+    content: String,
+) -> Result<environments::SavedTemplate, String> {
+    logged("update_template_yaml", async move {
+        let root = data_dir(&app)?;
+        blocking(move || environments::update_template_yaml(&root, &id, &content)).await
+    })
+    .await
+}
+
+#[tauri::command]
 pub(super) async fn delete_template(app: tauri::AppHandle, id: String) -> Result<(), String> {
     logged("delete_template", async move {
         let root = data_dir(&app)?;

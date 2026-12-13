@@ -4,6 +4,7 @@
  * fixtures exercise the same domain mappings as the desktop client.
  */
 
+import { parse as parseYaml } from "yaml";
 import type { DebugLogEntry } from "../domain/diagnostics";
 import type { McpServerDto } from "../domain/ipc/mcp";
 import type { CatalogDto, KitArgumentsDto, KitOptionDto, ProviderDto } from "../domain/ipc/catalog";
@@ -498,6 +499,69 @@ export function catalogForProviders(providers: unknown): CatalogDto {
   };
 }
 
+export function applyTemplateYaml(existing: SavedTemplateDto, content: string): SavedTemplateDto {
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(content);
+  } catch (error) {
+    throw new Error(`${existing.path}: invalid environment YAML: ${String(error)}`);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`${existing.path}: environment YAML must be a mapping`);
+  }
+  const doc = parsed as Record<string, unknown>;
+  const schemaVersion = doc.schemaVersion;
+  if (schemaVersion !== "1" && schemaVersion !== 1) {
+    throw new Error(
+      `${existing.path}: unsupported environment schemaVersion ${JSON.stringify(schemaVersion)}; expected "1"`,
+    );
+  }
+  const agent = typeof doc.agent === "string" ? doc.agent.trim() : "";
+  if (!agent) {
+    throw new Error(`${existing.path}: environment file must declare an agent`);
+  }
+  const name = typeof doc.name === "string" && doc.name.trim() ? doc.name.trim() : existing.name;
+  let workspace = "";
+  let workspace_clone = false;
+  if (typeof doc.workspace === "string") {
+    workspace = doc.workspace;
+  } else if (doc.workspace && typeof doc.workspace === "object" && !Array.isArray(doc.workspace)) {
+    const ws = doc.workspace as Record<string, unknown>;
+    workspace = typeof ws.path === "string" ? ws.path : "";
+    workspace_clone = Boolean(ws.clone);
+  }
+  const additional_workspaces: WorkspaceMountDto[] = Array.isArray(doc.additionalWorkspaces)
+    ? doc.additionalWorkspaces
+        .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+        .map((item) => ({
+          path: typeof item.path === "string" ? item.path : "",
+          ...(typeof item.target === "string" && item.target ? { target: item.target } : {}),
+          read_only: Boolean(item.readOnly),
+        }))
+        .filter((item) => item.path.length > 0)
+    : [];
+  const mcp_servers: string[] = [];
+  const lifecycle = doc.lifecycle as Record<string, unknown> | undefined;
+  const postCreate = Array.isArray(lifecycle?.postCreate) ? lifecycle.postCreate : [];
+  for (const item of postCreate) {
+    if (!item || typeof item !== "object") continue;
+    const cmd = item as Record<string, unknown>;
+    if (cmd.name !== "Load MCP server tools" || typeof cmd.command !== "string") continue;
+    const match = /^sbx mcp load "([^"]+)" --sandbox "/.exec(cmd.command);
+    if (match) mcp_servers.push(match[1]);
+  }
+  return {
+    ...existing,
+    name,
+    agent,
+    workspace,
+    workspace_clone,
+    additional_workspaces,
+    mcp_servers,
+    content,
+  };
+}
+
 export const defaultHandlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   check_setup: () => setupCompleteResponse,
   sandboxes: () => sandboxRows,
@@ -517,6 +581,11 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
     const template =
       templatesResponse.find((candidate) => candidate.id === args.id) ?? templatesResponse[0];
     return templateDetailsResponse(template);
+  },
+  update_template_yaml: (args) => {
+    const template =
+      templatesResponse.find((candidate) => candidate.id === args.id) ?? templatesResponse[0];
+    return applyTemplateYaml(template, typeof args.content === "string" ? args.content : "");
   },
   get_providers: () => providersResponse,
   save_providers: (args) => args.providers,

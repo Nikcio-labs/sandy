@@ -115,6 +115,7 @@ pub struct Lifecycle {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LifecycleCommand {
+    #[serde(default)]
     pub name: String,
     pub command: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

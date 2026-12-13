@@ -9,10 +9,10 @@ export default {
 
 const templates = ["Templates", /^Web app/];
 export const Templates = screen("ready", ["Templates"], /Scratch/);
-export const TemplateInspector = screen("ready", templates, /^Launch$/);
+export const TemplateInspector = screen("ready", templates, /Environment YAML/);
 export const TemplateSource = {
-  ...screen("ready", [...templates, { reveal: "Show saved YAML" }], /Copy YAML/),
-  name: "Saved YAML",
+  ...screen("ready", [...templates, "Insert section"], /Published port/),
+  name: "YAML Insert Menu",
 };
 export const Launch = screen("ready", [...templates, "Launch"], /Launch sandbox/);
 export const CompactLaunch = {

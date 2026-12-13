@@ -79,6 +79,8 @@ export const readTemplateDetails = (id: string) =>
   invoke<TemplateDetailsDto>("read_template_details", { id });
 export const updateTemplate = (id: string, request: UpdateTemplateRequestDto) =>
   invoke<SavedTemplateDto>("update_template", { id, request });
+export const updateTemplateYaml = (id: string, content: string) =>
+  invoke<SavedTemplateDto>("update_template_yaml", { id, content });
 export const deleteTemplate = (id: string) => invoke<void>("delete_template", { id });
 
 export const launchTemplate = (

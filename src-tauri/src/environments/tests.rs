@@ -9,7 +9,7 @@ use super::launch::{SandboxRuntime, launch_with};
 use super::library::{
     SaveTemplateRequest, TemplateRecord, TemplateSource, UpdateTemplateRequest, WorkspaceMount,
     add_local_template, delete_template, list_templates, read_template_details, save_template,
-    template_warnings, update_template,
+    template_warnings, update_template, update_template_yaml,
 };
 use super::source_policy::{
     ensure_source_trusted_with, prefix_matches, trust_source_with, trusted_sources_with,
@@ -1696,4 +1696,92 @@ fn managed_template_with_local_kit_launches_without_remote_trust_check() {
     )
     .unwrap_err();
     assert!(error.contains("Local kit"), "{error}");
+}
+
+#[test]
+fn update_template_yaml_preserves_wizard_metadata_when_kits_match_and_allows_custom_sections() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let edited = format!(
+        "{}\nenv:\n  NODE_ENV: test\nports:\n  - sandbox: 3000\n    host: 3000\nlifecycle:\n  postCreate:\n    - command: ./scripts/seed.sh\n      timeout: 90s\n",
+        saved.content.trim_end()
+    );
+
+    let updated = update_template_yaml(&fixture.root, &saved.id, &edited).unwrap();
+    assert_eq!(updated.id, saved.id);
+    assert_eq!(updated.path, saved.path);
+    assert_eq!(updated.kit_version, Some(3));
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), edited);
+
+    // Wizard metadata stays intact when agent & kits still match.
+    assert!(read_template_details(&fixture.root, &saved.id).is_ok());
+
+    // Changing kits directly in YAML clears stale wizard metadata while keeping
+    // the managed template launchable.
+    let customized = format!(
+        "schemaVersion: \"1\"\nname: custom-env\nagent: codex\nworkspace: {}\nkits:\n  - docker.io/sbx/playwright:1.61.1\n",
+        saved.workspace
+    );
+    let updated_custom = update_template_yaml(&fixture.root, &saved.id, &customized).unwrap();
+    assert_eq!(updated_custom.name, "custom-env");
+    assert_eq!(updated_custom.agent, "codex");
+    assert_eq!(updated_custom.kit_version, None);
+    assert!(read_template_details(&fixture.root, &saved.id).is_err());
+
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(runtime.calls[1][0], "env");
+}
+
+#[test]
+fn update_template_yaml_edits_local_file_and_rejects_invalid_or_symlinked_files() {
+    let fixture = Fixture::new();
+    let project = fixture.base.join("local-yaml-edit");
+    std::fs::create_dir_all(&project).unwrap();
+    let env_file = project.join("sbxenv.yaml");
+    std::fs::write(&env_file, "schemaVersion: \"1\"\nagent: shell\n").unwrap();
+
+    let added = add_local_template(&fixture.root, &path_string(&env_file).unwrap()).unwrap();
+    let updated_yaml =
+        "schemaVersion: \"1\"\nname: local-edited\nagent: claude\nenv:\n  FOO: bar\n";
+    let updated = update_template_yaml(&fixture.root, &added.id, updated_yaml).unwrap();
+    assert_eq!(updated.source, TemplateSource::LocalFile);
+    assert_eq!(updated.name, "local-edited");
+    assert_eq!(updated.agent, "claude");
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), updated_yaml);
+
+    // Rejects invalid YAML syntax, wrong schemaVersion, and missing agent.
+    assert!(update_template_yaml(&fixture.root, &added.id, "invalid: [yaml").is_err());
+    assert!(
+        update_template_yaml(
+            &fixture.root,
+            &added.id,
+            "schemaVersion: \"2\"\nagent: claude\n"
+        )
+        .is_err()
+    );
+    assert!(update_template_yaml(&fixture.root, &added.id, "schemaVersion: \"1\"\n").is_err());
+
+    // Rejects a symlinked template file without following it.
+    #[cfg(unix)]
+    {
+        let target = fixture.base.join("outside.yaml");
+        std::fs::write(&target, "schemaVersion: \"1\"\nagent: shell\n").unwrap();
+        std::fs::remove_file(&env_file).unwrap();
+        std::os::unix::fs::symlink(&target, &env_file).unwrap();
+        let err = update_template_yaml(&fixture.root, &added.id, updated_yaml).unwrap_err();
+        assert!(err.contains("symlink"), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(&target).unwrap(),
+            "schemaVersion: \"1\"\nagent: shell\n"
+        );
+    }
 }
