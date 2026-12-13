@@ -43,8 +43,12 @@ export default function Updates() {
       aria-busy={state.step === "checking"}
     >
       <div className="sectionhead">
-        <h2 id={`${id}-title`}>Updates</h2>
-        {version && <span className="badge pill">Version {version}</span>}
+        <div>
+          <h2 id={`${id}-title`}>Updates</h2>
+          {version && (
+            <p className="help update-version">You’re running Sandy {version}.</p>
+          )}
+        </div>
         {state.step === "idle" && !error && (
           <button type="button" className="btn small" onClick={check} disabled={busy}>
             <Icon name="refresh" size={16} />

@@ -9,7 +9,7 @@ Sandy updates itself from signed GitHub releases. The update feature owns the Up
 - When an update is available, the rail's version label is a button that opens the Settings home, where the Updates card can check for and install it. It closes any open settings pane so the card is always visible. Without an available update the label is plain text, so it does not look or act clickable.
 - The compact rail shows just the update icon when an update is available. The button's accessible name still includes the version.
 - If the check finds nothing, the card returns to idle. If it fails, an error banner explains why; **Try again** is offered only when retrying can help. An updater configured with a disallowed or insecure endpoint is a configuration problem, so that error has no retry action.
-- The current app version is shown in the rail and as a Settings badge when it can be read. A failed version read simply leaves both hidden.
+- The current app version is shown in the rail and as plain text under the Updates heading when it can be read. A failed version read simply leaves both hidden.
 
 ## Install flow
 
@@ -54,6 +54,7 @@ The real key is the `UPDATER_SIGNING_KEY` repository secret; `UPDATER_SIGNING_KE
 - In [browser testing mode](../testing-mode.md), open `?testing=update` and click the marked version label. Settings must open on the Updates card, whose automatic check shows **Download update** even under React StrictMode. Follow the simulated download through **Restart now**.
 
 - The accessibility suite uses a mocked available update to check that the rail shortcut opens the Updates card from a settings pane and that the label stays inert when no update exists.
+- A component test asserts the installed version renders as plain text under the Updates heading rather than as a status badge.
 - The same suite opens the changelog from a mocked available update and verifies in real Chromium that markdown renders while scripts, event-handler images, and `javascript:` links do not survive sanitization.
 - `src/test/changelog.sanitize.test.ts` runs the changelog sanitizer on a payload containing a password form, a `<style>` block, an inline `style` attribute and a tracking image, and asserts the interactive markup is gone while headings, lists, tables, code and normal links remain. A second case feeds links and paragraphs carrying `data-*` and `aria-*` attributes and asserts none survive while `href` still does.
 - A component regression test clicks fragment, relative, protocol-relative, empty (`[text]()` and `<a href="">`), `mailto:`, and `https:` links: every click must be intercepted and only the `https:` link may reach the opener.

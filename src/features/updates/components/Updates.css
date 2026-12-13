@@ -20,6 +20,11 @@
   margin-left: auto;
 }
 
+.update-card .update-version {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .update-offer .actionbar {
   margin-top: 12px;
   gap: 8px;
