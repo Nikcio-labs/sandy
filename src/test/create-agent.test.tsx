@@ -45,5 +45,20 @@ describe("create agent step", () => {
     expect(options[0].querySelector(".option-title .infotip")).toBeNull();
     expect(info!.getAttribute("aria-label")).toContain("most freedom");
     expect(info!.getAttribute("aria-label")).toContain("exact tools");
+
+    // The explanation is portaled above the option grid: hovering a card turns
+    // it into a stacking context, and the next card would otherwise cover it.
+    await act(async () => {
+      info!.focus();
+      await settle();
+    });
+    await waitFor(() => document.querySelector(".infotip-bubble") !== null);
+    const bubble = document.querySelector<HTMLElement>(".infotip-bubble")!;
+    expect(bubble.parentElement).toBe(document.body);
+    expect(bubble.textContent).toContain("most freedom");
+    const style = getComputedStyle(bubble);
+    expect(style.position).toBe("fixed");
+    expect(style.visibility).toBe("visible");
+    expect(bubble.getBoundingClientRect().width).toBeGreaterThan(0);
   }, 90_000);
 });
