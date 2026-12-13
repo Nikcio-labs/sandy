@@ -73,7 +73,7 @@ The current step scrolls independently above the pinned action bar, with step pr
 
 - Kit discovery and provider storage, shared with Settings → Kit providers.
 - Template storage and validation, including managed and custom save locations.
-- Sandbox launch, which is the same behavior Templates uses.
+- Sandbox launch, which is the same behavior Templates uses for existing templates, including the pane header status tile, console, and pinned action bar on the launch screen.
 - The app shell, which hosts the wizard pane inside `<main>` and navigates to the dashboard when the finished panel's **View sandbox** hands off a launched sandbox.
 
 ## Testing notes

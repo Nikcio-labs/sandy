@@ -160,9 +160,9 @@ export default function CreatePage({
     const iconTone = launched ? "green" : failed ? "red" : "";
     headerContext = flowLabel;
     headerLeading = (
-      <span className={`empty-icon finished-status-icon ${iconTone}`.trim()} aria-hidden="true">
+      <span className={`empty-icon launch-status-icon ${iconTone}`.trim()} aria-hidden="true">
         {busy !== null ? (
-          <span className="spinner finished-spinner" />
+          <span className="spinner launch-status-spinner" />
         ) : (
           <Icon name={launched ? "check" : failed ? "close" : "template"} size={22} />
         )}

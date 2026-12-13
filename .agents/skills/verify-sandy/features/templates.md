@@ -1,6 +1,6 @@
 # Templates
 
-Templates are reusable environment definitions saved on the computer. The page lists readable templates, opens a detail pane with the saved YAML, launches a new or existing sandbox from the template, edits the template in the Create wizard, and deletes it after confirmation.
+Templates are reusable environment definitions saved on the computer. The page lists readable templates, opens a detail pane with the saved YAML, launches a new or existing sandbox from the template in a full-height launch pane, edits the template in the Create wizard, and deletes it after confirmation.
 
 ## Sub-features
 
@@ -9,7 +9,7 @@ Templates are reusable environment definitions saved on the computer. The page l
 - `templates-browse` — the list shows name, agent, kit version, and workspace; the count matches readable templates.
 - `templates-inspect` — a row opens a pane with badges, workspace, file path, saved YAML, and **Launch**, **Edit**, and **Delete**.
 - `templates-search` — search matches name, agent, workspace, and file path, with a result count and **Clear search**.
-- `templates-launch-new` — a new name starts a launch, streams CLI output, and waits for **View sandbox** before handing the sandbox to the dashboard.
+- `templates-launch-new` — a new name opens the launch pane, streams CLI output, and waits for **View sandbox** before handing the sandbox to the dashboard.
 - `templates-launch-resume` — an existing name shows **Resume**, locks the workspace choices, streams startup output, and also waits for **View sandbox**.
 - `templates-edit` — **Edit** opens the Create wizard in edit mode and rewrites the same file.
 - `templates-delete` — **Delete** asks for confirmation, removes the saved file record, and refreshes the list.
@@ -32,10 +32,10 @@ Preconditions:
 
 - **Open and inspect.** Click `await page.getByRole("button", { name: "Templates" }).click()`. Assert the count `2` and rows `Web app` and `Scratch`. Open `await page.getByRole("button", { name: /^Web app/ }).click()`. Check **Launch**, **Edit**, **Delete**, and the file path. `await page.getByText("Show saved YAML").click()` reveals `Saved YAML for Web app` and **Copy YAML**. **Back to Templates** restores focus to the row.
 - **Search.** Fill `Search templates` with `scratch`: `await page.getByRole("searchbox", { name: "Search templates" }).fill("scratch")`. Only `Scratch` remains and the status reads `Showing 1 of 2 templates`. Clear the field with `.fill("")`; both rows return. Fill `missing` instead to see `No matching templates` with **Clear search**; that button appears only when there are no matches.
-- **Launch a new sandbox.** Choose `await page.getByRole("button",{name:"Launch Web app"}).click()` from the list. Assert the `Sandbox name` input starts at `Web-app` and `notion` is listed. Use `await page.getByRole("textbox", { name: /Sandbox name/ }).fill("web-verify")`. Keep the workspace and click **Launch sandbox**. The dialog replaces the form with `Launched web-verify` and the `Launch console output` log. Click **View sandbox**, wait for `await page.getByRole("button", {name:"Stop using notion"}).waitFor()` and verify `launch_template` and `inspect_sandbox_mcp`.
-- **Check MCP resume.** First remove `notion` from `web` using **Stop using notion** on the dashboard. Resume `web` as below. The dialog hides the new-sandbox server list and the dashboard still shows `No servers added.` after resume.
-- **Resume an existing sandbox.** Open `Web app` → **Launch**. Use `await page.getByRole("textbox", { name: /Sandbox name/ }).fill("web")`. Wait for `Resume web` to replace the workspace controls. Click **Resume sandbox**; the dialog stays open with `Resumed web` and startup console lines. Click **View sandbox**; the dashboard selects `web` and calls contain `launch_template`.
-- **Launch failure.** Navigate with `{ "launch_template": { "error": "Environment creation failed. Launch file retained at /tmp/launch.yaml." } }`, open `Web app` → **Launch**, and click **Launch sandbox**. The alert `Couldn’t launch this sandbox.` appears and the `Launch console output` log stays in the dialog with the no-output message; **Retry launch** is available.
+- **Launch a new sandbox.** Choose `await page.getByRole("button",{name:"Launch Web app"}).click()` from the list. The launch pane replaces the list with a **Back to Templates** header. Assert the `Sandbox name` input starts at `Web-app` and `notion` is listed. Use `await page.getByRole("textbox", { name: /Sandbox name/ }).fill("web-verify")`. Keep the workspace and click **Launch sandbox**. The form gives way to the `Launch console output` log and the pane header reads `Sandbox launched` with `web-verify is ready in your sandboxes.` Click **View sandbox**, wait for `await page.getByRole("button", {name:"Stop using notion"}).waitFor()` and verify `launch_template` and `inspect_sandbox_mcp`.
+- **Check MCP resume.** First remove `notion` from `web` using **Stop using notion** on the dashboard. Resume `web` as below. The launch pane hides the new-sandbox server list and the dashboard still shows `No servers added.` after resume.
+- **Resume an existing sandbox.** Open `Web app` → **Launch**. Use `await page.getByRole("textbox", { name: /Sandbox name/ }).fill("web")`. Wait for `Resume web` to replace the workspace controls. Click **Resume sandbox**; the pane stays open with `Sandbox resumed` and `web is running again.` plus startup console lines. Click **View sandbox**; the dashboard selects `web` and calls contain `launch_template`.
+- **Launch failure.** Navigate with `{ "launch_template": { "error": "Environment creation failed. Launch file retained at /tmp/launch.yaml." } }`, open `Web app` → **Launch**, and click **Launch sandbox**. The alert `Couldn’t launch this sandbox.` appears, the pane header reads `Launch failed`, and the `Launch console output` log stays in the pane with the no-output message; **Retry launch** is available.
 - **Edit in place.** Open `Web app` and click `await page.getByRole("button", { name: "Edit", exact: true }).click()`. The wizard starts on **Choose tools** with the selected mixins visible alongside the catalog. Click the first **Update to v4.0.0** and check that `Node.js / PNPM` stays at `v3.1.3`. Click **Review template**, fill `Template name` with `web-updated`, and click **Update template**. The finished panel reads `Template updated` with the same file path; calls contain `update_template`. Close the wizard and go **Back to Templates** to check `web-updated`.
 - **Delete.** Open `Scratch` → **Delete**. Assert the dialog `Delete Scratch?` names the saved file path. Click **Delete template**: `await page.getByRole("dialog").getByRole("button", { name: "Delete template" }).click()`. The pane closes, the row disappears, the count drops to 1, and calls contain `delete_template`.
 - **Empty library.** In a `withSandy("ready", ...)` callback, navigate with the hash override `{ "list_templates": { "result": [] } }`, then open Templates. Assert `A starting point worth keeping` and **Create template**; there are no rows.
@@ -45,12 +45,12 @@ Preconditions:
 
 ## Gotchas
 
-- Only **View sandbox** navigates to the dashboard. Closing keeps you in Templates. In testing mode intermediate launch phases can be too fast to read, but the final console lines remain.
+- Only **View sandbox** navigates to the dashboard. **Back to Templates** or **Close** keeps you in Templates and preserves the list row or open detail pane you launched from. In testing mode intermediate launch phases can be too fast to read, but the final console lines remain.
 - The console keeps earlier attempts above a retry. Assert at least one line from each attempt after a failure, rather than expecting the log to reset.
 - A wizard **Update & launch** from a template with mixins opens on the mixins step, not the agent step. Templates without mixins still open on the agent step.
 - The resume banner appears after an asynchronous `sandboxes` read. Wait for `Resume web`; do not type the workspace while the banner may still be pending.
 - Deleting a template does not delete sandboxes already launched from it. The dialog copy says so; do not assert otherwise.
 - A custom save path is optional; with the fixture library, leave it blank so the mock chooses its managed path.
-- An explicit mountless launch removes the primary workspace and any additional workspaces; omitting the workspace override keeps the template's mounts. The fixture templates have one primary or no mounts, so exercise the additional-workspace cases through the dialog component tests.
+- An explicit mountless launch removes the primary workspace and any additional workspaces; omitting the workspace override keeps the template's mounts. The fixture templates have one primary or no mounts, so exercise the additional-workspace cases through the launch pane component tests.
 - `list_templates` and `template_warnings` load independently. A failure in one must not hide the other's content or its own retry.
 - A reload restores both seeded templates and discards deletes and edits.

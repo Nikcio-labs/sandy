@@ -1,7 +1,8 @@
 /**
  * Accessibility scans for the templates page and the modal dialogs: the
- * list, the detail pane, and the dialogs opened from the pane's header
- * actions. Each test navigates the real app and scans against WCAG 2.1 AA.
+ * list, the detail pane, the launch pane, and the dialogs opened from the
+ * pane's header actions. Each test navigates the real app and scans against
+ * WCAG 2.1 AA.
  */
 
 import { expect, describe, it, beforeAll, afterAll } from "vite-plus/test";
@@ -104,11 +105,11 @@ describe("Dialogs", () => {
     await expectNoViolations("connect dialog");
   }, 90_000);
 
-  it("launch dialog has no violations", async () => {
+  it("launch pane has no violations", async () => {
     await openTemplatesPane();
     await clickButton("Launch");
-    await waitFor(() => document.querySelector("dialog[open]") !== null);
-    await expectNoViolations("launch dialog");
+    await waitFor(() => document.querySelector(".launch-page") !== null);
+    await expectNoViolations("launch pane");
   }, 90_000);
 
   it("delete-template dialog has no violations", async () => {

@@ -1,22 +1,8 @@
 /*
- * The create wizard's finished and launch screen. The status icon lives in
- * the pane header beside the heading; once a launch starts, template metadata
- * is omitted and the CLI console stretches to fill the remaining pane space.
+ * The create wizard's finished and launch screen. Once a launch starts,
+ * template metadata is omitted and the CLI console stretches to fill the
+ * remaining pane space.
  */
-
-.panehead-title .finished-status-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  margin-bottom: 0;
-  flex-shrink: 0;
-}
-
-.finished-spinner {
-  width: 20px;
-  height: 20px;
-  border-width: 2.5px;
-}
 
 .catalog-page .catalog-finished-launch > .launch-console {
   flex: 1 1 0;

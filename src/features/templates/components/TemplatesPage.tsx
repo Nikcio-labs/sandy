@@ -4,27 +4,24 @@ import { listTemplates, templateWarnings } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
-import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
 import { ToastHost, type ToastNotice } from "../../../common/components/Toast";
 import { SearchField } from "../../../common/components/SearchField";
 import { copyText } from "../../../common/lib/clipboard";
-import { LaunchDialog } from "./LaunchDialog";
 import { DeleteTemplateDialog } from "./DeleteTemplateDialog";
 import { TemplateInspector } from "./TemplateInspector";
 import { PageHead } from "../../../common/components/PageHead";
 import "./TemplatesPage.css";
 
 export interface TemplatesPageProps {
-  /** Whether Templates is the visible page (false while hidden behind the edit/create pane). */
+  /** Whether Templates is the visible page (false while hidden behind the edit/create or launch pane). */
   active?: boolean;
   onCreate: () => void;
   /** Opens the edit wizard for the template with this id. */
   onEdit?: (templateId: string) => void;
-  onBusyChange?: (busy: boolean) => void;
-  /** Called with the new sandbox's name after a successful launch. */
-  onLaunched?: (sandbox: string) => void;
+  /** Opens the launch pane for this template. */
+  onLaunch: (template: SavedTemplate) => void;
   /** Bumped by the host when templates changed outside this page, e.g. the
-   * create wizard saved one while this page stayed mounted under the dialog. */
+   * create wizard saved one while this page stayed mounted under the pane. */
   revision?: number;
 }
 
@@ -32,8 +29,7 @@ export default function TemplatesPage({
   active = true,
   onCreate,
   onEdit,
-  onBusyChange,
-  onLaunched,
+  onLaunch,
   revision,
 }: TemplatesPageProps) {
   const mounted = useMountedRef();
@@ -45,13 +41,10 @@ export default function TemplatesPage({
   const [notice, setNotice] = useState<ToastNotice | null>(null);
   const [search, setSearch] = useState("");
   const [inspected, setInspected] = useState<string | null>(null);
-  const [selected, setSelected] = useState<SavedTemplate | null>(null);
   const [deleting, setDeleting] = useState<SavedTemplate | null>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const loadingLock = useRef(false);
   const generation = useRef(0);
-
-  useBusyReporting(selected !== null, onBusyChange);
 
   const refresh = useCallback(async () => {
     if (loadingLock.current) return;
@@ -131,7 +124,7 @@ export default function TemplatesPage({
             returnFocus.current = trigger;
             setDeleting(template);
           }}
-          onLaunch={setSelected}
+          onLaunch={onLaunch}
           onCopyYaml={() => void copyYaml(detail)}
         />
       ) : (
@@ -269,7 +262,7 @@ export default function TemplatesPage({
                       <button
                         className="btn small"
                         aria-label={`Launch ${template.name}`}
-                        onClick={() => setSelected(template)}
+                        onClick={() => onLaunch(template)}
                       >
                         <Icon name="play" size={15} /> Launch
                       </button>
@@ -285,20 +278,6 @@ export default function TemplatesPage({
             </div>
           </section>
         </>
-      )}
-      {selected && (
-        // The dialog is a sibling of the detail pane, which uses the same
-        // template id as its key; a distinct prefix keeps the two apart.
-        <LaunchDialog
-          key={`launch-${selected.id}`}
-          template={selected}
-          onLaunched={(text, sandbox) => {
-            setNotice({ kind: "success", text });
-            // The sandbox exists: show it in the dashboard's inspector.
-            onLaunched?.(sandbox);
-          }}
-          onClose={() => setSelected(null)}
-        />
       )}
       {deleting && (
         <DeleteTemplateDialog
