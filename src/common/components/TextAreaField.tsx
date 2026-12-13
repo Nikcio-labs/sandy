@@ -129,6 +129,7 @@ export function TextAreaField({
       className={areaClassName}
       rows={rows}
       value={value}
+      spellCheck={props.spellCheck ?? (mono ? false : undefined)}
       aria-invalid={active?.state === "invalid" || undefined}
       aria-describedby={describedBy}
       onChange={(event) => {
