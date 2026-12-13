@@ -26,7 +26,7 @@ export interface CreatePageProps {
   inDialog?: boolean;
 }
 
-const STEPS = ["Providers", "Agent or workload", "Mixins & inputs", "Project & review"];
+const STEPS = ["Providers", "Agent", "Tools", "Review"];
 
 export default function CreatePage({
   creatingTemplate,
@@ -97,23 +97,14 @@ export default function CreatePage({
     copy,
   } = flow;
 
-  // A step change swaps the whole panel below the shared heading, and the
-  // scroll position belongs to the page (or host dialog), not the step —
-  // otherwise a tall step leaves the next one opened mid-scroll. The scroller
-  // is the nearest scrollable ancestor (the dialog body in the dialog, .main
-  // on the page); the effect skips the first render, where the page is
-  // already at the top.
-  const stepRef = useRef(step);
+  const stage = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (stepRef.current === step) return;
-    stepRef.current = step;
-    let scroller = sectionRef.current?.parentElement;
-    while (scroller) {
-      if (scroller.scrollHeight > scroller.clientHeight) break;
-      scroller = scroller.parentElement;
-    }
-    scroller?.scrollTo({ top: 0, behavior: "smooth" });
-  }, [step]);
+    const body = stage.current;
+    if (!body) return;
+    body.scrollTop = 0;
+    if (!inDialog) sectionRef.current?.scrollIntoView({ block: "start" });
+    body.focus({ preventScroll: true });
+  }, [step, saved, error, inDialog]);
 
   if (editing && !flow.loaded) {
     return error ? (
@@ -149,133 +140,128 @@ export default function CreatePage({
             <Icon name="close" size={16} /> {saved ? "Close" : "Cancel"}
           </button>
         )}
-        {inDialog && (
-          /* Hidden affordance the host dialog presses on Escape so the
-             wizard's discard guard still runs. */
-          <button
-            type="button"
-            className="sr-only"
-            data-wizard-cancel
-            disabled={busy !== null}
-            onClick={() => {
-              if (saved || step === 0) onClose();
-            }}
-          >
-            Cancel wizard
-          </button>
-        )}
       </header>
-      {!saved && (
-        <ol className="steps" aria-label="Sandbox creation steps">
-          {STEPS.map((label, index) => (
-            <li key={label}>
-              <button
-                type="button"
-                className={
-                  `${step === index ? "current" : ""} ${step > index ? "complete" : ""}`.trim() ||
-                  undefined
-                }
-                aria-current={step === index ? "step" : undefined}
-                disabled={busy !== null || index > step}
-                onClick={() => moveTo(index)}
-              >
-                <span className="step-number">
-                  {step > index ? <Icon name="check" size={14} /> : index + 1}
-                </span>
-                {label}
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
-      {error && (
-        <ErrorBanner
-          title={saved ? "Launch needs attention." : "We couldn’t complete that step."}
-          actionLabel={
-            step === 0 && !saved ? (providers ? "Retry discovery" : "Try again") : undefined
-          }
-          disabled={busy !== null}
-          onAction={
-            step === 0 && !saved ? (providers ? () => void discover() : reloadProviders) : undefined
-          }
-        >
-          <p>{error}</p>
-        </ErrorBanner>
-      )}
-      {saved ? (
-        <FinishedPanel
-          saved={saved}
-          launched={launched}
-          launchPhase={launchPhase}
-          launchOutput={launchOutput}
-          busy={busy !== null}
-          error={error}
-          copyNotice={copyNotice}
-          edited={editing}
-          onRetryLaunch={() => void retryLaunch()}
-          onCopy={() => void copy()}
-          onTemplates={onTemplates}
-          onClose={onClose}
-          onLaunched={onLaunched}
-        />
-      ) : (
-        <>
-          {step === 0 && (
-            <div className="panel catalog-panel">
-              <h2>Providers</h2>
-              <DiscoveryStep
-                providers={providers}
-                selection={providerSelection}
-                trusted={trustedProviders}
-                trusting={trustingProvider}
-                loading={providersLoading}
-                busy={busy !== null}
-                discovering={busy === "discover"}
-                freshProvider={freshProvider}
-                onToggleProvider={toggleProvider}
-                onTrustProvider={(provider) => void trustProvider(provider)}
-                onFetchFresh={(provider) => void fetchFreshKits(provider)}
-                onNext={() => void discover()}
-              />
-            </div>
-          )}
-          {step > 0 && !catalog && (
-            <div className="panel catalog-panel">
-              <p className="help intro">
-                No discovery results. Go back to Providers and choose Next again.
-              </p>
-              <button
-                type="button"
-                className="btn primary"
-                disabled={busy !== null}
-                onClick={() => moveTo(0)}
-              >
-                Back to providers
-              </button>
-            </div>
-          )}
-          {step > 0 && catalog && (
-            <>
-              {catalog.warnings.length > 0 && (
-                <details className="warnings">
-                  <summary>Some providers need attention ({catalog.warnings.length})</summary>
-                  <ul>
-                    {catalog.warnings.map((warning, index) => (
-                      <li key={index}>{warning}</li>
-                    ))}
-                  </ul>
+      <div className="wizardgrid">
+        {!saved && (
+          <div className="wizard-guide">
+            <ol className="steps" aria-label="Sandbox creation steps">
+              {STEPS.map((label, index) => (
+                <li key={label}>
                   <button
                     type="button"
-                    className="textbtn"
+                    className={
+                      `${step === index ? "current" : ""} ${step > index ? "complete" : ""}`.trim() ||
+                      undefined
+                    }
+                    aria-current={step === index ? "step" : undefined}
+                    disabled={busy !== null || index > step}
+                    onClick={() => moveTo(index)}
+                  >
+                    <span className="step-number">
+                      {step > index ? <Icon name="check" size={14} /> : index + 1}
+                    </span>
+                    {label}
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <RecipeAside agent={agent} mixins={mixins} />
+          </div>
+        )}
+        <div className="wizard-stage" ref={stage} tabIndex={-1} aria-labelledby={`${id}-title`}>
+          {error && (
+            <ErrorBanner
+              title={saved ? "Launch needs attention." : "We couldn’t complete that step."}
+              actionLabel={
+                step === 0 && !saved ? (providers ? "Retry discovery" : "Try again") : undefined
+              }
+              disabled={busy !== null}
+              onAction={
+                step === 0 && !saved
+                  ? providers
+                    ? () => void discover()
+                    : reloadProviders
+                  : undefined
+              }
+            >
+              <p>{error}</p>
+            </ErrorBanner>
+          )}
+          {saved ? (
+            <FinishedPanel
+              saved={saved}
+              launched={launched}
+              launchPhase={launchPhase}
+              launchOutput={launchOutput}
+              busy={busy !== null}
+              error={error}
+              copyNotice={copyNotice}
+              edited={editing}
+              onRetryLaunch={() => void retryLaunch()}
+              onCopy={() => void copy()}
+              onTemplates={onTemplates}
+              onClose={onClose}
+              onLaunched={onLaunched}
+            />
+          ) : (
+            <>
+              {step === 0 && (
+                <div className="panel catalog-panel">
+                  <h2>Choose kit providers</h2>
+                  <p className="help intro">
+                    These sources supply agents and tools. Changes here apply only to this setup.
+                  </p>
+                  <DiscoveryStep
+                    providers={providers}
+                    selection={providerSelection}
+                    trusted={trustedProviders}
+                    trusting={trustingProvider}
+                    loading={providersLoading}
+                    busy={busy !== null}
+                    discovering={busy === "discover"}
+                    freshProvider={freshProvider}
+                    onToggleProvider={toggleProvider}
+                    onTrustProvider={(provider) => void trustProvider(provider)}
+                    onFetchFresh={(provider) => void fetchFreshKits(provider)}
+                    onNext={() => void discover()}
+                  />
+                </div>
+              )}
+              {step > 0 && !catalog && (
+                <div className="panel catalog-panel">
+                  <p className="help intro">
+                    No discovery results. Go back to Providers and choose Next again.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn primary"
                     disabled={busy !== null}
                     onClick={() => moveTo(0)}
                   >
-                    Review providers and retry
+                    Back to providers
                   </button>
-                </details>
+                </div>
               )}
-              <div className="wizardgrid">
-                <div>
+              {step > 0 && catalog && (
+                <>
+                  {catalog.warnings.length > 0 && (
+                    <details className="warnings">
+                      <summary>Some providers need attention ({catalog.warnings.length})</summary>
+                      <ul>
+                        {catalog.warnings.map((warning, index) => (
+                          <li key={index}>{warning}</li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        className="textbtn"
+                        disabled={busy !== null}
+                        onClick={() => moveTo(0)}
+                      >
+                        Review providers and retry
+                      </button>
+                    </details>
+                  )}
                   {step === 1 && (
                     <AgentStep
                       agents={agents}
@@ -291,6 +277,8 @@ export default function CreatePage({
                   {step === 2 && agent && (
                     <MixinStep
                       agent={agent}
+                      editing={editing}
+                      inputValid={inputValid}
                       providers={(providers ?? []).map((provider) => ({
                         ...provider,
                         enabled: providerSelection[provider.id] ?? provider.enabled,
@@ -334,18 +322,12 @@ export default function CreatePage({
                       onBack={() => moveTo(2)}
                     />
                   )}
-                </div>
-                <RecipeAside
-                  agent={agent}
-                  mixins={mixins}
-                  workspace={workspace}
-                  mountless={mountless}
-                />
-              </div>
+                </>
+              )}
             </>
           )}
-        </>
-      )}
+        </div>
+      </div>
     </section>
   );
 }

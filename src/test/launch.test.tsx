@@ -130,7 +130,7 @@ describe("template launch console", () => {
     mounted.push(view);
 
     await waitFor(() => document.body.innerText.includes("Resume web"));
-    await clickButton("Launch sandbox");
+    await clickButton("Resume sandbox");
     await waitFor(
       () => launchConsole()?.textContent?.includes("Starting existing sandbox web…") ?? false,
     );
@@ -186,7 +186,7 @@ describe("template launch console", () => {
     mounted.push(view);
 
     await waitFor(() => document.body.innerText.includes("Choose an agent or workload"));
-    await clickButton("Choose mixins");
+    await clickButton("Choose tools");
     await clickButton("Project details");
     await clickButton("Update & launch");
     await waitFor(() => pending.length === 1);

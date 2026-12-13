@@ -34,25 +34,25 @@ const PANES: {
     id: "providers",
     icon: "kit",
     label: "Kit providers",
-    description: "GitHub sources for agents, workloads, and mixins",
+    description: "Choose sources for agents and tools",
   },
   {
     id: "secrets",
     icon: "key",
     label: "Secrets",
-    description: "Stored credentials the sbx CLI hands to your sandboxes",
+    description: "Manage credentials by sandbox or globally",
   },
   {
     id: "sandbox",
     icon: "settings",
     label: "Sandbox settings",
-    description: "Every documented sbx key, with types and defaults",
+    description: "Change CLI preferences and defaults",
   },
   {
     id: "advanced",
     icon: "terminal",
     label: "Advanced",
-    description: "Diagnostic log, errors, and command details",
+    description: "Inspect errors and the diagnostic log",
   },
 ];
 
@@ -84,7 +84,16 @@ export default function SettingsPage({
   return (
     <div className={`settingshome ${paneMeta ? "pane-open" : ""}`}>
       {paneMeta ? (
-        <Pane label={paneMeta.label} onBack={() => setPane(null)}>
+        <Pane
+          label={paneMeta.label}
+          backLabel="Settings"
+          onBack={() => {
+            setPane(null);
+            requestAnimationFrame(() =>
+              document.getElementById(`settings-${paneMeta.id}`)?.focus(),
+            );
+          }}
+        >
           {pane === "providers" && <Providers disabled={busy} />}
           {pane === "secrets" && <Secrets />}
           {pane === "sandbox" && <SandboxSettings />}
@@ -121,6 +130,7 @@ export default function SettingsPage({
                 {PANES.map((item) => (
                   <button
                     key={item.id}
+                    id={`settings-${item.id}`}
                     type="button"
                     className="linkrow"
                     onClick={() => setPane(item.id)}

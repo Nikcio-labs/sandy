@@ -8,8 +8,8 @@
 /* Two classes to out-rank the shared .appdialog chrome: bundling can emit
    that rule after this file regardless of import order. */
 .appdialog.connect-dialog {
-  width: min(620px, calc(100vw - 40px));
-  height: min(680px, calc(100dvh - 60px));
+  width: min(540px, calc(100vw - 28px));
+  height: fit-content;
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -21,7 +21,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 26px;
+  padding: 22px 24px;
 }
 
 /* No dialog padding: the heading reserves its own close-button clearance. */
@@ -47,28 +47,28 @@
 }
 
 @media (max-width: 720px) {
-  .appdialog.connect-dialog {
-    padding: 21px 17px;
+  .connect-dialog .connect-body {
+    padding: 18px 16px;
   }
 }
 
 /* ---- Method options ---- */
 
-/* Segmented method track: one gray rail, the active segment lifts to a
-   white tab with violet text. */
 .segmented {
   display: flex;
   gap: 4px;
   padding: 4px;
   background: var(--surface-sunken);
-  border-radius: 9px;
-  margin: 21px 0;
+  border-radius: var(--radius-lg);
+  margin: 16px 0;
 }
 
 .segmented button {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 8px;
   color: var(--muted);
   background: transparent;
@@ -82,23 +82,21 @@
 .segmented button[aria-pressed="true"] {
   background: var(--surface);
   color: var(--brand-dark);
-  box-shadow: 0 1px 3px #141a3d15;
+  box-shadow: var(--shadow-panel);
+}
+
+.segmented button:hover:not(:disabled) {
+  color: var(--ink);
 }
 
 .connection-method {
-  margin-bottom: 22px;
+  margin-bottom: 14px;
 }
 
-/* The terminal hand-off guide sits on a tinted panel. */
-.connection-method .connectguide {
-  padding: 15px;
-  background: var(--surface-soft);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-.connection-method .connectguide h3 {
-  margin-bottom: 8px;
+.ssh-info summary {
+  color: var(--brand-dark);
+  font-size: 14px;
+  font-weight: 550;
 }
 
 /* ---- Editor steps ---- */
@@ -127,16 +125,17 @@
 /* ---- Server information ---- */
 
 .connection-server {
-  padding-top: 17px;
+  padding-top: 10px;
 }
 
 /* Dialog footer with the closing action, pinned under the scrolling body. */
 .connect-dialog .dialogfoot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 9px;
   margin-top: 0;
-  padding: 14px 26px;
+  padding: 12px 24px;
   border-top: 1px solid var(--line);
   flex-shrink: 0;
 }

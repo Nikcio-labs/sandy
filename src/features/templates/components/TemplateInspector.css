@@ -1,29 +1,25 @@
-/*
- * The template pane body: content inside the shared Pane chrome (header,
- * actions, and window-filling layout are the shared pane styles in
- * src/styles/panels.css). Owned by TemplateInspector.
- */
+.templatehome .pane {
+  flex: 0 1 auto;
+}
 
 .templatepanebody .details {
-  margin-top: 20px;
+  margin: 20px 0;
+  grid-template-columns: minmax(75px, auto) minmax(0, 1fr);
 }
 
-/* The YAML block absorbs the pane's leftover height: the body stretches
-   to the .panecontent scroll area and the pre grows into the free space,
-   so the Copy action sits near the bottom of an otherwise empty pane.
-   The base stylesheet caps every pre at 200px, which would cancel the
-   growth, and min-height keeps a short document readable on small
-   windows. */
-.templatepanebody {
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
+.template-source {
+  padding: 14px 0;
+  border-block: 1px solid var(--line);
+  margin-bottom: 20px;
+  font-size: var(--type-label);
 }
 
-.templatepane-yaml {
-  flex: 1;
-  min-height: 120px;
+.template-source summary {
+  font-weight: 550;
+  margin-block: 4px;
+}
+
+pre.templatepane-yaml {
   max-height: none;
-  margin-top: 20px;
   tab-size: 2;
 }

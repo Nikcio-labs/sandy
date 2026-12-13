@@ -2,6 +2,29 @@
  * The update offer and download progress states inside the Updates card.
  */
 
+.group-body.update-card {
+  padding: 16px 20px;
+}
+
+.update-card .sectionhead {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.update-card h2 {
+  font-size: 18px;
+  margin: 0;
+}
+
+.update-card .sectionhead .btn {
+  margin-left: auto;
+}
+
+.update-offer .actionbar {
+  margin-top: 12px;
+  gap: 8px;
+}
+
 .update-offer p {
   color: var(--ink);
   font-size: 14px;

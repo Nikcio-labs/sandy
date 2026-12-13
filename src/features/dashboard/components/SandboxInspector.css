@@ -1,88 +1,160 @@
-/*
- * The sandbox inspector: the detail panel beside the list, owned by
- * SandboxInspector.
- */
-
 .inspector {
-  position: relative;
+  position: sticky;
+  top: 0;
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  animation: inspect var(--panel) var(--enter);
+}
+
+@keyframes inspect {
+  from {
+    transform: translateX(8px);
+  }
 }
 
 .inshead {
-  padding: 19px 17px 16px;
-  border-bottom: 1px solid var(--line);
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0 20px;
+  margin-top: -22px;
 }
 
 .inshead .avatar {
-  width: 42px;
-  height: 42px;
-  margin-bottom: 14px;
+  width: 52px;
+  height: 52px;
+  border: 4px solid var(--surface);
+  border-radius: var(--radius-window);
+  animation: identify var(--panel) var(--enter);
+}
+
+@keyframes identify {
+  from {
+    transform: scale(0.85);
+  }
+}
+
+.inshead .avatar svg {
+  width: 23px;
+  height: 23px;
+}
+
+.inshead .state {
+  margin-top: 22px;
 }
 
 .inshead h2 {
-  font-size: 20px;
-  letter-spacing: -0.4px;
+  margin-top: 22px;
+  flex: 1;
+  min-width: 90px;
+  font-size: 21px;
   overflow-wrap: anywhere;
-  padding-right: 6px;
-  margin-bottom: 7px;
 }
 
 .insclose {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: -62px;
+  right: 8px;
+  color: var(--ink);
 }
 
 .insbody {
-  padding: 16px 17px;
+  padding: 18px 20px 20px;
 }
 
-.insbody .btn.primary {
+.insbody > .btn {
   width: 100%;
-  margin-bottom: 9px;
+  margin-bottom: var(--space-sm);
 }
 
 .insbody .actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* Removal is destructive, so it stands alone on a full-width row. */
+.insbody .actions .btn {
+  padding-inline: var(--space-sm);
+  white-space: normal;
+}
+
 .insbody .actions .btn.danger {
   grid-column: 1 / -1;
-  margin-top: 9px;
 }
 
-.inspector-details {
-  grid-template-columns: 1fr;
-  gap: 4px;
+.details.inspector-details {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: var(--space-md);
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 14px;
+  font-size: var(--type-label);
 }
 
-.inspector-details dd {
-  margin-bottom: 7px;
-}
-
-@media (max-width: 1049px) {
-  .inshead .avatar {
-    display: none;
-  }
-
-  .inspector-details {
-    margin-bottom: 0;
-  }
-}
-
-/* The boundary note closes the inspector: what is shared with the host. */
 .boundary-note {
-  padding: 13px 17px;
+  position: relative;
+  padding: var(--space-md) 20px var(--space-md) 46px;
   background: var(--surface-soft);
   border-top: 1px solid var(--line);
   font-size: 14px;
   color: var(--muted);
 }
 
+.boundary-note svg {
+  position: absolute;
+  left: 20px;
+  top: 18px;
+}
+
 .boundary-note strong {
-  font-weight: 600;
+  font-weight: 580;
   color: var(--ink);
   display: block;
-  margin-bottom: 3px;
+  margin-bottom: var(--space-xs);
+}
+
+@media (max-width: 979px) {
+  .inspector {
+    position: static;
+    max-height: none;
+  }
+
+  .inspector .inspector-back {
+    padding: 12px 20px;
+    outline-offset: -4px;
+    scroll-margin-top: 24px;
+  }
+
+  .inspector .dunes {
+    height: 64px;
+  }
+
+  .inspector .dunes-sun {
+    top: 7px;
+    left: 75%;
+    width: 32px;
+    height: 32px;
+  }
+
+  .insbody {
+    display: flex;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+  }
+
+  .insbody > .btn {
+    flex: 1 1 160px;
+    margin-bottom: 0;
+  }
+
+  .insbody .actions {
+    flex: 1 1 200px;
+  }
+
+  .details.inspector-details {
+    width: 100%;
+    margin-top: var(--space-sm);
+  }
 }

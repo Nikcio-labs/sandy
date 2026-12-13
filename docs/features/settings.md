@@ -11,6 +11,8 @@ The Settings home also surfaces setup-check problems:
 
 Both trigger a fresh setup check; nothing polls setup state in the background.
 
+Use **Back to Settings** to return focus to the section you opened. At the smallest window size, check that the section header, search controls and **Save providers** stay reachable while scrolling their panes.
+
 ## Kit providers
 
 Kit providers define where Create finds agents, workloads, and mixins. This pane edits provider configuration; Create chooses which saved providers a template uses. Only GitHub repositories are supported.
@@ -36,14 +38,14 @@ Secrets are credentials stored by the `sbx` CLI. Sandy shows every secret the in
 - When the CLI reports environment variables that look like credentials, the pane explains how many there are and suggests `sbx secret import`.
 - Custom secrets are displayed as reported by the CLI (targets, placeholder, sandbox environment variable, scope) but are not editable here; the CLI owns that schema.
 - A report whose top level is not a JSON object is a failure, not an empty list: Sandy never presents "no secrets" for a payload it could not recognize. Missing or wrongly typed fields inside a valid report still degrade to empty lists.
-- Empty list, filtered-empty, loading, and failure states each have explicit copy. A failed refresh or mutation shows a banner; the list can be reloaded. A secret change that does not finish within 30 seconds is reported as a retryable failure and unlocks its dialog.
+- A failed refresh offers **Try again** in the pane. A failed secret change keeps the dialog open with the error and allows retry. A change that does not finish within 30 seconds also unlocks the dialog.
 
 ## Sandbox settings
 
 This pane is a generic editor over every setting the installed `sbx` CLI reports. Keys, types, descriptions, defaults, sources, environment-variable names, and restart requirements all come from the CLI, so new CLI keys appear without an app update.
 
-- Boolean settings toggle immediately. Other types use a draft value and **Apply**.
-- **Reset** removes a user override and lets the setting evaluate from its environment variable or default again. It is only enabled when the setting's source is an override.
+- Boolean settings toggle immediately. Other types show **Apply** once the draft differs from the current value. If the CLI reports a default source without a separate value, the editor uses the reported default.
+- **Reset** appears only for overrides. It removes the override and lets the setting evaluate from its environment variable or default again.
 - The editor respects the reported type: strings and numbers use a text/number input, enumerated options use a select, and JSON uses a textarea that must contain a JSON object or array. Invalid numbers or JSON are rejected with a clear message.
 - A setting the CLI could not read (for example an administrator-managed key) shows the CLI's error instead of a control. Its value is unknown, not false or empty.
 - A record the CLI returns without a usable key is skipped, with the skip written to the diagnostic log, so the remaining settings still load. If the CLI returns settings but none of them can be read — a sign its JSON schema changed — the pane reports an error instead of showing an empty list.
@@ -56,7 +58,7 @@ Advanced shows Sandy's diagnostic log: every CLI call, discovery HTTP request, c
 
 - Entries are JSON Lines on disk and are shown newest first. **All entries** or **Errors only** filters the view.
 - At most 300 entries are rendered initially; **Show older entries** reveals the rest. The log file is capped at 10 MB and keeps the newest records.
-- **Refresh** reloads the file. **Copy log** copies the raw log, **Copy log folder** copies the directory path, **Open log folder** opens it in the file manager, and **Clear log** deletes it. A missing log file is treated as an empty log, not a failure.
+- **Refresh** reloads the file and **Copy log** copies the raw log. Under **More actions**, **Copy log folder** copies the directory path, **Open log folder** opens it in the file manager, and **Clear log** deletes it. A missing log file is treated as an empty log, not a failure.
 - Sensitive material stays out of the log: user-typed `settings set` values are redacted wherever they appear (including in CLI errors), `sbx secret` success output is withheld, and stored secret values never reach argv in the first place. CLI failures still report useful text without echoing secret values.
 - A nonzero exit with nothing on stderr does not turn stdout into the error body for these commands: `sbx secret` and `sbx settings` report `(output withheld)` instead, so a payload printed before a trailing failure cannot reach the error banner or the log. Other commands keep the stdout fallback, where it is the CLI's only explanation.
 - The viewer skips malformed lines. Read, clipboard and file-manager errors stay local to Advanced.

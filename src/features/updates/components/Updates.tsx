@@ -38,39 +38,32 @@ export default function Updates() {
 
   return (
     <section
-      className="group group-body"
+      className="group group-body update-card"
       aria-labelledby={`${id}-title`}
       aria-busy={state.step === "checking"}
     >
       <div className="sectionhead">
-        <div>
-          <h2 id={`${id}-title`}>Updates</h2>
-          <p className="help intro">
-            Sandy can check for new versions and update itself in place; you just confirm the
-            restart.
-          </p>
-        </div>
+        <h2 id={`${id}-title`}>Updates</h2>
         {version && <span className="badge pill">Version {version}</span>}
+        {state.step === "idle" && !error && (
+          <button type="button" className="btn small" onClick={check} disabled={busy}>
+            <Icon name="refresh" size={16} />
+            Check for updates
+          </button>
+        )}
       </div>
 
       {error && (
         <ErrorBanner
-          title={error.canRetry ? "Sandy could not check for updates." : "Updating is not available."}
+          title={
+            error.canRetry ? "Sandy could not check for updates." : "Updating is not available."
+          }
           actionLabel={error.canRetry ? "Try again" : undefined}
           onAction={error.canRetry ? check : undefined}
           disabled={busy}
         >
           <p>{error.message}</p>
         </ErrorBanner>
-      )}
-
-      {state.step === "idle" && !error && (
-        <div className="actionbar">
-          <button type="button" className="btn" onClick={check} disabled={busy}>
-            <Icon name="refresh" size={16} />
-            Check for updates
-          </button>
-        </div>
       )}
 
       {state.step === "checking" && (

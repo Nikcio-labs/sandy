@@ -49,20 +49,6 @@ export function FinishedPanel({
               ? `${saved.name} was saved over its existing file. You can launch it now, or reuse it from Templates later.`
               : "You can launch this template now, or reuse it from Templates later."}
       </p>
-      <dl className="details catalog-review-grid">
-        <dt>Name</dt>
-        <dd>{saved.name}</dd>
-        <dt>File</dt>
-        <dd>
-          <code>{saved.path}</code>
-        </dd>
-        <dt>Agent</dt>
-        <dd>{saved.agent}</dd>
-        <dt>Kit format</dt>
-        <dd>v{saved.kitVersion}</dd>
-        <dt>Workspace</dt>
-        <dd>{saved.workspace || "None (mountless, isolated)"}</dd>
-      </dl>
       {attempted && (
         <LaunchConsole
           phase={busy || launched ? launchPhase : null}
@@ -75,14 +61,20 @@ export function FinishedPanel({
           {copyNotice}
         </p>
       )}
-      <div className="sectionhead">
-        <h3>Saved YAML</h3>
-        <button type="button" className="btn" disabled={busy} onClick={onCopy}>
-          <Icon name="clipboard" size={16} /> Copy YAML
-        </button>
-      </div>
+      <p className="help">
+        {saved.name} · {saved.agent} · {saved.workspace || "No host workspace"}
+      </p>
+      <p className="help">
+        <code>{saved.path}</code>
+      </p>
       <details className="catalog-yaml-details">
         <summary>Show saved YAML</summary>
+        <div className="sectionhead">
+          <h3>Kit format v{saved.kitVersion}</h3>
+          <button type="button" className="btn" disabled={busy} onClick={onCopy}>
+            <Icon name="clipboard" size={16} /> Copy YAML
+          </button>
+        </div>
         <pre className="catalog-yaml" aria-label="Saved template YAML">
           <code>{saved.content}</code>
         </pre>

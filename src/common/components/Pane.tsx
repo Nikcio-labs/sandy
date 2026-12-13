@@ -12,12 +12,13 @@ import Icon from "./Icon";
  */
 export function Pane({
   label,
+  backLabel,
   actions,
   onBack,
   children,
 }: {
-  /** Pane title; also names the back button ("Back to {label}"). */
   label: string;
+  backLabel: string;
   /** Buttons pinned in the header after the title. */
   actions?: ReactNode;
   onBack: () => void;
@@ -32,8 +33,13 @@ export function Pane({
   return (
     <section className="panel pane" aria-label={label}>
       <header className="panehead">
-        <button type="button" className="iconbtn" aria-label={`Back to ${label}`} onClick={onBack}>
-          <Icon name="back" size={18} />
+        <button
+          type="button"
+          className="textbtn pane-back"
+          aria-label={`Back to ${backLabel}`}
+          onClick={onBack}
+        >
+          <Icon name="back" size={16} /> {backLabel}
         </button>
         <h2 tabIndex={-1} ref={heading}>
           {label}

@@ -1,0 +1,49 @@
+.dunes {
+  height: 92px;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(var(--brand-faint), var(--sky) 55%);
+}
+
+.dunes-sun {
+  position: absolute;
+  left: 62%;
+  top: 14px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--sun);
+  transition: transform 600ms var(--enter);
+}
+
+.dunes[data-awake="false"] .dunes-sun {
+  transform: translateY(36px);
+}
+
+@starting-style {
+  .dunes[data-awake="true"] .dunes-sun {
+    transform: translateY(36px);
+  }
+}
+
+.dunes svg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.dunes .ridge {
+  fill: var(--ridge);
+}
+
+.dunes .crest {
+  fill: var(--sun);
+}
+
+.dunes .slope {
+  fill: var(--dune);
+}
+
+.dunes .shade {
+  fill: var(--dune-shade);
+}

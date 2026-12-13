@@ -1,62 +1,86 @@
-/*
- * The create dialog: wide modal chrome on top of the shared .appdialog.
- * The wizard body keeps its own page styles; only the host frame lives here.
- */
-
-/* Two classes to out-rank the shared .appdialog chrome: bundling can
-   emit that rule after this file regardless of import order. */
 .appdialog.appdialog-wide {
-  /* Sized relative to the app window (the dialog's containing viewport),
-     not the full browser window. */
-  width: min(1400px, calc(100vw - 80px));
-  /* Content-sized up to the viewport: short steps (e.g. right after picking
-     an agent) must not leave a tall dead zone below the wizard. fit-content
-     matters because a modal dialog's UA box is inset-pinned (top:0;bottom:0),
-     where height:auto would stretch to the viewport instead of the content. */
-  height: fit-content;
-  max-height: calc(100dvh - 90px);
-  display: flex;
-  flex-direction: column;
-  /* The frame stays fixed and fully rounded; the wizard scrolls in the body
-     below, keeping the scrollbar inside the rounded corners. */
-  overflow: hidden;
+  width: min(990px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
   padding: 0;
+  overflow: hidden;
 }
 
 .appdialog-wide-body {
-  flex: 1;
-  min-height: 0;
+  --wizard-pad: 24px;
+  max-height: calc(100dvh - 50px);
+  overflow: auto;
+}
+
+.catalog-page-dialog {
+  max-height: inherit;
   display: flex;
   flex-direction: column;
-  /* No top padding: the sticky close button pins to the content box, so its
-     10px offset comes from its own margin instead (sticky offsets ignore
-     scroll-container padding). */
-  overflow-y: auto;
-  padding: 0 26px 24px;
 }
 
-/* The close button matches the inspector's .insclose (plain iconbtn, 10px
-   offsets) and floats over the wizard's heading row. It sticks inside the
-   scroll body instead of the dialog frame, so its right edge sits at the
-   content edge — clear of the body's scrollbar at any scrollbar width. The
-   negative bottom margin lets the wizard's heading keep its normal position
-   under the button's 32px box. */
 .appdialog-wide .dialogclose {
-  position: sticky;
-  top: 10px;
-  z-index: 5;
-  align-self: flex-end;
-  flex-shrink: 0;
-  margin: 10px 0 -18px;
+  z-index: 1;
+  top: 12px;
 }
 
-@media (max-width: 900px) {
+.catalog-page-dialog .wizardgrid {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.catalog-page-dialog .wizard-stage {
+  padding: var(--wizard-pad) var(--wizard-pad) 0;
+  overflow-y: auto;
+  scroll-padding-block: var(--wizard-pad) 92px;
+}
+
+.catalog-page-dialog .wizard-stage:focus {
+  outline: none;
+}
+
+.catalog-page-dialog .catalog-panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  box-shadow: none;
+}
+
+.catalog-page-dialog .catalog-panel > .actionbar,
+.catalog-page-dialog .catalog-unframed > .actionbar {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 0;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.catalog-page-dialog .actionbar > .wizard-back {
+  margin-right: auto;
+}
+
+.appdialog-wide-body > :is(.banner, p) {
+  margin: 24px 60px 24px 24px;
+}
+
+@media (max-width: 899px), (max-height: 660px) {
   .appdialog.appdialog-wide {
-    width: calc(100vw - 32px);
-    max-height: calc(100dvh - 40px);
+    width: calc(100vw - 24px);
+    max-width: none;
+    max-height: calc(100dvh - 24px);
   }
 
   .appdialog-wide-body {
-    padding: 0 14px 18px;
+    --wizard-pad: 16px;
+    max-height: calc(100dvh - 26px);
+  }
+}
+
+@media (max-width: 550px), (max-height: 420px) {
+  .catalog-page-dialog .catalog-panel > .actionbar,
+  .catalog-page-dialog .catalog-unframed > .actionbar {
+    position: static;
   }
 }

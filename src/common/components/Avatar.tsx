@@ -10,7 +10,7 @@ export function Avatar({ name }: { name: string }) {
   for (const character of name) {
     hash = (hash * 31 + character.charCodeAt(0)) % 997;
   }
-  const palette = palettes[hash % palettes.length];
+  const palette = palettes[Math.floor(hash / 16) % palettes.length];
   return (
     <span className={`avatar ${palette}`.trimEnd()}>
       <Icon name={glyphs[hash % glyphs.length]} size={18} />

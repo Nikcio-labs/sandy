@@ -21,10 +21,10 @@
   align-items: center;
   gap: 10px;
   padding: 11px 12px;
-  border: 1px solid #cdd9d3;
-  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 5px 18px #141a3d18;
+  box-shadow: var(--shadow-floating);
   font-size: 14px;
   pointer-events: auto;
   opacity: 1;

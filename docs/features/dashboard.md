@@ -5,15 +5,16 @@ The dashboard is the home page: every local Docker Sandbox the CLI knows about, 
 ## The list
 
 - Rows show the sandbox name, agent, workspace, and a state pill. A sandbox with no host workspace is labelled "No host workspace" and is mountless.
-- The header summarises how many sandboxes are running, stopped, and inactive. The rail's Sandboxes badge shows the same total.
-- Search matches name, agent, and workspace. No matches offers **Clear search**; an empty list offers **Create sandbox**.
+- Choose **All**, **Running**, **Stopped**, or **Inactive** (when present) to filter by state. Counts cover the full local list. Search narrows that view by name, agent or workspace. No matches offers **Clear search** or **Clear filters**; an empty list offers **Create sandbox**.
 - The dashboard refreshes on mount, every five seconds, on window focus, after lifecycle actions, and on request. Overlapping reads share a request. If an action finishes during a poll, a fresh read follows it. Results from a previous mount are discarded.
 - The list only refreshes when the CLI is installed. Without it the page says to install the CLI and the refresh control is disabled.
-- Selection survives refreshes. The first row is selected when the list first loads; after the detail pane is deliberately closed, polling does not reopen it. A launch handed over from Create or Templates selects the new sandbox only once the CLI's list actually reports that name.
+- In wide windows the inspector stays beside the list and initially previews the first match. Selecting a row keeps it open across refreshes and state changes. Closing the inspector keeps it closed across polls. Changing a filter resets the preview. The sun rises for a running sandbox and sets for other states, immediately with reduced motion.
+- Below 980px, down to the 600 × 480 minimum, the list gets the full width. Select a row to replace it with details. **All sandboxes** or Escape returns to the filtered list and focuses the row if still visible. Row actions work without opening details. Try stopping a sandbox while filtering by Running: its inspector stays open and the row drops out of the results when you go back.
+- **View sandbox** from Create or Templates clears filters and opens the new sandbox only once the CLI reports its name.
 
 ## Sandbox actions
 
-The row's primary button is **Open** for a running sandbox and **Start** for any other. Opening a running sandbox opens the Connect dialog. The detail pane repeats the primary action and adds lifecycle controls.
+The row's primary button is **Open** for a running sandbox and **Start** for any other. Opening a running sandbox opens the Connect dialog. The detail pane adds **Stop** and **Restart** while running, or **Remove** otherwise.
 
 | Action | Behavior |
 | ------ | -------- |
@@ -54,6 +55,8 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 - Create and Templates, which launch sandboxes and hand the new name back to the dashboard.
 
 ## Testing notes
+
+- Compare **Windows → Dashboard**, **Stopped** and **Compact Dashboard** in [Storybook](../storybook.md). Start and stop a sandbox and check both state labels with normal and reduced motion.
 
 - The accessibility suite scans the dashboard with fixtures, with a sandbox-list error, and at the narrow phone-width layout.
 - Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, the daemon-restart error and its successful restart, and a pending launch selection.

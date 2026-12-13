@@ -8,16 +8,53 @@
 /* Native <dialog> chrome shared by every modal: panel surface, floating
    close button, and a dimmed blurred backdrop. */
 .appdialog {
+  --dialog-pad: 24px;
   position: relative;
   width: min(570px, calc(100vw - 36px));
   max-height: calc(100dvh - 50px);
-  padding: 28px;
+  padding: var(--dialog-pad);
   border: 1px solid var(--line-strong);
-  border-radius: 14px;
+  border-radius: var(--radius-window);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 22px 65px #141a3d38;
+  box-shadow: var(--shadow-dialog);
   overflow-y: auto;
+  scroll-padding-block: 70px 84px;
+}
+
+.appdialog:not(.appdialog-wide) .sectionhead {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+
+.appdialog .sectionhead h2 {
+  min-width: 0;
+  margin-right: 0;
+}
+
+.appdialog .actionbar.end {
+  position: sticky;
+  bottom: calc(-1 * var(--dialog-pad));
+  padding-block: 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  margin-bottom: calc(12px - var(--dialog-pad));
+  gap: 10px;
+}
+
+@media (max-width: 600px), (max-height: 660px) {
+  .appdialog {
+    --dialog-pad: 16px;
+    max-height: calc(100dvh - 24px);
+  }
+  .appdialog .help.intro {
+    line-height: 1.45;
+    margin-bottom: 12px;
+  }
+  .appdialog .actionbar.end {
+    margin-top: 14px;
+  }
 }
 
 /* Backdrop click-to-close is opt-in; the cursor hints that the padding
@@ -34,7 +71,7 @@
 }
 
 .appdialog::backdrop {
-  background: #141a3d50;
+  background: var(--backdrop);
   backdrop-filter: blur(3px);
 }
 
@@ -49,15 +86,12 @@
   }
 }
 
-/* The 180ms dialog entrance: scale/translate/fade from the starting
-   style, with allow-discrete keeping the element visible while the
-   transition plays on open and close. The backdrop fades with it. */
 .appdialog[open] {
   transition:
-    opacity 180ms var(--out),
-    transform 180ms var(--out),
-    overlay 180ms allow-discrete,
-    display 180ms allow-discrete;
+    opacity var(--panel) var(--out),
+    transform var(--panel) var(--enter),
+    overlay var(--panel) allow-discrete,
+    display var(--panel) allow-discrete;
 }
 
 .appdialog[open]::backdrop {

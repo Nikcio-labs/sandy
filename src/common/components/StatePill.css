@@ -5,15 +5,15 @@
 .state {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px 6px;
-  border-radius: 5px;
-  color: #606984;
-  background: #eff1f7;
-  flex-shrink: 0;
-  white-space: nowrap;
+  gap: 7px;
+  font-size: var(--type-meta);
+  font-weight: 550;
+  padding: 3px 9px;
+  border-radius: 99px;
+  color: var(--muted);
+  background: var(--surface-sunken);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .state.running {
@@ -28,8 +28,8 @@
 
 .state .dot,
 .dot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   background: currentColor;
   border-radius: 50%;
   flex-shrink: 0;

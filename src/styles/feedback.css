@@ -42,8 +42,8 @@
   padding: 15px;
   max-height: 180px;
   overflow-y: auto;
-  background: #202640;
-  color: #e8ecff;
+  background: var(--ink);
+  color: var(--surface-soft);
   border-radius: 8px;
   font-size: 14px;
   line-height: 1.8;
@@ -79,7 +79,7 @@
   margin: 20px 0;
   padding: 24px;
   background: var(--surface-soft);
-  border: 1px dashed #d9e1f4;
+  border: 1px dashed var(--line-strong);
   border-radius: 10px;
   color: var(--muted);
   font-size: 14px;
@@ -97,7 +97,7 @@
 .warnings {
   margin: 14px 15px 0;
   padding: 15px 18px;
-  border: 1px solid #e4d9b5;
+  border: 1px solid var(--sand-border);
   border-radius: 10px;
   background: var(--sand-soft);
   color: var(--sand);

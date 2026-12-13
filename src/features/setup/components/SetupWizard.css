@@ -1,38 +1,12 @@
-/*
- * The setup wizard flow: title, number-only step dots, and the current
- * step's card. Compact enough that the whole flow fits the setup window
- * without scrolling. The step dots reuse the shared .steps sizing, so the
- * create flow keeps its labeled variant there.
- */
-
 .setup-flow h2 {
-  font-size: 25px;
-  letter-spacing: -0.6px;
-  margin: 0 0 18px;
+  font-size: 30px;
+  letter-spacing: -0.8px;
+  margin: 0 0 var(--space-md);
 }
 
-/* Number-only dots on one line, left-aligned; the current step's label
-   lives in the card below, so the dots carry only the check state. */
 .setup-flow .steps {
-  grid-template-columns: none;
-  grid-auto-flow: column;
-  grid-auto-columns: 44px;
-  justify-content: start;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-
-.setup-flow .steps button {
-  justify-content: center;
-  padding: 6px 0;
-  border-bottom-width: 2px;
-}
-
-/* Sized by the number, not stretched: keeps the dots equal and compact. */
-.setup-flow .step-number {
-  width: 26px;
-  height: 26px;
-  font-size: 13px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: var(--space-lg);
 }
 
 /* Short what-to-do lines for steps that run outside Sandy. */
@@ -41,7 +15,7 @@
   padding: 0;
   list-style: none;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--type-label);
   line-height: 1.9;
 }
 
@@ -74,14 +48,21 @@
 .step-description {
   color: var(--muted);
   line-height: 1.7;
-  max-width: 480px;
-  font-size: 14px;
+  font-size: var(--type-label);
   margin-bottom: 18px;
 }
 
 .step-feedback {
   margin: 14px 0 4px;
   min-height: 24px;
+}
+
+.step-feedback:empty {
+  display: none;
+}
+
+.step-card .actionbar {
+  gap: 12px;
 }
 
 .step-note {
@@ -146,7 +127,7 @@
   justify-content: flex-end;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 600px) {
   .step-card {
     padding: 20px 16px;
   }

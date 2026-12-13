@@ -61,9 +61,8 @@ const paths = {
       <path d="M10 11v6m4-6v6" />
     </>
   ),
-  stop: (
-    <rect x="5" y="5" width="14" height="14" rx="2" />
-  ),
+  play: <path d="M7 4 20 12 7 20Z" />,
+  stop: <rect x="5" y="5" width="14" height="14" rx="2" />,
   info: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -127,6 +126,7 @@ const paths = {
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;
+export const iconNames = Object.keys(paths) as IconName[];
 
 export default function Icon({
   name,

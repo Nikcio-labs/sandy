@@ -59,7 +59,7 @@ export default function SandboxSettings() {
       } else {
         let value: unknown;
         if (setting.type === "bool") {
-          value = setting.value !== true;
+          value = currentValue(setting) !== true;
         } else {
           const raw = drafts[setting.key] ?? "";
           value =
@@ -84,19 +84,11 @@ export default function SandboxSettings() {
     }
   };
 
-  const draftFor = (setting: SettingRecord) => {
-    const draft = drafts[setting.key];
-    if (draft !== undefined) return draft;
-    if (setting.error) return "";
-    if (setting.type === "json") return JSON.stringify(setting.value ?? null, null, 2);
-    return valueText(setting.value);
-  };
-
   return (
     <section className="pane-section" aria-busy={loading}>
       <p className="paneintro">
-        Every setting the installed <code>sbx</code> CLI reports, with its type, source, and
-        default. Environment variables take precedence over user overrides.
+        Switches save immediately. For other values, choose Apply. Environment variables take
+        precedence.
       </p>
       <div className="split pane-toolbar">
         <SearchField
@@ -142,7 +134,7 @@ export default function SandboxSettings() {
             key={setting.key}
             setting={setting}
             busy={busyKey !== null}
-            draft={draftFor(setting)}
+            draft={drafts[setting.key] ?? currentText(setting)}
             onDraft={(value) => setDrafts((previous) => ({ ...previous, [setting.key]: value }))}
             onApply={(reset) => void apply(setting, reset)}
           />
@@ -187,7 +179,7 @@ function SettingRow({
   onApply: (reset: boolean) => void;
 }) {
   const overridden = setting.source === "override";
-  const dirty = setting.type !== "bool" && draft !== defaultValueText(setting);
+  const dirty = setting.type !== "bool" && draft !== currentText(setting);
   return (
     <article className="setting">
       <div className="settinginfo">
@@ -195,7 +187,7 @@ function SettingRow({
         <p>{setting.description}</p>
         <div className="actions settingbadges">
           <span className="badge">{setting.type}</span>
-          <span className="badge violet">{setting.source}</span>
+          <span className="badge">{setting.source}</span>
           {setting.requiresRestart && <span className="badge">daemon restart</span>}
           {setting.environmentVariable && (
             <span className="badge">{setting.environmentVariable}</span>
@@ -211,20 +203,12 @@ function SettingRow({
               type="button"
               className="switch"
               role="switch"
-              aria-checked={setting.value === true}
+              aria-checked={currentValue(setting) === true}
               aria-label={setting.key}
               disabled={busy}
               onClick={() => onApply(false)}
             >
               <span />
-            </button>
-            <button
-              type="button"
-              className="btn small"
-              disabled={busy || !overridden}
-              onClick={() => onApply(true)}
-            >
-              Reset
             </button>
           </div>
         ) : setting.options ? (
@@ -260,24 +244,28 @@ function SettingRow({
             onChange={(event) => onDraft(event.target.value)}
           />
         )}
-        {setting.type !== "bool" && !setting.error && (
+        {!setting.error && (dirty || overridden) && (
           <div className="actions settingapply">
-            <button
-              type="button"
-              className="btn small"
-              disabled={busy || !dirty}
-              onClick={() => onApply(false)}
-            >
-              Apply
-            </button>
-            <button
-              type="button"
-              className="btn small"
-              disabled={busy || !overridden}
-              onClick={() => onApply(true)}
-            >
-              Reset
-            </button>
+            {overridden && (
+              <button
+                type="button"
+                className="btn small"
+                disabled={busy}
+                onClick={() => onApply(true)}
+              >
+                Reset
+              </button>
+            )}
+            {dirty && (
+              <button
+                type="button"
+                className="btn small primary"
+                disabled={busy}
+                onClick={() => onApply(false)}
+              >
+                Apply
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -292,8 +280,16 @@ function valueText(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function defaultValueText(setting: SettingRecord) {
-  if (setting.value === undefined || setting.value === null) return "";
-  if (setting.type === "json") return JSON.stringify(setting.value, null, 2);
-  return valueText(setting.value);
+function currentValue(setting: SettingRecord) {
+  if (setting.error) return undefined;
+  return setting.value === undefined && setting.source === "default"
+    ? setting.default
+    : setting.value;
+}
+
+function currentText(setting: SettingRecord) {
+  const value = currentValue(setting);
+  if (value === undefined) return "";
+  if (setting.type === "json") return JSON.stringify(value, null, 2);
+  return valueText(value);
 }

@@ -8,7 +8,7 @@
 .clipboard-tip {
   position: fixed;
   bottom: 18px;
-  left: 188px;
+  left: calc(var(--rail-width, 0px) + 18px);
   right: 18px;
   max-width: 340px;
   z-index: 20;
@@ -20,7 +20,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 10px;
   background: var(--surface);
-  box-shadow: 0 8px 24px #141a3d1f;
+  box-shadow: var(--shadow-floating);
   font-size: 14px;
   opacity: 1;
   transform: translateY(0);
@@ -71,17 +71,4 @@
 
 .clipboard-tip-close {
   margin: -2px -2px 0 0;
-}
-
-/* Match the rail's responsive widths so the tip stays inside the content area. */
-@media (min-width: 1050px) and (max-width: 1230px) {
-  .clipboard-tip {
-    left: 158px;
-  }
-}
-
-@media (max-width: 720px) {
-  .clipboard-tip {
-    left: 72px;
-  }
 }

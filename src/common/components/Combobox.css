@@ -52,7 +52,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 9px;
   background: var(--surface);
-  box-shadow: 0 12px 34px #141a3d26;
+  box-shadow: var(--shadow-floating);
 }
 
 .comboboxlist li {

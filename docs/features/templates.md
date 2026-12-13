@@ -8,16 +8,16 @@ Templates are reusable environment definitions saved on the computer. A template
 - The count badge matches the number of readable templates. The refresh button reloads both the list and file warnings.
 - Search matches name, agent, workspace, and template file path.
 - An empty library explains what a template is and offers **Create template**. No search matches offers **Clear search**.
-- Selecting a row opens a detail pane with the agent and kit badges, workspace, template file path, the saved YAML, a copy action, and **Launch**, **Edit**, and **Delete**.
+- Choose **Launch** directly in a row or select its name to see agent, kit format, workspace and file path. The pane keeps **Edit** and **Launch** in the header. Expand **Show saved YAML** to read or copy it. **Delete** sits below those details. **Back to Templates** restores focus to the row.
 - Copying YAML reports success; if clipboard access fails, the message tells the user to select the preview and copy it manually.
 
 The page loads readable templates and warnings independently. A broken template file becomes a warning and never hides the other templates. If the list itself cannot be read, an error banner offers a retry. A failed warnings check is also shown separately, with its own retry.
 
 ## Launching
 
-The launch dialog starts with the template's name and workspace. The user can choose a different name and, for a workspace template, a different folder. **Run without a workspace (mountless)** is available for a workspace template and starts an isolated sandbox with no host folder.
+The launch dialog suggests a sandbox name from the template name, replacing spaces and unsupported characters with hyphens after the first letter or digit and limiting it to 128 characters. The user can choose a different name and, for a workspace template, a different folder. **Run without a workspace (mountless)** is available for a workspace template and starts an isolated sandbox with no host folder. Verify the form gives way to console output during launch, returns on error, and stays hidden on success.
 
-If the entered name already exists, the dialog says it will **Resume** that sandbox and locks the workspace choices. Resuming keeps the existing sandbox's agent, kits, and workspace; the template is not applied again and no environment is recreated.
+If the entered name already exists, the dialog replaces the workspace choices with a summary and offers **Resume sandbox**. Resuming keeps the existing sandbox's agent, kits, and workspace; the template is not applied again and no environment is recreated.
 
 For a new name, launch runs in the background, reports its phases (preparing, checking trusted kit sources, creating, starting, ready), and streams the CLI console output for environment creation and startup. A resume streams the `sbx run --detach` startup output too. The dialog stays open while a launch is running; closing and cancelling are disabled while it is progressing. If the CLI stops reporting progress for fifteen minutes (a launch can legitimately spend ten minutes downloading images or tools), the dialog treats the launch as stuck, shows a retryable error, and unlocks its controls; the command keeps running in the background, so check the sandbox list before launching the same name again.
 

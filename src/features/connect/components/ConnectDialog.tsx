@@ -140,7 +140,9 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
       </button>
       <div className="connect-body">
         <h2 id="connect-title">Open {sandbox.name}</h2>
-        <p id="connect-description">Use your native terminal or connect your editor over SSH.</p>
+        <p className="sr-only" id="connect-description">
+          Use your native terminal or connect your editor over SSH.
+        </p>
 
         <ConnectionMethods
           method={method}
@@ -165,24 +167,10 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
         >
           {method === "terminal" ? (
             <div className="connectguide">
-              <h3 id="connection-method-title">Your sandbox, in a terminal</h3>
-              <p>
-                Open a Bash session in your computer’s terminal. This uses the sandbox CLI and does
-                not require SSH setup.
-              </p>
-              <button
-                ref={terminalButton}
-                className="btn primary"
-                disabled={!!busy || !running}
-                onClick={() => void launchTerminal()}
-              >
-                {busy === "terminal" ? (
-                  <span className="spinner" aria-hidden="true" />
-                ) : (
-                  <Icon name="terminal" size={19} />
-                )}
-                {busy === "terminal" ? "Opening terminal…" : "Open Terminal"}
-              </button>
+              <h3 id="connection-method-title" className="sr-only">
+                Terminal
+              </h3>
+              <p>Start a Bash session in your computer’s terminal. No SSH setup needed.</p>
             </div>
           ) : (
             <>
@@ -194,14 +182,17 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
           )}
         </section>
 
-        <ServerInfo
-          info={info}
-          loading={loadingInfo}
-          error={infoError}
-          busy={busy !== null}
-          onReload={() => void loadInfo()}
-          onCopy={(text, label) => void copy(text, label)}
-        />
+        <details key={method} className="ssh-info" open={method !== "terminal" || !!infoError}>
+          <summary>SSH connection details</summary>
+          <ServerInfo
+            info={info}
+            loading={loadingInfo}
+            error={infoError}
+            busy={busy !== null}
+            onReload={() => void loadInfo()}
+            onCopy={(text, label) => void copy(text, label)}
+          />
+        </details>
 
         <div className="connection-feedback" aria-live="polite" aria-atomic="true">
           {feedback && (
@@ -217,6 +208,21 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
         <button type="button" className="btn" disabled={!!busy} onClick={close}>
           Done
         </button>
+        {method === "terminal" && (
+          <button
+            ref={terminalButton}
+            className="btn primary"
+            disabled={!!busy || !running}
+            onClick={() => void launchTerminal()}
+          >
+            {busy === "terminal" ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <Icon name="terminal" size={17} />
+            )}
+            {busy === "terminal" ? "Opening terminal…" : "Open Terminal"}
+          </button>
+        )}
       </div>
     </dialog>
   );

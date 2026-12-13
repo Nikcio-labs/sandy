@@ -1,23 +1,19 @@
-/*
- * Badges: neutral labels (.badge) with .violet and .pill variants, used
- * across list heads, cards, and section headings.
- */
-
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   background: var(--surface-sunken);
   color: var(--muted);
-  padding: 3px 7px;
-  border-radius: 5px;
-  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
   line-height: 1.5;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.badge.violet {
+.badge.accent {
   background: var(--brand-soft);
   color: var(--brand-dark);
 }

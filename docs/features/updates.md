@@ -4,9 +4,10 @@ Sandy updates itself from signed GitHub releases. The update feature owns the Up
 
 ## Availability checks
 
-- The Settings card checks once automatically each app session, the first time it is shown. Opening Settings again later in the same session does not check again unless the user presses **Check for updates**.
+- The Settings card checks once automatically each app session, the first time it is shown. When idle, **Check for updates** sits alongside the installed version. Opening Settings again later in the same session does not check again unless the user presses it.
 - The rail runs a separate quiet check at startup so the version label can show an update marker. A failed rail check is silent: the marker is informational, and Settings is the recoverable path.
 - When an update is available, the rail's version label is a button that opens the Settings home, where the Updates card can check for and install it. It closes any open settings pane so the card is always visible. Without an available update the label is plain text, so it does not look or act clickable.
+- The compact rail shows just the update icon when an update is available. The button's accessible name still includes the version.
 - If the check finds nothing, the card returns to idle. If it fails, an error banner explains why; **Try again** is offered only when retrying can help. An updater configured with a disallowed or insecure endpoint is a configuration problem, so that error has no retry action.
 - The current app version is shown in the rail and as a Settings badge when it can be read. A failed version read simply leaves both hidden.
 

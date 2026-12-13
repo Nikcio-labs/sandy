@@ -24,8 +24,13 @@ export function LaunchDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const mounted = useMountedRef();
   const actionLock = useRef(false);
-  const returnFocus = useRef<HTMLButtonElement | null>(null);
-  const [name, setName] = useState(template.name);
+  const [name, setName] = useState(() =>
+    template.name
+      .trim()
+      .replace(/^[^a-zA-Z0-9]+/, "")
+      .replace(/[^a-zA-Z0-9_.-]+/g, "-")
+      .slice(0, 128),
+  );
   const [workspace, setWorkspace] = useState(template.workspace);
   const [mountless, setMountless] = useState(!template.workspace);
   const [busy, setBusy] = useState<"launch" | "workspace" | null>(null);
@@ -40,7 +45,7 @@ export function LaunchDialog({
   const [resumed, setResumed] = useState(false);
   // A sandbox with this name already exists: launching resumes it instead of
   // applying the template, so the workspace choices are locked.
-  const [existing, setExisting] = useState(false);
+  const [existing, setExisting] = useState<string | null>(null);
 
   useEffect(() => {
     if (!dialog.current?.open) {
@@ -52,13 +57,14 @@ export function LaunchDialog({
   useEffect(() => {
     const candidate = name.trim();
     if (!candidate) {
-      setExisting(false);
+      setExisting(null);
       return;
     }
     let active = true;
     listSandboxes()
       .then((sandboxes) => {
-        if (active) setExisting(sandboxes.some((sandbox) => sandbox.name === candidate));
+        if (active)
+          setExisting(sandboxes.some((sandbox) => sandbox.name === candidate) ? candidate : null);
       })
       .catch(() => {
         // Without the list the resume state is unknown; launch reports it.
@@ -68,7 +74,11 @@ export function LaunchDialog({
     };
   }, [name]);
 
-  const resume = existing;
+  const resume = existing === name.trim();
+  const ready = !!name.trim() && (resume || mountless || !!workspace.trim());
+  useEffect(() => {
+    if (launchError || launched) dialog.current?.scrollTo({ top: 0 });
+  }, [launchError, launched]);
 
   const close = () => {
     if (actionLock.current) return;
@@ -94,7 +104,7 @@ export function LaunchDialog({
   const launch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (actionLock.current) return;
-    if (!name.trim() || (!mountless && !workspace.trim())) {
+    if (!ready) {
       setLaunchError("Enter a sandbox name and a workspace folder.");
       return;
     }
@@ -147,7 +157,6 @@ export function LaunchDialog({
       }}
       onClose={() => {
         setLaunchError(null);
-        returnFocus.current?.focus();
         onClose();
       }}
     >
@@ -164,24 +173,18 @@ export function LaunchDialog({
             <Icon name="close" size={20} />
           </button>
         </div>
-        <p className="help intro" id={`${id}-launch-description`}>
-          Choose a new name or workspace to reuse this environment. These choices apply to this
-          launch.
+        <p
+          className="help intro"
+          id={`${id}-launch-description`}
+          hidden={busy === "launch" || launched}
+        >
+          Choose a name and workspace for this launch only.
         </p>
         {launchError && (
           <ErrorBanner title="Couldn’t launch this sandbox.">
             <p>{launchError}</p>
             <span>Edit the details or try launching again.</span>
           </ErrorBanner>
-        )}
-        {resume && !launched && (
-          <div className="banner" role="status">
-            <strong>Resume {name.trim()}</strong>
-            <p>
-              This name already exists. Its agent, kits, and workspace are kept; the template is not
-              applied again.
-            </p>
-          </div>
         )}
         {launched && (
           <div className="banner" role="status">
@@ -194,64 +197,84 @@ export function LaunchDialog({
             </p>
           </div>
         )}
-        <fieldset className="catalog-unframed" disabled={busy !== null || launched}>
-          <legend className="sr-only">Sandbox launch details</legend>
-          <label className="field" htmlFor={`${id}-launch-name`}>
-            Sandbox name
-            <input
-              id={`${id}-launch-name`}
-              autoFocus
-              required
-              maxLength={128}
-              pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]*"
-              value={name}
-              placeholder="Sandbox name"
-              onChange={(event) => setName(event.target.value)}
-            />
-            <span className="help">
-              Use a new name to create a separate sandbox. Start with a letter or number; use
-              letters, numbers, dots, underscores, or hyphens.
-            </span>
-          </label>
-          <label className="check" htmlFor={`${id}-launch-mountless`}>
-            <input
-              id={`${id}-launch-mountless`}
-              type="checkbox"
-              checked={mountless}
-              disabled={resume}
-              onChange={(event) => setMountless(event.target.checked)}
-            />
-            Run without a workspace (mountless)
-          </label>
-          <p className="help" id={`${id}-launch-mountless-help`}>
-            The sandbox gets no folder from this computer, isolating it from the host file system.
-          </p>
-          {!mountless && (
-            <>
-              <label className="field" htmlFor={`${id}-launch-workspace`}>
-                Workspace folder
-              </label>
-              <div className="path-row">
-                <input
-                  id={`${id}-launch-workspace`}
-                  required
-                  value={workspace}
-                  disabled={resume}
-                  placeholder="Absolute project path"
-                  onChange={(event) => setWorkspace(event.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void browse()}
-                  disabled={resume}
-                >
-                  Browse…
-                </button>
+        {busy !== "launch" && !launched && (
+          <fieldset className="catalog-unframed" disabled={busy !== null}>
+            <legend className="sr-only">Sandbox launch details</legend>
+            <label className="field" htmlFor={`${id}-launch-name`}>
+              Sandbox name
+              <input
+                id={`${id}-launch-name`}
+                autoFocus
+                required
+                maxLength={128}
+                pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]*"
+                value={name}
+                placeholder="Sandbox name"
+                onChange={(event) => setName(event.target.value)}
+              />
+              <span className="help">
+                Start with a letter or number. Dots, underscores and hyphens are also allowed.
+              </span>
+            </label>
+            {resume ? (
+              <div className="banner" role="status">
+                <strong>Resume {name.trim()}</strong>
+                <p>
+                  This sandbox keeps its agent, kits and workspace. Choose another name to create a
+                  new sandbox.
+                </p>
               </div>
-            </>
-          )}
-        </fieldset>
+            ) : (
+              <>
+                <label className="check" htmlFor={`${id}-launch-mountless`}>
+                  <input
+                    id={`${id}-launch-mountless`}
+                    type="checkbox"
+                    checked={mountless}
+                    disabled={!template.workspace}
+                    onChange={(event) => setMountless(event.target.checked)}
+                  />
+                  Run without a workspace (mountless)
+                </label>
+                {mountless && (
+                  <p className="help">
+                    {template.workspace
+                      ? "No folder from this computer will be shared."
+                      : "Edit this template to add a workspace."}
+                  </p>
+                )}
+                {!mountless && (
+                  <>
+                    <label className="field" htmlFor={`${id}-launch-workspace`}>
+                      Workspace folder
+                    </label>
+                    <div className="path-row">
+                      <input
+                        id={`${id}-launch-workspace`}
+                        required
+                        value={workspace}
+                        placeholder="Absolute project path"
+                        onChange={(event) => setWorkspace(event.target.value)}
+                      />
+                      <button type="button" className="btn" onClick={() => void browse()}>
+                        Browse…
+                      </button>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </fieldset>
+        )}
+        {attempted && (
+          <LaunchConsole
+            phase={busy === "launch" || launched ? launchProgress.phase : null}
+            lines={launchProgress.output ? launchProgress.output.split("\n") : []}
+            emptyText={
+              launchError ? "The CLI reported no console output." : "Waiting for sbx output…"
+            }
+          />
+        )}
         {launched ? (
           <div className="actionbar end">
             <button type="button" className="btn" onClick={close}>
@@ -266,17 +289,15 @@ export function LaunchDialog({
             <button type="button" className="btn" disabled={busy !== null} onClick={close}>
               Cancel
             </button>
-            <button
-              type="submit"
-              className="btn primary"
-              disabled={busy !== null || !name.trim() || (!mountless && !workspace.trim())}
-            >
+            <button type="submit" className="btn primary" disabled={busy !== null || !ready}>
               {busy === "launch" ? (
                 <>
                   <span className="spinner" /> Launching…
                 </>
               ) : launchError ? (
                 "Retry launch"
+              ) : resume ? (
+                "Resume sandbox"
               ) : (
                 "Launch sandbox"
               )}
@@ -287,15 +308,6 @@ export function LaunchDialog({
           <p className="statusline" role="status">
             Choose a workspace in the folder picker…
           </p>
-        )}
-        {attempted && (
-          <LaunchConsole
-            phase={busy === "launch" || launched ? launchProgress.phase : null}
-            lines={launchProgress.output ? launchProgress.output.split("\n") : []}
-            emptyText={
-              launchError ? "The CLI reported no console output." : "Waiting for sbx output…"
-            }
-          />
         )}
       </form>
     </dialog>

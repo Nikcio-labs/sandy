@@ -27,15 +27,17 @@ The dashboard is the home page: every local sandbox the CLI reports, with its st
 Preconditions:
 
 - Run inside `withSandy("ready", async ({ page, capture, report }) => { ... })`; the doctor gates on `web` running and `experiments` stopped.
-- The first row (`web`) is selected and the complementary `Sandbox details` surface is open.
+- At the default size, the first row (`web`) is selected and the complementary `Sandbox details` surface is open.
+- At desktop width the inspector shows a sunrise for a running sandbox; stopping it lowers the sun. With reduced motion the sun changes position immediately. Below 980px the inspector stacks under the list without the illustration.
 - Every action starts from a fresh preset reload; a reload discards prior stops and removals.
 
-- **Stop web (canonical proof).** The inspector is already open for `web`; click its Stop button: `await page.locator(".inspector").getByRole("button", { name: "Stop", exact: true }).click()`. Wait for the success toast `Stopped web.`, the row and inspector state `Stopped`, **Stop** disabled, and **Start sandbox** enabled. `window.sandyTesting.calls` contains `stop_sandbox`.
+- **Stop web (canonical proof).** The inspector is already open for `web`; click its Stop button: `await page.locator(".inspector").getByRole("button", { name: "Stop", exact: true }).click()`. Wait for the success toast `Stopped web.`, the row and inspector state `Stopped`, **Stop** gone, and **Start sandbox** enabled. `window.sandyTesting.calls` contains `stop_sandbox`.
+- **Compact details and filters.** Use `await page.setViewportSize({width:600,height:480})` then `await page.getByRole("button", {name:/^Stopped 1/}).click()`. Only `experiments` remains. Select it with `await page.getByRole("button", {name:/^experiments\b/}).click()`. The details replace the list. `await page.keyboard.press("Escape")` returns focus to that row. Start from the inspector, choose **All sandboxes** and check **Clear filters** restores both rows.
 - **Start experiments.** Select the stopped row: `await page.getByRole("button", { name: /^experiments\b/ }).click()`. The inspector shows `Start sandbox`; click it: `await page.locator(".inspector").getByRole("button", { name: "Start sandbox", exact: true }).click()`. Wait for the toast `Started experiments.` and state `Running`; calls contain `start_sandbox`.
 - **Restart web.** With `web` selected, click **Restart**: `await page.locator(".inspector").getByRole("button", { name: "Restart", exact: true }).click()`. Wait for `Restarted web.` and state `Running`; calls contain `restart_sandbox`.
 - **Remove experiments.** Start from a fresh `ready` reload, select `experiments`, and choose **Remove**. The dialog heading is `Remove experiments?`; click **Remove sandbox**: `await page.getByRole("dialog").getByRole("button", { name: "Remove sandbox" }).click()`. The dialog closes, the row disappears, and calls contain `remove_sandbox`.
 - **Search.** Fill the search field: `await page.getByRole("searchbox", { name: "Search sandboxes" }).fill("opencode")`. One row remains and the status reads `Showing 1 of 2 sandboxes`. Clear the field with `.fill("")`; both rows return. Fill `missing` instead to see `No matching sandboxes` with **Clear search**; that button appears only when there are no matches.
-- **Empty state.** Open `/?testing=empty`. Assert the heading `Room for your next project` and no `.row`. Both the page header and empty panel offer **Create sandbox**.
+- **Empty state.** Open `/?testing=empty`. Assert the heading `Room for your next project`, no `.row` and one **Create sandbox** button in the empty panel.
 - **Load error.** Open `/?testing=error`. Assert the alert `Couldn’t refresh your sandboxes.` containing `Could not reach the sandbox daemon.`, the subtitle `Unable to load sandboxes`, and no rows. **Try again** is present.
 - **Daemon restart error.** Open `/?testing=restart`. The dashboard shows the alert `Docker Sandboxes needs to restart.` with the warning that running sandboxes stop, and **Restart service**. The list shows no rows and no empty-state prompt. Click **Restart service**: `await page.getByRole("button", { name: "Restart service", exact: true }).click()`. The alert disappears, the rows return, and calls contain `restart_daemon`, another `check_setup`, and another `sandboxes`.
 - **Stale rows after a failed refresh.** In a ready instance, run `await page.evaluate(() => window.sandyTesting.setOverrides({ sandboxes: { error: "offline" } }))`, then click **Refresh sandboxes**. Both rows stay visible with the refresh alert above them. Restore with `setOverrides({})`; refresh again and the alert clears.
@@ -44,9 +46,9 @@ Preconditions:
 
 ## Gotchas
 
-- The first row is selected on load. Clicking the already-selected row's `.rowselect` closes the inspector; the inspector's own buttons are the simplest path for `web`.
+- On wide windows clicking an already-selected row closes the inspector. In compact windows use **All sandboxes**.
 - Lifecycle commands take about 350 ms in the mock. Wait for the toast or the state pill, never a fixed sleep.
-- The inspector `Stop` and `Restart` buttons are disabled unless the row is running. **Remove** is only offered when it is not running.
+- The inspector offers `Stop` and `Restart` only while running, and **Remove** only while not running.
 - The toast stays until dismissed or replaced; do not assume it auto-hides.
 - `calls` contains plugin names as well as Sandy commands. Assert membership, not an exact array, and expect `sandboxes` again after a lifecycle action.
 - Refresh failure is not the same as a first-load failure: a refresh failure keeps the previous rows and offers retry above them.

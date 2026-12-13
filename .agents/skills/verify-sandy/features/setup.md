@@ -29,8 +29,8 @@ Preconditions:
 - Every journey starts from a fresh reload of its scenario URL.
 
 - **See the install step.** Open `/?testing=setup`. Assert `page.getByRole("heading", { name: "Install the sbx CLI" })` and the buttons `Install sbx` and `Check install`. The step list exposes `Step 1: Install sbx` and `Step 2: Sign in`.
-- **Open the installer.** Click **Install sbx**: `await page.getByRole("button", { name: "Install sbx", exact: true }).click()`. The exact name avoids the `Step 1: Install sbx` dot. The button becomes `Reopen install`; `window.sandyTesting.calls` contains `open_installer_terminal`. No terminal opens in the browser.
-- **Check the install.** Click **Check install**: `await page.getByRole("button", { name: "Check install", exact: true }).click()`. The step shows `Done — you're good to go.` and calls include another `check_setup`. The install branch has no **Continue**; advance with the step dots.
+- **Open the installer.** Click **Install sbx**: `await page.getByRole("button", { name: "Install sbx", exact: true }).click()`. The exact name avoids the `Step 1: Install sbx` step button. The button becomes `Reopen install`; `window.sandyTesting.calls` contains `open_installer_terminal`. No terminal opens in the browser.
+- **Check the install.** Click **Check install**: `await page.getByRole("button", { name: "Check install", exact: true }).click()`. The step shows `Done — you’re good to go.` and calls include another `check_setup`. Use `await page.getByRole("button", {name:"Continue"}).click()` to advance to sign-in.
 - **Reach sign-in.** Click `Step 2: Sign in`: `await page.getByRole("button", { name: "Step 2: Sign in" }).click()`. Assert `page.getByRole("heading", { name: "Sign in to Docker" })` and the `Sign in` button.
 - **Sign in.** Click **Sign in**: `await page.getByRole("button", { name: "Sign in", exact: true }).click()`. Wait for `Done — you're good to go.`; calls contain `login` and `setup_ssh`. The automatic SSH attempt is proof-of-call, not a visible terminal.
 - **Finish.** After sign-in the next action is **Finish setup**: `await page.getByRole("button", { name: "Finish setup" }).click()`. The summary heading matches `/You.re all set/`; choose **Start using Sandy**. Calls contain `reveal_main`, and `.setupwindow` disappears because the window handed off.
@@ -49,7 +49,7 @@ Preconditions:
 - The clipboard tip's dismissed preference is session-only in the browser mock, so a reload shows it again by design. Real persistence is covered by the backend preference tests.
 - The clipboard tip appears in the lower-left corner on every main-window page; use the rail to check it does not block the page header's primary action.
 - The return to the dashboard is a fresh mount against the shared bridge, so the setup status now reports signed in and the banner is gone. If the pass left a step undone, the banner can still appear.
-- The install step never shows **Continue**. After **Check install**, move to sign-in with the `Step 2: Sign in` dot.
+- **Continue** replaces both install actions once the CLI is detected.
 - In testing mode **Install sbx** only flips fixture state; it cannot open a real terminal, and **Check install** is what makes the CLI appear installed.
 - `setup_ssh` runs automatically after a successful sign-in. Its visible success line also depends on the setup status prop, which can stay stale inside a pass; assert the `setup_ssh` call instead of relying on the SSH success sentence.
 - The mock setup check keeps the pristine status for the window, so step completion is local to the wizard until it hands off. Reload restores the preset (CLI missing or signed out).

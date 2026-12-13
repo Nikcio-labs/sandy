@@ -1,10 +1,10 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import "./styles/index.css";
 import { getCurrentWindow } from "./common/platform";
 import App from "./App";
 import BootSplash from "./common/components/BootSplash";
 import { SetupWindow } from "./features/setup";
-import "./styles/index.css";
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 

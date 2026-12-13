@@ -39,9 +39,13 @@
   font: inherit;
   font-weight: 400;
   border: 1px solid var(--field-border);
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   color: var(--ink);
-  background: var(--surface);
+  background-color: var(--surface);
+}
+
+.field select {
+  padding-right: 28px;
 }
 
 .field input:disabled,
@@ -100,7 +104,7 @@
    first heading never touches the border. */
 .fieldset {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   padding: 14px 18px 10px;
   margin: 22px 0 22px;

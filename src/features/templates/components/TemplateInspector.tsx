@@ -3,12 +3,6 @@ import { Pane } from "../../../common/components/Pane";
 import Icon from "../../../common/components/Icon";
 import "./TemplateInspector.css";
 
-/**
- * The template detail pane body, rendered inside the shared Pane chrome:
- * badges, workspace and file details, and the saved YAML preview. The
- * header actions (Launch/Edit/Delete) are passed to Pane so they sit
- * beside the template name.
- */
 export function TemplateInspector({
   template,
   onBack,
@@ -28,23 +22,17 @@ export function TemplateInspector({
   return (
     <Pane
       label={template.name}
+      backLabel="Templates"
       onBack={onBack}
       actions={
         <>
-          <button type="button" className="btn primary" onClick={() => onLaunch(template)}>
-            <Icon name="create" size={16} /> Launch
-          </button>
           {onEdit && (
             <button type="button" className="btn" onClick={() => onEdit(template.id)}>
               <Icon name="edit" size={14} /> Edit
             </button>
           )}
-          <button
-            type="button"
-            className="btn danger"
-            onClick={(event) => onDelete(template, event.currentTarget)}
-          >
-            <Icon name="trash" size={14} /> Delete
+          <button type="button" className="btn primary" onClick={() => onLaunch(template)}>
+            <Icon name="play" size={16} /> Launch
           </button>
         </>
       }
@@ -52,7 +40,7 @@ export function TemplateInspector({
       <div className="templatepanebody">
         <div className="actions">
           <span className="badge">{template.agent}</span>
-          <span className="badge violet">Kit v{template.kitVersion}</span>
+          <span className="badge accent">Kit v{template.kitVersion}</span>
         </div>
         <dl className="details">
           <dt>Workspace</dt>
@@ -62,11 +50,21 @@ export function TemplateInspector({
             <code>{template.path}</code>
           </dd>
         </dl>
-        <pre className="templatepane-yaml" aria-label={`Saved YAML for ${template.name}`}>
-          <code>{template.content}</code>
-        </pre>
-        <button type="button" className="textbtn" onClick={onCopyYaml}>
-          <Icon name="clipboard" size={13} /> Copy YAML
+        <details className="template-source">
+          <summary>Show saved YAML</summary>
+          <button type="button" className="textbtn" onClick={onCopyYaml}>
+            <Icon name="clipboard" size={13} /> Copy YAML
+          </button>
+          <pre className="templatepane-yaml" aria-label={`Saved YAML for ${template.name}`}>
+            <code>{template.content}</code>
+          </pre>
+        </details>
+        <button
+          type="button"
+          className="btn small danger"
+          onClick={(event) => onDelete(template, event.currentTarget)}
+        >
+          <Icon name="trash" size={14} /> Delete
         </button>
       </div>
     </Pane>

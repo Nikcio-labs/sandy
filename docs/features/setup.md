@@ -15,6 +15,8 @@ The window is borderless, so its header is the drag region the user moves it by.
 
 ## Wizard steps
 
+The numbered **Install sbx** and **Sign in** buttons show the current step and replace the number with a check when complete. After opening the installer, **Check install** becomes the primary action. Once installation is confirmed, **Continue** replaces the install controls and takes you to sign-in.
+
 The wizard starts at the first unfinished step and lets the user move back to review earlier ones.
 
 | Step | What happens |

@@ -6,7 +6,7 @@
 .steps {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: var(--space-sm);
   padding: 0;
   list-style: none;
   margin: 0 0 24px;
@@ -27,7 +27,8 @@
   border: 0;
   border-bottom: 2px solid var(--line);
   border-radius: 0;
-  font-size: 14px;
+  font-size: var(--type-label);
+  font-weight: 500;
   color: var(--muted);
   text-align: left;
 }
@@ -48,24 +49,36 @@
 }
 
 .step-number {
-  width: 19px;
-  height: 19px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #eef0f8;
+  background: var(--surface-sunken);
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--type-meta);
 }
 
 .steps button.current .step-number {
-  color: #fff;
+  color: var(--surface);
   background: var(--brand);
 }
 
 .steps button.complete .step-number {
   color: var(--green);
   background: var(--green-soft);
+}
+
+.step-number svg,
+.empty-icon > svg {
+  animation: confirm var(--panel) var(--enter);
+}
+
+@keyframes confirm {
+  from {
+    opacity: 0;
+    transform: scale(0.65);
+  }
 }
 
 @media (max-width: 720px) {

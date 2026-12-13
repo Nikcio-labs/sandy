@@ -21,20 +21,24 @@
   color: var(--muted);
 }
 
-.debug-log-filter select {
-  padding: 6px 10px;
-  height: auto;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: inherit;
+.log-actions {
+  gap: 10px;
+}
+
+.log-actions details {
   font-size: 14px;
-  max-width: none;
+  color: var(--muted);
+}
+
+.log-actions details[open] {
+  width: 100%;
+}
+
+.log-actions .actions {
+  margin-top: 10px;
 }
 
 .debug-log-view {
-  max-height: 420px;
-  overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface-soft);
@@ -53,6 +57,15 @@
   list-style: none;
 }
 
+@media (max-width: 580px) {
+  .debug-log-entry summary {
+    flex-wrap: wrap;
+  }
+  .debug-log-time {
+    width: 100%;
+  }
+}
+
 .debug-log-entry summary::-webkit-details-marker {
   display: none;
 }
@@ -66,7 +79,7 @@
   padding: 2px 8px;
 }
 
-/* Two extra classes to out-rank the shared .badge.violet regardless of
+/* Two extra classes to out-rank the shared .badge.accent regardless of
    bundle order. */
 .debug-log-kind.badge.debug-log-kind-http {
   background: var(--green-soft);
@@ -97,7 +110,7 @@
 .debug-log-entry pre {
   margin: 0 14px 10px 52px;
   max-height: 260px;
-  background: #f1f3fa;
+  background: var(--surface-sunken);
 }
 
 .debug-log-older {

@@ -18,14 +18,6 @@ const navigation: {
   { id: "settings", icon: "settings", label: "Settings" },
 ];
 
-const titles: Record<View | "create" | "edit-template", string> = {
-  sandboxes: "Your sandboxes",
-  templates: "Templates",
-  settings: "Settings",
-  create: "Create a sandbox",
-  "edit-template": "Edit template",
-};
-
 /**
  * The window has no OS decorations, so the custom buttons must cover
  * minimize, maximize-restore, and close. Without OS decorations there is
@@ -77,10 +69,7 @@ function WindowControls() {
   );
 }
 
-/** Title-bar label: pages, plus the modal wizard states layered over them. */
-export type TitleView = View | "create" | "edit-template";
-
-export function Titlebar({ view }: { view: TitleView }) {
+export function Titlebar() {
   return (
     // Draggable title bar. The "deep" value makes every non-interactive part
     // of the subtree draggable; interactive children (buttons) stay clickable
@@ -92,9 +81,6 @@ export function Titlebar({ view }: { view: TitleView }) {
         <img src={logo} alt="" />
         <span>Sandy</span>
       </div>
-      <span className="wintitle" aria-hidden="true">
-        {titles[view]}
-      </span>
       <WindowControls />
     </header>
   );
@@ -133,6 +119,7 @@ export function Rail({
               key={item.id}
               className={item.id === "settings" ? "navsettings" : undefined}
               aria-current={active ? "page" : undefined}
+              title={item.label}
               aria-label={name}
               disabled={busy}
               onClick={() => onNavigate(item.id)}

@@ -32,7 +32,7 @@
   height: 5px;
   border: 0;
   border-radius: 10px;
-  background: #e9e8f7;
+  background: var(--surface-sunken);
   overflow: hidden;
   margin: 14px 0;
   appearance: none;
@@ -41,7 +41,7 @@
 
 .progress-track::-webkit-progress-bar {
   border-radius: 10px;
-  background: #e9e8f7;
+  background: var(--surface-sunken);
 }
 
 .progress-track::-webkit-progress-value {
@@ -65,9 +65,8 @@
 
 .eyebrow {
   display: block;
-  font: 600 10px var(--body);
+  font: 600 var(--type-meta) var(--body);
   color: var(--brand-dark);
-  letter-spacing: 1.4px;
   margin-bottom: 10px;
 }
 
@@ -99,7 +98,7 @@
 .empty-icon.green {
   color: var(--green);
   background: var(--green-soft);
-  border-color: #c9efd8;
+  border-color: var(--green-soft);
 }
 
 .details {

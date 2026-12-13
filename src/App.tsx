@@ -52,9 +52,7 @@ export default function App() {
   return (
     <UpdateProvider>
       <div className="shell">
-        <Titlebar
-          view={createDialog ? (createDialog.templateId ? "edit-template" : "create") : view}
-        />
+        <Titlebar />
         <div className="app">
           <Rail
             view={view}

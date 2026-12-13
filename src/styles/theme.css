@@ -1,10 +1,3 @@
-/*
- * Design tokens for Sandy.
- *
- * Every color, font, and shared motion value in the app resolves through
- * these custom properties so pages never hardcode palette values.
- */
-
 @font-face {
   font-family: "Gabarito";
   font-style: normal;
@@ -31,52 +24,65 @@
 :root {
   color-scheme: light;
 
-  /* Surfaces and structure. */
-  --paper: #f7f8fd;
+  --paper: #faf9f6;
   --surface: #ffffff;
-  --surface-soft: #fafbfe;
-  --surface-sunken: #f0f2f9;
-  --line: #e3e7f4;
-  --line-strong: #cfd5e7;
+  --surface-soft: #f8f7f4;
+  --surface-sunken: #efeee9;
+  --rail: #f3f1eb;
+  --line: #e6e3dc;
+  --line-strong: #d4d0c6;
+  --ink: #24231f;
+  --muted: #5e5c55;
+  --faint: #69675f;
+  --brand: #b7460c;
+  --brand-dark: #923506;
+  --brand-soft: #ffe8d2;
+  --brand-border: #efbb92;
+  --brand-faint: #fff6ec;
+  --sky: #ffefd5;
+  --sun: #f69035;
+  --ridge: #ffcd84;
+  --dune: #eda15b;
+  --dune-shade: #d47840;
 
-  /* Text. */
-  --ink: #141a3d;
-  --muted: #596382;
-  /* The faintest text tier must clear AA on every surface it lands on,
-     including --surface-sunken and the rail's tint. */
-  --faint: #636d8c;
+  /* The boundary alone must identify a field at 3:1 against its surface. */
+  --field-border: #908d83;
+  --field-disabled: var(--surface-sunken);
+  --green: #106044;
+  --green-soft: #e0f5e9;
+  --blue: #21597e;
+  --blue-soft: #e3eff8;
+  --sand: #79500a;
+  --sand-soft: #fff1cd;
+  --sand-border: #e6ce93;
+  --red: #ae2533;
+  --red-soft: #fff1f0;
+  --red-border: #efc3c4;
+  --backdrop: #27221e54;
 
-  /* Action (violet). */
-  --brand: #5b4bf5;
-  --brand-dark: #4535d7;
-  --brand-soft: #efedff;
-  --brand-border: #d8d2ff;
-  --brand-faint: #f6f4ff;
-
-  /* Form chrome. */
-  /* Inputs are identified by their boundary alone, so it must clear the
-     3:1 non-text minimum; disabled fields are exempt. */
-  --field-border: #8493b9;
-  --field-disabled: #f4f5fa;
-
-  /* Signals. */
-  --green: #187344;
-  --green-soft: #eaf7ee;
-  --sand: #936017;
-  --sand-soft: #fdf3e2;
-  --red: #b02d45;
-  --red-soft: #fff0f3;
-  --red-border: #edc8d1;
-
-  /* Typography. */
   --display: "Gabarito", system-ui, sans-serif;
-  --body: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --body: "Gabarito", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
-
-  /* Motion. */
-  --out: cubic-bezier(0.23, 1, 0.32, 1);
-  --move: cubic-bezier(0.77, 0, 0.175, 1);
-
-  /* Focus. */
-  --focus-ring: 3px solid var(--brand);
+  --type-title: clamp(30px, 2.8vw, 38px);
+  --type-heading: 24px;
+  --type-label: 15px;
+  --type-meta: 13px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-window: 14px;
+  --shadow-panel: 0 1px 3px #31281408, 0 3px 8px #31281404;
+  --shadow-floating: 0 8px 26px #3128141f;
+  --shadow-dialog: 0 20px 70px #31281436;
+  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --hover: 150ms;
+  --press: 90ms;
+  --panel: 200ms;
+  --focus-ring: 2px solid var(--brand);
 }
