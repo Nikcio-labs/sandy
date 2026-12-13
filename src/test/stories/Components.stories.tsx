@@ -291,6 +291,29 @@ export function ValidationStates() {
   );
 }
 
+function OpenSelectSample() {
+  const [agent, setAgent] = useState("shell");
+  return (
+    <SelectField
+      label="Agent"
+      value={agent}
+      onChange={(event) => setAgent(event.target.value)}
+      help="The open dropdown uses the app surface, radius, and accent instead of native browser chrome."
+    >
+      <option value="shell">Shell</option>
+      <option value="claude-code">Claude Code</option>
+      <option value="codex">Codex</option>
+    </SelectField>
+  );
+}
+
+export const OpenSelect: StoryObj = {
+  render: OpenSelectSample,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("combobox", { name: /^Agent\b/ }));
+  },
+};
+
 export function ChoiceCards() {
   const [choice, setChoice] = useState("mixin");
   const [tools, setTools] = useState<string[]>(["playwright"]);

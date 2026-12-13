@@ -166,16 +166,15 @@ export default function Advanced() {
           ) : (
             <>
               <div className="debug-log-toolbar">
-                <label className="debug-log-filter">
-                  Show
-                  <SelectField
-                    value={filter}
-                    onChange={(event) => setFilter(event.target.value as LevelFilter)}
-                  >
-                    <option value="all">All entries</option>
-                    <option value="errors">Errors only</option>
-                  </SelectField>
-                </label>
+                <SelectField
+                  containerClassName="debug-log-filter"
+                  label="Show"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value as LevelFilter)}
+                >
+                  <option value="all">All entries</option>
+                  <option value="errors">Errors only</option>
+                </SelectField>
                 <span className="help">
                   {visible.length === entries.length
                     ? `${entries.length} entries, ${sizeLabel}`

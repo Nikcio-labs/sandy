@@ -78,6 +78,23 @@ const setValue = async (
   });
 };
 
+/** The custom select opens a styled listbox; choose an option by its text. */
+const choose = async (control: HTMLElement | null, value: string, label: string) => {
+  expect(control, `no field labelled ${label}`).toBeDefined();
+  await act(async () => {
+    control!.click();
+    await settle(20);
+  });
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (candidate) => candidate.textContent?.trim() === value,
+  );
+  expect(option, `no option ${value} for ${label}`).toBeDefined();
+  await act(async () => {
+    option!.click();
+    await settle(20);
+  });
+};
+
 const row = (name: string) =>
   document.querySelector<HTMLButtonElement>(`[data-mcp-row="${CSS.escape(name)}"]`);
 
@@ -210,7 +227,7 @@ describe("MCP servers", () => {
     const dialog = await openDialog();
     await setValue(field("Organization"), "contoso", "Organization");
     await click(dialog.querySelector("summary"), "Azure DevOps settings");
-    await setValue(field("Authentication"), "envvar", "Authentication");
+    await choose(field("Authentication"), "Bearer token", "Authentication");
     await setValue(
       dialog.querySelector<HTMLInputElement>("input[type=password]"),
       "synthetic-token",
