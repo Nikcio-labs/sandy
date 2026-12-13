@@ -61,6 +61,16 @@ const paths = {
       <path d="M10 11v6m4-6v6" />
     </>
   ),
+  grip: (
+    <>
+      <circle cx="9" cy="6" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="6" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="18" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="18" r="1.2" fill="currentColor" stroke="none" />
+    </>
+  ),
   play: <path d="M7 4 20 12 7 20Z" />,
   stop: <rect x="5" y="5" width="14" height="14" rx="2" />,
   info: (

@@ -36,6 +36,11 @@
 .settinglist {
   display: flex;
   flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
+  padding: 0 20px;
 }
 
 .setting {
@@ -133,6 +138,10 @@ textarea.settingvalue {
 }
 
 @media (max-width: 720px) {
+  .settinglist {
+    padding: 0 14px;
+  }
+
   .setting {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;

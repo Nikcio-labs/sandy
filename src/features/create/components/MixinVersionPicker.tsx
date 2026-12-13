@@ -1,11 +1,23 @@
-import { useId, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Provider } from "../../../domain/catalog";
 import { discoverKits, providerVersions } from "../../../domain/catalog";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import type { KitOption } from "../kit";
 import { isCompatibleMixin, sameMixin } from "../kit";
 
-type TagState = { values: string[]; loading: boolean; loaded: boolean };
+export interface ProviderVersionState {
+  values: string[];
+  loading: boolean;
+  loaded: boolean;
+  error: string | null;
+}
+
+const EMPTY_VERSION_STATE: ProviderVersionState = {
+  values: [],
+  loading: false,
+  loaded: false,
+  error: null,
+};
 
 /**
  * Older templates only carry a source, so fall back to its commit. Discovery
@@ -22,56 +34,146 @@ export function mixinVersionLabel(kit: KitOption, known: readonly KitOption[] = 
   return commit ? `commit ${commit.slice(0, 7)}` : kit.source;
 }
 
-export function MixinVersionPicker({
+export function configuredMixinUpdate(
+  kit: KitOption,
+  agent: KitOption,
+  configured: KitOption | null,
+): KitOption | null {
+  return configured && configured.source !== kit.source && isCompatibleMixin(configured, agent)
+    ? configured
+    : null;
+}
+
+/**
+ * Loads release tags once per enabled provider that has selected mixins,
+ * using the cache-first backend path so inline version dropdowns populate
+ * without repeating requests across cards.
+ */
+export function useProviderVersions(providers: Provider[], mixins: KitOption[]) {
+  const mounted = useMountedRef();
+  const [byProvider, setByProvider] = useState<Record<string, ProviderVersionState>>({});
+  const inFlight = useRef(new Set<string>());
+  const requested = useRef(new Set<string>());
+
+  const load = useCallback(
+    async (provider: Provider, refresh = false) => {
+      if (!provider.enabled || inFlight.current.has(provider.id)) return;
+      inFlight.current.add(provider.id);
+      requested.current.add(provider.id);
+      setByProvider((previous) => ({
+        ...previous,
+        [provider.id]: {
+          ...(previous[provider.id] ?? EMPTY_VERSION_STATE),
+          loading: true,
+          error: null,
+        },
+      }));
+      try {
+        const result = await providerVersions(provider, refresh);
+        if (!mounted.current) return;
+        const values = [...new Set(result.map((value) => value.trim()).filter(Boolean))];
+        setByProvider((previous) => ({
+          ...previous,
+          [provider.id]: {
+            values,
+            loading: false,
+            loaded: true,
+            error: values.length ? null : "No releases were found for this provider.",
+          },
+        }));
+      } catch (failure) {
+        if (!mounted.current) return;
+        setByProvider((previous) => ({
+          ...previous,
+          [provider.id]: {
+            values: previous[provider.id]?.values ?? [],
+            loading: false,
+            loaded: true,
+            error: String(failure),
+          },
+        }));
+      } finally {
+        inFlight.current.delete(provider.id);
+      }
+    },
+    [mounted],
+  );
+
+  useEffect(() => {
+    const neededProviderIds = new Set(mixins.map((kit) => kit.providerId));
+    for (const provider of providers) {
+      if (!provider.enabled || !neededProviderIds.has(provider.id)) continue;
+      if (requested.current.has(provider.id)) continue;
+      void load(provider, false);
+    }
+  }, [providers, mixins, load]);
+
+  return {
+    getState: (providerId: string): ProviderVersionState =>
+      byProvider[providerId] ?? EMPTY_VERSION_STATE,
+    reload: load,
+  };
+}
+
+export function useMixinVersionSwitch({
   kit,
   agent,
   provider,
   configured,
-  providerLabel,
+  currentVersion,
+  versionState,
+  onReloadVersions,
   onReplace,
 }: {
   kit: KitOption;
   agent: KitOption;
   provider: Provider | undefined;
   configured: KitOption | null;
-  providerLabel: (providerId: string) => string;
+  currentVersion: string;
+  versionState: ProviderVersionState;
+  onReloadVersions: (provider: Provider, refresh?: boolean) => Promise<void>;
   onReplace: (next: KitOption) => void;
 }) {
-  const id = useId();
   const mounted = useMountedRef();
-  const [tags, setTags] = useState<TagState>({ values: [], loading: false, loaded: false });
-  const [tag, setTag] = useState("");
-  const [applying, setApplying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const configuredVersion =
-    configured && configured.source !== kit.source && isCompatibleMixin(configured, agent)
-      ? configured
-      : null;
+  const [applyingTag, setApplyingTag] = useState<string | null>(null);
+  const [switchFailure, setSwitchFailure] = useState<{ source: string; message: string } | null>(
+    null,
+  );
+  const [interacted, setInteracted] = useState(false);
 
-  const loadTags = async () => {
-    if (!provider || tags.loading) return;
-    setError(null);
-    setTags((previous) => ({ ...previous, loading: true }));
-    try {
-      const result = await providerVersions(provider, true);
-      if (!mounted.current) return;
-      const values = [...new Set(result.map((value) => value.trim()).filter(Boolean))];
-      setTags({ values, loading: false, loaded: true });
-      setTag((previous) => (values.includes(previous) ? previous : (values[0] ?? "")));
-      if (!values.length) setError("No releases were found for this provider.");
-    } catch (failure) {
-      if (!mounted.current) return;
-      setTags({ values: [], loading: false, loaded: true });
-      setError(String(failure));
+  const switchError = switchFailure?.source === kit.source ? switchFailure.message : null;
+
+  const configuredUpdate = configuredMixinUpdate(kit, agent, configured);
+  const canChange = Boolean(provider && provider.enabled);
+
+  const options: string[] = [];
+  const pushOption = (value: string | null | undefined) => {
+    if (value && !options.includes(value)) options.push(value);
+  };
+  if (configuredUpdate) pushOption(mixinVersionLabel(configuredUpdate));
+  for (const tag of versionState.values) pushOption(tag);
+  if (!options.includes(currentVersion)) options.unshift(currentVersion);
+
+  const onInteract = () => {
+    setInteracted(true);
+    if (provider && provider.enabled && !versionState.loading && (!versionState.loaded || versionState.error)) {
+      void onReloadVersions(provider, Boolean(versionState.error));
     }
   };
 
-  const apply = async () => {
-    if (!provider || !tag || applying) return;
-    setApplying(true);
-    setError(null);
+  const selectVersion = async (nextTag: string) => {
+    if (!provider || !provider.enabled || !nextTag || nextTag === currentVersion || applyingTag) {
+      return;
+    }
+    setInteracted(true);
+    setSwitchFailure(null);
+    if (configuredUpdate && mixinVersionLabel(configuredUpdate) === nextTag) {
+      onReplace(configuredUpdate);
+      return;
+    }
+    setApplyingTag(nextTag);
     try {
-      const catalog = await discoverKits([{ ...provider, reference: tag }], true);
+      const catalog = await discoverKits([{ ...provider, reference: nextTag }]);
       if (!mounted.current) return;
       const candidate = catalog.kits.find(
         (item) => sameMixin(item, kit) && isCompatibleMixin(item, agent),
@@ -82,116 +184,37 @@ export function MixinVersionPicker({
       }
       const sameMixinOnly = catalog.kits.find((item) => sameMixin(item, kit));
       const reason = sameMixinOnly
-        ? `Release ${tag} of ${kit.name} is not compatible with ${agent.name}.`
-        : `Release ${tag} does not include ${kit.name}.`;
-      setError(`${reason}${catalog.warnings.length ? ` ${catalog.warnings.join(" ")}` : ""}`);
+        ? `Release ${nextTag} of ${kit.name} is not compatible with ${agent.name}.`
+        : `Release ${nextTag} does not include ${kit.name}.`;
+      setSwitchFailure({
+        source: kit.source,
+        message: `${reason}${catalog.warnings.length ? ` ${catalog.warnings.join(" ")}` : ""}`,
+      });
     } catch (failure) {
-      if (mounted.current) setError(String(failure));
+      if (mounted.current) setSwitchFailure({ source: kit.source, message: String(failure) });
     } finally {
-      if (mounted.current) setApplying(false);
+      if (mounted.current) setApplyingTag(null);
     }
   };
 
-  if (!provider || !provider.enabled) {
-    return (
-      <p className="help">
-        Versions can’t be changed because this tool’s provider is not available. Add it in
-        Settings → Kit providers, then return to Providers and choose Next again.
-      </p>
-    );
-  }
+  const loadError =
+    interacted && versionState.error !== null && versionState.values.length === 0
+      ? versionState.error
+      : null;
 
-  const loadError = error !== null && tags.values.length === 0;
-
-  return (
-    <div className="mixin-version">
-      {configuredVersion && (
-        <div className="mixin-update">
-          <span className="help">This provider’s configured release is different.</span>
-          <button
-            type="button"
-            className="textbtn"
-            disabled={applying}
-            onClick={() => onReplace(configuredVersion)}
-          >
-            Update to {mixinVersionLabel(configuredVersion)}
-          </button>
-        </div>
-      )}
-      <details
-        className="mixin-version-details"
-        onToggle={(event) => {
-          if (event.currentTarget.open && !tags.loaded && !tags.loading) void loadTags();
-        }}
-      >
-        <summary>Change version</summary>
-        <div className="mixin-version-body">
-          <p className="help">
-            Optional: choose a release from {providerLabel(provider.id)}. Applying it checks that
-            the tool still fits {agent.name}; otherwise the current version stays.
-          </p>
-          {tags.loading && (
-            <p className="statusline" role="status">
-              <span className="spinner" /> Loading releases…
-            </p>
-          )}
-          {loadError && (
-            <>
-              <div className="inline-error" role="alert">
-                <strong>Couldn’t load releases.</strong> {error}
-                <span> Check the source in Settings → Kit providers, then try again.</span>
-              </div>
-              <button type="button" className="textbtn" onClick={() => void loadTags()}>
-                Try again
-              </button>
-            </>
-          )}
-          {tags.values.length > 0 && (
-            <>
-              <div className="mixin-version-controls">
-                <label className="field" htmlFor={`${id}-release`}>
-                  Release
-                  <select
-                    id={`${id}-release`}
-                    value={tag}
-                    disabled={applying}
-                    onChange={(event) => {
-                      setTag(event.target.value);
-                      setError(null);
-                    }}
-                  >
-                    {tags.values.map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="btn primary"
-                  disabled={!tag || applying}
-                  onClick={() => void apply()}
-                >
-                  {applying ? (
-                    <>
-                      <span className="spinner" /> Applying…
-                    </>
-                  ) : (
-                    "Apply version"
-                  )}
-                </button>
-              </div>
-              {error && (
-                <div className="inline-error" role="alert">
-                  <strong>Couldn’t change version.</strong> {error}
-                  <span> The current selection is unchanged.</span>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </details>
-    </div>
-  );
+  return {
+    canChange,
+    options,
+    applying: applyingTag !== null,
+    selectedValue: applyingTag ?? currentVersion,
+    configuredUpdate,
+    switchError,
+    loadError,
+    clearSwitchError: () => setSwitchFailure(null),
+    onInteract,
+    selectVersion,
+    retryLoad: () => {
+      if (provider && provider.enabled) void onReloadVersions(provider, true);
+    },
+  };
 }

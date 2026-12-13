@@ -7,13 +7,13 @@ use super::LIBRARY;
 use super::launch::launch_template;
 use super::launch::{SandboxRuntime, launch_with};
 use super::library::{
-    SaveTemplateRequest, TemplateRecord, UpdateTemplateRequest, delete_template, list_templates,
-    read_template_details, save_template, template_warnings, update_template,
+    SaveTemplateRequest, TemplateRecord, UpdateTemplateRequest, WorkspaceMount, delete_template,
+    list_templates, read_template_details, save_template, template_warnings, update_template,
 };
 use super::source_policy::{
     ensure_source_trusted_with, prefix_matches, trust_source_with, trusted_sources_with,
 };
-use super::validation::path_string;
+use super::validation::{path_string, validate_name};
 use crate::catalog::{KitArgument, KitOption};
 use crate::progress::LaunchProgress;
 use crate::storage::unique_id;
@@ -124,6 +124,8 @@ impl Fixture {
         SaveTemplateRequest {
             name: "example".into(),
             workspace: path_string(&self.workspace).unwrap(),
+            workspace_clone: false,
+            additional_workspaces: vec![],
             agent: kit("claude", "workload", 3, "builtin"),
             mixins: vec![],
             arguments: BTreeMap::new(),
@@ -152,6 +154,22 @@ fn kit(name: &str, kind: &str, version: u8, provider: &str) -> KitOption {
         required_agent: None,
         reference: None,
         arguments: vec![],
+    }
+}
+
+#[test]
+fn environment_names_mirror_the_frontend_validation_rules() {
+    // The wizard's live validation must accept exactly what save/launch
+    // accept; widening or narrowing one side without the other blocks edits.
+    for name in [
+        "web-app", "app.v2", "my_app", "a", "my-app-", "a..b", "default",
+    ] {
+        assert!(validate_name(name).is_ok(), "{name} should be accepted");
+    }
+    assert!(validate_name(&"a".repeat(128)).is_ok());
+    let too_long = "a".repeat(129);
+    for name in ["", "my app", "-app", "app/name", too_long.as_str()] {
+        assert!(validate_name(name).is_err(), "{name} should be rejected");
     }
 }
 
@@ -470,6 +488,8 @@ fn update_template_rewrites_file_and_record_in_place() {
     let update = UpdateTemplateRequest {
         name: "renamed".into(),
         workspace: path_string(&fixture.workspace).unwrap(),
+        workspace_clone: false,
+        additional_workspaces: vec![],
         agent: saved_agent(),
         mixins: vec![browser],
         arguments: BTreeMap::from([(
@@ -522,6 +542,8 @@ fn update_template_refuses_a_symlinked_file_and_leaves_the_target_untouched() {
         let update = UpdateTemplateRequest {
             name: "pwned".into(),
             workspace: path_string(&fixture.workspace).unwrap(),
+            workspace_clone: false,
+            additional_workspaces: vec![],
             agent: saved_agent(),
             mixins: vec![],
             arguments: BTreeMap::new(),
@@ -569,6 +591,8 @@ fn update_template_rejects_a_template_directory_that_resolves_inside_the_workspa
     let update = UpdateTemplateRequest {
         name: "pwned".into(),
         workspace: path_string(&fixture.workspace).unwrap(),
+        workspace_clone: false,
+        additional_workspaces: vec![],
         agent: saved_agent(),
         mixins: vec![],
         arguments: BTreeMap::new(),
@@ -589,6 +613,8 @@ fn update_template_preserves_file_permissions() {
     let update = UpdateTemplateRequest {
         name: "renamed".into(),
         workspace: path_string(&fixture.workspace).unwrap(),
+        workspace_clone: false,
+        additional_workspaces: vec![],
         agent: saved_agent(),
         mixins: vec![],
         arguments: BTreeMap::new(),
@@ -628,6 +654,8 @@ fn update_template_validates_like_save_and_keeps_location_on_failure() {
     let update = UpdateTemplateRequest {
         name: "renamed".into(),
         workspace: String::new(),
+        workspace_clone: false,
+        additional_workspaces: vec![],
         agent: saved_agent(),
         mixins: vec![kit("browser", "mixin", 2, "hub")],
         arguments: BTreeMap::new(),
@@ -646,6 +674,8 @@ fn update_template_validates_like_save_and_keeps_location_on_failure() {
     let update = UpdateTemplateRequest {
         name: "renamed".into(),
         workspace: String::new(),
+        workspace_clone: false,
+        additional_workspaces: vec![],
         agent: saved_agent(),
         mixins: vec![],
         arguments: BTreeMap::new(),
@@ -1099,4 +1129,168 @@ fn mountless_launch_of_workspace_template_drops_the_mount_when_requested() {
     assert!(launch.workspace.is_none());
     // The saved template keeps its workspace.
     assert_eq!(std::fs::read_to_string(saved.path).unwrap(), saved.content);
+}
+
+#[test]
+fn extra_only_template_keeps_additional_mounts_unless_launch_is_mountless() {
+    let fixture = Fixture::new();
+    let shared = fixture.base.join("shared");
+    std::fs::create_dir(&shared).unwrap();
+    let mut request = fixture.request();
+    request.workspace = String::new();
+    request.additional_workspaces.push(WorkspaceMount {
+        path: path_string(&shared).unwrap(),
+        target: None,
+        read_only: true,
+    });
+    let saved = save_template(&fixture.root, request).unwrap();
+
+    // Omitting the workspace override keeps the template's additional mounts.
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let launch: Environment =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
+    assert!(launch.workspace.is_none());
+    assert_eq!(launch.additional_workspaces.len(), 1);
+
+    // An explicit mountless override drops them, even without a primary mount.
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        Some(String::new()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let launch: Environment =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
+    assert!(launch.workspace.is_none());
+    assert!(launch.additional_workspaces.is_empty());
+}
+
+#[test]
+fn workspace_clone_and_additional_workspaces_round_trip_and_validate() {
+    let fixture = Fixture::new();
+    let shared = fixture.base.join("shared-libs");
+    let docs = fixture.base.join("docs");
+    std::fs::create_dir(&shared).unwrap();
+    std::fs::create_dir(&docs).unwrap();
+
+    // Additional workspaces can be saved without a main workspace, and still
+    // enforce the outside-workspace save check.
+    let mut no_main = fixture.request();
+    no_main.workspace = String::new();
+    no_main.additional_workspaces.push(WorkspaceMount {
+        path: path_string(&shared).unwrap(),
+        target: Some("/workspace/libs".into()),
+        read_only: true,
+    });
+    let saved_no_main = save_template(&fixture.root, no_main).unwrap();
+    assert!(saved_no_main.workspace.is_empty());
+    assert_eq!(saved_no_main.additional_workspaces.len(), 1);
+    assert_eq!(
+        saved_no_main.additional_workspaces[0].target.as_deref(),
+        Some("/workspace/libs")
+    );
+    assert!(saved_no_main.additional_workspaces[0].read_only);
+    let parsed_no_main: Environment = serde_yaml_ng::from_str(&saved_no_main.content).unwrap();
+    assert!(parsed_no_main.workspace.is_none());
+    assert_eq!(parsed_no_main.additional_workspaces.len(), 1);
+    let details_no_main = read_template_details(&fixture.root, &saved_no_main.id).unwrap();
+    assert!(details_no_main.template.workspace.is_empty());
+    assert_eq!(details_no_main.template.additional_workspaces.len(), 1);
+
+    // Invalid container targets (relative or with ':') are rejected.
+    let mut bad_target = fixture.request();
+    bad_target.additional_workspaces.push(WorkspaceMount {
+        path: path_string(&shared).unwrap(),
+        target: Some("relative/libs".into()),
+        read_only: false,
+    });
+    assert!(
+        save_template(&fixture.root, bad_target)
+            .unwrap_err()
+            .contains("absolute container path")
+    );
+
+    // Saving inside an additional workspace is refused just like the main workspace.
+    let mut inside_extra = fixture.request();
+    inside_extra.additional_workspaces.push(WorkspaceMount {
+        path: path_string(&shared).unwrap(),
+        target: None,
+        read_only: true,
+    });
+    inside_extra.save_path = Some(path_string(&shared.join("sbxenv.yaml")).unwrap());
+    assert!(
+        save_template(&fixture.root, inside_extra)
+            .unwrap_err()
+            .contains("outside")
+    );
+
+    // Valid clone + additional workspaces persist, parse back, and survive edit/launch.
+    let mut request = fixture.request();
+    request.workspace_clone = true;
+    request.additional_workspaces = vec![
+        WorkspaceMount {
+            path: path_string(&shared).unwrap(),
+            target: Some("/workspace/libs".into()),
+            read_only: true,
+        },
+        WorkspaceMount {
+            path: path_string(&docs).unwrap(),
+            target: None,
+            read_only: false,
+        },
+    ];
+    let saved = save_template(&fixture.root, request).unwrap();
+    assert!(saved.workspace_clone);
+    assert_eq!(saved.additional_workspaces.len(), 2);
+    assert_eq!(
+        saved.additional_workspaces[0].target.as_deref(),
+        Some("/workspace/libs")
+    );
+    assert!(saved.additional_workspaces[0].read_only);
+    assert!(saved.additional_workspaces[1].target.is_none());
+    assert!(!saved.additional_workspaces[1].read_only);
+
+    let environment: Environment = serde_yaml_ng::from_str(&saved.content).unwrap();
+    assert!(environment.workspace.as_ref().unwrap().is_clone());
+    assert_eq!(environment.additional_workspaces.len(), 2);
+    assert_eq!(
+        environment.additional_workspaces[0]
+            .target_path()
+            .as_deref(),
+        Some("/workspace/libs")
+    );
+    assert!(environment.additional_workspaces[0].read_only);
+
+    let details = read_template_details(&fixture.root, &saved.id).unwrap();
+    assert!(details.template.workspace_clone);
+    assert_eq!(details.template.additional_workspaces.len(), 2);
+
+    // Mountless launch drops both workspace and additionalWorkspaces cleanly.
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        Some(String::new()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let launch: Environment =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
+    assert!(launch.workspace.is_none());
+    assert!(launch.additional_workspaces.is_empty());
 }

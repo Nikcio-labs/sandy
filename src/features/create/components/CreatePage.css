@@ -1,44 +1,72 @@
 /*
- * The create wizard page: in-place page layout, step navigation, discovery
- * warnings, and the wizard grid with the environment summary rail. Owned by
- * CreatePage and RecipeAside; the shared stylesheets cover panels, fields,
+ * The create wizard full-pane view: frameless edge-to-edge layout with
+ * title-bar pane header, horizontal step bar, scrollable stage, and pinned
+ * action bar. Shared stylesheets cover .pane, .panehead, .steps, fields,
  * option cards, and action bars.
  */
 
-/* The create wizard replaces the page content in-place under the shared
-   .main padding, so unlike a routed page it centers itself. */
-.standalone-page {
-  margin: 0 auto;
-}
-
 .catalog-page {
-  max-width: 1040px;
-}
-
-/* In the dialog host the wizard spans the dialog instead of the centered
-   page column, so the option grid fills the visible width. */
-.catalog-page-dialog {
-  max-width: none;
-}
-
-.catalog-panel {
-  padding: var(--space-lg);
+  --wizard-pad: clamp(18px, 2.2vw, 28px);
+  position: relative;
+  width: 100%;
   min-width: 0;
 }
 
-.catalog-page-dialog .catalog-page-heading {
-  margin: 0;
-  padding: 16px 56px 16px var(--wizard-pad);
-  border-bottom: 1px solid var(--line);
+.wizard-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.pagehead .catalog-dialog-title {
-  font-size: 21px;
-  letter-spacing: -0.5px;
+/* Horizontal step bar pinned directly below the pane header so the full pane
+   width stays available for the catalog and details workbench below. */
+.wizard-steps-bar {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  padding: 6px var(--wizard-pad);
+  flex-shrink: 0;
+}
+
+.wizard-steps-bar .steps {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.wizard-steps-bar .steps button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+}
+
+.wizard-steps-bar .steps .current {
+  color: var(--brand-dark);
+  background: var(--brand-soft);
+}
+
+.wizard-steps-bar .steps button:enabled:not(.current):hover {
+  background: var(--surface-sunken);
+}
+
+/* Scrollable stage fills the pane below the header and step bar. */
+.wizard-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--wizard-pad) var(--wizard-pad) 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-padding-block: var(--wizard-pad) 92px;
+}
+
+.wizard-stage:focus {
+  outline: none;
 }
 
 .wizard-stage h2 {
-  font-size: 23px;
+  font-size: 22px;
 }
 
 .wizard-stage .help.intro {
@@ -46,24 +74,76 @@
   margin-bottom: 14px;
 }
 
-/* The create page's pagehead lets its title block wrap on narrow windows
-   while the Cancel button keeps its size. */
-.catalog-page-heading > div {
-  min-width: 200px;
+/* Inside the frameless pane, inner step wrappers drop their redundant panel
+   chrome so the warm --paper canvas shows through while stretching the action
+   bar to the bottom. */
+.catalog-page .catalog-panel {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+  box-shadow: none;
+  min-width: 0;
 }
 
-.catalog-page-heading > button {
-  flex-shrink: 0;
+.catalog-page .catalog-panel > fieldset.catalog-unframed {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
 }
 
-@media (max-width: 720px) {
-  .catalog-page-heading > div {
-    min-width: 0;
-    flex-basis: 100%;
+/* Keep form-heavy steps (providers, review, saved summary) at a comfortable
+   reading measure while letting the launch console and action bar span the
+   full stage width. */
+.catalog-page .provider-sources,
+.catalog-page .catalog-finished:not(.catalog-finished-launch) > :not(.actionbar),
+.catalog-page .catalog-panel > fieldset.catalog-unframed > :not(.actionbar):not(.options) {
+  max-width: 760px;
+}
+
+/* In the full-pane view, the agent choice grid scales naturally up to three
+   columns on wide displays. */
+.catalog-page .options {
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+}
+
+.catalog-page .catalog-panel > .actionbar,
+.catalog-page .catalog-unframed > .actionbar {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  margin-top: auto;
+  margin-inline: calc(-1 * var(--wizard-pad));
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px var(--wizard-pad);
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+
+.catalog-page .actionbar > .wizard-back {
+  margin-right: auto;
+}
+
+/* On desktop, lock the Tools step to the pane height so the catalog grid and
+   the selected-tools details pane scroll independently while the header, step
+   bar, and action bar stay pinned in view. */
+@media (min-width: 900px) and (min-height: 560px) {
+  .catalog-page .wizard-stage:has(> .tools-step) {
+    overflow: hidden;
   }
 
-  .catalog-panel {
-    padding: 15px;
+  .catalog-page .wizard-stage:has(> .tools-step) > :not(.tools-step) {
+    flex-shrink: 0;
+  }
+
+  .catalog-page .wizard-stage > .tools-step {
+    flex: 1;
+    min-height: 0;
   }
 }
 
@@ -88,8 +168,9 @@
   min-width: 0;
   padding: 11px 13px;
   border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
 }
 
 .provider-toggle {
@@ -138,16 +219,6 @@
   white-space: nowrap;
 }
 
-@media (max-width: 720px) {
-  .provider-list li {
-    flex-wrap: wrap;
-  }
-
-  .provider-refresh {
-    margin-left: auto;
-  }
-}
-
 .catalog-choice-group {
   margin-top: 14px;
 }
@@ -176,180 +247,7 @@
   left: auto;
 }
 
-/* ---- The wizard's environment summary rail ---- */
-
-.wizardgrid {
-  display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
-}
-
-.wizard-stage {
-  min-width: 0;
-  min-height: 0;
-}
-
-.wizard-stage:only-child {
-  grid-column: 1 / -1;
-}
-
-.wizard-guide {
-  display: flex;
-  flex-direction: column;
-  overflow: auto;
-  background: var(--surface-soft);
-  border-right: 1px solid var(--line);
-}
-
-.wizard-guide .steps {
-  grid-template-columns: 1fr;
-  gap: 4px;
-  padding: 16px;
-  margin: 0;
-}
-
-.wizard-guide .steps button {
-  padding: 9px;
-  border: 0;
-  border-radius: var(--radius-md);
-}
-
-.wizard-guide .steps .current {
-  color: var(--brand-dark);
-  background: var(--brand-soft);
-}
-
-.wizard-guide .steps button:enabled:not(.current):hover {
-  background: var(--surface-sunken);
-}
-
-.recipe {
-  margin-top: auto;
-  overflow-wrap: anywhere;
-  font-size: 14px;
-}
-
-.recipe p {
-  margin: 4px 20px;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.recipe strong {
-  color: var(--ink);
-}
-
-.recipe p:has(> svg) {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.recipe p:has(> svg) svg {
-  width: 12px;
-  height: 12px;
-}
-
-.recipe .dunes {
-  margin-top: 16px;
-  height: 72px;
-}
-
-@media (max-width: 899px), (max-height: 660px) {
-  .wizardgrid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .wizard-stage:only-child {
-    grid-row: 1 / -1;
-  }
-
-  .wizard-guide {
-    overflow: visible;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .wizard-guide .steps {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: 6px 12px;
-  }
-
-  .wizard-guide .steps button {
-    padding: 6px;
-    font-size: 14px;
-  }
-
-  .recipe {
-    display: none;
-  }
-}
-
-@media (max-width: 530px) {
-  .wizard-guide .steps button {
-    flex-direction: column;
-    gap: 2px;
-    font-size: 12px;
-  }
-}
-
 /* ---- Review and finished states ---- */
-
-.catalog-selected,
-.catalog-kit-inputs,
-.catalog-review {
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
-  margin-top: 16px;
-}
-
-.catalog-finished > .help.intro {
-  max-width: 650px;
-}
-
-.mixin-selected {
-  padding-left: 24px;
-  margin: 12px 0 0;
-  font-size: 14px;
-}
-
-.mixin-selected > li {
-  margin: 9px 0;
-  padding-left: 5px;
-}
-
-.mixin-selected > li::marker {
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.mixin-selected-card {
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
-  padding: 12px 14px;
-}
-
-.mixin-selected-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mixin-selected-head > strong {
-  font: 600 16px var(--display);
-  overflow-wrap: anywhere;
-}
-
-.mixin-current {
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.mixin-selected-head > .textbtn {
-  margin-left: auto;
-}
 
 .mixin-update {
   display: flex;
@@ -373,101 +271,6 @@
   font-weight: 600;
 }
 
-.mixin-version-details {
-  margin-top: 7px;
-}
-
-.mixin-version-details > summary {
-  width: fit-content;
-  cursor: pointer;
-  color: var(--brand-dark);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.mixin-version-body {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 9px;
-}
-
-.mixin-version-body > .help,
-.mixin-version-body > .statusline {
-  margin: 0;
-}
-
-.mixin-version-body .inline-error {
-  width: 100%;
-  margin-bottom: 0;
-}
-
-.mixin-version-controls {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
-  width: 100%;
-}
-
-.mixin-version-controls .field {
-  flex: 1;
-  min-width: 190px;
-  max-width: 320px;
-  margin: 0;
-}
-
-.catalog-required {
-  color: var(--red);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-/* The review grid is the shared .details dl with wider columns; dd text is
-   selectable so the composed environment can be copied. */
-.catalog-review-grid {
-  grid-template-columns: 132px minmax(0, 1fr);
-  gap: 12px 18px;
-  margin: 18px 0 23px;
-  line-height: 1.7;
-}
-
-.catalog-review-grid dd {
-  user-select: text;
-}
-
-/* The exact references and file preview stay available without dominating
-   the review; the summary above carries the user-facing choices. */
-.catalog-technical {
-  margin-top: 14px;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.catalog-technical summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.catalog-technical[open] summary {
-  margin-bottom: 10px;
-}
-
-.catalog-technical h4 {
-  margin: 18px 0 6px;
-  font-size: 15px;
-  font-weight: 650;
-}
-
-.catalog-technical .catalog-reference-list {
-  margin: 10px 0 0;
-}
-
-.catalog-technical pre {
-  margin: 10px 0;
-}
-
 .catalog-reference-list {
   list-style: none;
   padding: 0;
@@ -477,9 +280,9 @@
 .catalog-reference-list li {
   padding: 11px 13px;
   margin-top: 7px;
-  background: var(--surface-soft);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   font-size: 14px;
   overflow-wrap: anywhere;
 }
@@ -513,4 +316,51 @@ pre.catalog-yaml {
 
 .catalog-yaml-details[open] summary {
   margin-bottom: 8px;
+}
+
+@media (max-width: 899px), (max-height: 660px) {
+  .catalog-page {
+    --wizard-pad: 16px;
+  }
+
+  .wizard-steps-bar {
+    padding: 4px 12px;
+  }
+
+  .wizard-steps-bar .steps button {
+    padding: 5px 6px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 720px) {
+  .provider-list li {
+    flex-wrap: wrap;
+  }
+
+  .provider-refresh {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 660px) {
+  .catalog-pane-head .panehead-actions,
+  .wizard-summary {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .wizard-steps-bar .steps button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 550px), (max-height: 420px) {
+  .catalog-page .catalog-panel > .actionbar,
+  .catalog-page .catalog-unframed > .actionbar {
+    position: static;
+  }
 }

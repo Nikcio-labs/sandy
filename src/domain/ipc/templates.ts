@@ -1,9 +1,17 @@
 import { Channel, invoke } from "./transport";
 import type { KitArgumentsDto, KitOptionDto } from "./catalog";
 
+export interface WorkspaceMountDto {
+  path: string;
+  target?: string | null;
+  read_only?: boolean;
+}
+
 export interface SaveTemplateRequestDto {
   name: string;
   workspace: string;
+  workspace_clone?: boolean;
+  additional_workspaces?: WorkspaceMountDto[];
   agent: KitOptionDto;
   mixins: KitOptionDto[];
   arguments: KitArgumentsDto;
@@ -16,6 +24,8 @@ export interface SavedTemplateDto {
   path: string;
   agent: string;
   workspace: string;
+  workspace_clone?: boolean;
+  additional_workspaces?: WorkspaceMountDto[];
   kit_version: number;
   content: string;
 }
@@ -23,6 +33,8 @@ export interface SavedTemplateDto {
 export interface UpdateTemplateRequestDto {
   name: string;
   workspace: string;
+  workspace_clone?: boolean;
+  additional_workspaces?: WorkspaceMountDto[];
   agent: KitOptionDto;
   mixins: KitOptionDto[];
   arguments: KitArgumentsDto;

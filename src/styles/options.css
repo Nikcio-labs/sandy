@@ -29,6 +29,7 @@
   border: 1px solid var(--line-strong);
   background: var(--surface);
   border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
   padding: 13px;
   cursor: pointer;
   transition:

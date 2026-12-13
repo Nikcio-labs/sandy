@@ -1,0 +1,287 @@
+/**
+ * Interactive checks for the Create wizard's Review step: live template name
+ * validation, default mountless workspaces with optional main + additional
+ * workspace mounts, and the right-hand slide-over Advanced options sidebar.
+ */
+
+import { afterAll, describe, expect, it } from "vite-plus/test";
+import { act } from "react";
+import App from "../App";
+import type { SaveTemplateRequestDto } from "../domain/ipc/templates";
+import { workflowHandlers } from "./mode/workflows";
+import { sandboxHandlers } from "./mode/sandboxes";
+import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
+import { settle, waitFor } from "./wait";
+
+const mounted: Mounted[] = [];
+afterAll(() => {
+  for (const instance of mounted) instance.unmount();
+});
+
+const accessibleName = (candidate: Element) =>
+  candidate.getAttribute("aria-label") ?? candidate.textContent ?? "";
+
+const findButton = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find((candidate) =>
+    accessibleName(candidate).includes(label),
+  );
+
+const clickButton = async (label: string) => {
+  const button = findButton(label);
+  expect(button, `no button labelled ${label}`).toBeDefined();
+  await act(async () => {
+    button!.click();
+    await settle();
+  });
+};
+
+const setInputValue = async (input: HTMLInputElement, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+  });
+};
+
+async function openReviewStep() {
+  await desktopViewport();
+  const mock = installTauri();
+  workflowHandlers(mock, sandboxHandlers(mock, "ready"));
+  const view = mountApp(<App />, mock);
+  mounted.push(view);
+
+  await waitFor(() => document.querySelector(".rail button") !== null);
+  await clickButton("Create sandbox");
+  await waitFor(() => document.querySelector(".provider-list") !== null);
+  await clickButton("Next");
+  await waitFor(() => document.querySelector('.option input[type="radio"]') !== null);
+
+  const shell = [...document.querySelectorAll<HTMLElement>("label.option")].find((candidate) =>
+    candidate.querySelector(".option-title")?.textContent?.includes("shell"),
+  );
+  await act(async () => {
+    shell!.querySelector<HTMLInputElement>('input[type="radio"]')!.click();
+    await settle();
+  });
+  await clickButton("Choose tools");
+  await waitFor(() => document.querySelector(".tools-step") !== null);
+  await clickButton("Review template");
+  await waitFor(() => document.querySelector(".review-step") !== null);
+  return mock;
+}
+
+describe("Create wizard review step", () => {
+  it("validates template names live and defaults to no host workspace", async () => {
+    await openReviewStep();
+
+    expect(document.querySelector(".review-step h2")?.textContent).toBe("Review template");
+    expect(document.querySelector(".workspace-empty-card")?.textContent).toContain(
+      "No host workspace",
+    );
+    expect(document.querySelector(".review-advanced-drawer")).toBeNull();
+
+    const nameInput = document.querySelector<HTMLInputElement>('input[placeholder="Template name"]')!;
+    const saveButton = findButton("Save template")!;
+    expect(saveButton.disabled).toBe(true);
+
+    // Typing a space immediately triggers live validation and keeps Save disabled.
+    await setInputValue(nameInput, "my app");
+    expect(nameInput.getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector(".review-field-error")?.textContent).toMatch(/Spaces/);
+    expect(saveButton.disabled).toBe(true);
+
+    // Underscores are valid: the live rules match the backend environment name.
+    await setInputValue(nameInput, "my_app");
+    expect(nameInput.getAttribute("aria-invalid")).toBeNull();
+    expect(document.querySelector(".review-field-error")).toBeNull();
+    expect(saveButton.disabled).toBe(false);
+
+    // A valid template name clears the error and enables saving without adding a workspace.
+    await setInputValue(nameInput, "web-app");
+    expect(nameInput.getAttribute("aria-invalid")).toBeNull();
+    expect(document.querySelector(".review-field-error")).toBeNull();
+    expect(saveButton.disabled).toBe(false);
+  }, 90_000);
+
+  it("supports main workspace, additional workspaces, and the right-hand Advanced sidebar", async () => {
+    const mock = await openReviewStep();
+    let capturedRequest: SaveTemplateRequestDto | null = null;
+    const defaultSave = mock.handlers.get("save_template")!;
+    mock.handle("save_template", (args) => {
+      capturedRequest = args.request as SaveTemplateRequestDto;
+      return defaultSave(args);
+    });
+
+    const nameInput = document.querySelector<HTMLInputElement>('input[placeholder="Template name"]')!;
+    await setInputValue(nameInput, "multi-repo");
+
+    // Add main workspace with Clone mode enabled and confirm its InfoTip is present.
+    await clickButton("Add main workspace");
+    const mainInput = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Absolute folder path"]',
+    )!;
+    await setInputValue(mainInput, "./relative");
+    expect(mainInput.getAttribute("aria-invalid")).toBe("true");
+    expect(findButton("Save template")!.disabled).toBe(true);
+
+    await setInputValue(mainInput, "/home/user/projects/web");
+    expect(mainInput.getAttribute("aria-invalid")).toBeNull();
+
+    const cloneRow = document.querySelector(".workspace-clone-row")!;
+    expect(cloneRow.querySelector('[role="img"]')?.getAttribute("aria-label")).toMatch(/Clone mode/i);
+    const cloneToggle = [...document.querySelectorAll<HTMLLabelElement>("label.check")].find((el) =>
+      el.textContent?.includes("Clone mode"),
+    )!;
+    await act(async () => {
+      cloneToggle.querySelector("input")!.click();
+      await settle();
+    });
+
+    // Add an additional read-only workspace with a custom container target.
+    await clickButton("Add additional workspace");
+    const pathInputs = [
+      ...document.querySelectorAll<HTMLInputElement>('input[placeholder="Absolute folder path"]'),
+    ];
+    expect(pathInputs.length).toBe(2);
+    await setInputValue(pathInputs[1], "/home/user/projects/shared-libs");
+
+    const targetInput = document.querySelector<HTMLInputElement>(
+      'input[placeholder*="Same as host path"]',
+    )!;
+    await setInputValue(targetInput, "relative/libs");
+    expect(targetInput.getAttribute("aria-invalid")).toBe("true");
+    expect(findButton("Save template")!.disabled).toBe(true);
+
+    await setInputValue(targetInput, "/workspace/libs");
+    expect(targetInput.getAttribute("aria-invalid")).toBeNull();
+
+    const roToggle = [...document.querySelectorAll<HTMLLabelElement>("label.check")].find((el) =>
+      el.textContent?.includes("Read-only"),
+    )!;
+    await act(async () => {
+      roToggle.querySelector("input")!.click();
+      await settle();
+    });
+
+    // Open the right-hand Advanced sidebar and verify save location, live YAML, and technical details.
+    await clickButton("Advanced");
+    await waitFor(() => document.querySelector(".review-advanced-drawer") !== null);
+    const drawer = document.querySelector<HTMLElement>(".review-advanced-drawer")!;
+    expect(drawer.getAttribute("role")).toBe("dialog");
+    expect(drawer.getAttribute("aria-modal")).toBe("true");
+    expect(drawer.contains(document.activeElement)).toBe(true);
+
+    // Tabbing past either end of the drawer wraps instead of reaching the
+    // form hidden behind the backdrop.
+    const focusables = [
+      ...drawer.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((item) => item.offsetParent !== null);
+    expect(focusables.length).toBeGreaterThan(1);
+    focusables[focusables.length - 1].focus();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      await settle();
+    });
+    expect(document.activeElement).toBe(focusables[0]);
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }),
+      );
+      await settle();
+    });
+    expect(document.activeElement).toBe(focusables[focusables.length - 1]);
+
+    const yaml = document.querySelector("pre.catalog-yaml")?.textContent ?? "";
+    expect(yaml).toContain('path: "/home/user/projects/web"');
+    expect(yaml).toContain("clone: true");
+    expect(yaml).toContain("additionalWorkspaces:");
+    expect(yaml).toContain('target: "/workspace/libs"');
+    expect(yaml).toContain("readOnly: true");
+
+    const savePathInput = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Sandy’s default location"]',
+    )!;
+    await setInputValue(savePathInput, "/home/user/templates/multi-repo.yaml");
+
+    // Escape closes the sidebar and returns focus to Advanced.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await settle();
+    });
+    expect(document.querySelector(".review-advanced-drawer")).toBeNull();
+    expect(document.querySelector(".review-advanced-dot")).not.toBeNull();
+
+    // Save the template and confirm the full workspace payload reaches save_template.
+    await clickButton("Save template");
+    await waitFor(() => document.body.innerText.includes("Template saved"));
+    expect(capturedRequest).not.toBeNull();
+    expect(capturedRequest!.name).toBe("multi-repo");
+    expect(capturedRequest!.workspace).toBe("/home/user/projects/web");
+    expect(capturedRequest!.workspace_clone).toBe(true);
+    expect(capturedRequest!.additional_workspaces).toEqual([
+      {
+        path: "/home/user/projects/shared-libs",
+        target: "/workspace/libs",
+        read_only: true,
+      },
+    ]);
+    expect(capturedRequest!.save_path).toBe("/home/user/templates/multi-repo.yaml");
+  }, 90_000);
+
+  it("allows adding and saving additional workspaces without a main workspace", async () => {
+    const mock = await openReviewStep();
+    let capturedRequest: SaveTemplateRequestDto | null = null;
+    const defaultSave = mock.handlers.get("save_template")!;
+    mock.handle("save_template", (args) => {
+      capturedRequest = args.request as SaveTemplateRequestDto;
+      return defaultSave(args);
+    });
+
+    const nameInput = document.querySelector<HTMLInputElement>('input[placeholder="Template name"]')!;
+    await setInputValue(nameInput, "extra-only");
+
+    // Add an additional workspace directly from the no-workspace state.
+    await clickButton("Add additional workspace");
+    expect(document.querySelector(".workspace-empty-card")).toBeNull();
+    expect(findButton("Add main workspace")).toBeDefined();
+
+    const pathInput = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Absolute folder path"]',
+    )!;
+    await setInputValue(pathInput, "/home/user/projects/shared-libs");
+    const targetInput = document.querySelector<HTMLInputElement>(
+      'input[placeholder*="Same as host path"]',
+    )!;
+    await setInputValue(targetInput, "/workspace/libs");
+    const roToggle = [...document.querySelectorAll<HTMLLabelElement>("label.check")].find((el) =>
+      el.textContent?.includes("Read-only"),
+    )!;
+    await act(async () => {
+      roToggle.querySelector("input")!.click();
+      await settle();
+    });
+
+    // Live YAML preview emits additionalWorkspaces without workspace.
+    await clickButton("Advanced");
+    await waitFor(() => document.querySelector(".review-advanced-drawer") !== null);
+    const yaml = document.querySelector("pre.catalog-yaml")?.textContent ?? "";
+    expect(yaml).not.toMatch(/^workspace:/m);
+    expect(yaml).toContain("additionalWorkspaces:");
+    expect(yaml).toContain('path: "/home/user/projects/shared-libs"');
+    await clickButton("Close advanced options");
+
+    await clickButton("Save template");
+    await waitFor(() => document.body.innerText.includes("Template saved"));
+    expect(capturedRequest).not.toBeNull();
+    expect(capturedRequest!.workspace).toBe("");
+    expect(capturedRequest!.additional_workspaces).toEqual([
+      {
+        path: "/home/user/projects/shared-libs",
+        target: "/workspace/libs",
+        read_only: true,
+      },
+    ]);
+  }, 90_000);
+});

@@ -105,15 +105,33 @@ pub(super) fn launch_with(
             "Started existing sandbox {name} in the background using its existing agent, kits, and workspace.\n{output}"
         ));
     }
-    // An empty workspace (saved or override) launches a mountless sandbox,
-    // isolated from the host file system: no directory checks apply.
-    let workspace = match workspace.as_deref().unwrap_or(&saved.workspace) {
-        "" => None,
-        path => Some(workspace_path(path)?),
+    // An explicit empty workspace override asks for a mountless launch and
+    // drops every host mount, including the template's additional workspaces.
+    // Omitting the override keeps the template's mounts, which may be
+    // additional workspaces without a primary one.
+    let workspace_override = workspace.as_deref();
+    let drop_additional_workspaces = workspace_override == Some("");
+    let workspace = match workspace_override {
+        Some("") => None,
+        Some(path) => Some(workspace_path(path)?),
+        None if saved.workspace.is_empty() => None,
+        None => Some(workspace_path(&saved.workspace)?),
     };
     let original = canonicalize(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
+    let mut mounted_dirs = Vec::new();
     if let Some(workspace) = workspace.as_deref() {
-        ensure_outside(&original, workspace)?;
+        mounted_dirs.push(workspace.to_path_buf());
+    }
+    if !drop_additional_workspaces {
+        for extra in &environment.additional_workspaces {
+            let host = extra.host_path();
+            if Path::new(&host).is_absolute() {
+                mounted_dirs.push(workspace_path(&host)?);
+            }
+        }
+    }
+    for dir in &mounted_dirs {
+        ensure_outside(&original, dir)?;
     }
     let mut checked = HashSet::new();
     let mut checked_any = false;
@@ -140,13 +158,13 @@ pub(super) fn launch_with(
             .parent()
             .ok_or("Launch directory has no existing parent")?;
     }
-    if let Some(workspace) = workspace.as_deref() {
-        ensure_outside(&canonicalize(ancestor)?, workspace)?;
+    for dir in &mounted_dirs {
+        ensure_outside(&canonicalize(ancestor)?, dir)?;
     }
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let path = canonicalize(directory)?.join("sbxenv.yaml");
-    if let Some(workspace) = workspace.as_deref() {
-        ensure_outside(&path, workspace)?;
+    for dir in &mounted_dirs {
+        ensure_outside(&path, dir)?;
     }
     // A launch override cannot add a host mount to a mountless template.
     let mount = environment
@@ -154,7 +172,12 @@ pub(super) fn launch_with(
         .and(workspace.as_deref())
         .map(path_string)
         .transpose()?;
-    let content = rewrite_yaml(&saved.content, &name, mount.as_deref())?;
+    let content = rewrite_yaml(
+        &saved.content,
+        &name,
+        mount.as_deref(),
+        drop_additional_workspaces,
+    )?;
     let mut file = std::fs::OpenOptions::new()
         .create_new(true)
         .write(true)

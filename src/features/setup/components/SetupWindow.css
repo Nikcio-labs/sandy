@@ -15,22 +15,36 @@
 .setupwindow-bar {
   display: flex;
   align-items: center;
-  gap: 9px;
-  height: 56px;
-  padding-left: 22px;
+  gap: 8px;
+  height: 40px;
+  padding-left: 20px;
   flex-shrink: 0;
-  font: 650 22px var(--display);
-  letter-spacing: -0.7px;
+  font: 650 19px var(--display);
+  letter-spacing: -0.5px;
 }
 
 .setupwindow-bar img {
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
 }
 
 .setupwindow-close {
   margin-left: auto;
-  margin-right: 8px;
+  margin-right: 0;
+  width: 40px;
+  height: 100%;
+  border-radius: 0;
+  padding: 0;
+  color: var(--faint);
+}
+
+.setupwindow-close:hover:not(:disabled) {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.setupwindow-close:focus-visible {
+  outline-offset: -2px;
 }
 
 .setupwindow-body {
@@ -53,7 +67,11 @@
 
 @media (max-height: 580px) {
   .setupwindow-bar {
-    height: 44px;
+    height: 36px;
+  }
+
+  .setupwindow-close {
+    width: 36px;
   }
 
   .setupwindow-body {

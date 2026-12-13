@@ -105,7 +105,7 @@ export default function SetupWindow() {
           aria-label="Quit Sandy"
           onClick={() => void quitApp().catch(() => {})}
         >
-          <Icon name="close" size={16} />
+          <Icon name="close" size={12} />
         </button>
       </header>
       <div className="setupwindow-body">

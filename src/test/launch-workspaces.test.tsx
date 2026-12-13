@@ -1,0 +1,135 @@
+/**
+ * Launch dialog behavior for templates with additional workspaces. The dialog
+ * must describe which host folders will be shared and only request a mountless
+ * launch when the user opts into one.
+ */
+
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { act } from "react";
+import { LaunchDialog } from "../features/templates/components/LaunchDialog";
+import type { SavedTemplate } from "../domain/templates";
+import { installTauri, mountApp, type Mounted } from "./mount";
+import { settle, waitFor } from "./wait";
+
+let mounted: Mounted | null = null;
+afterEach(() => {
+  mounted?.unmount();
+  mounted = null;
+});
+
+const base: SavedTemplate = {
+  id: "template",
+  name: "Shared libs",
+  path: "/home/user/.local/share/sandy/templates/shared-libs.yaml",
+  agent: "claude",
+  workspace: "",
+  workspaceClone: false,
+  additionalWorkspaces: [
+    { path: "/home/user/libs", target: "/workspace/libs", readOnly: true },
+    { path: "/home/user/docs", target: "", readOnly: false },
+  ],
+  kitVersion: 3,
+  content: 'schemaVersion: "1"\nname: Shared libs\nagent: claude\n',
+};
+
+const extraOnly = base;
+const primary = { ...base, id: "primary", name: "Web app", workspace: "/home/user/projects/web" };
+const noMounts = { ...base, id: "mountless", name: "Scratch", additionalWorkspaces: [] };
+
+const button = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find((candidate) =>
+    (candidate.getAttribute("aria-label") ?? candidate.textContent ?? "").includes(label),
+  );
+
+const checkbox = (label: string) =>
+  [...document.querySelectorAll<HTMLLabelElement>("label.check")]
+    .find((candidate) => candidate.textContent?.includes(label))
+    ?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+
+async function open(template: SavedTemplate) {
+  const mock = installTauri();
+  let request: Record<string, unknown> | null = null;
+  mock.handle("launch_template", (args) => {
+    request = args;
+    return Promise.resolve("ok");
+  });
+  mounted = mountApp(
+    <LaunchDialog template={template} onLaunched={() => {}} onClose={() => {}} />,
+    mock,
+  );
+  await waitFor(() => document.querySelector("dialog[open]") !== null);
+  await waitFor(() => button("Launch sandbox") !== undefined);
+  return {
+    request: () => request,
+    launch: async () => {
+      await act(async () => {
+        button("Launch sandbox")?.click();
+        await settle();
+      });
+      await waitFor(() => (document.body.textContent ?? "").includes("Launched "));
+    },
+  };
+}
+
+describe("launching templates with additional workspaces", () => {
+  it("keeps an extra-only template's mounts by default and omits the override", async () => {
+    const dialog = await open(extraOnly);
+
+    expect(document.body.textContent).toContain("2 additional workspaces");
+    expect(document.body.textContent).toContain("/home/user/libs");
+    expect(document.body.textContent).toContain("/workspace/libs");
+    expect(document.body.textContent).toContain("Run with no host workspaces (mountless)");
+    expect(checkbox("Run with no host workspaces")?.checked).toBe(false);
+
+    await dialog.launch();
+    expect(dialog.request()).not.toBeNull();
+    expect("workspace" in dialog.request()!).toBe(false);
+  }, 60_000);
+
+  it("drops an extra-only template's mounts when the launch is mountless", async () => {
+    const dialog = await open(extraOnly);
+
+    await act(async () => {
+      checkbox("Run with no host workspaces")?.click();
+      await settle();
+    });
+    expect(document.body.textContent).toContain("No folder from this computer will be shared");
+
+    await dialog.launch();
+    expect(dialog.request()!.workspace).toBe("");
+  }, 60_000);
+
+  it("drops the primary and additional mounts together for a mountless launch", async () => {
+    const dialog = await open(primary);
+
+    expect(document.body.textContent).toContain("Also mounts 2 additional workspaces");
+    expect(checkbox("Run without a workspace (mountless)")?.checked).toBe(false);
+
+    await act(async () => {
+      checkbox("Run without a workspace (mountless)")?.click();
+      await settle();
+    });
+    expect(document.body.textContent).toContain(
+      "No folder from this computer will be shared, including the 2 additional workspaces.",
+    );
+
+    await dialog.launch();
+    expect(dialog.request()!.workspace).toBe("");
+  }, 60_000);
+
+  it("keeps the primary path and additional mounts when the launch is not mountless", async () => {
+    const dialog = await open(primary);
+    await dialog.launch();
+    expect(dialog.request()!.workspace).toBe("/home/user/projects/web");
+  }, 60_000);
+
+  it("states that a template with no mounts is mountless", async () => {
+    const dialog = await open(noMounts);
+
+    expect(document.body.textContent).toContain(
+      "This template has no host workspaces; the sandbox is mountless.",
+    );
+    await dialog.launch();
+    expect(dialog.request()!.workspace).toBe("");
+  }, 60_000);
+});

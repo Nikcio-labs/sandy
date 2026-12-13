@@ -2,94 +2,114 @@ import { useId } from "react";
 import type { KitArguments, KitOption } from "../kit";
 import { argumentValue } from "../kit";
 
+export interface KitInputSummary {
+  name: string;
+  value: string;
+  customized: boolean;
+  missing: boolean;
+}
+
+/**
+ * Compact preview of a kit's current inputs for its collapsed card header:
+ * flags missing required inputs and distinguishes overridden values from defaults.
+ */
+export function summarizeKitInputs(kit: KitOption, values: KitArguments): KitInputSummary[] {
+  return kit.arguments.map((argument) => {
+    const value = argumentValue(values, kit, argument);
+    const defaultValue = argument.default ?? "";
+    const missing = argument.required && !value.trim();
+    return {
+      name: argument.name,
+      value,
+      customized: value !== defaultValue,
+      missing,
+    };
+  });
+}
+
+/** Renders the configurable inputs for a single kit inside its own card. */
 export function KitInputs({
-  kits,
+  kit,
   values,
   onChange,
   disabled,
 }: {
-  kits: KitOption[];
+  kit: KitOption;
   values: KitArguments;
   onChange: (kitId: string, argument: string, value: string) => void;
   disabled: boolean;
 }) {
   const id = useId();
-  const configurable = kits.filter((kit) => kit.arguments.length > 0);
-  if (!configurable.length) return null;
+  if (!kit.arguments.length) return null;
   return (
-    <div className="catalog-kit-inputs">
-      <h3>Tool settings</h3>
-      {configurable.map((kit, kitIndex) => (
-        <fieldset className="fieldset" key={kit.id} disabled={disabled}>
-          <legend className="legend">{kit.name}</legend>
-          <div className="fields">
-            {kit.arguments.map((argument, argumentIndex) => {
-              const inputId = `${id}-${kitIndex}-${argumentIndex}`;
-              const value = argumentValue(values, kit, argument);
-              return (
-                <label className="field" key={argument.name} htmlFor={inputId}>
-                  <span>
-                    {argument.name}{" "}
-                    {argument.required ? (
-                      <span className="catalog-required">(required)</span>
-                    ) : (
-                      <span className="help">(optional)</span>
-                    )}
-                  </span>
-                  {argument.choices.length ? (
-                    <select
-                      id={inputId}
-                      value={value}
-                      required={argument.required}
-                      aria-describedby={`${inputId}-help`}
-                      onChange={(event) =>
-                        onChange(
-                          kit.id,
-                          argument.name,
-                          argument.choices.includes("")
-                            ? event.target.value
-                            : event.target.value || argument.default || "",
-                        )
-                      }
-                    >
-                      {!argument.choices.includes("") && (
-                        <option value="">
-                          {argument.required ? "Choose a value" : "Use kit default"}
-                        </option>
-                      )}
-                      {argument.choices.map((choice) => (
-                        <option key={choice} value={choice}>
-                          {choice || "Empty value"}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      id={inputId}
-                      value={value}
-                      required={argument.required}
-                      pattern={argument.required ? ".*\\S.*" : undefined}
-                      placeholder="Value"
-                      aria-describedby={`${inputId}-help`}
-                      onChange={(event) => onChange(kit.id, argument.name, event.target.value)}
-                    />
-                  )}
-                  <span className="help" id={`${inputId}-help`}>
-                    {argument.description}
-                    {argument.default !== null && (
-                      <>
-                        {" "}
-                        Default:{" "}
-                        <code>{argument.default === "" ? "(empty)" : argument.default}</code>.
-                      </>
-                    )}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-      ))}
-    </div>
+    <fieldset className="catalog-unframed kit-inputs-list" disabled={disabled}>
+      <legend className="sr-only">{kit.name} settings</legend>
+      {kit.arguments.map((argument, argumentIndex) => {
+        const inputId = `${id}-${argumentIndex}`;
+        const value = argumentValue(values, kit, argument);
+        const invalid = argument.required && !value.trim();
+        return (
+          <label className="field kit-input-field" key={argument.name} htmlFor={inputId}>
+            <span className="kit-input-label">
+              <code className="kit-input-name">{argument.name}</code>
+              {argument.required ? (
+                <span className="badge danger">Required</span>
+              ) : (
+                <span className="help kit-input-optional">Optional</span>
+              )}
+            </span>
+            {argument.choices.length ? (
+              <select
+                id={inputId}
+                value={value}
+                required={argument.required}
+                aria-invalid={invalid || undefined}
+                aria-describedby={`${inputId}-help`}
+                onChange={(event) =>
+                  onChange(
+                    kit.id,
+                    argument.name,
+                    argument.choices.includes("")
+                      ? event.target.value
+                      : event.target.value || argument.default || "",
+                  )
+                }
+              >
+                {!argument.choices.includes("") && (
+                  <option value="">
+                    {argument.required ? "Choose a value" : "Use kit default"}
+                  </option>
+                )}
+                {argument.choices.map((choice) => (
+                  <option key={choice} value={choice}>
+                    {choice || "Empty value"}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                id={inputId}
+                value={value}
+                required={argument.required}
+                pattern={argument.required ? ".*\\S.*" : undefined}
+                aria-invalid={invalid || undefined}
+                placeholder={argument.default ? argument.default : "Enter value"}
+                aria-describedby={`${inputId}-help`}
+                onChange={(event) => onChange(kit.id, argument.name, event.target.value)}
+              />
+            )}
+            <span className="help" id={`${inputId}-help`}>
+              {argument.description}
+              {argument.default !== null && (
+                <>
+                  {argument.description ? " · " : ""}
+                  Default: <code>{argument.default === "" ? "(empty)" : argument.default}</code>
+                </>
+              )}
+            </span>
+          </label>
+        );
+      })}
+    </fieldset>
   );
 }

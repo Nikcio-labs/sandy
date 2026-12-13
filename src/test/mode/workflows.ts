@@ -37,6 +37,8 @@ const templateRecord = (id: string, path: string, request: TemplateRequest): Tem
     path,
     name: request.name,
     workspace: request.workspace ?? "",
+    workspace_clone: Boolean(request.workspace_clone),
+    additional_workspaces: request.additional_workspaces ?? [],
     agent: request.agent.name,
     kit_version: request.agent.schema_version,
     content: templateYaml({
@@ -51,6 +53,8 @@ const templateRecord = (id: string, path: string, request: TemplateRequest): Tem
           ? undefined
           : request.agent,
       workspace: request.workspace ?? "",
+      workspaceClone: Boolean(request.workspace_clone),
+      additionalWorkspaces: request.additional_workspaces ?? [],
       mixins: request.mixins,
       arguments: request.arguments,
     }),

@@ -4,6 +4,7 @@ import Icon from "../../../common/components/Icon";
 import "./TemplateInspector.css";
 
 export function TemplateInspector({
+  active = true,
   template,
   onBack,
   onEdit,
@@ -11,6 +12,7 @@ export function TemplateInspector({
   onLaunch,
   onCopyYaml,
 }: {
+  active?: boolean;
   template: SavedTemplate;
   onBack: () => void;
   onEdit?: (templateId: string) => void;
@@ -21,6 +23,7 @@ export function TemplateInspector({
 }) {
   return (
     <Pane
+      active={active}
       label={template.name}
       backLabel="Templates"
       onBack={onBack}
@@ -44,7 +47,39 @@ export function TemplateInspector({
         </div>
         <dl className="details">
           <dt>Workspace</dt>
-          <dd>{template.workspace || "None (mountless)"}</dd>
+          <dd>
+            {template.workspace ? (
+              <>
+                {template.workspace}
+                {template.workspaceClone && <span className="badge">Clone mode</span>}
+              </>
+            ) : template.additionalWorkspaces.length ? (
+              "None"
+            ) : (
+              "None (mountless)"
+            )}
+          </dd>
+          {template.additionalWorkspaces.length > 0 && (
+            <>
+              <dt>Additional workspaces</dt>
+              <dd>
+                <ul className="template-extra-workspaces">
+                  {template.additionalWorkspaces.map((mount, index) => (
+                    <li key={`${mount.path}-${index}`}>
+                      <code>{mount.path}</code>
+                      {mount.target && (
+                        <span>
+                          {" → "}
+                          <code>{mount.target}</code>
+                        </span>
+                      )}
+                      {mount.readOnly && <span className="badge">Read-only</span>}
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </>
+          )}
           <dt>Template file</dt>
           <dd>
             <code>{template.path}</code>

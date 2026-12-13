@@ -51,6 +51,8 @@ const template: SavedTemplate = {
   path: "/home/user/.config/sandy/templates/web-app.yaml",
   agent: "opencode",
   workspace: "/home/user/projects/web",
+  workspaceClone: false,
+  additionalWorkspaces: [],
   kitVersion: 2,
   content: "name: web2\n",
 };

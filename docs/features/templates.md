@@ -4,18 +4,18 @@ Templates are reusable environment definitions saved on the computer. A template
 
 ## Browsing
 
-- The Templates page lists every readable saved template with its name, agent, kit format version, and workspace (or `mountless`).
+- The Templates page lists every readable saved template with its name, agent, kit format version, and workspace (or additional workspace count / `mountless`).
 - The count badge matches the number of readable templates. The refresh button reloads both the list and file warnings.
-- Search matches name, agent, workspace, and template file path.
+- Search matches name, agent, workspaces, and template file path.
 - An empty library explains what a template is and offers **Create template**. No search matches offers **Clear search**.
-- Choose **Launch** directly in a row or select its name to see agent, kit format, workspace and file path. The pane keeps **Edit** and **Launch** in the header. Expand **Show saved YAML** to read or copy it. **Delete** sits below those details. **Back to Templates** restores focus to the row.
+- Choose **Launch** directly in a row or select its name to open a frameless detail pane showing agent, kit format, primary workspace (with a **Clone mode** badge when enabled), any additional workspaces (host path, optional container mount path, and **Read-only** badge), and file path. The pane places **Back to Templates**, the template name, **Edit**, and **Launch** in the top title bar alongside the minimal window controls. Expand **Show saved YAML** to read or copy it. **Delete** sits below those details. **Back to Templates** restores focus to the row.
 - Copying YAML reports success; if clipboard access fails, the message tells the user to select the preview and copy it manually.
 
 The page loads readable templates and warnings independently. A broken template file becomes a warning and never hides the other templates. If the list itself cannot be read, an error banner offers a retry. A failed warnings check is also shown separately, with its own retry.
 
 ## Launching
 
-The launch dialog suggests a sandbox name from the template name, replacing spaces and unsupported characters with hyphens after the first letter or digit and limiting it to 128 characters. The user can choose a different name and, for a workspace template, a different folder. **Run without a workspace (mountless)** is available for a workspace template and starts an isolated sandbox with no host folder. Verify the form gives way to console output during launch, returns on error, and stays hidden on success.
+The launch dialog suggests a sandbox name from the template name, replacing spaces and unsupported characters with hyphens after the first letter or digit and limiting it to 128 characters. The user can choose a different name and, for a template with a primary workspace, a different folder. **Run without a workspace (mountless)** starts an isolated sandbox with no host mounts; for a template with additional workspaces it drops those mounts too. A template with only additional workspaces shows them and keeps them attached by default, with an opt-in **Run with no host workspaces (mountless)** choice; a template with no mounts says so. Verify the form gives way to console output during launch, returns on error, and stays hidden on success.
 
 If the entered name already exists, the dialog replaces the workspace choices with a summary and offers **Resume sandbox**. Resuming keeps the existing sandbox's agent, kits, and workspace; the template is not applied again and no environment is recreated.
 
@@ -23,12 +23,12 @@ For a new name, launch runs in the background, reports its phases (preparing, ch
 
 - The console stays visible for the whole dialog session: while creating, while starting, after a resume, and after a failure. A retry keeps the failed attempt's lines above the new attempt, so diagnostics are never lost.
 - Success does not close the dialog. It reports that the sandbox is ready and keeps the console on screen until the user chooses **View sandbox** (which selects it on the dashboard) or closes the dialog.
-- Each new launch uses a separate YAML snapshot. Name and workspace overrides preserve other settings, including extra keys on a workspace object. The saved template stays intact.
+- Each new launch uses a separate YAML snapshot. Name and workspace overrides preserve other settings, including extra keys on a workspace object and the template's additional workspaces. An explicit mountless launch removes the primary workspace and every additional workspace from the snapshot. The saved template stays intact.
 - On a failure while creating or starting, the error stays in the dialog with a retry. The environment file used for that launch is retained on disk and named in the error so the user can diagnose or retry without losing the template.
 - A sandbox that was created but failed to start is not recreated on the next attempt; launching the same name resumes it.
-- Launching a mountless template stays mountless. Gaining a workspace requires editing the template, so an accidental launch cannot mount a host folder that the saved environment was designed to avoid.
+- Launching a mountless template stays mountless. Gaining a primary workspace requires editing the template, so an accidental launch cannot mount a host folder that the saved environment was designed to avoid. Additional workspaces are template configuration: they stay attached unless the launch explicitly chooses a mountless launch, and adding or changing them requires editing the template.
 - Sources for Git-hosted kits must be trusted. Launch checks the sandbox's `kit.allowedSources` list rather than a provider's enabled switch, so disabling a provider for discovery does not break existing templates. A missing repository is reported with a pointer to Settings → Kit providers; managed or administrator-locked policy is reported rather than overridden.
-- Launching from the Create wizard (**Save & launch** or **Update & launch**) shows the same console on its finished panel, before the saved YAML. The panel stays until **View sandbox** or another explicit action. The YAML preview is collapsed under **Show saved YAML** to keep the launch result and console prominent.
+- Launching from the Create wizard (**Save & launch** or **Update & launch**) shows the live progress and completion message beside the status icon and stretches the CLI console across the remaining pane space, omitting saved YAML and file metadata. The panel stays until **View sandbox** or another explicit action.
 
 ## Editing and deleting
 
@@ -48,6 +48,6 @@ For a new name, launch runs in the background, reports its phases (preparing, ch
 ## Testing notes
 
 - The accessibility suite scans the template list, detail pane, launch dialog, and delete dialog.
-- Fixture tests should cover: an empty library, no search matches, unreadable-file warnings, warnings-check failure, copy success/failure, launch with a new name, resume of an existing name with locked workspace controls, launch failure with retained console output and a retry, success that waits for **View sandbox**, and deletion success/failure.
-- The launch console is visible while creating or starting and remains after success or failure. The create/update finished panel places it above the collapsed saved YAML.
-- Backend tests cover in-place updates, managed and custom paths, refusing overwrites and symlinked template files, deletion cleanup, stale records, mountless launches, source trust checks, and the resume-without-recreate path. Run `cargo test --all-targets` from `src-tauri`.
+- Fixture tests should cover: an empty library, no search matches, unreadable-file warnings, warnings-check failure, copy success/failure, launch with a new name, resume of an existing name with locked workspace controls, launch failure with retained console output and a retry, success that waits for **View sandbox**, deletion success/failure, and a launch dialog for templates with only additional workspaces (kept by default, dropped by an explicit mountless launch).
+- The launch console is visible while creating or starting and remains after success or failure. The create/update launch screen shows progress and completion status beside the icon and fills the remaining pane space with the console.
+- Backend tests cover in-place updates, managed and custom paths, refusing overwrites and symlinked template files, deletion cleanup, stale records, mountless launches that drop every host mount, omitted workspace overrides that keep additional mounts, source trust checks, and the resume-without-recreate path. Run `cargo test --all-targets` from `src-tauri`.

@@ -10,6 +10,7 @@ import { LaunchConsole } from "../../../common/components/LaunchConsole";
 import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import { actionErrorMessage } from "../../../common/lib/actionTimeout";
+import "./LaunchDialog.css";
 
 export function LaunchDialog({
   template,
@@ -31,8 +32,17 @@ export function LaunchDialog({
       .replace(/[^a-zA-Z0-9_.-]+/g, "-")
       .slice(0, 128),
   );
+  const hasPrimaryWorkspace = Boolean(template.workspace);
+  const hasAdditionalWorkspaces = template.additionalWorkspaces.length > 0;
+  const additionalLabel = `${template.additionalWorkspaces.length} additional ${
+    template.additionalWorkspaces.length === 1 ? "workspace" : "workspaces"
+  }`;
   const [workspace, setWorkspace] = useState(template.workspace);
-  const [mountless, setMountless] = useState(!template.workspace);
+  // Only a template with no host mounts starts mountless; additional
+  // workspaces stay attached unless the user opts into a mountless launch.
+  const [mountless, setMountless] = useState(
+    !hasPrimaryWorkspace && !hasAdditionalWorkspaces,
+  );
   const [busy, setBusy] = useState<"launch" | "workspace" | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const launchProgress = useLaunchProgress();
@@ -75,7 +85,10 @@ export function LaunchDialog({
   }, [name]);
 
   const resume = existing === name.trim();
-  const ready = !!name.trim() && (resume || mountless || !!workspace.trim());
+  // A primary workspace is optional: mountless templates and templates with
+  // only additional workspaces launch with a name alone.
+  const ready =
+    !!name.trim() && (resume || !hasPrimaryWorkspace || mountless || !!workspace.trim());
   useEffect(() => {
     if (launchError || launched) dialog.current?.scrollTo({ top: 0 });
   }, [launchError, launched]);
@@ -105,7 +118,9 @@ export function LaunchDialog({
     event.preventDefault();
     if (actionLock.current) return;
     if (!ready) {
-      setLaunchError("Enter a sandbox name and a workspace folder.");
+      setLaunchError(
+        name.trim() ? "Enter a workspace folder." : "Enter a sandbox name.",
+      );
       return;
     }
     actionLock.current = true;
@@ -114,13 +129,22 @@ export function LaunchDialog({
     setLaunched(false);
     setResumed(resume);
     setAttempted(true);
+    // An empty override is an explicit mountless launch. Omitting it keeps
+    // the template's additional mounts when there is no primary workspace.
+    const workspaceOverride = hasPrimaryWorkspace
+      ? mountless
+        ? ""
+        : workspace.trim()
+      : mountless
+        ? ""
+        : undefined;
     try {
       await launchProgress.run((onProgress) =>
         launchTemplate(
           {
             id: template.id,
             name: name.trim(),
-            workspace: mountless ? "" : workspace.trim(),
+            ...(workspaceOverride !== undefined ? { workspace: workspaceOverride } : {}),
           },
           onProgress,
         ),
@@ -145,6 +169,23 @@ export function LaunchDialog({
     );
     dialog.current?.close();
   };
+
+  const mountList = (
+    <ul className="launch-mounts">
+      {template.additionalWorkspaces.map((mount, index) => (
+        <li key={`${mount.path}-${index}`}>
+          <code>{mount.path}</code>
+          {mount.target && (
+            <span>
+              {" → "}
+              <code>{mount.target}</code>
+            </span>
+          )}
+          {mount.readOnly && <span className="badge">Read-only</span>}
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <dialog
@@ -178,7 +219,11 @@ export function LaunchDialog({
           id={`${id}-launch-description`}
           hidden={busy === "launch" || launched}
         >
-          Choose a name and workspace for this launch only.
+          {hasPrimaryWorkspace
+            ? "Choose a name and workspace for this launch only."
+            : hasAdditionalWorkspaces
+              ? "Choose a name. This template's additional workspaces stay attached."
+              : "Choose a name. This template has no host workspaces."}
         </p>
         {launchError && (
           <ErrorBanner title="Couldn’t launch this sandbox.">
@@ -224,26 +269,24 @@ export function LaunchDialog({
                   new sandbox.
                 </p>
               </div>
-            ) : (
+            ) : hasPrimaryWorkspace ? (
               <>
                 <label className="check" htmlFor={`${id}-launch-mountless`}>
                   <input
                     id={`${id}-launch-mountless`}
                     type="checkbox"
                     checked={mountless}
-                    disabled={!template.workspace}
                     onChange={(event) => setMountless(event.target.checked)}
                   />
                   Run without a workspace (mountless)
                 </label>
-                {mountless && (
+                {mountless ? (
                   <p className="help">
-                    {template.workspace
-                      ? "No folder from this computer will be shared."
-                      : "Edit this template to add a workspace."}
+                    {hasAdditionalWorkspaces
+                      ? `No folder from this computer will be shared, including the ${additionalLabel}.`
+                      : "No folder from this computer will be shared."}
                   </p>
-                )}
-                {!mountless && (
+                ) : (
                   <>
                     <label className="field" htmlFor={`${id}-launch-workspace`}>
                       Workspace folder
@@ -260,9 +303,41 @@ export function LaunchDialog({
                         Browse…
                       </button>
                     </div>
+                    {hasAdditionalWorkspaces && (
+                      <div className="launch-extra-workspaces">
+                        <p className="help">Also mounts {additionalLabel} from this computer:</p>
+                        {mountList}
+                      </div>
+                    )}
                   </>
                 )}
               </>
+            ) : hasAdditionalWorkspaces ? (
+              <>
+                {!mountless && (
+                  <>
+                    <p className="help intro">
+                      This template has no primary workspace. It mounts {additionalLabel} from
+                      this computer:
+                    </p>
+                    {mountList}
+                  </>
+                )}
+                <label className="check" htmlFor={`${id}-launch-mountless`}>
+                  <input
+                    id={`${id}-launch-mountless`}
+                    type="checkbox"
+                    checked={mountless}
+                    onChange={(event) => setMountless(event.target.checked)}
+                  />
+                  Run with no host workspaces (mountless)
+                </label>
+                {mountless && (
+                  <p className="help">No folder from this computer will be shared.</p>
+                )}
+              </>
+            ) : (
+              <p className="help">This template has no host workspaces; the sandbox is mountless.</p>
             )}
           </fieldset>
         )}

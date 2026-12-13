@@ -1,2 +1,2 @@
-export { default as CreateDialog } from "./components/CreateDialog";
-export type { CreateDialogProps } from "./components/CreateDialog";
+export { default as CreatePage } from "./components/CreatePage";
+export type { CreatePageProps } from "./components/CreatePage";
