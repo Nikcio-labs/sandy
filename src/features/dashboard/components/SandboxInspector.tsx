@@ -45,6 +45,7 @@ export function SandboxInspector({
   const starting = pending?.action === "start" && pending.source === "inspector";
   const stopping = pending?.action === "stop";
   const restarting = pending?.action === "restart";
+  const workspaces = detail.workspaces;
   return (
     <aside
       className="panel inspector"
@@ -121,9 +122,19 @@ export function SandboxInspector({
         <dl className="details inspector-details">
           <dt>Agent</dt>
           <dd>{detail.agent || "Not reported"}</dd>
-          <dt>Workspace</dt>
+          <dt>{workspaces.length > 1 ? "Workspaces" : "Workspace"}</dt>
           <dd>
-            <code>{detail.workspace || "None (mountless)"}</code>
+            {workspaces.length ? (
+              <ul className="inspector-workspaces">
+                {workspaces.map((path, index) => (
+                  <li key={`${path}-${index}`}>
+                    <code title={path}>{path}</code>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <code>None (mountless)</code>
+            )}
           </dd>
         </dl>
         <SandboxMcpSection
@@ -135,11 +146,15 @@ export function SandboxInspector({
         />
       </div>
       <div className="boundary-note">
-        <Icon name={detail.workspace ? "folder" : "box"} size={17} />
+        <Icon name={workspaces.length ? "folder" : "box"} size={17} />
         <strong>
-          {detail.workspace ? "This folder is shared with your host" : "Files stay in this sandbox"}
+          {workspaces.length > 1
+            ? "These folders are shared with your host"
+            : workspaces.length
+              ? "This folder is shared with your host"
+              : "Files stay in this sandbox"}
         </strong>
-        {detail.workspace
+        {workspaces.length
           ? "Agent edits change the files on your computer directly."
           : "Stopping keeps internal files. Removing the sandbox deletes them, apart from shared folders and persistent kit volumes."}
       </div>

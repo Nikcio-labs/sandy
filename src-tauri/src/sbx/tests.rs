@@ -310,7 +310,7 @@ fn cli_mock_success_paths() {
     assert_eq!(rows[0].name, "test");
     assert_eq!(rows[0].state, "stopped");
     assert_eq!(rows[0].agent, "shell");
-    assert_eq!(rows[0].workspace, "C:\\Dev\\MyProject");
+    assert_eq!(rows[0].workspaces, ["C:\\Dev\\MyProject"]);
     assert_eq!(rows[1].name, "demo");
     assert_eq!(rows[1].state, "running");
     assert_eq!(rows[1].agent, "my-agent");
@@ -341,7 +341,7 @@ fn cli_mock_success_paths() {
     assert_eq!(rows[0].name, "bare");
     assert_eq!(rows[0].state, "");
     assert_eq!(rows[0].agent, "");
-    assert_eq!(rows[0].workspace, "");
+    assert!(rows[0].workspaces.is_empty());
 
     // Unknown JSON fields are ignored by serde.
     crate::sbx::test_env::set_var("SBX_MOCK_JSON", "extra");
@@ -356,14 +356,14 @@ fn cli_mock_success_paths() {
     let rows = list_sandboxes().expect("unicode JSON should parse");
     crate::sbx::test_env::remove_var("SBX_MOCK_JSON");
     assert_eq!(rows[0].name, "ünïcødé-サンドボックス");
-    assert_eq!(rows[0].workspace, "/home/ünïcødé/プロジェクト");
+    assert_eq!(rows[0].workspaces, ["/home/ünïcødé/プロジェクト"]);
 
-    // Multiple workspaces are joined with ", ".
+    // Multiple workspaces stay separate so paths containing commas survive.
     crate::sbx::test_env::set_var("SBX_MOCK_JSON", "multi");
     let rows = list_sandboxes().expect("multi-workspace JSON should parse");
     crate::sbx::test_env::remove_var("SBX_MOCK_JSON");
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].workspace, "/home/me/first, /home/me/second");
+    assert_eq!(rows[0].workspaces, ["/home/me/first", "/home/me/second"]);
 
     // login after explicit sign-out flow: not signed in and login
     // output claims success — still Ok (login itself is authoritative).

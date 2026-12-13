@@ -385,14 +385,14 @@ describe("setup and secret mappings", () => {
       name: "future",
       state: "paused by policy",
       agent: "future-agent",
-      workspace: "",
+      workspaces: ["/home/me/first"],
     });
 
     expect(sandbox).toEqual({
       name: "future",
       state: "paused by policy",
       agent: "future-agent",
-      workspace: "",
+      workspaces: ["/home/me/first"],
     });
   });
 

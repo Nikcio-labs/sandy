@@ -290,7 +290,7 @@ describe("sandbox inspector MCP gateway", () => {
       },
       sandboxes: [
         ...sandboxRows,
-        { name: "scratch", state: "running", agent: "shell", workspace: "" },
+        { name: "scratch", state: "running", agent: "shell", workspaces: [] },
       ],
     });
     await openDashboard(harness);

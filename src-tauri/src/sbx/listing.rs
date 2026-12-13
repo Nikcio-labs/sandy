@@ -10,7 +10,7 @@ pub struct SandboxInfo {
     pub name: String,
     pub state: String,
     pub agent: String,
-    pub workspace: String,
+    pub workspaces: Vec<String>,
 }
 
 impl From<wire::SandboxEntry> for SandboxInfo {
@@ -19,7 +19,7 @@ impl From<wire::SandboxEntry> for SandboxInfo {
             name: entry.name,
             state: entry.status.unwrap_or_default(),
             agent: entry.agent.unwrap_or_default(),
-            workspace: entry.workspaces.unwrap_or_default().join(", "),
+            workspaces: entry.workspaces.unwrap_or_default(),
         }
     }
 }
@@ -71,7 +71,7 @@ mod tests {
         assert_eq!(sandbox.name, "bare");
         assert_eq!(sandbox.state, "");
         assert_eq!(sandbox.agent, "");
-        assert_eq!(sandbox.workspace, "");
+        assert!(sandbox.workspaces.is_empty());
     }
 
     #[test]
@@ -86,6 +86,6 @@ mod tests {
         assert_eq!(sandbox.name, "multi-ws");
         assert_eq!(sandbox.state, "running");
         assert_eq!(sandbox.agent, "shell");
-        assert_eq!(sandbox.workspace, "/home/me/first, /home/me/second");
+        assert_eq!(sandbox.workspaces, ["/home/me/first", "/home/me/second"]);
     }
 }

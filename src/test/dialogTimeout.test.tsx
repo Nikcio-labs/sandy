@@ -42,7 +42,7 @@ const sandbox: SandboxInfo = {
   name: "experiments",
   state: "stopped",
   agent: "opencode",
-  workspace: "",
+  workspaces: [],
 };
 
 const template: SavedTemplate = {
