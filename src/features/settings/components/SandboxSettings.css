@@ -96,13 +96,37 @@
   padding: 8px 10px;
 }
 
-textarea.settingvalue {
-  min-height: 76px;
-  font-family: var(--mono);
-  font-size: 14px;
-  white-space: pre;
-  overflow-x: auto;
-  line-height: 1.7;
+.settingcontrols .field-bare {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.settingcontrols .field-feedback {
+  justify-content: flex-end;
+}
+
+/* A multi-line JSON value needs the full row, not the narrow action column. */
+.setting-wide {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.setting-wide .settingcontrols {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.setting-wide .settingcontrols .field-bare {
+  flex: none;
+}
+
+.setting-wide .settingcontrols .field-feedback {
+  justify-content: flex-start;
+}
+
+.setting-wide .settingapply {
+  justify-content: flex-end;
 }
 
 .setting-error {

@@ -1,4 +1,14 @@
 import { SecretField } from "../../../common/components/SecretInput";
+import { CheckboxField } from "../../../common/components/CheckboxField";
+import { SelectField } from "../../../common/components/SelectField";
+import { TextField } from "../../../common/components/TextField";
+import {
+  integerCheck,
+  portCheck,
+  requiredValue,
+  urlCheck,
+  validateWith,
+} from "../../../common/lib/validation";
 import { getRowValue, type SecretRow } from "../envSync";
 import { azureCredentials, githubOAuth, optionGroups, type Field } from "../localOptions";
 
@@ -212,6 +222,39 @@ export type LocalModeState = {
   readOnly: boolean;
 };
 
+/**
+ * The catalog carries option labels and hints, not input types. Derive live
+ * checks from well-known provider variable names so a mistyped port or URL is
+ * caught before the command is generated.
+ */
+function textValidation(key: string) {
+  const name = key.toUpperCase();
+  if (name.endsWith("_URL") || name === "GITHUB_HOST") {
+    return validateWith((value) => urlCheck(value, "a URL"), { optional: true });
+  }
+  if (name.endsWith("_PORT") || name.includes("CALLBACK_PORT")) {
+    return validateWith(portCheck, { optional: true });
+  }
+  if (name.endsWith("_MS") || name === "MAXTOKENBUDGET" || name.includes("MAX_DOCUMENTS")) {
+    return validateWith(integerCheck, { optional: true });
+  }
+  if (name === "PLAYWRIGHT_MCP_VIEWPORT_SIZE") {
+    return validateWith(
+      (value) => (/^\d+x\d+$/.test(value) ? null : "Use width×height, such as 1280x720."),
+      { optional: true },
+    );
+  }
+  return undefined;
+}
+
+function domainListCheck(value: string): string | null {
+  const domains = value.split(/[,\s]+/).filter(Boolean);
+  if (!domains.length) return null;
+  return domains.every((domain) => /^[a-z][a-z-]*$/.test(domain))
+    ? null
+    : "Use comma-separated lowercase domain names, such as work, search.";
+}
+
 function Fields({
   fields,
   valueOf,
@@ -229,14 +272,12 @@ function Fields({
       {checks.length > 0 && (
         <div className="mcp-checks">
           {checks.map(({ key, label, checkedValue }) => (
-            <label className="check" key={key}>
-              <input
-                type="checkbox"
-                checked={valueOf(key) === checkedValue}
-                onChange={(event) => update(key, event.target.checked ? checkedValue! : "")}
-              />
-              {label}
-            </label>
+            <CheckboxField
+              key={key}
+              label={label}
+              checked={valueOf(key) === checkedValue}
+              onChange={(event) => update(key, event.target.checked ? checkedValue! : "")}
+            />
           ))}
         </div>
       )}
@@ -255,26 +296,32 @@ function Fields({
                 />
               );
             }
+            if (options) {
+              return (
+                <SelectField
+                  key={key}
+                  label={label}
+                  value={value}
+                  onChange={(event) => update(key, event.target.value)}
+                >
+                  <option value="">Provider default</option>
+                  {options.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
+                </SelectField>
+              );
+            }
             return (
-              <label className="field" key={key}>
-                {label}
-                {options ? (
-                  <select value={value} onChange={(event) => update(key, event.target.value)}>
-                    <option value="">Provider default</option>
-                    {options.map((option) => (
-                      <option key={option}>{option}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    autoComplete="off"
-                    placeholder={hint}
-                    value={value}
-                    onChange={(event) => update(key, event.target.value)}
-                  />
-                )}
-              </label>
+              <TextField
+                key={key}
+                label={label}
+                type="text"
+                autoComplete="off"
+                placeholder={hint}
+                value={value}
+                validate={textValidation(key)}
+                onChange={(event) => update(key, event.target.value)}
+              />
             );
           })}
         </div>
@@ -317,16 +364,17 @@ export function LocalSettings({
         {id === "azure-devops" && (
           <>
             <div className="mcp-fields">
-              <label className="field">
-                Authentication
-                <select value={mode.auth} onChange={(event) => onAuthChange(event.target.value)}>
-                  <option value="">Browser sign-in</option>
-                  <option value="azcli">Azure CLI</option>
-                  <option value="env">Azure environment credentials</option>
-                  <option value="envvar">Bearer token</option>
-                  <option value="pat">Personal access token</option>
-                </select>
-              </label>
+              <SelectField
+                label="Authentication"
+                value={mode.auth}
+                onChange={(event) => onAuthChange(event.target.value)}
+              >
+                <option value="">Browser sign-in</option>
+                <option value="azcli">Azure CLI</option>
+                <option value="env">Azure environment credentials</option>
+                <option value="envvar">Bearer token</option>
+                <option value="pat">Personal access token</option>
+              </SelectField>
               {mode.auth === "envvar" && (
                 <SecretField
                   label="Bearer token"
@@ -336,13 +384,12 @@ export function LocalSettings({
               )}
               {mode.auth === "pat" && (
                 <>
-                  <label className="field">
-                    Email
-                    <input
-                      value={mode.email}
-                      onChange={(event) => onPatChange(event.target.value, mode.token)}
-                    />
-                  </label>
+                  <TextField
+                    label="Email"
+                    value={mode.email}
+                    validate={requiredValue}
+                    onChange={(event) => onPatChange(event.target.value, mode.token)}
+                  />
                   <SecretField
                     label="Personal access token"
                     value={mode.token}
@@ -350,18 +397,15 @@ export function LocalSettings({
                   />
                 </>
               )}
-              <label className="field mcp-span-full">
-                Tool domains
-                <input
-                  placeholder="All domains"
-                  value={mode.domains}
-                  onChange={(event) => onDomainsChange(event.target.value)}
-                />
-                <span className="help">
-                  Separate with commas: work, work-items, search, test-plans, repositories, wiki,
-                  pipelines, advanced-security. Filtered lists include core.
-                </span>
-              </label>
+              <TextField
+                containerClassName="mcp-span-full"
+                label="Tool domains"
+                placeholder="All domains"
+                value={mode.domains}
+                validate={validateWith(domainListCheck, { optional: true })}
+                onChange={(event) => onDomainsChange(event.target.value)}
+                help="Separate with commas: work, work-items, search, test-plans, repositories, wiki, pipelines, advanced-security. Filtered lists include core."
+              />
             </div>
             {mode.auth === "env" && (
               <>
@@ -373,14 +417,11 @@ export function LocalSettings({
         )}
         {id === "github" && (
           <>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={mode.githubOAuth}
-                onChange={(event) => onGitHubOAuthChange(event.target.checked)}
-              />
-              Use browser sign-in instead of a personal access token
-            </label>
+            <CheckboxField
+              label="Use browser sign-in instead of a personal access token"
+              checked={mode.githubOAuth}
+              onChange={(event) => onGitHubOAuthChange(event.target.checked)}
+            />
             {mode.githubOAuth && (
               <>
                 <p className="help">
@@ -393,14 +434,11 @@ export function LocalSettings({
           </>
         )}
         {id === "mongodb" && (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={mode.readOnly}
-              onChange={(event) => onReadOnlyChange(event.target.checked)}
-            />
-            Read-only tools
-          </label>
+          <CheckboxField
+            label="Read-only tools"
+            checked={mode.readOnly}
+            onChange={(event) => onReadOnlyChange(event.target.checked)}
+          />
         )}
         <Fields fields={localFields[id] ?? []} valueOf={valueOf} update={onEnvChange} />
         {optionGroups[id]?.map(({ title: groupTitle, fields }) => (
@@ -459,42 +497,37 @@ export function EndpointSettings({
           </p>
         )}
         {id === "linear" && (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={endpoint.pathname.endsWith("/readonly")}
-              onChange={(event) => {
-                const base = endpoint.pathname.replace(/\/readonly$/, "").replace(/\/$/, "");
-                const next = new URL(url);
-                next.pathname = event.target.checked ? `${base}/readonly` : base;
-                onChange(next.href);
-              }}
-            />
-            Read-only tools
-          </label>
+          <CheckboxField
+            label="Read-only tools"
+            checked={endpoint.pathname.endsWith("/readonly")}
+            onChange={(event) => {
+              const base = endpoint.pathname.replace(/\/readonly$/, "").replace(/\/$/, "");
+              const next = new URL(url);
+              next.pathname = event.target.checked ? `${base}/readonly` : base;
+              onChange(next.href);
+            }}
+          />
         )}
         {id === "datadog" && (
           <div className="mcp-fields">
-            <label className="field">
-              Datadog site
-              <select
-                value={endpoint.hostname}
-                onChange={(event) => {
-                  const next = new URL(url);
-                  next.hostname = event.target.value;
-                  onChange(next.href);
-                }}
-              >
-                {!Object.values(datadogSites).includes(endpoint.hostname) && (
-                  <option value={endpoint.hostname}>Custom</option>
-                )}
-                {Object.entries(datadogSites).map(([name, host]) => (
-                  <option key={host} value={host}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SelectField
+              label="Datadog site"
+              value={endpoint.hostname}
+              onChange={(event) => {
+                const next = new URL(url);
+                next.hostname = event.target.value;
+                onChange(next.href);
+              }}
+            >
+              {!Object.values(datadogSites).includes(endpoint.hostname) && (
+                <option value={endpoint.hostname}>Custom</option>
+              )}
+              {Object.entries(datadogSites).map(([name, host]) => (
+                <option key={host} value={host}>
+                  {name}
+                </option>
+              ))}
+            </SelectField>
           </div>
         )}
         <Fields fields={fields} valueOf={valueOf} update={update} />

@@ -1,5 +1,6 @@
 import type { Provider } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
+import { CheckboxField } from "../../../common/components/CheckboxField";
 import { isProviderTrusted } from "../../../common/lib/providerSources";
 
 const repositoryName = (repository: string) =>
@@ -67,13 +68,12 @@ export function DiscoveryStep({
                 checked && isProviderTrusted(provider.repository, trusted, provider.kind) === false;
               return (
                 <li key={provider.id} className={checked ? undefined : "provider-off"}>
-                  <label className="check provider-toggle">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={busy}
-                      onChange={(event) => onToggleProvider(provider.id, event.target.checked)}
-                    />
+                  <CheckboxField
+                    className="provider-toggle"
+                    checked={checked}
+                    disabled={busy}
+                    onChange={(event) => onToggleProvider(provider.id, event.target.checked)}
+                  >
                     <Icon name={isLocal ? "folder" : "globe"} size={18} />
                     <span className="provider-copy">
                       <strong>{label}</strong>
@@ -83,7 +83,7 @@ export function DiscoveryStep({
                         </span>
                       )}
                     </span>
-                  </label>
+                  </CheckboxField>
                   {needsTrust && (
                     <button
                       type="button"

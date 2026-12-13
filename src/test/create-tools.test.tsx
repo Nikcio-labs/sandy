@@ -7,6 +7,7 @@
  */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { act } from "react";
 import type { KitOptionDto } from "../domain/ipc/catalog";
 import CreatePage from "../features/create/components/CreatePage";
@@ -29,6 +30,49 @@ const click = async (element: HTMLElement | null | undefined, label: string) => 
     await settle(50);
   });
 };
+
+const setInput = async (control: HTMLInputElement, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(control, value);
+    control.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle(20);
+  });
+};
+
+const pressKey = async (target: HTMLElement, key: string) => {
+  await act(async () => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+};
+
+/** A provider kit with one enum argument, for dropdown behavior the built-ins lack. */
+const enumKit = (
+  name: string,
+  choices: string[],
+  {
+    required = false,
+    defaultValue = null,
+  }: { required?: boolean; defaultValue?: string | null } = {},
+): KitOptionDto => ({
+  id: `nikcio-docker-sandboxing:${name}`,
+  name,
+  description: `Selects one of ${choices.length} profiles.`,
+  source: `git+https://github.com/nikcio/docker-sandboxing.git#ref=abc1234&dir=mixins-v3/${name}`,
+  schema_version: 3,
+  kind: "mixin",
+  provider_id: "nikcio-docker-sandboxing",
+  required_agent: null,
+  reference: latestProviderReference,
+  arguments: [
+    {
+      name: "PROFILE",
+      description: "Profile to use.",
+      required,
+      default: defaultValue,
+      choices,
+    },
+  ],
+});
 
 const catalogOption = (name: string) =>
   [...document.querySelectorAll<HTMLElement>("label.tool-option")].find(
@@ -197,40 +241,113 @@ describe("unified tools step", () => {
     expect(orderedCardNames()).toEqual([NODE_LABEL, RUST_LABEL]);
   }, 90_000);
 
-  it("changes a tool version in place from the inline version dropdown and keeps an expanded card open", async () => {
+  it("selects a version from the portaled menu without toggling the card or dragging its row", async () => {
     await openToolsStep();
     await click(catalogOption(NODE_LABEL), "node tool");
-    await waitFor(() => mixinCard(NODE_LABEL) !== undefined);
+    await click(catalogOption(RUST_LABEL), "rust tool");
+    await waitFor(() => orderedCardNames().length === 2);
 
     const card = mixinCard(NODE_LABEL)!;
     expect(card.textContent).not.toContain("Change version");
     expect(card.textContent).not.toContain("Apply version");
-
-    // Expand the card first so we verify version switching preserves expansion.
     await click(card.querySelector<HTMLButtonElement>(".mixin-card-toggle"), "Expand node");
     await waitFor(() => mixinCard(NODE_LABEL)?.classList.contains("expanded") === true);
 
-    const versionSelect = mixinCard(NODE_LABEL)!.querySelector<HTMLSelectElement>(
-      `select[aria-label="${NODE_LABEL} version"]`,
-    )!;
-    await waitFor(() =>
-      [...versionSelect.options].some((option) => option.value === previousProviderReference),
-    );
-    expect(versionSelect.value).toBe(latestProviderReference);
+    const versionTrigger = () =>
+      mixinCard(NODE_LABEL)!.querySelector<HTMLButtonElement>("button.mixin-version-select");
+    expect(versionTrigger()?.textContent).toContain(latestProviderReference);
+    await click(versionTrigger(), "Node version");
+    const option = page.getByRole("option", { name: previousProviderReference }).element() as HTMLElement;
 
+    // Pressing an option and moving across another row must not start a row drag.
     await act(async () => {
-      versionSelect.value = previousProviderReference;
-      versionSelect.dispatchEvent(new Event("change", { bubbles: true }));
-      await settle(50);
+      option.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      const clientY = mixinCard(RUST_LABEL)!.getBoundingClientRect().bottom + 10;
+      window.dispatchEvent(new PointerEvent("pointermove", { clientY }));
+      window.dispatchEvent(new PointerEvent("pointerup", { clientY }));
     });
+    expect(orderedCardNames()).toEqual([NODE_LABEL, RUST_LABEL]);
 
+    await click(option, previousProviderReference);
     await waitFor(
-      () =>
-        mixinCard(NODE_LABEL)?.querySelector<HTMLSelectElement>(`select[aria-label="${NODE_LABEL} version"]`)
-          ?.value === previousProviderReference,
+      () => versionTrigger()?.textContent?.includes(previousProviderReference) === true,
     );
     expect(mixinCard(NODE_LABEL)?.classList.contains("expanded")).toBe(true);
     expect(mixinCard(NODE_LABEL)?.textContent).toContain(`Update to ${latestProviderReference}`);
+    expect(orderedCardNames()).toEqual([NODE_LABEL, RUST_LABEL]);
+  }, 90_000);
+
+  it("labels a required kit enum on its visible trigger and focuses it when continuing with no value", async () => {
+    const mock = installTauri();
+    const base = providerCatalog(latestProviderReference);
+    mock.handle("discover_kits", () => ({
+      ...base,
+      kits: [enumKit("private-profile", ["one", "two", "three"], { required: true }), ...base.kits],
+    }));
+
+    await openToolsStep(mock);
+    await click(catalogOption("private-profile"), "private-profile");
+    await waitFor(
+      () =>
+        mixinCard("private-profile")?.classList.contains("expanded") === true &&
+        mixinCard("private-profile")?.classList.contains("invalid") === true,
+    );
+
+    const trigger = page.getByRole("combobox", { name: /PROFILE/ });
+    await click(button("Complete required inputs"), "Complete required inputs");
+    await waitFor(() => document.activeElement === trigger.element());
+    expect(trigger.element().getAttribute("aria-invalid")).toBe("true");
+
+    // Collapsing still marks the card invalid; continuing re-opens it and
+    // focuses the visible combobox, never the hidden native select.
+    await click(
+      mixinCard("private-profile")!.querySelector<HTMLButtonElement>(".mixin-card-toggle"),
+      "Collapse private-profile",
+    );
+    expect(mixinCard("private-profile")?.classList.contains("expanded")).toBe(false);
+    await click(button("Complete required inputs"), "Complete required inputs");
+    await waitFor(() => document.activeElement === trigger.element());
+  }, 90_000);
+
+  it("keeps the active option visible while navigating a long kit menu and opening it on a late value", async () => {
+    const choices = Array.from(
+      { length: 18 },
+      (_, index) => `profile-${String(index + 1).padStart(2, "0")}`,
+    );
+    const lastChoice = choices[choices.length - 1];
+    const mock = installTauri();
+    const base = providerCatalog(latestProviderReference);
+    mock.handle("discover_kits", () => ({
+      ...base,
+      kits: [enumKit("long-profile", choices, { defaultValue: lastChoice }), ...base.kits],
+    }));
+
+    await openToolsStep(mock);
+    await click(catalogOption("long-profile"), "long-profile");
+    await waitFor(() => mixinCard("long-profile") !== undefined);
+    await click(
+      mixinCard("long-profile")!.querySelector<HTMLButtonElement>(".mixin-card-toggle"),
+      "Expand long-profile",
+    );
+    await waitFor(() => mixinCard("long-profile")?.classList.contains("expanded") === true);
+
+    const trigger = page.getByRole("combobox", { name: /PROFILE/ }).element() as HTMLElement;
+    await pressKey(trigger, "ArrowDown");
+    const menu = page.getByRole("listbox").element();
+    const expectVisible = (expected: string) => {
+      const active = document.getElementById(trigger.getAttribute("aria-activedescendant")!)!;
+      expect(active.textContent).toBe(expected);
+      const option = active.getBoundingClientRect();
+      const bounds = menu.getBoundingClientRect();
+      expect(option.top).toBeGreaterThanOrEqual(bounds.top);
+      expect(option.bottom).toBeLessThanOrEqual(bounds.bottom);
+    };
+    expectVisible(lastChoice);
+    for (let i = 1; i < choices.length; i++) await pressKey(trigger, "ArrowUp");
+    expectVisible(choices[0]);
+    for (let i = 1; i < choices.length; i++) await pressKey(trigger, "ArrowDown");
+    expectVisible(lastChoice);
+    await pressKey(trigger, "Escape");
   }, 90_000);
 
   it("auto-expands tools with required settings and reveals missing required inputs on submit", async () => {
@@ -283,5 +400,71 @@ describe("unified tools step", () => {
     expect(
       mixinCard("private-registry")?.querySelector<HTMLInputElement>('input[aria-invalid="true"]'),
     ).not.toBeNull();
+  }, 90_000);
+
+  it("flags a value that misses the kit pattern and blocks review until it matches", async () => {
+    await openToolsStep();
+    await click(catalogOption(NODE_LABEL), "node tool");
+    await waitFor(() => mixinCard(NODE_LABEL) !== undefined);
+    await click(
+      mixinCard(NODE_LABEL)!.querySelector<HTMLButtonElement>(".mixin-card-toggle"),
+      "Expand node",
+    );
+    await waitFor(() => mixinCard(NODE_LABEL)?.classList.contains("expanded") === true);
+
+    const card = mixinCard(NODE_LABEL)!;
+    expect(card.textContent).toContain("Pattern:");
+    const version = card.querySelector<HTMLInputElement>(".kit-input-field input")!;
+    await setInput(version, "banana");
+
+    await waitFor(() => mixinCard(NODE_LABEL)!.classList.contains("invalid"));
+    expect(version.getAttribute("aria-invalid")).toBe("true");
+    expect(mixinCard(NODE_LABEL)!.textContent).toContain(
+      "Use a value that matches this setting’s pattern.",
+    );
+    expect(mixinCard(NODE_LABEL)!.textContent).toContain("Invalid input");
+    expect(button("Review template")).toBeUndefined();
+    expect(button("Fix invalid inputs")).toBeDefined();
+
+    await setInput(version, "lts");
+    await waitFor(() => button("Review template") !== undefined);
+    expect(version.getAttribute("aria-invalid")).toBeNull();
+  }, 90_000);
+
+  it("waits for the latest pattern check, ignores late replies and retries failed checks", async () => {
+    const mock = installTauri();
+    await openToolsStep(mock);
+    await click(catalogOption(NODE_LABEL), "node tool");
+    await waitFor(() => button("Review template") !== undefined);
+    await click(mixinCard(NODE_LABEL)!.querySelector(".mixin-card-toggle"), "Expand node");
+    const version = mixinCard(NODE_LABEL)!.querySelector<HTMLInputElement>(".kit-input-field input")!;
+
+    let resolveStale!: (matches: boolean[]) => void;
+    const stale = new Promise<boolean[]>((resolve) => {
+      resolveStale = resolve;
+    });
+    mock.handle("check_kit_patterns", () => stale);
+    await setInput(version, "22");
+    expect(button("Checking inputs")?.disabled).toBe(true);
+    expect(button("Review template")).toBeUndefined();
+
+    mock.handle("check_kit_patterns", () => {
+      throw new Error("offline");
+    });
+    await setInput(version, "banana");
+    await waitFor(() => button("Retry validation") !== undefined);
+    expect(button("Review template")).toBeUndefined();
+    mock.handle("check_kit_patterns", ({ checks }) => {
+      expect(checks).toEqual([["^(lts|current|[0-9]+(\\.[0-9]+){0,2})$", "banana"]]);
+      return [false];
+    });
+    await click(button("Retry validation"), "Retry validation");
+    await waitFor(() => button("Fix invalid inputs") !== undefined);
+    await act(async () => {
+      resolveStale([true]);
+      await stale;
+    });
+    expect(version.getAttribute("aria-invalid")).toBe("true");
+    expect(button("Review template")).toBeUndefined();
   }, 90_000);
 });

@@ -55,41 +55,6 @@
   margin-bottom: 20px;
 }
 
-.review-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.review-input-wrap > input {
-  padding-right: 34px;
-}
-
-.review-input-wrap > input[aria-invalid="true"] {
-  border-color: var(--red);
-  background-color: var(--red-soft);
-}
-
-.review-input-wrap > input.is-valid {
-  border-color: var(--green-border, var(--line-strong));
-}
-
-.review-input-status {
-  position: absolute;
-  right: 10px;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
-
-.review-input-status.valid {
-  color: var(--green);
-}
-
-.review-input-status.invalid {
-  color: var(--red);
-}
-
 .review-field-error {
   margin: 2px 0 0;
   font-size: var(--type-meta);
@@ -196,6 +161,10 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-panel);
+}
+
+.workspace-card .field {
+  margin-bottom: 0;
 }
 
 .workspace-card.invalid {

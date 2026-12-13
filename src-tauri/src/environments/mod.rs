@@ -27,6 +27,7 @@ pub use library::{
     delete_template, list_templates, read_template_details, save_template, template_warnings,
     update_template,
 };
+pub use validation::check_kit_patterns;
 
 use std::sync::Mutex;
 

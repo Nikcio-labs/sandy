@@ -3,10 +3,8 @@ import type { Catalog, Provider } from "../../domain/catalog";
 import { mixinVersionLabel } from "./components/MixinVersionPicker";
 import {
   applyProviderRefreshes,
-  argumentsAreValid,
   isCompatibleMixin,
   isRecommendedAgent,
-  kitArgumentsValid,
   kitLabel,
   mixinIdentity,
   previewTemplate,
@@ -15,8 +13,10 @@ import {
   sortAgents,
   transferInputs,
   validateAdditionalWorkspaceTarget,
+  validateKitInputs,
   validateTemplateName,
   validateWorkspaceHostPath,
+  type KitArguments,
   type KitOption,
 } from "./kit";
 
@@ -133,7 +133,7 @@ describe("changing one mixin release", () => {
   });
 
   it("keeps compatible answers, applies new defaults and requires new answers before saving", () => {
-    const input = { description: "", required: true, default: null, choices: [] };
+    const input = { description: "", required: true, default: null, choices: [], pattern: null };
     const release = {
       ...newer,
       arguments: [
@@ -149,16 +149,74 @@ describe("changing one mixin release", () => {
       release,
     );
     expect(values).toEqual({ "node-2": { folder: "project" }, git: { ssh: "yes" } });
-    expect(kitArgumentsValid(release, values)).toBe(false);
-    expect(argumentsAreValid([release], values)).toBe(false);
+    expect(validateKitInputs([release], values, new Map()).inputValid).toBe(false);
     values[release.id].registry = "local";
-    expect(kitArgumentsValid(release, values)).toBe(true);
-    expect(argumentsAreValid([release], values)).toBe(true);
+    expect(validateKitInputs([release], values, new Map()).inputValid).toBe(true);
     expect(resolvedArguments([release], values)[release.id]).toEqual({
       folder: "project",
       version: "24",
       registry: "local",
     });
+  });
+});
+
+describe("kit argument patterns", () => {
+  const patternKit: KitOption = {
+    ...mixin,
+    arguments: [
+      {
+        name: "version",
+        description: "",
+        required: false,
+        default: "v22",
+        choices: [],
+        pattern: "^$|^v[0-9]+(\\.[0-9]+)*$",
+      },
+      {
+        name: "optional",
+        description: "",
+        required: false,
+        default: null,
+        choices: [],
+        pattern: "^v[0-9]+$",
+      },
+    ],
+  };
+
+  const [version, optional] = patternKit.arguments;
+  const accepted = new Map([[version, { value: "v22", matches: true }]]);
+
+  it("checks defaults but omits optional blanks without a default", () => {
+    const values: KitArguments = { [patternKit.id]: {} };
+    const initial = validateKitInputs([patternKit], values, new Map());
+    expect(initial.inputValid).toBe(false);
+    expect(initial.pending).toEqual([{ argument: version, pattern: version.pattern, value: "v22" }]);
+    expect(validateKitInputs([patternKit], values, accepted).inputValid).toBe(true);
+    expect(resolvedArguments([patternKit], values)[patternKit.id]).not.toHaveProperty("optional");
+
+    values[patternKit.id].optional = "";
+    expect(validateKitInputs([patternKit], values, accepted).pending).toEqual([]);
+    expect(resolvedArguments([patternKit], values)[patternKit.id]).not.toHaveProperty("optional");
+    values[patternKit.id].version = "";
+    expect(validateKitInputs([patternKit], values, accepted).pending).toMatchObject([{ value: "" }]);
+  });
+
+  it("keeps unchanged checks and blocks review for a rejected optional value", () => {
+    const values = { [patternKit.id]: { optional: "1.2.3" } };
+    const pending = validateKitInputs([patternKit], values, accepted);
+    expect(pending.pending).toEqual([{ argument: optional, pattern: optional.pattern, value: "1.2.3" }]);
+    const results = new Map(accepted).set(optional, { value: "1.2.3", matches: false });
+    const rejected = validateKitInputs([patternKit], values, results);
+    expect(rejected.inputValid).toBe(false);
+    expect(rejected.byKit.get(patternKit)?.issue).toBe("invalid");
+    expect(rejected.byKit.get(patternKit)?.fields[1].validation.state).toBe("invalid");
+  });
+
+  it("rechecks a transferred value against the new release's pattern", () => {
+    const release = { ...newer, arguments: [{ ...version, pattern: "^v24$" }] };
+    const next = validateKitInputs([release], {}, accepted);
+    expect(next.inputValid).toBe(false);
+    expect(next.pending).toMatchObject([{ pattern: "^v24$", value: "v22" }]);
   });
 });
 

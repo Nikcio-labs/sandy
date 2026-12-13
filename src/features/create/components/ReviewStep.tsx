@@ -11,6 +11,10 @@ import {
 import type { SaveTemplateRequest } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import InfoTip from "../../../common/components/InfoTip";
+import { CheckboxField } from "../../../common/components/CheckboxField";
+import { PathField } from "../../../common/components/PathField";
+import { TextField } from "../../../common/components/TextField";
+import { validateWith, absolutePathCheck } from "../../../common/lib/validation";
 import "./ReviewStep.css";
 
 const CLONE_MODE_TIP =
@@ -186,47 +190,31 @@ export function ReviewStep({
           ))}
         </div>
 
-        <label className="field review-name-field" htmlFor={`${id}-name`}>
-          <span>
-            Template name <span className="sr-only">(required)</span>
-          </span>
-          <span className="review-input-wrap">
-            <input
-              id={`${id}-name`}
-              className={nameValid ? "is-valid" : undefined}
-              value={name}
-              required
-              maxLength={128}
-              placeholder="Template name"
-              autoComplete="off"
-              spellCheck={false}
-              aria-invalid={showNameError ? "true" : undefined}
-              aria-describedby={`${id}-name-feedback`}
-              onChange={(event) => onName(event.target.value)}
-              onBlur={() => setNameTouched(true)}
-            />
-            {nameValid && (
-              <span className="review-input-status valid" aria-hidden="true">
-                <Icon name="check" size={15} />
-              </span>
-            )}
-            {showNameError && (
-              <span className="review-input-status invalid" aria-hidden="true">
-                <Icon name="close" size={14} />
-              </span>
-            )}
-          </span>
-          {showNameError ? (
-            <span id={`${id}-name-feedback`} className="review-field-error" role="alert">
-              {nameError}
-            </span>
-          ) : (
-            <span id={`${id}-name-feedback`} className="help">
-              Start with a letter or number; up to 128 letters, numbers, dots, underscores, or
-              hyphens. Used as the default sandbox name.
-            </span>
-          )}
-        </label>
+        <TextField
+          id={`${id}-name`}
+          containerClassName="review-name-field"
+          label={
+            <>
+              Template name <span className="sr-only">(required)</span>
+            </>
+          }
+          value={name}
+          required
+          maxLength={128}
+          placeholder="Template name"
+          autoComplete="off"
+          spellCheck={false}
+          validate={validateWith(validateTemplateName)}
+          showValidation={name.length > 0 || nameTouched || submitAttempted}
+          feedbackClassName="review-field-error"
+          onChange={(event) => onName(event.target.value)}
+          onBlur={() => setNameTouched(true)}
+          help={
+            showNameError
+              ? undefined
+              : "Start with a letter or number; up to 128 letters, numbers, dots, underscores, or hyphens. Used as the default sandbox name."
+          }
+        />
 
         <section className="review-workspaces" aria-labelledby={`${id}-workspaces-title`}>
           <div className="review-section-head">
@@ -282,45 +270,36 @@ export function ReviewStep({
                       <Icon name="trash" size={15} />
                     </button>
                   </div>
-                  <label className="sr-only" htmlFor={`${id}-workspace`}>
-                    Main workspace folder
-                  </label>
-                  <div className="path-row workspace-path-row">
-                    <input
-                      id={`${id}-workspace`}
-                      value={workspace}
-                      required
-                      placeholder="Absolute folder path"
-                      aria-invalid={showMainPathError ? "true" : undefined}
-                      aria-describedby={`${id}-workspace-feedback`}
-                      onChange={(event) => onWorkspace(event.target.value)}
-                      onBlur={() => setMainTouched(true)}
-                    />
-                    <button type="button" className="btn" onClick={() => onBrowse("workspace")}>
-                      Browse…
-                    </button>
-                  </div>
-                  {showMainPathError ? (
-                    <p id={`${id}-workspace-feedback`} className="review-field-error" role="alert">
-                      {mainPathError}
-                    </p>
-                  ) : (
-                    <p className="help" id={`${id}-workspace-feedback`}>
-                      {workspaceClone
-                        ? "Clone mode is on: sandbox edits stay isolated from this folder."
-                        : "Edits in the sandbox also change files in this folder."}
-                    </p>
-                  )}
+                  <PathField
+                    id={`${id}-workspace`}
+                    label="Main workspace folder"
+                    hideLabel
+                    pathRowClassName="workspace-path-row"
+                    value={workspace}
+                    required
+                    placeholder="Absolute folder path"
+                    validate={validateWith(validateWorkspaceHostPath)}
+                    showValidation={workspace.trim().length > 0 || mainTouched || submitAttempted}
+                    feedbackClassName="review-field-error"
+                    onChange={(event) => onWorkspace(event.target.value)}
+                    onBlur={() => setMainTouched(true)}
+                    onBrowse={() => onBrowse("workspace")}
+                    help={
+                      showMainPathError
+                        ? undefined
+                        : workspaceClone
+                          ? "Clone mode is on: sandbox edits stay isolated from this folder."
+                          : "Edits in the sandbox also change files in this folder."
+                    }
+                  />
                   <div className="workspace-clone-row">
-                    <label className="check workspace-check" htmlFor={`${id}-workspace-clone`}>
-                      <input
-                        id={`${id}-workspace-clone`}
-                        type="checkbox"
-                        checked={workspaceClone}
-                        onChange={(event) => onWorkspaceClone(event.target.checked)}
-                      />
-                      <span>Clone mode</span>
-                    </label>
+                    <CheckboxField
+                      id={`${id}-workspace-clone`}
+                      className="workspace-check"
+                      checked={workspaceClone}
+                      onChange={(event) => onWorkspaceClone(event.target.checked)}
+                      label={<span>Clone mode</span>}
+                    />
                     <InfoTip label={CLONE_MODE_TIP} />
                   </div>
                 </div>
@@ -351,95 +330,63 @@ export function ReviewStep({
                         <Icon name="trash" size={15} />
                       </button>
                     </div>
-                    <label
-                      className="field workspace-sub-field"
-                      htmlFor={`${id}-extra-path-${mount.id}`}
-                    >
-                      <span>
-                        Host folder <span className="sr-only">(required)</span>
-                      </span>
-                    </label>
-                    <div className="path-row workspace-path-row">
-                      <input
-                        id={`${id}-extra-path-${mount.id}`}
-                        value={mount.path}
-                        required
-                        placeholder="Absolute folder path"
-                        aria-invalid={showPathError ? "true" : undefined}
-                        aria-describedby={
-                          showPathError ? `${id}-extra-path-err-${mount.id}` : undefined
+                    <PathField
+                      id={`${id}-extra-path-${mount.id}`}
+                      containerClassName="workspace-sub-field"
+                      label={
+                        <>
+                          Host folder <span className="sr-only">(required)</span>
+                        </>
+                      }
+                      pathRowClassName="workspace-path-row"
+                      value={mount.path}
+                      required
+                      placeholder="Absolute folder path"
+                      validate={validateWith(validateWorkspaceHostPath)}
+                      showValidation={
+                        mount.path.trim().length > 0 || extraTouched[mount.id] || submitAttempted
+                      }
+                      feedbackClassName="review-field-error"
+                      onChange={(event) =>
+                        onUpdateAdditionalWorkspace(mount.id, { path: event.target.value })
+                      }
+                      onBlur={() =>
+                        setExtraTouched((previous) => ({ ...previous, [mount.id]: true }))
+                      }
+                      onBrowse={() => onBrowse({ additional: mount.id })}
+                    />
+                    <div className="workspace-extra-options">
+                      <TextField
+                        id={`${id}-extra-target-${mount.id}`}
+                        containerClassName="workspace-sub-field"
+                        label={
+                          <>
+                            Mount path in sandbox{" "}
+                            <span className="help workspace-opt">(optional)</span>
+                          </>
                         }
+                        value={mount.target}
+                        placeholder="Same as host path (e.g. /workspace/libs)"
+                        validate={validateWith(validateAdditionalWorkspaceTarget, {
+                          optional: true,
+                        })}
+                        showValidation={mount.target.trim().length > 0 || submitAttempted}
+                        feedbackClassName="review-field-error"
                         onChange={(event) =>
-                          onUpdateAdditionalWorkspace(mount.id, { path: event.target.value })
-                        }
-                        onBlur={() =>
-                          setExtraTouched((previous) => ({ ...previous, [mount.id]: true }))
+                          onUpdateAdditionalWorkspace(mount.id, { target: event.target.value })
                         }
                       />
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => onBrowse({ additional: mount.id })}
-                      >
-                        Browse…
-                      </button>
-                    </div>
-                    {showPathError && (
-                      <p
-                        id={`${id}-extra-path-err-${mount.id}`}
-                        className="review-field-error"
-                        role="alert"
-                      >
-                        {pathError}
-                      </p>
-                    )}
-                    <div className="workspace-extra-options">
-                      <label
-                        className="field workspace-sub-field"
-                        htmlFor={`${id}-extra-target-${mount.id}`}
-                      >
-                        <span>
-                          Mount path in sandbox{" "}
-                          <span className="help workspace-opt">(optional)</span>
-                        </span>
-                        <input
-                          id={`${id}-extra-target-${mount.id}`}
-                          value={mount.target}
-                          placeholder="Same as host path (e.g. /workspace/libs)"
-                          aria-invalid={showTargetError ? "true" : undefined}
-                          aria-describedby={
-                            showTargetError ? `${id}-extra-target-err-${mount.id}` : undefined
-                          }
-                          onChange={(event) =>
-                            onUpdateAdditionalWorkspace(mount.id, { target: event.target.value })
-                          }
-                        />
-                        {showTargetError && (
-                          <span
-                            id={`${id}-extra-target-err-${mount.id}`}
-                            className="review-field-error"
-                            role="alert"
-                          >
-                            {targetError}
-                          </span>
-                        )}
-                      </label>
-                      <label
-                        className="check workspace-check workspace-ro-check"
-                        htmlFor={`${id}-extra-ro-${mount.id}`}
-                      >
-                        <input
-                          id={`${id}-extra-ro-${mount.id}`}
-                          type="checkbox"
-                          checked={mount.readOnly}
-                          onChange={(event) =>
-                            onUpdateAdditionalWorkspace(mount.id, {
-                              readOnly: event.target.checked,
-                            })
-                          }
-                        />
-                        <span>Read-only</span>
-                      </label>
+                      <CheckboxField
+                        id={`${id}-extra-ro-${mount.id}`}
+                        className="workspace-check workspace-ro-check"
+                        checked={mount.readOnly}
+                        onChange={(event) =>
+                          onUpdateAdditionalWorkspace(mount.id, {
+                            readOnly: event.target.checked,
+                          })
+                        }
+                        label={<span>Read-only</span>}
+                      />
                     </div>
                   </div>
                 );
@@ -527,36 +474,27 @@ export function ReviewStep({
               {!editing && (
                 <section className="review-advanced-section" aria-labelledby={`${id}-save-title`}>
                   <h3 id={`${id}-save-title`}>Save location</h3>
-                  <label className="sr-only" htmlFor={`${id}-path`}>
-                    Template file path (optional)
-                  </label>
-                  <div className="path-row">
-                    <input
-                      id={`${id}-path`}
-                      value={savePath}
-                      disabled={busy}
-                      placeholder="Sandy’s default location"
-                      aria-describedby={`${id}-path-help`}
-                      onChange={(event) => onSavePath(event.target.value)}
-                      onKeyDown={(event) => {
-                        // The drawer lives inside the review form; Enter here
-                        // must not trigger Save template behind the backdrop.
-                        if (event.key === "Enter") event.preventDefault();
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={busy}
-                      onClick={() => onBrowse("path")}
-                    >
-                      Choose file…
-                    </button>
-                  </div>
-                  <p className="help" id={`${id}-path-help`}>
-                    Leave blank to let Sandy store it in its template library, outside any
-                    workspace.
-                  </p>
+                  <PathField
+                    id={`${id}-path`}
+                    label="Template file path (optional)"
+                    hideLabel
+                    value={savePath}
+                    disabled={busy}
+                    placeholder="Sandy’s default location"
+                    validate={validateWith((value) => absolutePathCheck(value, "template file"), {
+                      optional: true,
+                    })}
+                    onChange={(event) => onSavePath(event.target.value)}
+                    onKeyDown={(event) => {
+                      // The drawer lives inside the review form; Enter here
+                      // must not trigger Save template behind the backdrop.
+                      if (event.key === "Enter") event.preventDefault();
+                    }}
+                    onBrowse={() => onBrowse("path")}
+                    browseLabel="Choose file…"
+                    browseDisabled={busy}
+                    help="Leave blank to let Sandy store it in its template library, outside any workspace."
+                  />
                   {savePath && (
                     <button
                       type="button"

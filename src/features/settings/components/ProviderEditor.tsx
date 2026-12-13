@@ -3,11 +3,24 @@ import type { Provider } from "../../../domain/catalog";
 import { pickKitFolder, providerVersions } from "../../../domain/catalog";
 import { Combobox } from "../../../common/components/Combobox";
 import Icon from "../../../common/components/Icon";
+import { PathField } from "../../../common/components/PathField";
+import { SwitchField } from "../../../common/components/SwitchField";
+import { TextField } from "../../../common/components/TextField";
+import { absolutePathCheck, validateWith } from "../../../common/lib/validation";
 import {
   defaultProviderLabel,
   normalizeRepository,
   repositoryIsValid,
 } from "../providerRepository";
+
+function repositoryProblem(value: string): string | null {
+  if (!value.trim()) return "Enter a repository or GitHub URL.";
+  return repositoryIsValid(value) ? null : "Use owner/repository or a github.com URL.";
+}
+
+function folderProblem(value: string): string | null {
+  return absolutePathCheck(value, "kit folder");
+}
 
 type VersionState = {
   values: string[];
@@ -193,8 +206,8 @@ export function ProviderEditor({
           </span>
           <div className="provider-card-title-group">
             {renaming ? (
-              <input
-                ref={renameInputRef}
+              <TextField
+                inputRef={renameInputRef}
                 className="fieldcontrol provider-rename-input"
                 aria-label="Display name"
                 disabled={disabled}
@@ -240,21 +253,15 @@ export function ProviderEditor({
           </div>
         </div>
         <div className="provider-card-controls">
-          <label className="provider-toggle" htmlFor={`${id}-enabled`}>
-            <span>{provider.enabled ? "Enabled" : "Off"}</span>
-            <button
-              id={`${id}-enabled`}
-              type="button"
-              role="switch"
-              className="switch"
-              disabled={disabled}
-              aria-checked={provider.enabled}
-              aria-label={`Enable ${displayTitle} for discovery`}
-              onClick={() => onUpdate({ ...provider, enabled: !provider.enabled })}
-            >
-              <span />
-            </button>
-          </label>
+          <SwitchField
+            id={`${id}-enabled`}
+            className="provider-toggle"
+            label={provider.enabled ? "Enabled" : "Off"}
+            checked={provider.enabled}
+            disabled={disabled}
+            aria-label={`Enable ${displayTitle} for discovery`}
+            onChange={(enabled) => onUpdate({ ...provider, enabled })}
+          />
           <button
             type="button"
             className="iconbtn provider-remove-btn"
@@ -296,42 +303,31 @@ export function ProviderEditor({
 
       {isLocal ? (
         <>
-          <div className="provider-field">
-            <label className="provider-field-label" htmlFor={`${id}-folder`}>
-              Kit folder
-            </label>
-            <div className="provider-input-group">
-              <input
-                id={`${id}-folder`}
-                className="fieldcontrol"
-                required
-                disabled={disabled}
-                value={provider.repository}
-                placeholder="Absolute path to a kit or folder of kits"
-                aria-describedby={`${id}-folder-help`}
-                onChange={(event) => updateLocation(event.target.value)}
-              />
-              <button
-                type="button"
-                className="btn provider-browse-btn"
-                disabled={disabled || pickingFolder}
-                onClick={() => void browseFolder()}
-              >
-                {pickingFolder ? (
-                  <>
-                    <span className="spinner" /> Choosing…
-                  </>
-                ) : (
-                  <>
-                    <Icon name="folder" size={15} /> Browse…
-                  </>
-                )}
-              </button>
-            </div>
-            <span className="help provider-field-help" id={`${id}-folder-help`}>
-              Select a single kit/mixin folder or a parent folder containing multiple kits.
-            </span>
-          </div>
+          <PathField
+            containerClassName="provider-field"
+            id={`${id}-folder`}
+            label="Kit folder"
+            help="Select a single kit/mixin folder or a parent folder containing multiple kits."
+            required
+            disabled={disabled}
+            value={provider.repository}
+            placeholder="Absolute path to a kit or folder of kits"
+            validate={validateWith(folderProblem)}
+            onChange={(event) => updateLocation(event.target.value)}
+            browseDisabled={disabled || pickingFolder}
+            browseContent={
+              pickingFolder ? (
+                <>
+                  <span className="spinner" /> Choosing…
+                </>
+              ) : (
+                <>
+                  <Icon name="folder" size={15} /> Browse…
+                </>
+              )
+            }
+            onBrowse={() => void browseFolder()}
+          />
           {folderError && (
             <div className="inline-error" role="alert">
               <strong>Couldn&rsquo;t choose a folder.</strong> {folderError}
@@ -341,20 +337,17 @@ export function ProviderEditor({
       ) : (
         <>
           <div className="provider-fields">
-            <div className="provider-field">
-              <label className="provider-field-label" htmlFor={`${id}-repository`}>
-                Repository
-              </label>
-              <input
-                id={`${id}-repository`}
-                className="fieldcontrol"
-                required
-                disabled={disabled}
-                value={provider.repository}
-                placeholder="owner/repository or GitHub URL"
-                onChange={(event) => updateLocation(event.target.value)}
-              />
-            </div>
+            <TextField
+              containerClassName="provider-field"
+              id={`${id}-repository`}
+              label="Repository"
+              required
+              disabled={disabled}
+              value={provider.repository}
+              placeholder="owner/repository or GitHub URL"
+              validate={validateWith(repositoryProblem)}
+              onChange={(event) => updateLocation(event.target.value)}
+            />
             <div className="provider-field">
               <label className="provider-field-label" htmlFor={`${id}-version`}>
                 Version

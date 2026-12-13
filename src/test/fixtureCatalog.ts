@@ -63,7 +63,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": ".NET SDK version \u2014 an official sdk image tag (`10.0` = current LTS channel, `latest`, or a full SDK version)",
         "required": false,
         "default": "10.0",
-        "choices": []
+        "choices": [],
+        "pattern": "^(latest|[0-9]+\\.[0-9]+(\\.[0-9]+)*)$"
       }
     ]
   },
@@ -81,7 +82,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": ".NET SDK version to install (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9]+\\.[0-9]+\\.[0-9]+$"
       }
     ]
   },
@@ -169,7 +171,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "GitHub CLI version to install (empty = latest apt package)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9]+(\\.[0-9]+)*$"
       }
     ]
   },
@@ -187,7 +190,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Go version \u2014 an official golang image tag (`1` = newest stable 1.x, or `1.25`, `1.25.4`)",
         "required": false,
         "default": "1",
-        "choices": []
+        "choices": [],
+        "pattern": "^[0-9]+(\\.[0-9]+){0,2}$"
       }
     ]
   },
@@ -205,7 +209,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Go version to install (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^go[0-9]+(\\.[0-9]+)*$"
       }
     ]
   },
@@ -223,7 +228,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Herdr release to install (`latest`, or a version with or without the leading `v`)",
         "required": false,
         "default": "latest",
-        "choices": []
+        "choices": [],
+        "pattern": "^(latest|v?[0-9]+(\\.[0-9]+)*)$"
       }
     ]
   },
@@ -241,7 +247,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Herdr version to install (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^v?[0-9]+(\\.[0-9]+)*$"
       }
     ]
   },
@@ -279,14 +286,16 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Nikcio.OpenApiCodeGen version to install",
         "required": false,
         "default": "latest",
-        "choices": []
+        "choices": [],
+        "pattern": "^(latest|[0-9]+(\\.[0-9]+)*)$"
       },
       {
         "name": "dotnetVersion",
         "description": ".NET SDK version \u2014 an official sdk image tag (`10.0` = current LTS channel, `latest`, or a full SDK version)",
         "required": false,
         "default": "10.0",
-        "choices": []
+        "choices": [],
+        "pattern": "^(latest|[0-9]+\\.[0-9]+(\\.[0-9]+)*)$"
       }
     ]
   },
@@ -304,14 +313,16 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Nikcio.OpenApiCodeGen version to install (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9]+(\\.[0-9]+)*$"
       },
       {
         "name": "dotnetVersion",
         "description": ".NET SDK version to install when missing (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9]+\\.[0-9]+\\.[0-9]+$"
       }
     ]
   },
@@ -329,14 +340,16 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Node.js version \u2014 an official image tag (`lts`, `current`, a major, or a full version)",
         "required": false,
         "default": "lts",
-        "choices": []
+        "choices": [],
+        "pattern": "^(lts|current|[0-9]+(\\.[0-9]+){0,2})$"
       },
       {
         "name": "pnpmVersion",
         "description": "PNPM version to install",
         "required": false,
         "default": "latest",
-        "choices": []
+        "choices": [],
+        "pattern": "^(latest|[0-9]+(\\.[0-9]+)*)$"
       }
     ]
   },
@@ -354,21 +367,24 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Node.js version to install (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^(node/)?v?[0-9]+(\\.[0-9]+)*$"
       },
       {
         "name": "nvmVersion",
         "description": "NVM version to clone (empty = latest release)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^v[0-9]+\\.[0-9]+\\.[0-9]+$"
       },
       {
         "name": "pnpmVersion",
         "description": "PNPM version to install (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9]+(\\.[0-9]+)*$"
       }
     ]
   },
@@ -446,7 +462,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "OpenCode version to install (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^v?[0-9]+(\\.[0-9]+)*$"
       }
     ]
   },
@@ -464,7 +481,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "OpenCode version to install (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^v?[0-9]+(\\.[0-9]+)*$"
       }
     ]
   },
@@ -522,14 +540,16 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Node.js version \u2014 an official Node image tag (`lts`, `current`, a major, or a full version)",
         "required": false,
         "default": "lts",
-        "choices": []
+        "choices": [],
+        "pattern": "^(lts|current|[0-9]+(\\.[0-9]+){0,2})$"
       },
       {
         "name": "playwrightVersion",
         "description": "Playwright version to install",
         "required": false,
         "default": "latest",
-        "choices": []
+        "choices": [],
+        "pattern": "^(latest|[0-9]+(\\.[0-9]+)*)$"
       }
     ]
   },
@@ -547,21 +567,24 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Node.js version installed via nvm when the base image lacks node (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^(node/)?v?[0-9]+(\\.[0-9]+)*$"
       },
       {
         "name": "nvmVersion",
         "description": "NVM version to clone (empty = latest release)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^v[0-9]+\\.[0-9]+\\.[0-9]+$"
       },
       {
         "name": "playwrightVersion",
         "description": "Playwright version to install (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9]+(\\.[0-9]+)*$"
       }
     ]
   },
@@ -589,14 +612,16 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "CPython version for uv to install (empty = latest stable)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9]+(\\.[0-9]+){0,2}$"
       },
       {
         "name": "uvVersion",
         "description": "uv version to install (empty = latest)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9]+(\\.[0-9]+)*$"
       }
     ]
   },
@@ -661,7 +686,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Rust toolchain for rustup to install",
         "required": false,
         "default": "stable",
-        "choices": []
+        "choices": [],
+        "pattern": "^(stable|beta|nightly|[0-9]+\\.[0-9]+\\.[0-9]+)$"
       }
     ]
   },
@@ -690,7 +716,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Rust toolchain for rustup to install (empty = stable)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^(stable|beta|nightly|[0-9]+\\.[0-9]+\\.[0-9]+)$"
       }
     ]
   },
@@ -708,7 +735,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Docker Sandboxes CLI (docker-sbx) apt package version to install (empty = latest apt candidate)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9][0-9A-Za-z.+~:-]*$"
       }
     ]
   },
@@ -726,7 +754,8 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Docker Sandboxes CLI (docker-sbx) apt package version to install (empty = latest apt candidate)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9][0-9A-Za-z.+~:-]*$"
       }
     ]
   },
@@ -764,14 +793,16 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Oh My Zsh git ref to clone (empty = master HEAD)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[A-Za-z0-9._/-]+$"
       },
       {
         "name": "zshVersion",
         "description": "zsh apt package version to install (empty = latest apt candidate)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9][0-9A-Za-z.+~:-]*$"
       }
     ]
   },
@@ -789,14 +820,16 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
         "description": "Oh My Zsh git ref to clone (empty = master HEAD)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[A-Za-z0-9._/-]+$"
       },
       {
         "name": "zshVersion",
         "description": "zsh apt package version to install (empty = latest apt candidate)",
         "required": false,
         "default": "",
-        "choices": []
+        "choices": [],
+        "pattern": "^$|^[0-9][0-9A-Za-z.+~:-]*$"
       }
     ]
   }

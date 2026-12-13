@@ -68,6 +68,8 @@ export interface LaunchTemplateRequestDto {
   workspace?: string;
 }
 
+export const checkKitPatterns = (checks: [pattern: string, value: string][]) =>
+  invoke<boolean[]>("check_kit_patterns", { checks });
 export const saveTemplate = (request: SaveTemplateRequestDto) =>
   invoke<SavedTemplateDto>("save_template", { request });
 export const pickLocalTemplateFile = () => invoke<string | null>("pick_local_template_file");

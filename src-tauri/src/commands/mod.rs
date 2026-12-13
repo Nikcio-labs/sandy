@@ -58,6 +58,7 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         create::pick_workspace,
         create::pick_template_path,
         create::pick_kit_folder,
+        templates::check_kit_patterns,
         templates::save_template,
         templates::pick_local_template_file,
         templates::add_local_template,

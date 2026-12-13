@@ -50,8 +50,9 @@ export function screen(preset: Preset, actions: Action[], ready: RegExp): StoryO
           await userEvent.type(field, action.value);
         } else if (typeof action === "object" && "select" in action) {
           const combobox = await canvas.findByRole("combobox", { name: action.select.name });
-          await within(combobox).findByRole("option", { name: action.select.value });
-          await userEvent.selectOptions(combobox, action.select.value);
+          await userEvent.click(combobox);
+          const option = await canvas.findByRole("option", { name: action.select.value });
+          await userEvent.click(option);
         } else if (typeof action === "object" && "reveal" in action) {
           await userEvent.click(await canvas.findByText(action.reveal));
         } else if (typeof action === "object" && "scrollTo" in action) {

@@ -236,7 +236,7 @@ fn discovery_reads_a_kit_comment_block_from_dockerfile() {
 #[test]
 fn descriptor_mapping_applies_defaults_to_malformed_optional_data() {
     let descriptor = Descriptor::parse(
-        "schemaVersion: '3'\nkind: mixin\ndescription: 7\ndisplayName: Friendly\nrequires: []\nargs:\n  channel:\n    description: 7\n    required: 1\n    default: [stable]\n    enum: not-a-list\n  valid:\n    description: Release channel\n    required: true\n    default: stable\n    enum: [stable, beta, 3]\n",
+        "schemaVersion: '3'\nkind: mixin\ndescription: 7\ndisplayName: Friendly\nrequires: []\nargs:\n  channel:\n    description: 7\n    required: 1\n    default: [stable]\n    enum: not-a-list\n  valid:\n    description: Release channel\n    required: true\n    default: stable\n    enum: [stable, beta, 3]\n  version:\n    pattern: '^$|^v[0-9]+$'\n",
     )
     .unwrap();
     let kit = option_from_descriptor(
@@ -254,19 +254,21 @@ fn descriptor_mapping_applies_defaults_to_malformed_optional_data() {
     assert_eq!(kit.display_name.as_deref(), Some("Friendly"));
     assert_eq!(kit.description, "");
     assert_eq!(kit.required_agent, None);
-    assert_eq!(kit.arguments.len(), 2);
+    assert_eq!(kit.arguments.len(), 3);
     let malformed = &kit.arguments[0];
     assert_eq!(malformed.name, "channel");
     assert_eq!(malformed.description, "");
     assert!(!malformed.required);
     assert_eq!(malformed.default, None);
     assert!(malformed.choices.is_empty());
+    assert_eq!(malformed.pattern, None);
     let valid = &kit.arguments[1];
     assert_eq!(valid.name, "valid");
     assert_eq!(valid.description, "Release channel");
     assert!(valid.required);
     assert_eq!(valid.default.as_deref(), Some("stable"));
     assert_eq!(valid.choices, ["stable", "beta"]);
+    assert_eq!(kit.arguments[2].pattern.as_deref(), Some("^$|^v[0-9]+$"));
 }
 
 #[test]
@@ -488,11 +490,18 @@ fn optional_kit_metadata_defaults_for_legacy_records() {
         "kind": "mixin",
         "provider_id": "provider",
         "required_agent": null,
-        "arguments": [],
+        "arguments": [{
+            "name": "version",
+            "description": "",
+            "required": false,
+            "default": null,
+            "choices": [],
+        }],
     }))
     .unwrap();
     assert_eq!(kit.reference, None);
     assert_eq!(kit.display_name, None);
+    assert_eq!(kit.arguments[0].pattern, None);
     let encoded = serde_json::to_value(&kit).unwrap();
     assert_eq!(encoded["reference"], serde_json::Value::Null);
 
@@ -501,6 +510,7 @@ fn optional_kit_metadata_defaults_for_legacy_records() {
     let mut resolved = kit;
     resolved.reference = Some("v1.2.3".into());
     resolved.display_name = Some("Node.js / PNPM".into());
+    resolved.arguments[0].pattern = Some("v[0-9]+".into());
     let encoded = serde_json::to_value(&resolved).unwrap();
     assert_eq!(encoded["reference"], "v1.2.3");
     assert_eq!(encoded["display_name"], "Node.js / PNPM");
@@ -558,17 +568,16 @@ fn discovery_cache_serves_same_configuration_and_misses_on_change() {
     changed.reference = "v9.9.9".into();
     assert!(super::cache::read_catalog(&root, std::slice::from_ref(&changed)).is_none());
 
-    // A stale entry written by an older build (different cache version) is
-    // a miss, so it can never mask the current discovery behavior.
-    std::fs::write(
-        root.join("cache").join("catalog.json"),
-        r#"{"fingerprint":"1:nonsense","fetched_at":"","value":{"kits":[],"warnings":[]}}"#,
-    )
-    .unwrap();
+    // A v4 entry matches this provider configuration but predates kit argument
+    // patterns, so decoding it would hide every provider pattern.
+    let path = root.join("cache").join("catalog.json");
+    let mut entry: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    entry["fingerprint"] = format!("4:{}", serde_json::to_string(&providers).unwrap()).into();
+    std::fs::write(&path, serde_json::to_vec(&entry).unwrap()).unwrap();
     assert!(super::cache::read_catalog(&root, &providers).is_none());
 
-    // Corrupt cache content is a miss, not an error.
-    std::fs::write(root.join("cache").join("catalog.json"), "not json").unwrap();
+    std::fs::write(path, "not json").unwrap();
     assert!(super::cache::read_catalog(&root, &providers).is_none());
     std::fs::remove_dir_all(root).unwrap();
 }

@@ -4,6 +4,11 @@ import { listSettings, setSetting, unsetSetting } from "../../../domain/settings
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
+import { SelectField } from "../../../common/components/SelectField";
+import { SwitchField } from "../../../common/components/SwitchField";
+import { TextAreaField } from "../../../common/components/TextAreaField";
+import { TextField } from "../../../common/components/TextField";
+import { validateWith } from "../../../common/lib/validation";
 import "./SandboxSettings.css";
 
 /**
@@ -155,13 +160,41 @@ function parseJson(raw: string): unknown {
   return parsed;
 }
 
+// Reject partial parses and rounding before serializing the value for the CLI.
 function parseNumber(raw: string, kind: "int" | "float"): number {
-  const value = kind === "int" ? Number.parseInt(raw, 10) : Number.parseFloat(raw);
-  if (Number.isNaN(value)) throw new Error(`Enter a number for this ${kind} setting.`);
-  if (kind === "int" && !Number.isInteger(value)) {
-    throw new Error("Enter a whole number for this int setting.");
+  const trimmed = raw.trim();
+  if (!trimmed) throw new Error(`Enter a number for this ${kind} setting.`);
+  if (kind === "int") {
+    if (!/^-?\d+$/.test(trimmed)) {
+      throw new Error("Enter a whole number for this int setting.");
+    }
+    const value = Number(trimmed);
+    if (!Number.isSafeInteger(value)) {
+      throw new Error("Enter a whole number this setting can store without rounding.");
+    }
+    return value;
   }
+  const value = Number(trimmed);
+  if (!Number.isFinite(value)) throw new Error("Enter a finite number for this float setting.");
   return value;
+}
+
+function numberProblem(raw: string, kind: "int" | "float"): string | null {
+  try {
+    parseNumber(raw, kind);
+    return null;
+  } catch (failure) {
+    return failure instanceof Error ? failure.message : `Enter a number for this ${kind} setting.`;
+  }
+}
+
+function jsonProblem(raw: string): string | null {
+  try {
+    parseJson(raw);
+    return null;
+  } catch (failure) {
+    return failure instanceof Error ? failure.message : "Enter a JSON object or array.";
+  }
 }
 
 function SettingRow({
@@ -180,8 +213,9 @@ function SettingRow({
 }) {
   const overridden = setting.source === "override";
   const dirty = setting.type !== "bool" && draft !== currentText(setting);
+  const wide = setting.type === "json";
   return (
-    <article className="setting">
+    <article className={wide ? "setting setting-wide" : "setting"}>
       <div className="settinginfo">
         <strong>{setting.key}</strong>
         <p>{setting.description}</p>
@@ -199,20 +233,15 @@ function SettingRow({
           <p className="help setting-error">{setting.error}</p>
         ) : setting.type === "bool" ? (
           <div className="actions settingbool">
-            <button
-              type="button"
-              className="switch"
-              role="switch"
-              aria-checked={currentValue(setting) === true}
+            <SwitchField
+              checked={currentValue(setting) === true}
               aria-label={setting.key}
               disabled={busy}
-              onClick={() => onApply(false)}
-            >
-              <span />
-            </button>
+              onChange={() => onApply(false)}
+            />
           </div>
         ) : setting.options ? (
-          <select
+          <SelectField
             aria-label={setting.key}
             disabled={busy}
             value={draft}
@@ -223,24 +252,33 @@ function SettingRow({
                 {option || "Not decided"}
               </option>
             ))}
-          </select>
+          </SelectField>
         ) : setting.type === "json" ? (
-          <textarea
-            className="fieldcontrol settingvalue"
+          <TextAreaField
+            className="settingvalue"
             aria-label={setting.key}
             rows={3}
+            maxRows={14}
+            autoGrow
+            mono
             disabled={busy}
             value={draft}
+            validate={validateWith(jsonProblem)}
             onChange={(event) => onDraft(event.target.value)}
           />
         ) : (
-          <input
+          <TextField
             className="fieldcontrol settingvalue"
             aria-label={setting.key}
             type={setting.type === "int" || setting.type === "float" ? "number" : "text"}
             step={setting.type === "int" ? 1 : "any"}
             disabled={busy}
             value={draft}
+            validate={
+              setting.type === "int" || setting.type === "float"
+                ? validateWith((value) => numberProblem(value, setting.type as "int" | "float"))
+                : undefined
+            }
             onChange={(event) => onDraft(event.target.value)}
           />
         )}

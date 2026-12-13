@@ -4,13 +4,20 @@ import type { McpInput, McpServer, McpServerKind } from "../../../domain/mcp";
 import { addMcpServer } from "../../../domain/mcp";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { OptionCard } from "../../../common/components/OptionCard";
 import { SecretField } from "../../../common/components/SecretInput";
+import { TextAreaField } from "../../../common/components/TextAreaField";
+import { TextField } from "../../../common/components/TextField";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import {
   ACTION_TIMEOUT_MS,
   actionErrorMessage,
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
+import {
+  absolutePathCheck,
+  validateWith,
+} from "../../../common/lib/validation";
 import { kindLabel } from "../labels";
 import { logo, suggestedName, type Setup } from "../catalog";
 import {
@@ -60,6 +67,23 @@ const KINDS: { kind: McpServerKind; label: string; description: string }[] = [
 
 const NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const ORGANIZATION_PATTERN = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,48}[a-zA-Z0-9])?$/;
+
+function serverNameError(value: string, servers: McpServer[]): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return "Enter a name.";
+  if (trimmed.length > 125) return "Use at most 125 characters.";
+  if (trimmed.toLowerCase() === "none") {
+    return "“none” is reserved. Choose another name.";
+  }
+  if (!NAME_PATTERN.test(trimmed)) {
+    return "Start with a letter or number. Use letters, numbers, dots, underscores, or hyphens.";
+  }
+  if (servers.some((server) => server.name === trimmed)) {
+    return "That name is already saved. Choose a different name.";
+  }
+  return null;
+}
 
 const INITIAL_LOCAL_MODE: LocalModeState = {
   auth: "",
@@ -242,17 +266,8 @@ export function AddMcpServerDialog({
 
   const validate = (): string | null => {
     const trimmedName = name.trim();
-    if (!trimmedName) return "Enter a name.";
-    if (trimmedName.length > 125) return "Use at most 125 characters.";
-    if (trimmedName.toLowerCase() === "none") {
-      return "“none” is reserved. Choose another name.";
-    }
-    if (!NAME_PATTERN.test(trimmedName)) {
-      return "Start with a letter or number. Use letters, numbers, dots, underscores, or hyphens.";
-    }
-    if (servers.some((server) => server.name === trimmedName)) {
-      return "That name is already saved. Choose a different name.";
-    }
+    const nameProblem = serverNameError(trimmedName, servers);
+    if (nameProblem) return nameProblem;
     if (kind === "remote" || kind === "manifest") {
       const problem = urlError(url.trim(), kind === "remote" ? "server" : "package");
       if (problem) return problem;
@@ -260,10 +275,7 @@ export function AddMcpServerDialog({
     }
     if (kind === "command") {
       if (!command.trim()) return "Enter the program to run.";
-      if (
-        local?.organization &&
-        !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,48}[a-zA-Z0-9])?$/.test(organization.trim())
-      ) {
+      if (local?.organization && !ORGANIZATION_PATTERN.test(organization.trim())) {
         return "Enter only your Azure DevOps organization name, such as contoso.";
       }
       if (
@@ -400,24 +412,23 @@ export function AddMcpServerDialog({
   };
 
   const nameField = (
-    <label className="field" htmlFor={`${id}-name`}>
-      Name
-      <input
-        id={`${id}-name`}
-        required
-        autoFocus
-        maxLength={125}
-        value={name}
-        placeholder="my-server"
-        aria-describedby={`${id}-name-hint`}
-        onChange={(event) => setName(event.target.value)}
-      />
-      <span className="help" id={`${id}-name-hint`}>
-        {onBack
+    <TextField
+      id={`${id}-name`}
+      label="Name"
+      required
+      autoFocus
+      maxLength={125}
+      value={name}
+      placeholder="my-server"
+      validate={validateWith((value) => serverNameError(value, servers))}
+      showValidation={error?.kind === "validation"}
+      onChange={(event) => setName(event.target.value)}
+      help={
+        onBack
           ? "Saved on this computer. Only the name goes in the template."
-          : "Use this name in sandboxes and templates on this computer."}
-      </span>
-    </label>
+          : "Use this name in sandboxes and templates on this computer."
+      }
+    />
   );
 
   const variableCount = env.length;
@@ -486,27 +497,19 @@ export function AddMcpServerDialog({
                 <legend className="legend mcp-kinds-legend">What did the provider give you?</legend>
                 <div className="options three">
                   {KINDS.map((option) => (
-                    <label
+                    <OptionCard
                       key={option.kind}
-                      className={`option ${kind === option.kind ? "selected" : ""}`}
-                    >
-                      <input
-                        type="radio"
-                        name={`${id}-kind`}
-                        value={option.kind}
-                        checked={kind === option.kind}
-                        onChange={() => {
-                          setKind(option.kind);
-                          setError(null);
-                        }}
-                      />
-                      <span className="option-body">
-                        <span className="option-title">
-                          <strong>{option.label}</strong>
-                        </span>
-                        <span className="help intro">{option.description}</span>
-                      </span>
-                    </label>
+                      type="radio"
+                      name={`${id}-kind`}
+                      value={option.kind}
+                      checked={kind === option.kind}
+                      onChange={() => {
+                        setKind(option.kind);
+                        setError(null);
+                      }}
+                      title={<strong>{option.label}</strong>}
+                      description={option.description}
+                    />
                   ))}
                 </div>
               </fieldset>
@@ -522,21 +525,17 @@ export function AddMcpServerDialog({
               <>
                 <div className="mcp-primary-row">
                   {nameField}
-                  <label className="field" htmlFor={`${id}-remote-url`}>
-                    Server URL
-                    <input
-                      id={`${id}-remote-url`}
-                      type="url"
-                      value={url}
-                      placeholder="https://mcp.example.com/mcp"
-                      onChange={(event) => setRemoteUrl(event.target.value)}
-                      aria-describedby={`${id}-endpoint-help`}
-                    />
-                    <span className="help" id={`${id}-endpoint-help`}>
-                      Include any provider-specific path and query settings here. Use headers for
-                      secrets.
-                    </span>
-                  </label>
+                  <TextField
+                    id={`${id}-remote-url`}
+                    label="Server URL"
+                    type="url"
+                    value={url}
+                    placeholder="https://mcp.example.com/mcp"
+                    validate={validateWith((value) => urlError(value.trim(), "server"))}
+                    showValidation={error?.kind === "validation"}
+                    onChange={(event) => setRemoteUrl(event.target.value)}
+                    help="Include any provider-specific path and query settings here. Use headers for secrets."
+                  />
                 </div>
                 {preset && (
                   <EndpointSettings
@@ -558,21 +557,17 @@ export function AddMcpServerDialog({
             {kind === "manifest" && (
               <div className="mcp-primary-row">
                 {nameField}
-                <label className="field" htmlFor={`${id}-manifest-url`}>
-                  Package URL
-                  <input
-                    id={`${id}-manifest-url`}
-                    aria-describedby={`${id}-manifest-help`}
-                    type="url"
-                    value={url}
-                    placeholder="https://example.com/mcp-manifest.json"
-                    onChange={(event) => setManifestUrl(event.target.value)}
-                  />
-                  <span className="help" id={`${id}-manifest-help`}>
-                    Use a registry entry or a server.json or server.yaml URL for an OCI stdio
-                    package. For an image name, choose Local app and use docker.
-                  </span>
-                </label>
+                <TextField
+                  id={`${id}-manifest-url`}
+                  label="Package URL"
+                  type="url"
+                  value={url}
+                  placeholder="https://example.com/mcp-manifest.json"
+                  validate={validateWith((value) => urlError(value.trim(), "package"))}
+                  showValidation={error?.kind === "validation"}
+                  onChange={(event) => setManifestUrl(event.target.value)}
+                  help="Use a registry entry or a server.json or server.yaml URL for an OCI stdio package. For an image name, choose Local app and use docker."
+                />
               </div>
             )}
             {kind === "command" && !local && <div className="mcp-fields">{nameField}</div>}
@@ -582,15 +577,19 @@ export function AddMcpServerDialog({
                 <div className="mcp-fields">
                   {nameField}
                   {local.organization && (
-                    <label className="field">
-                      Organization
-                      <input
-                        value={organization}
-                        onChange={(event) => setOrganization(event.target.value)}
-                        placeholder="contoso"
-                      />
-                      <span className="help">For dev.azure.com/contoso, enter contoso.</span>
-                    </label>
+                    <TextField
+                      label="Organization"
+                      value={organization}
+                      validate={validateWith((value) =>
+                        ORGANIZATION_PATTERN.test(value.trim())
+                          ? null
+                          : "Enter only your Azure DevOps organization name, such as contoso.",
+                      )}
+                      showValidation={error?.kind === "validation"}
+                      onChange={(event) => setOrganization(event.target.value)}
+                      placeholder="contoso"
+                      help="For dev.azure.com/contoso, enter contoso."
+                    />
                   )}
                   {local.secret && !githubOAuth && (
                     <SecretField
@@ -630,48 +629,61 @@ export function AddMcpServerDialog({
                 </summary>
                 <div className="mcp-advanced-body">
                   <div className="mcp-fields">
-                    <label className="field" htmlFor={`${id}-command`}>
-                      Program
-                      <input
-                        id={`${id}-command`}
-                        value={command}
-                        placeholder="npx"
-                        onChange={(event) => setCommand(event.target.value)}
-                      />
-                      <span className="help">
-                        Just the executable or its path, such as npx, uvx or docker.
-                      </span>
-                    </label>
-                    <label className="field" htmlFor={`${id}-dir`}>
-                      Folder (optional)
-                      <input
-                        id={`${id}-dir`}
-                        value={dir}
-                        placeholder="Absolute path to the working folder"
-                        onChange={(event) => setDir(event.target.value)}
-                      />
-                    </label>
-                  </div>
-                  <label className="field" htmlFor={`${id}-args`}>
-                    Arguments (one per line)
-                    <textarea
-                      id={`${id}-args`}
-                      rows={4}
-                      value={args}
-                      placeholder={
-                        command.trim() === "docker"
-                          ? "run\n-i\n--rm\nyour/image"
-                          : "-y\n@playwright/mcp@latest"
-                      }
-                      onChange={(event) => setArgs(event.target.value)}
+                    <TextField
+                      id={`${id}-command`}
+                      label="Program"
+                      value={command}
+                      placeholder="npx"
+                      validate={validateWith((value) =>
+                        value.trim() ? null : "Enter the program to run.",
+                      )}
+                      showValidation={error?.kind === "validation"}
+                      onChange={(event) => setCommand(event.target.value)}
+                      help="Just the executable or its path, such as npx, uvx or docker."
                     />
-                    <span className="help">
-                      Put each flag and value on its own line. Keep secrets in Variables below.
-                      {local?.organization && " Keep {organization} where the organization belongs."}
-                      {local?.id === "github" &&
-                        " Docker run forwards the variables below by name automatically."}
-                    </span>
-                  </label>
+                    <TextField
+                      id={`${id}-dir`}
+                      label="Folder (optional)"
+                      value={dir}
+                      placeholder="Absolute path to the working folder"
+                      validate={validateWith((value) => absolutePathCheck(value, "folder"), {
+                        optional: true,
+                      })}
+                      onChange={(event) => setDir(event.target.value)}
+                    />
+                  </div>
+                  <TextAreaField
+                    id={`${id}-args`}
+                    label="Arguments (one per line)"
+                    rows={4}
+                    mono
+                    value={args}
+                    placeholder={
+                      command.trim() === "docker"
+                        ? "run\n-i\n--rm\nyour/image"
+                        : "-y\n@playwright/mcp@latest"
+                    }
+                    validate={validateWith((value) => {
+                      if (
+                        ["npx", "node", "docker", "uvx"].includes(command.trim()) &&
+                        !value.trim()
+                      ) {
+                        return `Enter the arguments for ${command.trim()}, one per line.`;
+                      }
+                      return null;
+                    })}
+                    showValidation={error?.kind === "validation"}
+                    onChange={(event) => setArgs(event.target.value)}
+                    help={
+                      <>
+                        Put each flag and value on its own line. Keep secrets in Variables below.
+                        {local?.organization &&
+                          " Keep {organization} where the organization belongs."}
+                        {local?.id === "github" &&
+                          " Docker run forwards the variables below by name automatically."}
+                      </>
+                    }
+                  />
                   <SecretRows
                     synced={Boolean(local)}
                     isSecret={(key) => !key.trim() || !nonSecretKeys.has(key.trim().toUpperCase())}
