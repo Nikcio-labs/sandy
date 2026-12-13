@@ -1,14 +1,10 @@
 /*
  * The Settings page layout: the settings link-row group separator and
  * pane intro text. Rows, pane chrome, and scaffolding live in the shared
- * styles (panels.css); pane contents own their internal styles.
+ * styles (panels.css); pane contents own their internal styles. The home
+ * and its panes inherit the app shell's page width and gutter so their
+ * header and content line up with the other pages.
  */
-
-.settingshome:not(.pane-open) {
-  width: 100%;
-  max-width: 860px;
-  margin-inline: auto;
-}
 
 .settingslinks {
   border-top: 1px solid var(--line);
@@ -18,17 +14,16 @@
   padding: 16px 20px;
 }
 
-.settingshome .pane {
-  --pane-max-width: 1000px;
+/* Pane bodies keep the same left-aligned readable width as the template and
+   MCP panes instead of centering a narrower column. */
+.settingshome .panecontent > section {
+  max-width: 920px;
 }
 
+/* The pane content already carries the pane padding; a section that is also a
+   card body (Advanced) must not add its own. */
 .settingshome .panecontent > .group-body {
   padding: 0;
-}
-
-.settingshome .panecontent > section {
-  max-width: 1000px;
-  margin-inline: auto;
 }
 
 .settingshome .pane-toolbar,

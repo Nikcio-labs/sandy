@@ -4,6 +4,8 @@ Settings is the app's configuration and diagnostics area. It holds the update ca
 
 The pane list is a home screen; opening a pane replaces the list with a frameless detail view whose pinned page-style header places back navigation above the title, keeping the window title bar clear. Navigating away from Settings closes the open pane so its layout cannot remain behind another page. The rail's update shortcut also returns to the home screen, so the Updates card is visible. Each pane loads its own data and shows its own error and retry; a failure in one does not disable the others.
 
+Settings uses the same page width and gutter as the rest of the app: the home card fills the page like the Templates list, and each pane's header and body line up with the other full-window panes instead of sitting in a narrower centered column. Pane bodies cap their readable width like the template and MCP panes, so forms stay compact while their left edge matches the header.
+
 The Settings home also surfaces setup-check problems:
 
 - A failed setup check shows **We couldn't check your setup** with **Try again**.
@@ -11,7 +13,7 @@ The Settings home also surfaces setup-check problems:
 
 Both trigger a fresh setup check; nothing polls setup state in the background.
 
-Use **Back to Settings** to return focus to the section you opened. At the smallest window size, check that the section header, search controls and **Save providers** stay reachable while scrolling their panes.
+Use **Back to Settings** to return focus to the section you opened. At the smallest window size, check that the section header, search controls and **Save providers** stay reachable while scrolling their panes. At a wide window, the Settings heading, the home card, and each pane's title and body share one left edge with the Templates page and its panes.
 
 ## Kit providers
 

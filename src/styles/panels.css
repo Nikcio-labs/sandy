@@ -63,8 +63,6 @@
 
 .panehead-inner {
   width: 100%;
-  max-width: var(--pane-max-width, none);
-  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
