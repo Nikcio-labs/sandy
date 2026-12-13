@@ -1,12 +1,12 @@
 /**
- * Launch dialog behavior for templates with additional workspaces. The dialog
+ * Launch pane behavior for templates with additional workspaces. The pane
  * must describe which host folders will be shared and only request a mountless
  * launch when the user opts into one.
  */
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
-import { LaunchDialog } from "../features/templates/components/LaunchDialog";
+import { LaunchPage } from "../features/templates/components/LaunchPage";
 import type { SavedTemplate } from "../domain/templates";
 import { installTauri, mountApp, type Mounted } from "./mount";
 import { settle, waitFor } from "./wait";
@@ -54,10 +54,10 @@ async function open(template: SavedTemplate) {
     return Promise.resolve("ok");
   });
   mounted = mountApp(
-    <LaunchDialog template={template} onLaunched={() => {}} onClose={() => {}} />,
+    <LaunchPage template={template} onLaunched={() => {}} onClose={() => {}} />,
     mock,
   );
-  await waitFor(() => document.querySelector("dialog[open]") !== null);
+  await waitFor(() => document.querySelector(".launch-page") !== null);
   await waitFor(() => button("Launch sandbox") !== undefined);
   return {
     request: () => request,
@@ -66,7 +66,7 @@ async function open(template: SavedTemplate) {
         button("Launch sandbox")?.click();
         await settle();
       });
-      await waitFor(() => (document.body.textContent ?? "").includes("Launched "));
+      await waitFor(() => (document.body.textContent ?? "").includes("Sandbox launched"));
     },
   };
 }
@@ -127,7 +127,7 @@ describe("launching templates with additional workspaces", () => {
     const dialog = await open(noMounts);
 
     expect(document.body.textContent).toContain(
-      "This template has no host workspaces; the sandbox is mountless.",
+      "Choose a name. This template has no host workspaces, so the sandbox is mountless.",
     );
     await dialog.launch();
     expect(dialog.request()!.workspace).toBe("");

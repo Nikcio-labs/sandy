@@ -3,12 +3,13 @@ import { Rail, Titlebar } from "./app/AppShell";
 import type { View } from "./app/AppShell";
 import BootSplash from "./common/components/BootSplash";
 import { RailSlotProvider } from "./common/components/RailSlot";
+import type { SavedTemplate } from "./domain/templates";
 import { CreatePage } from "./features/create";
 import { SandboxesPage } from "./features/dashboard";
 import { McpServersPage } from "./features/mcp";
 import { SettingsPage } from "./features/settings";
 import { useSetup, ClipboardPasteTip, isSetupComplete } from "./features/setup";
-import { TemplatesPage } from "./features/templates";
+import { TemplatesPage, LaunchPage } from "./features/templates";
 import { UpdateProvider } from "./features/updates";
 
 export default function App() {
@@ -16,6 +17,9 @@ export default function App() {
   // The create wizard opens as a full-height pane inside main. Edit mode
   // targets one saved template per visit.
   const [createPane, setCreatePane] = useState<{ templateId?: string } | null>(null);
+  // The launch pane mirrors the wizard's full-pane launch screen; it is a
+  // sibling of Templates so Back returns to the list or its open detail pane.
+  const [launchPane, setLaunchPane] = useState<SavedTemplate | null>(null);
   // Bumped when the wizard saves a template: the underlying page stays
   // mounted while hidden, so it only reloads when told the saved set changed.
   const [templatesRevision, setTemplatesRevision] = useState(0);
@@ -38,11 +42,13 @@ export default function App() {
 
   const navigate = (nextView: View) => {
     setCreatePane(null);
+    setLaunchPane(null);
     setView(nextView);
   };
 
   const showUpdates = () => {
     setCreatePane(null);
+    setLaunchPane(null);
     setSettingsHomeRequest((request) => request + 1);
     setView("settings");
   };
@@ -51,6 +57,7 @@ export default function App() {
     setPendingSelection(sandbox);
     setView("sandboxes");
     setCreatePane(null);
+    setLaunchPane(null);
   };
 
   if (loading) {
@@ -84,24 +91,26 @@ export default function App() {
               </div>
             )}
             {view === "templates" && (
-              <div hidden={createPane !== null} className="pagehost">
+              <div hidden={createPane !== null || launchPane !== null} className="pagehost">
                 <TemplatesPage
-                  active={createPane === null}
+                  active={createPane === null && launchPane === null}
                   onCreate={() => setCreatePane({})}
                   onEdit={(templateId) => setCreatePane({ templateId })}
-                  onBusyChange={setBusy}
+                  onLaunch={setLaunchPane}
                   revision={templatesRevision}
-                  onLaunched={showLaunchedSandbox}
                 />
               </div>
             )}
             {view === "mcp" && <McpServersPage />}
-            <div hidden={view !== "settings" || createPane !== null} className="pagehost">
+            <div
+              hidden={view !== "settings" || createPane !== null || launchPane !== null}
+              className="pagehost"
+            >
               <SettingsPage
                 status={status}
                 statusError={statusError}
                 busy={busy}
-                active={view === "settings" && createPane === null}
+                active={view === "settings" && createPane === null && launchPane === null}
                 homeRequest={settingsHomeRequest}
                 onCheckSetup={checkSetup}
               />
@@ -123,6 +132,20 @@ export default function App() {
                 />
               </div>
             )}
+            {launchPane && (
+              <div className="pane-open">
+                <LaunchPage
+                  key={launchPane.id}
+                  template={launchPane}
+                  onBusyChange={setBusy}
+                  onLaunched={showLaunchedSandbox}
+                  onClose={() => {
+                    setLaunchPane(null);
+                    window.requestAnimationFrame(focusMain);
+                  }}
+                />
+              </div>
+            )}
           </main>
         </div>
         <ClipboardPasteTip
@@ -130,6 +153,7 @@ export default function App() {
           imagePasteOn={status?.imagePasteOn ?? null}
           onOpenSettings={() => {
             setCreatePane(null);
+            setLaunchPane(null);
             setView("settings");
             window.requestAnimationFrame(focusMain);
           }}

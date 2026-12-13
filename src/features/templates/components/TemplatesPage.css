@@ -30,14 +30,3 @@
   color: var(--blue);
   background: var(--blue-soft);
 }
-
-/* The launch dialog's server row needs a wider label column than the shared
-   .details default and sits between the intro copy and any banners. */
-.launch-mcp {
-  grid-template-columns: 112px minmax(0, 1fr);
-  margin: 0 0 16px;
-}
-
-.launch-mcp .help {
-  margin-top: 3px;
-}

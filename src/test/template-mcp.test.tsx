@@ -128,8 +128,8 @@ const openTemplateLaunch = async () => {
   await click(document.querySelector('[data-template-row="tpl-1"]'), "Web app");
   await waitFor(() => document.querySelector('.pane[aria-label="Web app"]') !== null);
   await clickButton("Launch");
-  await waitFor(() => document.querySelector("dialog[open]") !== null);
-  await waitFor(() => document.body.innerText.includes("Launch Web app"));
+  await waitFor(() => document.querySelector(".launch-page") !== null);
+  await waitFor(() => document.body.innerText.includes("Sandbox name"));
 };
 
 describe("template MCP servers", () => {
@@ -313,7 +313,8 @@ describe("template MCP servers", () => {
       () => button("Launch sandbox") !== undefined && !button("Launch sandbox")!.disabled,
     );
     await clickButton("Launch sandbox");
-    await waitFor(() => document.body.innerText.includes("Launched fresh"));
+    await waitFor(() => document.body.innerText.includes("Sandbox launched"));
+    expect(document.body.innerText).toContain("fresh is ready in your sandboxes.");
     await clickButton("View sandbox");
 
     await waitFor(() => document.querySelector(".inspector h2")?.textContent === "fresh");
@@ -335,7 +336,8 @@ describe("template MCP servers", () => {
     await setValue(inputFor("Sandbox name"), "web", "Sandbox name");
     await waitFor(() => document.body.innerText.includes("Resume web"));
     await clickButton("Resume sandbox");
-    await waitFor(() => document.body.innerText.includes("Resumed web"));
+    await waitFor(() => document.body.innerText.includes("Sandbox resumed"));
+    expect(document.body.innerText).toContain("web is running again.");
     await clickButton("View sandbox");
 
     await waitFor(() => document.querySelector(".inspector h2")?.textContent === "web");

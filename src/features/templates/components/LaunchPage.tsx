@@ -1,0 +1,419 @@
+import { useEffect, useId, useRef, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
+import type { SavedTemplate } from "../../../domain/templates";
+import { launchTemplate } from "../../../domain/templates";
+import { listSandboxes } from "../../../domain/sandbox";
+import { pickWorkspace } from "../../../domain/catalog";
+import Icon from "../../../common/components/Icon";
+import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { LaunchConsole, launchPhaseLabel } from "../../../common/components/LaunchConsole";
+import { PaneHeader } from "../../../common/components/Pane";
+import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
+import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
+import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import { actionErrorMessage } from "../../../common/lib/actionTimeout";
+import "./LaunchPage.css";
+
+export function LaunchPage({
+  template,
+  onLaunched,
+  onClose,
+  onBusyChange,
+}: {
+  template: SavedTemplate;
+  /** Called with the sandbox name when the user hands the launch to the dashboard. */
+  onLaunched: (sandbox: string) => void;
+  onClose: () => void;
+  onBusyChange?: (busy: boolean) => void;
+}) {
+  const id = useId();
+  const mounted = useMountedRef();
+  const actionLock = useRef(false);
+  const stage = useRef<HTMLDivElement>(null);
+  const [name, setName] = useState(() =>
+    template.name
+      .trim()
+      .replace(/^[^a-zA-Z0-9]+/, "")
+      .replace(/[^a-zA-Z0-9_.-]+/g, "-")
+      .slice(0, 128),
+  );
+  const hasPrimaryWorkspace = Boolean(template.workspace);
+  const hasAdditionalWorkspaces = template.additionalWorkspaces.length > 0;
+  const additionalLabel = `${template.additionalWorkspaces.length} additional ${
+    template.additionalWorkspaces.length === 1 ? "workspace" : "workspaces"
+  }`;
+  const [workspace, setWorkspace] = useState(template.workspace);
+  // Only a template with no host mounts starts mountless; additional
+  // workspaces stay attached unless the user opts into a mountless launch.
+  const [mountless, setMountless] = useState(!hasPrimaryWorkspace && !hasAdditionalWorkspaces);
+  const [busy, setBusy] = useState<"launch" | "workspace" | null>(null);
+  const [launchError, setLaunchError] = useState<string | null>(null);
+  const launchProgress = useLaunchProgress();
+  // Distinguishes a failed launch (keep the console visible) from an error
+  // raised before any CLI work, such as a workspace-picker failure.
+  const [attempted, setAttempted] = useState(false);
+  // A successful launch keeps the pane open so the CLI output can be read;
+  // the dashboard handoff happens only through View sandbox.
+  const [launched, setLaunched] = useState(false);
+  const [resumed, setResumed] = useState(false);
+  // A sandbox with this name already exists: launching resumes it instead of
+  // applying the template, so the workspace choices are locked.
+  const [existing, setExisting] = useState<string | null>(null);
+  const [scrolled, setScrolled] = useState(false);
+
+  useBusyReporting(busy !== null, onBusyChange);
+
+  useEffect(() => {
+    const candidate = name.trim();
+    if (!candidate) {
+      setExisting(null);
+      return;
+    }
+    let active = true;
+    listSandboxes()
+      .then((sandboxes) => {
+        if (active)
+          setExisting(sandboxes.some((sandbox) => sandbox.name === candidate) ? candidate : null);
+      })
+      .catch(() => {
+        // Without the list the resume state is unknown; launch reports it.
+      });
+    return () => {
+      active = false;
+    };
+  }, [name]);
+
+  const resume = existing === name.trim();
+  // A primary workspace is optional: mountless templates and templates with
+  // only additional workspaces launch with a name alone.
+  const ready =
+    !!name.trim() && (resume || !hasPrimaryWorkspace || mountless || !!workspace.trim());
+  const mcpServers = template.mcpServers ?? [];
+  const sandboxName = name.trim();
+  const failed = attempted && busy === null && !launched && launchError !== null;
+  // While the CLI runs and after it succeeds the form is gone, so the console
+  // takes the remaining pane height exactly like the wizard's launch screen.
+  const fillConsole = busy === "launch" || launched;
+
+  useEffect(() => {
+    if (launchError || launched) stage.current?.scrollTo({ top: 0 });
+  }, [launchError, launched]);
+
+  const close = () => {
+    if (actionLock.current || busy !== null) return;
+    onClose();
+  };
+
+  const browse = async () => {
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setBusy("workspace");
+    setLaunchError(null);
+    try {
+      const path = await pickWorkspace();
+      if (path && mounted.current) setWorkspace(path);
+    } catch (failure) {
+      if (mounted.current) setLaunchError(String(failure));
+    } finally {
+      actionLock.current = false;
+      if (mounted.current) setBusy(null);
+    }
+  };
+
+  const launch = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (actionLock.current) return;
+    if (!ready) {
+      setLaunchError(name.trim() ? "Enter a workspace folder." : "Enter a sandbox name.");
+      return;
+    }
+    actionLock.current = true;
+    setBusy("launch");
+    setLaunchError(null);
+    setLaunched(false);
+    setResumed(resume);
+    setAttempted(true);
+    // An empty override is an explicit mountless launch. Omitting it keeps
+    // the template's additional mounts when there is no primary workspace.
+    const workspaceOverride = hasPrimaryWorkspace
+      ? mountless
+        ? ""
+        : workspace.trim()
+      : mountless
+        ? ""
+        : undefined;
+    try {
+      await launchProgress.run((onProgress) =>
+        launchTemplate(
+          {
+            id: template.id,
+            name: name.trim(),
+            ...(workspaceOverride !== undefined ? { workspace: workspaceOverride } : {}),
+          },
+          onProgress,
+        ),
+      );
+      if (!mounted.current) return;
+      setLaunched(true);
+    } catch (failure) {
+      if (mounted.current) setLaunchError(actionErrorMessage(failure));
+    } finally {
+      actionLock.current = false;
+      if (mounted.current) setBusy(null);
+    }
+  };
+
+  const intro = hasPrimaryWorkspace
+    ? "Choose a name and workspace for this launch only."
+    : hasAdditionalWorkspaces
+      ? "Choose a name. This template's additional workspaces stay attached."
+      : "Choose a name. This template has no host workspaces, so the sandbox is mountless.";
+
+  let headerTitle = template.name;
+  let headerSubtitle: ReactNode = intro;
+  let headerSubtitleRole: "status" | undefined;
+  let headerLeading: ReactNode;
+  if (busy === "launch") {
+    headerTitle = "Launching sandbox";
+    headerSubtitle = launchPhaseLabel(launchProgress.phase) ?? "Launching your sandbox…";
+    headerSubtitleRole = "status";
+    headerLeading = (
+      <span className="empty-icon launch-status-icon" aria-hidden="true">
+        <span className="spinner launch-status-spinner" />
+      </span>
+    );
+  } else if (launched) {
+    headerTitle = resumed ? "Sandbox resumed" : "Sandbox launched";
+    headerSubtitle = resumed
+      ? `${sandboxName} is running again.`
+      : `${sandboxName} is ready in your sandboxes.`;
+    headerSubtitleRole = "status";
+    headerLeading = (
+      <span className="empty-icon launch-status-icon green" aria-hidden="true">
+        <Icon name="check" size={22} />
+      </span>
+    );
+  } else if (failed) {
+    headerTitle = "Launch failed";
+    headerSubtitle = "Review the console output, then edit the details or retry.";
+    headerSubtitleRole = "status";
+    headerLeading = (
+      <span className="empty-icon launch-status-icon red" aria-hidden="true">
+        <Icon name="close" size={22} />
+      </span>
+    );
+  }
+
+  const mountList = (
+    <ul className="launch-mounts">
+      {template.additionalWorkspaces.map((mount, index) => (
+        <li key={`${mount.path}-${index}`}>
+          <code>{mount.path}</code>
+          {mount.target && (
+            <span>
+              {" → "}
+              <code>{mount.target}</code>
+            </span>
+          )}
+          {mount.readOnly && <span className="badge">Read-only</span>}
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <section
+      className="pane launch-page"
+      aria-labelledby={`${id}-title`}
+      aria-busy={busy !== null}
+    >
+      <PaneHeader
+        label={headerTitle}
+        backLabel="Templates"
+        context="Launch template"
+        leading={headerLeading}
+        subtitle={headerSubtitle}
+        subtitleRole={headerSubtitleRole}
+        headingId={`${id}-title`}
+        headingLevel={1}
+        backDisabled={busy !== null}
+        onBack={close}
+        scrolled={scrolled && !fillConsole}
+        className="launch-pane-head"
+      />
+
+      <div
+        ref={stage}
+        className={`launch-stage ${fillConsole ? "launch-stage-fill" : ""}`.trim()}
+        tabIndex={-1}
+        onScroll={(event) => {
+          const next = event.currentTarget.scrollTop > 0;
+          setScrolled((previous) => (previous === next ? previous : next));
+        }}
+      >
+        <form
+          className="launch-panel"
+          onSubmit={(event) => void launch(event)}
+          aria-busy={busy !== null}
+        >
+          {launchError && (
+            <ErrorBanner title="Couldn’t launch this sandbox.">
+              <p>{launchError}</p>
+              <span>Edit the details or try launching again.</span>
+            </ErrorBanner>
+          )}
+          {!fillConsole && !launched && (
+            <fieldset className="catalog-unframed launch-form" disabled={busy !== null}>
+              <legend className="sr-only">Sandbox launch details</legend>
+              <label className="field" htmlFor={`${id}-launch-name`}>
+                Sandbox name
+                <input
+                  id={`${id}-launch-name`}
+                  required
+                  maxLength={128}
+                  pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]*"
+                  value={name}
+                  placeholder="Sandbox name"
+                  onChange={(event) => setName(event.target.value)}
+                />
+                <span className="help">
+                  Start with a letter or number. Dots, underscores and hyphens are also allowed.
+                </span>
+              </label>
+              {mcpServers.length > 0 && !resume && (
+                <dl className="details launch-mcp">
+                  <dt>MCP servers</dt>
+                  <dd>
+                    {mcpServers.join(", ")}
+                    <span className="help">
+                      Added when a new sandbox starts. Resuming keeps its current servers.
+                    </span>
+                  </dd>
+                </dl>
+              )}
+              {resume ? (
+                <div className="banner" role="status">
+                  <strong>Resume {sandboxName}</strong>
+                  <p>
+                    This sandbox keeps its agent, kits, workspace and MCP servers. Choose another
+                    name to create a new sandbox.
+                  </p>
+                </div>
+              ) : hasPrimaryWorkspace ? (
+                <>
+                  <label className="check" htmlFor={`${id}-launch-mountless`}>
+                    <input
+                      id={`${id}-launch-mountless`}
+                      type="checkbox"
+                      checked={mountless}
+                      onChange={(event) => setMountless(event.target.checked)}
+                    />
+                    Run without a workspace (mountless)
+                  </label>
+                  {mountless ? (
+                    <p className="help">
+                      {hasAdditionalWorkspaces
+                        ? `No folder from this computer will be shared, including the ${additionalLabel}.`
+                        : "No folder from this computer will be shared."}
+                    </p>
+                  ) : (
+                    <>
+                      <label className="field" htmlFor={`${id}-launch-workspace`}>
+                        Workspace folder
+                      </label>
+                      <div className="path-row">
+                        <input
+                          id={`${id}-launch-workspace`}
+                          required
+                          value={workspace}
+                          placeholder="Absolute project path"
+                          onChange={(event) => setWorkspace(event.target.value)}
+                        />
+                        <button type="button" className="btn" onClick={() => void browse()}>
+                          Browse…
+                        </button>
+                      </div>
+                      {hasAdditionalWorkspaces && (
+                        <div className="launch-extra-workspaces">
+                          <p className="help">Also mounts {additionalLabel} from this computer:</p>
+                          {mountList}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
+              ) : hasAdditionalWorkspaces ? (
+                <>
+                  {!mountless && (
+                    <>
+                      <p className="help intro">
+                        This template has no primary workspace. It mounts {additionalLabel} from
+                        this computer:
+                      </p>
+                      {mountList}
+                    </>
+                  )}
+                  <label className="check" htmlFor={`${id}-launch-mountless`}>
+                    <input
+                      id={`${id}-launch-mountless`}
+                      type="checkbox"
+                      checked={mountless}
+                      onChange={(event) => setMountless(event.target.checked)}
+                    />
+                    Run with no host workspaces (mountless)
+                  </label>
+                  {mountless && (
+                    <p className="help">No folder from this computer will be shared.</p>
+                  )}
+                </>
+              ) : null}
+            </fieldset>
+          )}
+          {attempted && (
+            <LaunchConsole
+              phase={null}
+              lines={launchProgress.output ? launchProgress.output.split("\n") : []}
+              emptyText={
+                launchError ? "The CLI reported no console output." : "Waiting for sbx output…"
+              }
+            />
+          )}
+          {busy === "workspace" && (
+            <p className="statusline" role="status">
+              <span className="spinner" /> Choose a workspace in the folder picker…
+            </p>
+          )}
+          {launched ? (
+            <div className="actionbar launch-actions">
+              <button type="button" className="btn" onClick={close}>
+                Close
+              </button>
+              <button type="button" className="btn primary" onClick={() => onLaunched(sandboxName)}>
+                View sandbox
+              </button>
+            </div>
+          ) : (
+            <div className="actionbar launch-actions">
+              <button type="button" className="btn" disabled={busy !== null} onClick={close}>
+                Cancel
+              </button>
+              <button type="submit" className="btn primary" disabled={busy !== null || !ready}>
+                {busy === "launch" ? (
+                  <>
+                    <span className="spinner" /> Launching…
+                  </>
+                ) : launchError ? (
+                  "Retry launch"
+                ) : resume ? (
+                  "Resume sandbox"
+                ) : (
+                  "Launch sandbox"
+                )}
+              </button>
+            </div>
+          )}
+        </form>
+      </div>
+    </section>
+  );
+}

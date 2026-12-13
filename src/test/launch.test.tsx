@@ -1,7 +1,7 @@
 /**
  * Template launches must keep their CLI console readable on every route: a
  * new create, a resume, a failure, and a retry. These tests drive the real
- * launch dialog and create wizard against channel progress from the mock.
+ * launch pane and create wizard against channel progress from the mock.
  */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
@@ -9,7 +9,7 @@ import { act } from "react";
 import type { SavedTemplate } from "../domain/templates";
 import type { LaunchProgressDto, SavedTemplateDto } from "../domain/ipc/templates";
 import type { KitOptionDto } from "../domain/ipc/catalog";
-import { LaunchDialog } from "../features/templates/components/LaunchDialog";
+import { LaunchPage } from "../features/templates/components/LaunchPage";
 import CreatePage from "../features/create/components/CreatePage";
 import { installTauri, mountApp, type Mounted } from "./mount";
 import { settle, waitFor } from "./wait";
@@ -87,7 +87,7 @@ describe("template launch console", () => {
       throw new Error("Environment creation failed. Launch file retained at /tmp/launch.yaml.");
     });
     const view = mountApp(
-      <LaunchDialog template={template} onLaunched={() => {}} onClose={() => {}} />,
+      <LaunchPage template={template} onLaunched={() => {}} onClose={() => {}} />,
       mock,
     );
     mounted.push(view);
@@ -120,9 +120,9 @@ describe("template launch console", () => {
     let handedOff: string | null = null;
     const resumeTemplate = { ...template, name: "web" };
     const view = mountApp(
-      <LaunchDialog
+      <LaunchPage
         template={resumeTemplate}
-        onLaunched={(_, sandbox) => {
+        onLaunched={(sandbox) => {
           handedOff = sandbox;
         }}
         onClose={() => {}}
@@ -141,7 +141,8 @@ describe("template launch console", () => {
       await settle(50);
     });
     // A resume also waits for the explicit handoff and keeps its output visible.
-    await waitFor(() => document.body.innerText.includes("Resumed web"));
+    await waitFor(() => document.body.innerText.includes("Sandbox resumed"));
+    expect(document.body.innerText).toContain("web is running again.");
     expect(handedOff).toBeNull();
     expect(launchConsole()?.textContent).toContain("Starting existing sandbox web…");
     await clickButton("View sandbox");

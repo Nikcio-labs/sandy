@@ -1,13 +1,13 @@
 /**
- * A hung CLI call must not leave a dialog locked: the busy state deliberately
- * disables every control and suppresses Escape, so it needs a deadline that
- * gives the user a retry instead of trapping them until the app is killed.
+ * A hung CLI call must not leave a surface locked: the busy state deliberately
+ * disables every control, so it needs a deadline that gives the user a retry
+ * instead of trapping them until the app is killed.
  */
 
 import { describe, expect, it, vi, afterEach } from "vite-plus/test";
 import { act } from "react";
 import { RemoveSandboxDialog } from "../features/dashboard/components/RemoveSandboxDialog";
-import { LaunchDialog } from "../features/templates/components/LaunchDialog";
+import { LaunchPage } from "../features/templates/components/LaunchPage";
 import {
   ACTION_TIMEOUT_MS,
   LAUNCH_STALL_TIMEOUT_MS,
@@ -65,7 +65,7 @@ describe("action timeout", () => {
   });
 });
 
-describe("dialogs waiting on a hung CLI call", () => {
+describe("surfaces waiting on a hung CLI call", () => {
   it("re-enables the remove dialog and offers a retry", async () => {
     vi.useFakeTimers();
     const mock = installTauri();
@@ -99,13 +99,13 @@ describe("dialogs waiting on a hung CLI call", () => {
     );
   });
 
-  it("re-enables the launch dialog when progress stops", async () => {
+  it("re-enables the launch pane when progress stops", async () => {
     vi.useFakeTimers();
     const mock = installTauri();
     applyOverrides(mock, parseOverrides('{"launch_template":{"pending":true}}'));
     const onClose = vi.fn();
     mounted = mountApp(
-      <LaunchDialog template={template} onLaunched={() => {}} onClose={onClose} />,
+      <LaunchPage template={template} onLaunched={() => {}} onClose={onClose} />,
       mock,
     );
     await flush();
@@ -115,7 +115,7 @@ describe("dialogs waiting on a hung CLI call", () => {
     });
     await flush();
     expect(button("Cancel")?.matches(":disabled"), "Cancel is locked while launching").toBe(true);
-    expect(document.querySelector("dialog[open]")).not.toBeNull();
+    expect(document.querySelector(".launch-page")).not.toBeNull();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LAUNCH_STALL_TIMEOUT_MS + 1);
@@ -129,9 +129,7 @@ describe("dialogs waiting on a hung CLI call", () => {
     await act(async () => {
       button("Cancel")?.click();
     });
-    await waitFor(
-      () => onClose.mock.calls.length > 0 && document.querySelector("dialog[open]") === null,
-    );
+    await waitFor(() => onClose.mock.calls.length > 0);
   });
 
   it("keeps a streaming launch alive while progress keeps arriving", async () => {
@@ -150,7 +148,7 @@ describe("dialogs waiting on a hung CLI call", () => {
     });
     const launched = vi.fn();
     mounted = mountApp(
-      <LaunchDialog template={template} onLaunched={launched} onClose={() => {}} />,
+      <LaunchPage template={template} onLaunched={launched} onClose={() => {}} />,
       mock,
     );
     await flush();
@@ -185,6 +183,6 @@ describe("dialogs waiting on a hung CLI call", () => {
     await act(async () => {
       button("View sandbox")?.click();
     });
-    expect(launched).toHaveBeenCalledWith("web2 launched from web2.", "web2");
+    expect(launched).toHaveBeenCalledWith("web2");
   });
 });

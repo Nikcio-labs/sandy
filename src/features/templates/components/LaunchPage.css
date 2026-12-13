@@ -1,0 +1,134 @@
+/*
+ * The template launch pane: the same frameless full-pane canvas as the create
+ * wizard, with a pinned pane header, a scrollable stage, and a launch action
+ * bar pinned to the bottom. While the CLI runs and after it succeeds the
+ * console takes the remaining height, matching the wizard's launch screen.
+ */
+
+.launch-page {
+  --launch-pad-y: var(--pane-pad-y);
+  width: 100%;
+  min-width: 0;
+}
+
+.launch-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--launch-pad-y) var(--pane-pad-x) 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-padding-block: var(--launch-pad-y) 92px;
+}
+
+.launch-stage:focus {
+  outline: none;
+}
+
+.launch-panel {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Keep the launch fields at a comfortable reading measure while the console
+   and action bar span the pane. */
+.launch-form {
+  max-width: 760px;
+}
+
+.launch-page .launch-console {
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--launch-pad-y);
+}
+
+.launch-page .launch-actions {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  min-height: 65px;
+  margin-top: auto;
+  margin-inline: calc(-1 * var(--pane-pad-x));
+  padding: 11px var(--pane-pad-x);
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (min-height: 421px) {
+  .launch-stage-fill {
+    overflow: hidden;
+  }
+
+  .launch-stage-fill .launch-panel {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .launch-stage-fill .launch-console {
+    flex: 1 1 0;
+    min-height: 180px;
+    margin-bottom: 0;
+  }
+
+  .launch-stage-fill .launch-console .console {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+  }
+
+  .launch-stage-fill .launch-actions {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 550px), (max-height: 420px) {
+  .launch-page .launch-actions {
+    position: static;
+  }
+}
+
+/* The server row needs a wider label column than the shared .details default
+   and sits between the name field and the workspace choices. */
+.launch-mcp {
+  grid-template-columns: 112px minmax(0, 1fr);
+  margin: 0 0 16px;
+}
+
+.launch-mcp .help {
+  margin-top: 3px;
+}
+
+/* Additional host mounts stay attached to a launch unless the user chooses a
+   mountless launch, so the pane lists exactly what will be shared. */
+.launch-mounts {
+  list-style: none;
+  margin: 6px 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--type-meta);
+}
+
+.launch-mounts li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.launch-extra-workspaces {
+  margin-top: 10px;
+}
+
+.launch-extra-workspaces .help {
+  margin: 0;
+}
