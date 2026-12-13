@@ -194,7 +194,7 @@
 
 .tool-option:has(:focus-visible) {
   outline: var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--focus-ring-offset);
 }
 
 .tool-check {

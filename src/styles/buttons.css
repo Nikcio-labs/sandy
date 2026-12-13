@@ -35,6 +35,12 @@
   border-color: var(--brand-dark);
 }
 
+/* A filled brand button has no contrasting border for the aligned ring to
+   trace, so it keeps a detached halo to stay visible. */
+.btn.primary:focus-visible {
+  outline-offset: 2px;
+}
+
 .btn.ink {
   background: var(--ink);
   color: var(--surface);
@@ -63,6 +69,8 @@
   background: transparent;
   font-size: 14px;
   padding: 6px 0;
+  /* Borderless inline text: the aligned ring would overlap the glyphs. */
+  outline-offset: 3px;
 }
 
 .textbtn:hover:not(:disabled) {

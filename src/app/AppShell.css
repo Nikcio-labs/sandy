@@ -92,10 +92,6 @@
   color: var(--red);
 }
 
-.wincontrols button:focus-visible {
-  outline-offset: -2px;
-}
-
 .wincontrols svg {
   width: 12px;
   height: 12px;

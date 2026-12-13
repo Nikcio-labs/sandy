@@ -85,4 +85,7 @@
   --press: 90ms;
   --panel: 200ms;
   --focus-ring: 2px solid var(--brand);
+  /* Offset by the ring width so the ring's outer edge lands on the border box
+     instead of floating outside it; a bordered control then shows one edge. */
+  --focus-ring-offset: -2px;
 }

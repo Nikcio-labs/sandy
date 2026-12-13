@@ -64,7 +64,7 @@
    be near-invisible against the white panel. */
 .option:focus-within {
   outline: 2px solid var(--brand);
-  outline-offset: 3px;
+  outline-offset: var(--focus-ring-offset);
 }
 
 .option > input {
