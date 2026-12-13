@@ -242,8 +242,20 @@ describe("Rail update shortcut", () => {
       expect(name).toContain("update available");
       expect(name).toContain("Open Settings");
 
+      const foot = document.querySelector(".railfoot")!;
+      const box = foot.getBoundingClientRect();
+      // The whole strip under the rule must hit the shortcut, so the space
+      // around the small version label stays clickable.
+      const corners: [number, number][] = [
+        [box.left + 2, box.top + 3],
+        [box.right - 2, box.bottom - 2],
+      ];
+      for (const [x, y] of corners) {
+        expect(document.elementFromPoint(x, y), `dead spot at ${x},${y}`).toBe(shortcut);
+      }
+
       await act(async () => {
-        shortcut!.click();
+        (document.elementFromPoint(...corners[1]) as HTMLElement).click();
         await settle();
       });
       await waitFor(() => document.querySelector(".settings-stack") !== null);

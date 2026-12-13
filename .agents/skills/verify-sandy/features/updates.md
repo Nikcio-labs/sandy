@@ -4,7 +4,7 @@ Updates lets Sandy check GitHub releases, review sanitized release notes, downlo
 
 ## Sub-features
 
-- `updates-probe` — the rail runs a silent update check at startup, marks the version label when an update is available, and opens Settings from that label.
+- `updates-probe` — the rail runs a silent update check at startup, marks the version label when an update is available, and turns the footer strip under the rule into the shortcut that opens Settings.
 - `updates-check` — the Settings card checks once per app session and offers a manual **Check for updates**.
 - `updates-available` — an offer names the new version and offers **Download update**, **See changes**, or **Not now**.
 - `updates-notes` — release notes render as sanitized markdown in a dialog; external links go to the system browser.
@@ -14,7 +14,7 @@ Updates lets Sandy check GitHub releases, review sanitized release notes, downlo
 
 ## How to get to it (user POV)
 
-- Open `/?testing=update`; the rail shows an update marker on a clickable version label, and the Settings card offers Sandy 0.2.0. Below 980px only the icon is visible; the accessible name still includes the version.
+- Open `/?testing=update`; the rail shows an update marker on a clickable version label, and the Settings card offers Sandy 0.2.0. The whole footer strip under the rule is the shortcut, including the space around the label. Below 980px only the icon is visible; the accessible name still includes the version.
 - Click the marked version label, or choose **Settings** in the rail; the Updates card is the first card.
 - Open `/?testing=ready` for the no-update state.
 
@@ -29,6 +29,7 @@ Preconditions:
 
 - **See the installed version.** With no update, `await page.getByText("You’re running Sandy 0.1.0.").waitFor()` under the Updates heading; it is plain text, and the card has no version badge.
 - **Open Settings from the rail marker.** Wait for the labelled version button with `await page.getByRole("button", { name: /update available.*Open Settings to update/ }).waitFor()`, then click it: `await page.getByRole("button", { name: /update available.*Open Settings to update/ }).click()`. Assert the heading `Settings` and the Updates card appear.
+- **Click the empty part of the footer.** Reload, then click inside `.railfoot` away from the version text, e.g. the strip's bottom-right corner with `page.mouse.click`. The Settings view opens on the Updates card, proving the whole area under the rule is the target rather than just the label.
 - **See the offer.** After a fresh `update` load, the card's automatic check runs on first open. Wait for the Updates card text `/Sandy 0\.2\.0 is available/` and the buttons **Download update**, **See changes**, and **Not now**, without clicking **Check for updates**.
 - **Read the notes.** Click **See changes**: `await page.getByRole("button", { name: "See changes" }).click()`. Assert the dialog `Changes in Sandy 0.2.0`, the rendered heading `What's new`, and the bullets `Faster sandbox refreshes` and `Clearer setup guidance`. Close it with **Close changelog**; the offer remains.
 - **Dismiss the offer.** Click **Not now**: `await page.getByRole("button", { name: "Not now" }).click()`. The card returns to **Check for updates** with no offer. Click that button to check again; the offer returns because 0.2.0 is still installable.
