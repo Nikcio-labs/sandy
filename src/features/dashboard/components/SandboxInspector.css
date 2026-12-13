@@ -13,19 +13,24 @@
 }
 
 .inshead {
+  --inshead-avatar: 52px;
   position: relative;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-sm);
-  padding: 0 20px;
-  margin-top: -22px;
+  /* The avatar hangs over the dune banner, so it is out of flow and the left
+     padding reserves its width. */
+  padding: 10px 20px 0 calc(20px + var(--inshead-avatar) + var(--space-sm));
 }
 
 .inshead .avatar {
-  width: 52px;
-  height: 52px;
+  position: absolute;
+  top: calc(var(--inshead-avatar) / -2);
+  left: 20px;
+  width: var(--inshead-avatar);
+  height: var(--inshead-avatar);
   border: 4px solid var(--surface);
   border-radius: var(--radius-window);
   animation: identify var(--panel) var(--enter);
@@ -42,12 +47,7 @@
   height: 23px;
 }
 
-.inshead .state {
-  margin-top: 22px;
-}
-
 .inshead h2 {
-  margin-top: 22px;
   flex: 1;
   min-width: 90px;
   font-size: 21px;
@@ -55,8 +55,10 @@
 }
 
 .insclose {
+  /* The header sits below the 92px banner, so bridge back over it to keep the
+     control 8px below the banner's top edge. */
   position: absolute;
-  top: -62px;
+  top: -84px;
   right: 8px;
   color: var(--ink);
 }
