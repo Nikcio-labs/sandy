@@ -498,6 +498,15 @@ export function catalogForProviders(providers: unknown): CatalogDto {
   };
 }
 
+// Only the checked-in fixture expressions are JS-compatible. Never compile
+// patterns supplied through testing-mode overrides in the browser.
+const fixturePatterns = new Map<string, RegExp>();
+for (const kit of NIKCIO_PROVIDER_KITS) {
+  for (const { pattern } of kit.arguments) {
+    if (pattern) fixturePatterns.set(pattern, new RegExp(`^(?:${pattern})$`));
+  }
+}
+
 export const defaultHandlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   check_setup: () => setupCompleteResponse,
   sandboxes: () => sandboxRows,
@@ -531,6 +540,10 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
     return provider?.kind === "local" ? [] : [...providerTags];
   },
   discover_kits: (args) => catalogForProviders(args.providers),
+  check_kit_patterns: ({ checks }) =>
+    (checks as [string, string][]).map(
+      ([pattern, value]) => fixturePatterns.get(pattern)?.test(value) ?? true,
+    ),
   list_settings: () => settingsResponse,
   list_secrets: () => structuredClone(emptySecretsResponse),
   get_preferences: () => ({ clipboard_tip_dismissed: false }),

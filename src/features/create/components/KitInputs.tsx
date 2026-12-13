@@ -1,48 +1,18 @@
 import { useId } from "react";
-import type { KitArguments, KitOption } from "../kit";
-import { argumentIssue, argumentValidation, argumentValue, kitLabel } from "../kit";
+import type { KitInputState, KitOption } from "../kit";
+import { kitLabel } from "../kit";
 import { SelectField } from "../../../common/components/SelectField";
 import { TextField } from "../../../common/components/TextField";
-import { invalid } from "../../../common/lib/validation";
 
-export interface KitInputSummary {
-  name: string;
-  value: string;
-  customized: boolean;
-  missing: boolean;
-  invalid: boolean;
-}
-
-/**
- * Compact preview of a kit's current inputs for its collapsed card header:
- * flags missing or invalid inputs and distinguishes overridden values from
- * defaults.
- */
-export function summarizeKitInputs(kit: KitOption, values: KitArguments): KitInputSummary[] {
-  return kit.arguments.map((argument) => {
-    const value = argumentValue(values, kit, argument);
-    const defaultValue = argument.default ?? "";
-    const issue = argumentIssue(argument, value);
-    return {
-      name: argument.name,
-      value,
-      customized: value !== defaultValue,
-      missing: issue === "missing",
-      invalid: issue === "invalid",
-    };
-  });
-}
-
-/** Renders the configurable inputs for a single kit inside its own card. */
 export function KitInputs({
   kit,
-  values,
+  fields,
   onChange,
   disabled,
   showValidation,
 }: {
   kit: KitOption;
-  values: KitArguments;
+  fields: KitInputState["fields"];
   onChange: (kitId: string, argument: string, value: string) => void;
   disabled: boolean;
   showValidation?: boolean;
@@ -52,17 +22,8 @@ export function KitInputs({
   return (
     <fieldset className="catalog-unframed kit-inputs-list" disabled={disabled}>
       <legend className="sr-only">{kitLabel(kit)} settings</legend>
-      {kit.arguments.map((argument, argumentIndex) => {
+      {fields.map(({ argument, value, issue, validation }, argumentIndex) => {
         const inputId = `${id}-${argumentIndex}`;
-        const value = argumentValue(values, kit, argument);
-        const issue = argumentIssue(argument, value);
-        // A missing required value is a blocking state before any edit, so it
-        // shows immediately; a value that only fails the kit's pattern waits
-        // for an edit or a submit attempt like other live validation.
-        const validation =
-          issue === "missing"
-            ? invalid("Enter a value for this required setting.")
-            : undefined;
         const help = (
           <>
             {argument.description}
@@ -97,8 +58,8 @@ export function KitInputs({
           label,
           value,
           required: argument.required,
-          validation,
-          showValidation,
+          validate: () => validation,
+          showValidation: issue === "missing" || showValidation,
           help,
         };
         return argument.choices.length ? (
@@ -127,7 +88,6 @@ export function KitInputs({
           <TextField
             key={argument.name}
             {...field}
-            validate={(next) => argumentValidation(argument, next)}
             placeholder={argument.default ? argument.default : "Enter value"}
             onChange={(event) => onChange(kit.id, argument.name, event.target.value)}
           />

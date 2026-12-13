@@ -1,5 +1,3 @@
-import { RE2JS } from "re2js";
-
 /**
  * Shared validation vocabulary for form fields.
  *
@@ -126,29 +124,4 @@ export function cliNameCheck(value: string, subject = "name"): string | null {
     return "Use only letters, numbers, dots, underscores, or hyphens.";
   }
   return null;
-}
-
-type WholeValuePattern = { test: (value: string) => boolean };
-
-// Several views validate the same kit on each edit. Retain only a small set of
-// compiled expressions, including failures, never the user's input.
-const patterns = new Map<string, WholeValuePattern | null>();
-const encoder = new TextEncoder();
-
-/** Match provider expressions without running a backtracking RegExp on the UI thread. */
-export function wholeValuePattern(pattern: string): WholeValuePattern | null {
-  const cached = patterns.get(pattern);
-  if (cached !== undefined) return cached;
-  // Keep the compilation budget in sync with native template validation.
-  if (pattern.length > 4096 || encoder.encode(pattern).length > 4096) return null;
-  let result: WholeValuePattern | null;
-  try {
-    const compiled = RE2JS.compile(pattern);
-    result = { test: (value) => compiled.matches(value) };
-  } catch {
-    result = null;
-  }
-  if (patterns.size >= 32) patterns.delete(patterns.keys().next().value!);
-  patterns.set(pattern, result);
-  return result;
 }

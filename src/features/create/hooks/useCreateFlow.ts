@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Catalog, KitArguments, KitOption, Provider } from "../../../domain/catalog";
 import {
   discoverKits,
@@ -8,7 +8,6 @@ import {
 } from "../../../domain/catalog";
 import {
   applyProviderRefreshes,
-  argumentsAreValid,
   isCompatibleMixin,
   kitLabel,
   resolvedArguments,
@@ -37,6 +36,7 @@ import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
 import { useTrustedProviders } from "../../../common/hooks/useTrustedProviders";
 import { actionErrorMessage } from "../../../common/lib/actionTimeout";
+import { useKitValidation } from "./useKitValidation";
 
 export interface CreateFlowOptions {
   onBusyChange?: (busy: boolean) => void;
@@ -203,7 +203,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     return fresh ? [{ provider, catalog: fresh }] : [];
   });
 
-  const selectedKits = agent ? [agent, ...mixins] : [];
+  const selectedKits = useMemo(() => agent ? [agent, ...mixins] : [], [agent, mixins]);
   // Discovery describes the configured releases. A template may pin a different
   // release for each selection, even after an explicit refresh.
   const kits = [...(catalog?.kits ?? [])];
@@ -231,7 +231,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const providerLabel = (providerId: string) =>
     providers?.find((provider) => provider.id === providerId)?.label ??
     (providerId === "builtin" ? "Built-in agents" : providerId);
-  const inputValid = argumentsAreValid(selectedKits, values);
+  const validation = useKitValidation(selectedKits, values);
   const resolvedAdditional = additionalWorkspaces.map(({ path, target, readOnly }) => ({
     path: path.trim(),
     target: target.trim(),
@@ -438,7 +438,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
         validateAdditionalWorkspaceTarget(mount.target) === null,
     );
     if (
-      !inputValid ||
+      !validation.inputValid ||
       nameError !== null ||
       mainError !== null ||
       !additionalValid ||
@@ -582,7 +582,6 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     error,
     /** All selected kits (agent first); drives argument validity and the review. */
     selectedKits,
-    values,
     providers,
     providersLoading,
     reloadProviders,
@@ -620,7 +619,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     removeMixin,
     moveMixin,
     changeArgument,
-    inputValid,
+    validation,
     request,
     updateRequest,
     name,

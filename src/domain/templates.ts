@@ -183,6 +183,16 @@ export function toLaunchProgress(dto: LaunchProgressDto): LaunchProgress {
   return dto.kind === "output" ? { kind: "output", text: dto.text } : { kind: dto.kind };
 }
 
+export async function checkKitPatterns(checks: { pattern: string; value: string }[]) {
+  const results = await templatesIpc.checkKitPatterns(
+    checks.map(({ pattern, value }) => [pattern, value]),
+  );
+  if (results.length !== checks.length || !results.every((result) => typeof result === "boolean")) {
+    throw new Error("Incomplete kit pattern check.");
+  }
+  return results;
+}
+
 export const saveTemplate = async (request: SaveTemplateRequest) =>
   toSavedTemplate(await templatesIpc.saveTemplate(toSaveTemplateRequestDto(request)));
 export const addLocalTemplate = async (path: string) =>

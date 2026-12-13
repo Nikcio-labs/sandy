@@ -430,4 +430,41 @@ describe("unified tools step", () => {
     await waitFor(() => button("Review template") !== undefined);
     expect(version.getAttribute("aria-invalid")).toBeNull();
   }, 90_000);
+
+  it("waits for the latest pattern check, ignores late replies and retries failed checks", async () => {
+    const mock = installTauri();
+    await openToolsStep(mock);
+    await click(catalogOption(NODE_LABEL), "node tool");
+    await waitFor(() => button("Review template") !== undefined);
+    await click(mixinCard(NODE_LABEL)!.querySelector(".mixin-card-toggle"), "Expand node");
+    const version = mixinCard(NODE_LABEL)!.querySelector<HTMLInputElement>(".kit-input-field input")!;
+
+    let resolveStale!: (matches: boolean[]) => void;
+    const stale = new Promise<boolean[]>((resolve) => {
+      resolveStale = resolve;
+    });
+    mock.handle("check_kit_patterns", () => stale);
+    await setInput(version, "22");
+    expect(button("Checking inputs")?.disabled).toBe(true);
+    expect(button("Review template")).toBeUndefined();
+
+    mock.handle("check_kit_patterns", () => {
+      throw new Error("offline");
+    });
+    await setInput(version, "banana");
+    await waitFor(() => button("Retry validation") !== undefined);
+    expect(button("Review template")).toBeUndefined();
+    mock.handle("check_kit_patterns", ({ checks }) => {
+      expect(checks).toEqual([["^(lts|current|[0-9]+(\\.[0-9]+){0,2})$", "banana"]]);
+      return [false];
+    });
+    await click(button("Retry validation"), "Retry validation");
+    await waitFor(() => button("Fix invalid inputs") !== undefined);
+    await act(async () => {
+      resolveStale([true]);
+      await stale;
+    });
+    expect(version.getAttribute("aria-invalid")).toBe("true");
+    expect(button("Review template")).toBeUndefined();
+  }, 90_000);
 });

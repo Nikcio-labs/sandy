@@ -11,7 +11,6 @@ import {
   requiredValue,
   urlCheck,
   validateWith,
-  wholeValuePattern,
 } from "./validation";
 
 describe("shared field validation", () => {
@@ -54,26 +53,5 @@ describe("shared field validation", () => {
     expect(combined("web-app")).toEqual({ state: "valid" });
     expect(combined("").state).toBe("invalid");
     expect(combined("web app").message).toMatch(/letters/i);
-  });
-
-  it("matches provider patterns against the whole value and ignores uncompilable ones", () => {
-    const version = wholeValuePattern("^$|^v[0-9]+(\\.[0-9]+)*$")!;
-    expect(version.test("")).toBe(true);
-    expect(version.test("v22")).toBe(true);
-    expect(version.test("v22.1.0")).toBe(true);
-    expect(version.test("version v22")).toBe(false);
-    expect(version.test("v22 ")).toBe(false);
-    expect(wholeValuePattern("^[0-9]+$")!.test("12")).toBe(true);
-    expect(wholeValuePattern("^[0-9]+$")!.test("12.1")).toBe(false);
-    expect(wholeValuePattern("\\p{L}+")!.test("héllo")).toBe(true);
-    expect(wholeValuePattern("\\p{L}+")!.test("hello2")).toBe(false);
-    const release = wholeValuePattern("(?i)(?P<tag>stable|v[[:digit:]]+)")!;
-    expect(release.test("STABLE")).toBe(true);
-    expect(release.test("v12")).toBe(true);
-    expect(release.test("prefix-v12")).toBe(false);
-    expect(release.test("v12\n")).toBe(false);
-    expect(wholeValuePattern("(?=stable)stable")).toBeNull();
-    expect(wholeValuePattern("(?<")).toBeNull();
-    expect(wholeValuePattern("é".repeat(2049))).toBeNull();
   });
 });

@@ -6,7 +6,7 @@ import type {
   Provider,
 } from "../../domain/catalog";
 import type { AdditionalWorkspace, SaveTemplateRequest } from "../../domain/templates";
-import { invalid, neutral, valid, wholeValuePattern } from "../../common/lib/validation";
+import { invalid, neutral, valid } from "../../common/lib/validation";
 import type { FieldValidation } from "../../common/lib/validation";
 
 export type { AdditionalWorkspace, KitArgument, KitArguments, KitOption, SaveTemplateRequest };
@@ -123,70 +123,84 @@ export function kitLabel(kit: KitOption, fallback?: KitOption | null): string {
   return kit.displayName ?? fallback?.displayName ?? kit.name;
 }
 
-export function argumentValue(values: KitArguments, kit: KitOption, argument: KitArgument): string {
+function argumentValue(values: KitArguments, kit: KitOption, argument: KitArgument): string {
   return values[kit.id]?.[argument.name] ?? argument.default ?? "";
 }
 
-export type KitArgumentIssue = "missing" | "invalid";
+type KitArgumentIssue = "missing" | "invalid" | null;
+
+interface KitInputField {
+  argument: KitArgument;
+  value: string;
+  issue: KitArgumentIssue;
+  validation: FieldValidation;
+}
+
+export interface KitInputState {
+  issue: KitArgumentIssue;
+  fields: KitInputField[];
+}
+
+export type PatternResults = Map<KitArgument, { value: string; matches: boolean }>;
 
 /** Only omitted values bypass validation. An explicit blank can override a default. */
 function argumentOmitted(argument: KitArgument, value: string): boolean {
   return value === "" && argument.default === null && !argument.required;
 }
 
-export function argumentIssue(
-  argument: KitArgument,
-  value: string,
-): KitArgumentIssue | null {
-  if (argument.required && !value.trim()) return "missing";
-  if (argumentOmitted(argument, value)) return null;
-  if (argument.pattern !== null) {
-    const pattern = wholeValuePattern(argument.pattern);
-    if (pattern && !pattern.test(value)) return "invalid";
+export function validateKitInputs(kits: KitOption[], values: KitArguments, results: PatternResults) {
+  const byKit = new Map<KitOption, KitInputState>();
+  const pending: { argument: KitArgument; pattern: string; value: string }[] = [];
+  const checked: PatternResults = new Map();
+
+  for (const kit of kits) {
+    const fields = kit.arguments.map((argument): KitInputField => {
+      const value = argumentValue(values, kit, argument);
+      const field = { argument, value };
+      if (argument.required && !value.trim()) {
+        return {
+          ...field,
+          issue: "missing",
+          validation: invalid("Enter a value for this required setting."),
+        };
+      }
+      if (argumentOmitted(argument, value)) {
+        return { ...field, issue: null, validation: neutral() };
+      }
+      if (argument.choices.length && !argument.choices.includes(value)) {
+        return {
+          ...field,
+          issue: "invalid",
+          validation: invalid("Choose one of the available values."),
+        };
+      }
+      if (argument.pattern !== null) {
+        // A release switch can change the pattern without changing the name or value.
+        const result = results.get(argument);
+        if (result?.value !== value) {
+          pending.push({ ...field, pattern: argument.pattern });
+          return { ...field, issue: null, validation: neutral() };
+        }
+        checked.set(argument, result);
+        if (!result.matches) {
+          return {
+            ...field,
+            issue: "invalid",
+            validation: invalid("Use a value that matches this setting’s pattern."),
+          };
+        }
+      }
+      return { ...field, issue: null, validation: value === "" ? neutral() : valid() };
+    });
+    const issue = fields.some((field) => field.issue === "missing")
+      ? "missing"
+      : fields.some((field) => field.issue)
+        ? "invalid"
+        : null;
+    byKit.set(kit, { issue, fields });
   }
-  return null;
-}
-
-/** Live feedback for a kit argument input, matching the kit's validity rules. */
-export function argumentValidation(argument: KitArgument, value: string): FieldValidation {
-  const issue = argumentIssue(argument, value);
-  if (!issue) return value === "" ? neutral() : valid();
-  return invalid(
-    issue === "missing"
-      ? "Enter a value for this required setting."
-      : "Use a value that matches this setting’s pattern.",
-  );
-}
-
-export function kitArgumentsValid(kit: KitOption, values: KitArguments): boolean {
-  return kit.arguments.every((argument) => {
-    const value = argumentValue(values, kit, argument);
-    return !argumentIssue(argument, value) && choicesAllow(argument, value);
-  });
-}
-
-function choicesAllow(argument: KitArgument, value: string): boolean {
-  return (
-    !argument.choices.length ||
-    argumentOmitted(argument, value) ||
-    argument.choices.includes(value)
-  );
-}
-
-/** The first reason a kit's inputs block saving, preferring missing values. */
-export function kitInputIssue(kit: KitOption, values: KitArguments): KitArgumentIssue | null {
-  let invalidInput = false;
-  for (const argument of kit.arguments) {
-    const value = argumentValue(values, kit, argument);
-    const issue = argumentIssue(argument, value);
-    if (issue === "missing") return "missing";
-    if (issue || !choicesAllow(argument, value)) invalidInput = true;
-  }
-  return invalidInput ? "invalid" : null;
-}
-
-export function argumentsAreValid(kits: KitOption[], values: KitArguments): boolean {
-  return kits.every((kit) => kitArgumentsValid(kit, values));
+  const inputValid = !pending.length && kits.every((kit) => !byKit.get(kit)?.issue);
+  return { byKit, pending, checked, inputValid };
 }
 
 export function resolvedArguments(kits: KitOption[], values: KitArguments): KitArguments {

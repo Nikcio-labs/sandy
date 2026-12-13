@@ -198,8 +198,7 @@ pub(super) fn validate_arguments(
                 return Err(format!("{}.{} contains a NUL byte", kit.name, arg.name));
             }
             if let Some(pattern) = &arg.pattern
-                && let Some(regex) = whole_value_regex(pattern)
-                && !regex.is_match(value)
+                && !pattern_allows(pattern, value)
             {
                 return Err(format!(
                     "{}.{} must match the kit's pattern: {pattern}",
@@ -211,28 +210,45 @@ pub(super) fn validate_arguments(
     Ok(())
 }
 
-/// Match the editor's compilation budget and full-string semantics. Unsupported
-/// or oversized provider expressions are left to `sbx` at launch.
-fn whole_value_regex(pattern: &str) -> Option<regex::Regex> {
+/// Unsupported or oversized provider expressions are left to `sbx` at launch.
+fn pattern_allows(pattern: &str, value: &str) -> bool {
     if pattern.len() > 4096 {
-        return None;
+        return true;
     }
-    regex::Regex::new(&format!(r"\A(?:{pattern})\z")).ok()
+    regex::Regex::new(&format!(r"\A(?:{pattern})\z")).map_or(true, |regex| regex.is_match(value))
+}
+
+pub fn check_kit_patterns(checks: &[(String, String)]) -> Vec<bool> {
+    checks
+        .iter()
+        .map(|(pattern, value)| pattern_allows(pattern, value))
+        .collect()
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
-    use super::whole_value_regex;
+    use super::check_kit_patterns;
 
     #[test]
-    fn kit_patterns_match_the_editor_for_re2_syntax_and_size_limits() {
-        let release = whole_value_regex("(?i)(?P<tag>stable|v[[:digit:]]+)").unwrap();
-        assert!(release.is_match("STABLE"));
-        assert!(release.is_match("v12"));
-        assert!(!release.is_match("prefix-v12"));
-        assert!(!release.is_match("v12\n"));
-        assert!(whole_value_regex("(?=stable)stable").is_none());
-        assert!(whole_value_regex(&"é".repeat(2049)).is_none());
+    fn live_checks_match_whole_values_in_order_and_skip_unsupported_patterns() {
+        let release = "(?i)(?P<tag>stable|v[[:digit:]]+)";
+        let checks = [
+            (release.into(), "STABLE".into()),
+            (release.into(), "v12".into()),
+            (release.into(), "prefix-v12".into()),
+            (release.into(), "v12\n".into()),
+            (r"\p{L}+".into(), "héllo".into()),
+            (r"\p{L}+".into(), "hello2".into()),
+            ("(?=stable)stable".into(), "other".into()),
+            ("(?<".into(), "other".into()),
+            ("é".repeat(2048), "".into()),
+            ("é".repeat(2049), "".into()),
+        ];
+        assert_eq!(
+            check_kit_patterns(&checks),
+            [
+                true, true, false, false, true, false, true, true, false, true
+            ]
+        );
     }
 }

@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import type { Provider } from "../../../domain/catalog";
-import type { KitArguments, KitOption } from "../kit";
-import { kitArgumentsValid, kitInputIssue, kitLabel, mixinIdentity, sameMixin } from "../kit";
+import type { KitOption } from "../kit";
+import { kitLabel, mixinIdentity, sameMixin } from "../kit";
+import type { KitValidation } from "../hooks/useKitValidation";
 import Icon from "../../../common/components/Icon";
 import { OptionCard } from "../../../common/components/OptionCard";
 import { SearchField } from "../../../common/components/SearchField";
 import { SelectField } from "../../../common/components/SelectField";
-import { KitInputs, summarizeKitInputs } from "./KitInputs";
+import { KitInputs } from "./KitInputs";
 import { useProviderVersions } from "./MixinVersionPicker";
 import { SelectedMixinCard } from "./SelectedMixinCard";
 import "./MixinStep.css";
@@ -17,23 +18,14 @@ const AGENT_CARD_KEY = "__agent__";
 const hasRequiredArguments = (kit: KitOption) =>
   kit.arguments.some((argument) => argument.required);
 
-function initialExpandedKey(agent: KitOption, mixins: KitOption[], values: KitArguments): string | null {
-  if (agent.arguments.length > 0 && !kitArgumentsValid(agent, values)) {
-    return AGENT_CARD_KEY;
-  }
-  const invalidMixin = mixins.find((kit) => !kitArgumentsValid(kit, values));
-  return invalidMixin ? mixinIdentity(invalidMixin) : null;
-}
-
 export function MixinStep({
   agent,
-  inputValid,
+  validation,
   providers,
   compatible,
   matchingMixins,
   mixinGroups,
   mixins,
-  values,
   search,
   onSearch,
   providerFilter,
@@ -48,13 +40,12 @@ export function MixinStep({
   onContinue,
 }: {
   agent: KitOption;
-  inputValid: boolean;
+  validation: KitValidation;
   providers: Provider[];
   compatible: KitOption[];
   matchingMixins: KitOption[];
   mixinGroups: string[];
   mixins: KitOption[];
-  values: KitArguments;
   search: string;
   onSearch: (value: string) => void;
   providerFilter: string;
@@ -73,9 +64,14 @@ export function MixinStep({
   const listRef = useRef<HTMLOListElement>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const suppressClickRef = useRef(false);
-  const [expandedKey, setExpandedKey] = useState<string | null>(() =>
-    initialExpandedKey(agent, mixins, values),
-  );
+  const { inputValid, byKit, checking, failed, retry } = validation;
+  const { issue: agentIssue, fields: agentFields } = byKit.get(agent)!;
+  const firstInvalid =
+    [agent, ...mixins].find((kit) => byKit.get(kit)?.issue === "missing") ??
+    [agent, ...mixins].find((kit) => byKit.get(kit)?.issue);
+  const firstInvalidKey =
+    firstInvalid === agent ? AGENT_CARD_KEY : firstInvalid ? mixinIdentity(firstInvalid) : null;
+  const [expandedKey, setExpandedKey] = useState<string | null>(firstInvalidKey);
   const [drag, setDrag] = useState<{ fromIndex: number; slot: number } | null>(null);
   const [reorderNotice, setReorderNotice] = useState("");
   // A failed continue reveals every input error, including pattern mismatches
@@ -97,28 +93,29 @@ export function MixinStep({
   const configuredVersion = (kit: KitOption) =>
     compatible.find((candidate) => sameMixin(candidate, kit)) ?? null;
 
-  const agentValid = kitArgumentsValid(agent, values);
-  const agentIssue = kitInputIssue(agent, values);
+  const agentValid = !agentIssue;
   const agentExpanded = expandedKey === AGENT_CARD_KEY;
   const hasExpandedCard =
     (agentExpanded && agent.arguments.length > 0) ||
     mixins.some((kit) => mixinIdentity(kit) === expandedKey && kit.arguments.length > 0);
-  const agentSummaries = summarizeKitInputs(agent, values);
-  const agentConfigured = agentSummaries.filter((item) => item.value !== "");
+  const agentConfigured = agentFields.filter((item) => item.value !== "");
   const agentSummaryText =
     agentIssue === "missing"
       ? "Complete required settings"
       : agentIssue === "invalid"
-        ? `Check ${agentSummaries
-            .filter((item) => item.invalid)
-            .map((item) => item.name)
+        ? `Check ${agentFields
+            .filter((item) => item.issue === "invalid")
+            .map((item) => item.argument.name)
             .join(", ")}`
         : agentConfigured.length > 0
-          ? agentConfigured.map((item) => `${item.name}: ${item.value}`).join(" · ")
+          ? agentConfigured.map((item) => `${item.argument.name}: ${item.value}`).join(" · ")
           : `${agent.arguments.length} optional ${agent.arguments.length === 1 ? "setting" : "settings"}`;
-  const missingInputs =
-    !inputValid &&
-    [agent, ...mixins].some((kit) => kitInputIssue(kit, values) === "missing");
+  const missingInputs = firstInvalid && byKit.get(firstInvalid)?.issue === "missing";
+  let actionLabel = "Review template";
+  if (failed) actionLabel = "Retry validation";
+  else if (checking) actionLabel = "Checking inputs…";
+  else if (missingInputs) actionLabel = "Complete required inputs";
+  else if (firstInvalid) actionLabel = "Fix invalid inputs";
 
   const toggleCard = (key: string) => {
     setExpandedKey((previous) => (previous === key ? null : key));
@@ -246,13 +243,6 @@ export function MixinStep({
   };
 
   const revealInvalidInputs = () => {
-    const firstInvalidKey =
-      agent.arguments.length > 0 && !agentValid
-        ? AGENT_CARD_KEY
-        : (() => {
-            const invalidMixin = mixins.find((kit) => !kitArgumentsValid(kit, values));
-            return invalidMixin ? mixinIdentity(invalidMixin) : null;
-          })();
     if (!firstInvalidKey) return;
     setExpandedKey(firstInvalidKey);
     requestAnimationFrame(() => {
@@ -271,7 +261,7 @@ export function MixinStep({
       const duplicateName =
         !selected &&
         (agent.name === current.name || mixins.some((item) => item.name === current.name));
-      const selectedIssue = selected ? kitInputIssue(selected, values) : null;
+      const selectedIssue = selected && byKit.get(selected)?.issue;
       const argCount = current.arguments.length;
       const label = kitLabel(current, kit);
       return (
@@ -319,7 +309,10 @@ export function MixinStep({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (!inputValid) {
+        if (checking) return;
+        if (failed) {
+          retry();
+        } else if (!inputValid) {
           setShowInputValidation(true);
           revealInvalidInputs();
         } else {
@@ -470,7 +463,7 @@ export function MixinStep({
                       <h3 className="mixin-section-title">Settings</h3>
                       <KitInputs
                         kit={agent}
-                        values={values}
+                        fields={agentFields}
                         disabled={false}
                         showValidation={showInputValidation}
                         onChange={onArgumentChange}
@@ -514,7 +507,7 @@ export function MixinStep({
                       configured={configuredVersion(kit)}
                       versionState={providerVersionsState.getState(kit.providerId)}
                       onReloadVersions={providerVersionsState.reload}
-                      values={values}
+                      inputs={byKit.get(kit)!}
                       expanded={expandedKey === key}
                       dragging={drag?.fromIndex === index}
                       dropPosition={dropPosition}
@@ -551,16 +544,20 @@ export function MixinStep({
         <button type="button" className="btn wizard-back" onClick={onBack}>
           Back
         </button>
-        {!inputValid && (
+        {failed && (
+          <span className="tools-action-hint" role="alert">
+            Couldn’t check tool settings.
+          </span>
+        )}
+        {firstInvalidKey && !failed && (
           <span className="tools-action-hint" role="status">
             {missingInputs
               ? "Complete required tool settings to continue."
               : "Fix the highlighted tool settings to continue."}
           </span>
         )}
-        <button type="submit" className="btn primary">
-          {!inputValid ? (missingInputs ? "Complete required inputs" : "Fix invalid inputs") : "Review template"}{" "}
-          <Icon name="arrow" size={16} />
+        <button type="submit" className="btn primary" disabled={checking}>
+          {actionLabel} <Icon name="arrow" size={16} />
         </button>
       </div>
     </form>

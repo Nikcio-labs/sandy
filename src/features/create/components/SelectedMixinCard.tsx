@@ -1,11 +1,11 @@
 import { useId } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import type { Provider } from "../../../domain/catalog";
-import type { KitArguments, KitOption } from "../kit";
-import { kitArgumentsValid, kitInputIssue, kitLabel, mixinIdentity } from "../kit";
+import type { KitInputState, KitOption } from "../kit";
+import { kitLabel, mixinIdentity } from "../kit";
 import Icon from "../../../common/components/Icon";
 import { SelectField } from "../../../common/components/SelectField";
-import { KitInputs, summarizeKitInputs } from "./KitInputs";
+import { KitInputs } from "./KitInputs";
 import type { ProviderVersionState } from "./MixinVersionPicker";
 import { mixinVersionLabel, useMixinVersionSwitch } from "./MixinVersionPicker";
 
@@ -19,7 +19,7 @@ export function SelectedMixinCard({
   configured,
   versionState,
   onReloadVersions,
-  values,
+  inputs,
   expanded,
   dragging,
   dropPosition,
@@ -40,7 +40,7 @@ export function SelectedMixinCard({
   configured: KitOption | null;
   versionState: ProviderVersionState;
   onReloadVersions: (provider: Provider, refresh?: boolean) => Promise<void>;
-  values: KitArguments;
+  inputs: KitInputState;
   expanded: boolean;
   dragging: boolean;
   dropPosition: "before" | "after" | null;
@@ -58,13 +58,11 @@ export function SelectedMixinCard({
   const isExpanded = hasSettings && expanded;
   const label = kitLabel(kit, configured);
   const version = mixinVersionLabel(kit, compatible);
-  const valid = kitArgumentsValid(kit, values);
-  const issue = kitInputIssue(kit, values);
-  const summaries = summarizeKitInputs(kit, values);
-  const configuredValues = summaries.filter((item) => item.value !== "");
-  const missingNames = summaries.filter((item) => item.missing).map((item) => item.name);
-  const invalidNames = summaries.filter((item) => item.invalid).map((item) => item.name);
-  const customizedCount = summaries.filter((item) => item.customized).length;
+  const { fields, issue } = inputs;
+  const valid = !issue;
+  const configuredValues = fields.filter((item) => item.value !== "");
+  const issueNames = fields.filter((item) => item.issue === issue).map((item) => item.argument.name);
+  const customizedCount = fields.filter((item) => item.value !== (item.argument.default ?? "")).length;
 
   const versionPicker = useMixinVersionSwitch({
     kit,
@@ -79,18 +77,18 @@ export function SelectedMixinCard({
 
   const summaryText =
     issue === "missing"
-      ? `Missing ${missingNames.join(", ")}${
+      ? `Missing ${issueNames.join(", ")}${
           configuredValues.length > 0
-            ? ` · ${configuredValues.map((item) => `${item.name}: ${item.value}`).join(" · ")}`
+            ? ` · ${configuredValues.map((item) => `${item.argument.name}: ${item.value}`).join(" · ")}`
             : ""
         }`
       : issue === "invalid"
-        ? `Check ${invalidNames.join(", ")}`
-        : summaries.length === 0
+        ? `Check ${issueNames.join(", ")}`
+        : fields.length === 0
           ? "No settings"
           : configuredValues.length > 0
-            ? configuredValues.map((item) => `${item.name}: ${item.value}`).join(" · ")
-            : `${summaries.length} optional ${summaries.length === 1 ? "setting" : "settings"}`;
+            ? configuredValues.map((item) => `${item.argument.name}: ${item.value}`).join(" · ")
+            : `${fields.length} optional ${fields.length === 1 ? "setting" : "settings"}`;
 
   const handleReorderKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "ArrowUp" && index > 0) {
@@ -263,7 +261,7 @@ export function SelectedMixinCard({
             <h3 className="mixin-section-title">Settings</h3>
             <KitInputs
               kit={kit}
-              values={values}
+              fields={fields}
               disabled={false}
               showValidation={showValidation}
               onChange={onArgumentChange}

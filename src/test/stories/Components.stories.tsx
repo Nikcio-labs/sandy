@@ -27,7 +27,6 @@ import {
   requiredValue,
   urlCheck,
   validateWith,
-  wholeValuePattern,
 } from "../../common/lib/validation";
 import "./gallery.css";
 
@@ -299,14 +298,8 @@ export function ValidationStates() {
       <TextField
         label="Kit pattern (invalid)"
         value="1.2.3"
-        validate={(value) => {
-          const pattern = wholeValuePattern("^$|^v[0-9]+(\\.[0-9]+)*$");
-          return pattern && !pattern.test(value)
-            ? { state: "invalid", message: "Use a value that matches this setting’s pattern." }
-            : { state: "valid" };
-        }}
-        showValidation
-        help="The provider's pattern is applied live when the browser can compile it."
+        validation={{ state: "invalid", message: "Use a value that matches this setting’s pattern." }}
+        help="Enter a version starting with v, such as v1.2.3."
         onChange={() => {}}
       />
       <SelectField

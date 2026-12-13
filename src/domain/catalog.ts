@@ -23,10 +23,7 @@ export interface KitArgument {
   required: boolean;
   default: string | null;
   choices: string[];
-  /**
-   * The provider's RE2 expression for the whole value, or null when absent.
-   * The setting editor only enforces patterns the browser can compile.
-   */
+  /** The provider's RE2 expression for the whole value, or null when absent. */
   pattern: string | null;
 }
 

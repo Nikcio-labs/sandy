@@ -34,7 +34,8 @@ The current step scrolls independently above the pinned action bar, with step pr
 - Changing a version looks for the same provider, repository, directory and mixin name. If that release is unavailable or incompatible, keep the current selection. The label helps identify a release; the commit in the source is authoritative. An older template without a saved label shows its pinned commit until discovery resolves that same commit, then it shows the release label instead.
 - A version change preserves the mixin’s position, keeps its card open, and transfers compatible answers. Removed inputs and unavailable choices are discarded. Review the new defaults and complete any new required fields before continuing.
 - Each selected kit can declare inputs. Required inputs must have a value. Leaving an optional input blank when it has no default omits it from the template, so no pattern or choice is required. Supplied values and defaults must match any declared choices or whole-value `pattern`. The field help shows the pattern. Dropdowns identify the setting by name and keep the active choice visible during keyboard navigation.
-- The editor uses RE2JS for linear-time matching of provider patterns; native template validation uses Rust’s `regex` engine. Each skips expressions it cannot compile and patterns over 4 KiB (UTF-8), leaving final validation to `sbx` at launch. Discovery reloads remote catalogs that predate pattern support. Older saved templates still work with their recorded metadata.
+- Live checks and template saves use the same Rust `regex` matcher. Sandy skips unsupported expressions and patterns over 4 KiB (UTF-8), leaving final validation to `sbx` at launch. Discovery reloads remote catalogs that predate pattern support. Older saved templates still work with their recorded metadata.
+- **Checking inputs…** disables review while the desktop app checks new or changed values. Editing again or switching releases supersedes the earlier check. If the check fails or times out, choose **Retry validation** or edit the setting to check again.
 - **Review template** is only reachable when every selected input is valid. Missing required settings show their invalid state inline as soon as they are empty; a value outside the kit's pattern is flagged after an edit, a blur, or a failed continue attempt. Cards, catalog rows, and the action bar mark the problem: **Complete required inputs** when a required value is missing, **Fix invalid inputs** when a value does not match its pattern. **Complete required inputs** expands and focuses the first missing field.
 - No compatible mixins is a valid state: the environment can use the agent or workload alone.
 
@@ -73,7 +74,7 @@ The current step scrolls independently above the pinned action bar, with step pr
 ## Dependencies
 
 - Kit discovery and provider storage, shared with Settings → Kit providers.
-- RE2JS in the editor and `regex` in the desktop app for kit input validation.
+- The desktop app’s `check_kit_patterns` command for live kit input validation.
 - Template storage and validation, including managed and custom save locations.
 - Sandbox launch, which is the same behavior Templates uses for existing templates, including the pane header status tile, console, and pinned action bar on the launch screen.
 - The app shell, which hosts the wizard pane inside `<main>` and navigates to the dashboard when the finished panel's **View sandbox** hands off a launched sandbox.

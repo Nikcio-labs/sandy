@@ -3,13 +3,8 @@ import type { Catalog, Provider } from "../../domain/catalog";
 import { mixinVersionLabel } from "./components/MixinVersionPicker";
 import {
   applyProviderRefreshes,
-  argumentIssue,
-  argumentValidation,
-  argumentsAreValid,
   isCompatibleMixin,
   isRecommendedAgent,
-  kitArgumentsValid,
-  kitInputIssue,
   kitLabel,
   mixinIdentity,
   previewTemplate,
@@ -18,6 +13,7 @@ import {
   sortAgents,
   transferInputs,
   validateAdditionalWorkspaceTarget,
+  validateKitInputs,
   validateTemplateName,
   validateWorkspaceHostPath,
   type KitArguments,
@@ -153,11 +149,9 @@ describe("changing one mixin release", () => {
       release,
     );
     expect(values).toEqual({ "node-2": { folder: "project" }, git: { ssh: "yes" } });
-    expect(kitArgumentsValid(release, values)).toBe(false);
-    expect(argumentsAreValid([release], values)).toBe(false);
+    expect(validateKitInputs([release], values, new Map()).inputValid).toBe(false);
     values[release.id].registry = "local";
-    expect(kitArgumentsValid(release, values)).toBe(true);
-    expect(argumentsAreValid([release], values)).toBe(true);
+    expect(validateKitInputs([release], values, new Map()).inputValid).toBe(true);
     expect(resolvedArguments([release], values)[release.id]).toEqual({
       folder: "project",
       version: "24",
@@ -179,14 +173,6 @@ describe("kit argument patterns", () => {
         pattern: "^$|^v[0-9]+(\\.[0-9]+)*$",
       },
       {
-        name: "malformed",
-        description: "",
-        required: false,
-        default: "",
-        choices: [],
-        pattern: "(?<",
-      },
-      {
         name: "optional",
         description: "",
         required: false,
@@ -197,59 +183,40 @@ describe("kit argument patterns", () => {
     ],
   };
 
-  it("matches the provider pattern against the whole value", () => {
-    const argument = patternKit.arguments[0];
-    expect(argumentIssue(argument, "v22.1")).toBeNull();
-    expect(argumentIssue(argument, "")).toBeNull();
-    expect(argumentValidation(argument, "").state).toBe("neutral");
-    expect(argumentIssue(argument, "1.2.3")).toBe("invalid");
-    expect(argumentValidation(argument, "1.2.3")).toEqual({
-      state: "invalid",
-      message: "Use a value that matches this setting’s pattern.",
-    });
-    expect(argumentValidation(argument, "v22")).toEqual({ state: "valid" });
-  });
+  const [version, optional] = patternKit.arguments;
+  const accepted = new Map([[version, { value: "v22", matches: true }]]);
 
-  it("ignores patterns the browser cannot compile instead of blocking every value", () => {
-    const malformed = patternKit.arguments[1];
-    expect(argumentIssue(malformed, "anything")).toBeNull();
-    expect(argumentValidation(malformed, "anything").state).toBe("valid");
-  });
-
-  it("treats a blank optional value without a default as omitted", () => {
-    const optional = patternKit.arguments[2];
+  it("checks defaults but omits optional blanks without a default", () => {
     const values: KitArguments = { [patternKit.id]: {} };
-    expect(argumentIssue(optional, "")).toBeNull();
-    expect(argumentValidation(optional, "")).toEqual({ state: "neutral" });
-    expect(kitArgumentsValid(patternKit, values)).toBe(true);
-    expect(kitInputIssue(patternKit, values)).toBeNull();
+    const initial = validateKitInputs([patternKit], values, new Map());
+    expect(initial.inputValid).toBe(false);
+    expect(initial.pending).toEqual([{ argument: version, pattern: version.pattern, value: "v22" }]);
+    expect(validateKitInputs([patternKit], values, accepted).inputValid).toBe(true);
     expect(resolvedArguments([patternKit], values)[patternKit.id]).not.toHaveProperty("optional");
 
     values[patternKit.id].optional = "";
+    expect(validateKitInputs([patternKit], values, accepted).pending).toEqual([]);
     expect(resolvedArguments([patternKit], values)[patternKit.id]).not.toHaveProperty("optional");
+    values[patternKit.id].version = "";
+    expect(validateKitInputs([patternKit], values, accepted).pending).toMatchObject([{ value: "" }]);
   });
 
-  it("still validates explicit values and defaults for optional arguments", () => {
-    const optional = patternKit.arguments[2];
-    expect(argumentIssue(optional, "1.2.3")).toBe("invalid");
-    expect(argumentIssue(optional, "v22")).toBeNull();
-
-    const defaulted: KitOption = {
-      ...patternKit,
-      arguments: [{ ...optional, default: "1.2.3" }],
-    };
-    const values: KitArguments = { [defaulted.id]: {} };
-    expect(kitArgumentsValid(defaulted, values)).toBe(false);
-    expect(kitInputIssue(defaulted, values)).toBe("invalid");
+  it("keeps unchanged checks and blocks review for a rejected optional value", () => {
+    const values = { [patternKit.id]: { optional: "1.2.3" } };
+    const pending = validateKitInputs([patternKit], values, accepted);
+    expect(pending.pending).toEqual([{ argument: optional, pattern: optional.pattern, value: "1.2.3" }]);
+    const results = new Map(accepted).set(optional, { value: "1.2.3", matches: false });
+    const rejected = validateKitInputs([patternKit], values, results);
+    expect(rejected.inputValid).toBe(false);
+    expect(rejected.byKit.get(patternKit)?.issue).toBe("invalid");
+    expect(rejected.byKit.get(patternKit)?.fields[1].validation.state).toBe("invalid");
   });
 
-  it("blocks saving and names the invalid input", () => {
-    const values = { [patternKit.id]: { version: "1.2.3" } };
-    expect(kitArgumentsValid(patternKit, values)).toBe(false);
-    expect(kitInputIssue(patternKit, values)).toBe("invalid");
-    values[patternKit.id].version = "v22.1";
-    expect(kitArgumentsValid(patternKit, values)).toBe(true);
-    expect(kitInputIssue(patternKit, values)).toBeNull();
+  it("rechecks a transferred value against the new release's pattern", () => {
+    const release = { ...newer, arguments: [{ ...version, pattern: "^v24$" }] };
+    const next = validateKitInputs([release], {}, accepted);
+    expect(next.inputValid).toBe(false);
+    expect(next.pending).toMatchObject([{ pattern: "^v24$", value: "v22" }]);
   });
 });
 

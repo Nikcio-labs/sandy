@@ -50,6 +50,7 @@
     "allow-pick-workspace",
     "allow-pick-template-path",
     "allow-pick-kit-folder",
+    "allow-check-kit-patterns",
     "allow-save-template",
     "allow-pick-local-template-file",
     "allow-add-local-template",
