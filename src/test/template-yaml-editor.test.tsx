@@ -109,13 +109,28 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     )!;
     expect(editor).not.toBeNull();
 
-    // Introduce a typo key + undeclared argument reference, verify diagnostics and quick-fixes.
+    const scroller = document.querySelector<HTMLDivElement>(".yaml-scroll")!;
+    const rectBefore = scroller.getBoundingClientRect();
+
+    // Introduce a typo key + undeclared argument reference; editor geometry must not shift (0 CLS).
     const broken = `${editor.value}\nports:\n  - sandbox: 3000\n    host: 3000\nsandbxOptions:\n  cpus: 4\nenv:\n  APP_ENV: \${{ env.args.stage }}\n`;
     await setTextareaValue(editor, broken);
     expect(document.body.innerText).toContain("Unsaved changes");
-    await waitFor(() => document.querySelector(".yaml-diagnostics") !== null);
-    expect(document.body.innerText).toContain("Did you mean `sandboxOptions`?");
     expect(button("Save YAML")?.disabled).toBe(true);
+    // Diagnostics stay collapsed in the toolbar pill by default so typing never causes layout shift.
+    expect(document.querySelector(".yaml-diagnostics-popover")).toBeNull();
+
+    const rectWithErrors = scroller.getBoundingClientRect();
+    expect(Math.abs(rectWithErrors.top - rectBefore.top)).toBeLessThan(0.5);
+    expect(Math.abs(rectWithErrors.height - rectBefore.height)).toBeLessThan(0.5);
+
+    // Click the toolbar errors badge to open the floating Problems popover (still 0 CLS).
+    await click(button("2 errors"), "2 errors status badge");
+    await waitFor(() => document.querySelector(".yaml-diagnostics-popover") !== null);
+    expect(document.body.innerText).toContain("Did you mean `sandboxOptions`?");
+    const rectWithPopover = scroller.getBoundingClientRect();
+    expect(Math.abs(rectWithPopover.top - rectBefore.top)).toBeLessThan(0.5);
+    expect(Math.abs(rectWithPopover.height - rectBefore.height)).toBeLessThan(0.5);
 
     const diagViolations = await runAxe("template inspector advanced diagnostics");
     expect(diagViolations, formatViolations(diagViolations)).toEqual([]);
@@ -124,6 +139,9 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     await click(button('Declare "stage" in args'), "Declare missing arg quick fix");
     await waitFor(() => document.body.innerText.includes("Valid schema"));
     expect(button("Save YAML")?.disabled).toBe(false);
+    const rectAfterFix = scroller.getBoundingClientRect();
+    expect(Math.abs(rectAfterFix.top - rectBefore.top)).toBeLessThan(0.5);
+    expect(Math.abs(rectAfterFix.height - rectBefore.height)).toBeLessThan(0.5);
 
     // Canonical formatter keeps valid YAML.
     await click(button("Format"), "Format");

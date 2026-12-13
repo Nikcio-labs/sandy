@@ -51,9 +51,23 @@
   gap: 6px;
 }
 
-.yaml-banner {
-  padding: 10px 16px 0;
-  flex-shrink: 0;
+.yaml-stage-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.yaml-floating-banner {
+  position: absolute;
+  top: 10px;
+  left: 16px;
+  right: 16px;
+  z-index: 40;
+  box-shadow: var(--shadow-floating);
+  border-radius: var(--radius-lg);
 }
 
 /* Single scroll container: gutter + code overlay scroll together in hardware lockstep. */
@@ -431,11 +445,37 @@
   color: var(--muted);
 }
 
-/* Diagnostics list */
-.yaml-diagnostics {
-  border-top: 1px solid var(--line);
+/* Floating zero-CLS diagnostics popover anchored over the top of the editor stage */
+.yaml-diagnostics-popover {
+  position: absolute;
+  top: 8px;
+  left: 16px;
+  right: 16px;
+  max-width: 680px;
+  z-index: 35;
   background: var(--surface);
-  flex-shrink: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-floating);
+  overflow: hidden;
+}
+
+.yaml-diagnostics-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.yaml-diagnostics-close {
+  font-size: 12.5px;
+  padding: 2px 4px;
 }
 
 .yaml-diagnostics-list {
@@ -445,7 +485,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 160px;
+  max-height: 220px;
   overflow-y: auto;
 }
 

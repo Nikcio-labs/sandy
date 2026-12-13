@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useId,
   useImperativeHandle,
   useMemo,
@@ -85,6 +86,8 @@ export function YamlEditor({
   const id = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const diagnosticsRef = useRef<HTMLDivElement>(null);
+  const statusBtnRef = useRef<HTMLButtonElement>(null);
 
   const [cursor, setCursor] = useState(0);
   const [completion, setCompletion] = useState<CompletionResult | null>(null);
@@ -92,7 +95,7 @@ export function YamlEditor({
   const [popupAbove, setPopupAbove] = useState(false);
   const [popupAlignRight, setPopupAlignRight] = useState(false);
   const [formatError, setFormatError] = useState<string | null>(null);
-  const [showDiagnostics, setShowDiagnostics] = useState(true);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
   const dirty = value !== savedValue;
   const canSave = dirty && !saving && analysis.errorCount === 0;
@@ -187,6 +190,34 @@ export function YamlEditor({
     }),
     [jumpToLine],
   );
+
+  // Close the floating diagnostics popover on outside click or Escape (before closing the drawer).
+  const showDiagnostics = diagnosticsOpen && analysis.diagnostics.length > 0;
+  useEffect(() => {
+    if (!showDiagnostics) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (
+        !diagnosticsRef.current?.contains(target) &&
+        !statusBtnRef.current?.contains(target)
+      ) {
+        setDiagnosticsOpen(false);
+      }
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setDiagnosticsOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [showDiagnostics]);
 
   const refreshCompletions = useCallback(
     (nextSource: string, nextCursor: number) => {
@@ -342,22 +373,30 @@ export function YamlEditor({
     <section className="yaml-editor-panel" aria-label={`Environment YAML for ${templateName}`}>
       <div className="yaml-toolbar">
         <div className="yaml-toolbar-title">
-          {analysis.errorCount === 0 && analysis.warningCount === 0 ? (
+          {analysis.diagnostics.length === 0 ? (
             <span className="badge green">
               <Icon name="check" size={12} /> Valid schema
             </span>
           ) : (
             <button
+              ref={statusBtnRef}
               type="button"
               className={
-                analysis.errorCount > 0 ? "badge danger yaml-status-btn" : "badge accent yaml-status-btn"
+                analysis.errorCount > 0
+                  ? "badge danger yaml-status-btn"
+                  : analysis.warningCount > 0
+                    ? "badge accent yaml-status-btn"
+                    : "badge yaml-status-btn"
               }
               aria-expanded={showDiagnostics}
-              onClick={() => setShowDiagnostics((open) => !open)}
+              aria-controls={`${id}-diagnostics`}
+              onClick={() => setDiagnosticsOpen((open) => !open)}
             >
               {analysis.errorCount > 0
                 ? `${analysis.errorCount} ${analysis.errorCount === 1 ? "error" : "errors"}`
-                : `${analysis.warningCount} ${analysis.warningCount === 1 ? "warning" : "warnings"}`}
+                : analysis.warningCount > 0
+                  ? `${analysis.warningCount} ${analysis.warningCount === 1 ? "warning" : "warnings"}`
+                  : `${analysis.infoCount} ${analysis.infoCount === 1 ? "tip" : "tips"}`}
               {analysis.errorCount > 0 && analysis.warningCount > 0
                 ? ` · ${analysis.warningCount} ${analysis.warningCount === 1 ? "warning" : "warnings"}`
                 : ""}
@@ -414,159 +453,216 @@ export function YamlEditor({
         </div>
       </div>
 
-      {saveError && (
-        <div className="yaml-banner">
-          <ErrorBanner
-            title="Couldn’t save environment YAML."
-            actionLabel="Dismiss"
-            onAction={onDismissError}
-          >
-            <p>{saveError}</p>
-          </ErrorBanner>
-        </div>
-      )}
-
-      {formatError && (
-        <div className="yaml-banner">
-          <ErrorBanner
-            title="Couldn’t format YAML."
-            actionLabel="Dismiss"
-            onAction={() => setFormatError(null)}
-          >
-            <p>{formatError}</p>
-          </ErrorBanner>
-        </div>
-      )}
-
-      <div className="yaml-scroll" ref={scrollRef}>
-        <div className="yaml-canvas">
-          <div className="yaml-gutter" aria-hidden="true">
-            {lines.map((_, index) => {
-              const lineNum = index + 1;
-              const sev = lineSeverity.get(lineNum);
-              const classes = [
-                "yaml-gutter-line",
-                lineNum === activeLine ? "active" : "",
-                sev ? `sev-${sev}` : "",
-              ]
-                .filter(Boolean)
-                .join(" ");
-              return (
-                <div
-                  key={lineNum}
-                  className={classes}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    jumpToLine(lineNum, 1);
-                  }}
-                >
-                  <span className="yaml-gutter-dot" />
-                  <span>{lineNum}</span>
-                </div>
-              );
-            })}
+      <div className="yaml-stage-wrap">
+        {saveError && (
+          <div className="yaml-floating-banner">
+            <ErrorBanner
+              title="Couldn’t save environment YAML."
+              actionLabel="Dismiss"
+              onAction={onDismissError}
+            >
+              <p>{saveError}</p>
+            </ErrorBanner>
           </div>
+        )}
 
-          <div className="yaml-code-layer">
-            <pre className="yaml-highlight" aria-hidden="true">
-              {tokenizedLines.map((tokens, index) => {
+        {formatError && (
+          <div className="yaml-floating-banner">
+            <ErrorBanner
+              title="Couldn’t format YAML."
+              actionLabel="Dismiss"
+              onAction={() => setFormatError(null)}
+            >
+              <p>{formatError}</p>
+            </ErrorBanner>
+          </div>
+        )}
+
+        {showDiagnostics && (
+          <div
+            ref={diagnosticsRef}
+            id={`${id}-diagnostics`}
+            className="yaml-diagnostics-popover"
+            role="region"
+            aria-label="YAML schema diagnostics"
+          >
+            <div className="yaml-diagnostics-head">
+              <span>
+                Problems ({analysis.diagnostics.length})
+              </span>
+              <button
+                type="button"
+                className="textbtn yaml-diagnostics-close"
+                onClick={() => setDiagnosticsOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+            <ul className="yaml-diagnostics-list">
+              {analysis.diagnostics.map((diag) => (
+                <li key={diag.id} className={`yaml-diag yaml-diag-${diag.severity}`}>
+                  <button
+                    type="button"
+                    className="yaml-diag-jump"
+                    onClick={() => {
+                      setDiagnosticsOpen(false);
+                      jumpToLine(diag.line, diag.col);
+                    }}
+                  >
+                    <span className={`yaml-diag-badge yaml-diag-badge-${diag.severity}`}>
+                      {diag.severity}
+                    </span>
+                    <code className="yaml-diag-loc">
+                      Ln {diag.line}:{diag.col}
+                    </code>
+                    <span className="yaml-diag-msg">{diag.message}</span>
+                  </button>
+                  {diag.fix && (
+                    <button
+                      type="button"
+                      className="btn small yaml-diag-fix"
+                      onClick={() => handleApplyFix(diag)}
+                    >
+                      {diag.fix.label}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="yaml-scroll" ref={scrollRef}>
+          <div className="yaml-canvas">
+            <div className="yaml-gutter" aria-hidden="true">
+              {lines.map((_, index) => {
                 const lineNum = index + 1;
                 const sev = lineSeverity.get(lineNum);
-                const lineClass = [
-                  "yaml-line",
+                const classes = [
+                  "yaml-gutter-line",
                   lineNum === activeLine ? "active" : "",
                   sev ? `sev-${sev}` : "",
                 ]
                   .filter(Boolean)
                   .join(" ");
                 return (
-                  <div className={lineClass} key={lineNum}>
-                    {tokens.length === 0
-                      ? " "
-                      : tokens.map((token, tIdx) => (
-                          <span className={`yaml-tok-${token.kind}`} key={tIdx}>
-                            {token.text}
-                          </span>
-                        ))}
+                  <div
+                    key={lineNum}
+                    className={classes}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      jumpToLine(lineNum, 1);
+                      if (sev) setDiagnosticsOpen(true);
+                    }}
+                  >
+                    <span className="yaml-gutter-dot" />
+                    <span>{lineNum}</span>
                   </div>
                 );
               })}
-            </pre>
+            </div>
 
-            <textarea
-              ref={textareaRef}
-              className="yaml-input"
-              aria-label={`Saved YAML for ${templateName}`}
-              aria-autocomplete="list"
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-              autoComplete="off"
-              wrap="off"
-              value={value}
-              onChange={(event) => handleChange(event.target.value, event.target.selectionStart)}
-              onKeyDown={handleKeyDown}
-              onClick={(event) => {
-                setCursor(event.currentTarget.selectionStart);
-                setCompletion(null);
-              }}
-              onKeyUp={(event) => {
-                setCursor(event.currentTarget.selectionStart);
-              }}
-              onSelect={(event) => {
-                setCursor(event.currentTarget.selectionStart);
-              }}
-              onBlur={() => {
-                setCompletion(null);
-              }}
-            />
+            <div className="yaml-code-layer">
+              <pre className="yaml-highlight" aria-hidden="true">
+                {tokenizedLines.map((tokens, index) => {
+                  const lineNum = index + 1;
+                  const sev = lineSeverity.get(lineNum);
+                  const lineClass = [
+                    "yaml-line",
+                    lineNum === activeLine ? "active" : "",
+                    sev ? `sev-${sev}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
+                  return (
+                    <div className={lineClass} key={lineNum}>
+                      {tokens.length === 0
+                        ? " "
+                        : tokens.map((token, tIdx) => (
+                            <span className={`yaml-tok-${token.kind}`} key={tIdx}>
+                              {token.text}
+                            </span>
+                          ))}
+                    </div>
+                  );
+                })}
+              </pre>
 
-            {visibleCompletions.length > 0 && (
-              <div className="yaml-caret-mirror">
-                <span className="yaml-caret-prefix" aria-hidden="true">
-                  {value.slice(0, cursor)}
-                </span>
-                <div className="yaml-caret-origin">
-                  <div className={popupClasses}>
-                    <ul
-                      id={`${id}-completions`}
-                      role="listbox"
-                      aria-label="YAML autocomplete suggestions"
-                      className="yaml-completions-list"
-                    >
-                      {visibleCompletions.map((item, idx) => (
-                        <li
-                          key={`${item.kind}-${item.label}`}
-                          id={`${id}-opt-${idx}`}
-                          role="option"
-                          aria-selected={idx === activeIdx}
-                          className={
-                            idx === activeIdx
-                              ? "yaml-completion-item active"
-                              : "yaml-completion-item"
-                          }
-                          onPointerDown={(event) => {
-                            event.preventDefault();
-                            acceptCompletion(item);
-                          }}
-                          onPointerEnter={() => setActiveCompletion(idx)}
-                        >
-                          <span className={`yaml-kind yaml-kind-${item.kind}`}>{item.kind}</span>
-                          <code className="yaml-completion-label">{item.label}</code>
-                          {item.required && <span className="badge accent">required</span>}
-                          {item.detail && (
-                            <span className="yaml-completion-detail">{item.detail}</span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                    {activeItem?.description && (
-                      <div className="yaml-completions-doc">{activeItem.description}</div>
-                    )}
+              <textarea
+                ref={textareaRef}
+                className="yaml-input"
+                aria-label={`Saved YAML for ${templateName}`}
+                aria-autocomplete="list"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                autoComplete="off"
+                wrap="off"
+                value={value}
+                onChange={(event) => handleChange(event.target.value, event.target.selectionStart)}
+                onKeyDown={handleKeyDown}
+                onClick={(event) => {
+                  setCursor(event.currentTarget.selectionStart);
+                  setCompletion(null);
+                }}
+                onKeyUp={(event) => {
+                  setCursor(event.currentTarget.selectionStart);
+                }}
+                onSelect={(event) => {
+                  setCursor(event.currentTarget.selectionStart);
+                }}
+                onBlur={() => {
+                  setCompletion(null);
+                }}
+              />
+
+              {visibleCompletions.length > 0 && (
+                <div className="yaml-caret-mirror">
+                  <span className="yaml-caret-prefix" aria-hidden="true">
+                    {value.slice(0, cursor)}
+                  </span>
+                  <div className="yaml-caret-origin">
+                    <div className={popupClasses}>
+                      <ul
+                        id={`${id}-completions`}
+                        role="listbox"
+                        aria-label="YAML autocomplete suggestions"
+                        className="yaml-completions-list"
+                      >
+                        {visibleCompletions.map((item, idx) => (
+                          <li
+                            key={`${item.kind}-${item.label}`}
+                            id={`${id}-opt-${idx}`}
+                            role="option"
+                            aria-selected={idx === activeIdx}
+                            className={
+                              idx === activeIdx
+                                ? "yaml-completion-item active"
+                                : "yaml-completion-item"
+                            }
+                            onPointerDown={(event) => {
+                              event.preventDefault();
+                              acceptCompletion(item);
+                            }}
+                            onPointerEnter={() => setActiveCompletion(idx)}
+                          >
+                            <span className={`yaml-kind yaml-kind-${item.kind}`}>{item.kind}</span>
+                            <code className="yaml-completion-label">{item.label}</code>
+                            {item.required && <span className="badge accent">required</span>}
+                            {item.detail && (
+                              <span className="yaml-completion-detail">{item.detail}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                      {activeItem?.description && (
+                        <div className="yaml-completions-doc">{activeItem.description}</div>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -588,39 +684,6 @@ export function YamlEditor({
           </span>
         </div>
       </div>
-
-      {showDiagnostics && analysis.diagnostics.length > 0 && (
-        <div className="yaml-diagnostics" role="region" aria-label="YAML schema diagnostics">
-          <ul className="yaml-diagnostics-list">
-            {analysis.diagnostics.map((diag) => (
-              <li key={diag.id} className={`yaml-diag yaml-diag-${diag.severity}`}>
-                <button
-                  type="button"
-                  className="yaml-diag-jump"
-                  onClick={() => jumpToLine(diag.line, diag.col)}
-                >
-                  <span className={`yaml-diag-badge yaml-diag-badge-${diag.severity}`}>
-                    {diag.severity}
-                  </span>
-                  <code className="yaml-diag-loc">
-                    Ln {diag.line}:{diag.col}
-                  </code>
-                  <span className="yaml-diag-msg">{diag.message}</span>
-                </button>
-                {diag.fix && (
-                  <button
-                    type="button"
-                    className="btn small yaml-diag-fix"
-                    onClick={() => handleApplyFix(diag)}
-                  >
-                    {diag.fix.label}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }
