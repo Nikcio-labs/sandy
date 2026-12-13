@@ -28,10 +28,10 @@ export const catalog: Preset[] = [
     description: "Boards, repos and pipelines",
     kind: "command",
     command: "npx",
-    args: ["-y", "@azure-devops/mcp"],
+    args: ["-y", "@azure-devops/mcp", "{organization}"],
     organization: true,
     instructions:
-      "Requires Node.js 20 or later. Sign in with Microsoft in your browser when you first use a tool.",
+      "Requires Node.js 20 or later. By default, Microsoft opens your browser when you first use a tool.",
   },
   web("notion", "Notion", "Pages, databases and docs", "https://mcp.notion.com/mcp"),
   web("sentry", "Sentry", "Errors, traces and releases", "https://mcp.sentry.dev/mcp"),
@@ -41,17 +41,10 @@ export const catalog: Preset[] = [
     description: "Code, issues and pull requests",
     kind: "command",
     command: "docker",
-    args: [
-      "run",
-      "-i",
-      "--rm",
-      "-e",
-      "GITHUB_PERSONAL_ACCESS_TOKEN",
-      "ghcr.io/github/github-mcp-server",
-    ],
+    args: ["run", "-i", "--rm", "ghcr.io/github/github-mcp-server"],
     secret: { key: "GITHUB_PERSONAL_ACCESS_TOKEN", label: "Personal access token" },
     instructions:
-      "Start Docker and enter a GitHub personal access token with access to the repositories you need.",
+      "Start Docker and enter a personal access token, or choose browser sign-in in GitHub settings.",
   },
   web("atlassian", "Atlassian", "Jira and Confluence", "https://mcp.atlassian.com/v2/mcp"),
   web("figma", "Figma", "Design files and components", "https://mcp.figma.com/mcp"),
@@ -95,13 +88,13 @@ export const catalog: Preset[] = [
   {
     id: "mongodb",
     title: "MongoDB",
-    description: "Read-only database queries",
+    description: "Database queries and Atlas",
     kind: "command",
     command: "npx",
-    args: ["-y", "mongodb-mcp-server@latest", "--readOnly"],
+    args: ["-y", "mongodb-mcp-server@latest"],
     secret: { key: "MDB_MCP_CONNECTION_STRING", label: "Connection string" },
     instructions:
-      "Requires Node.js. Paste the connection string from your database, starting with mongodb:// or mongodb+srv://.",
+      "Requires Node.js. Use a mongodb:// or mongodb+srv:// connection string, or configure Atlas credentials or named connections in MongoDB settings. Read-only by default.",
   },
   {
     id: "brave",
@@ -111,7 +104,8 @@ export const catalog: Preset[] = [
     command: "npx",
     args: ["-y", "@brave/brave-search-mcp-server", "--transport", "stdio"],
     secret: { key: "BRAVE_API_KEY", label: "Brave Search API key" },
-    instructions: "Requires Node.js and a key from the Brave Search API dashboard.",
+    instructions:
+      "Requires Node.js. Paste your Brave Search API key or choose a key file in Brave Search settings.",
   },
   {
     id: "firecrawl",
@@ -121,7 +115,8 @@ export const catalog: Preset[] = [
     command: "npx",
     args: ["-y", "firecrawl-mcp@latest"],
     secret: { key: "FIRECRAWL_API_KEY", label: "Firecrawl API key" },
-    instructions: "Requires Node.js. Copy the key starting with fc- from your Firecrawl dashboard.",
+    instructions:
+      "Requires Node.js. Use an fc- key from Firecrawl, or configure OAuth or a self-hosted endpoint in Firecrawl settings.",
   },
   {
     id: "perplexity",

@@ -4,7 +4,8 @@ Run `pnpm install --frozen-lockfile` and `pnpm storybook` with Node 26. Open `ht
 
 - **Foundations** reads the property names from `src/styles/theme.css` and shows their resolved values. Add tokens there. The icon gallery follows the app's icon registry.
 - **Components** shows shared controls in isolation. Try typing in the combobox, dismissing a notification, or switching the sandbox sunrise. Stories with editable inputs also expose them in Controls.
-- **Windows** mounts Sandy against the in-memory [testing mode](testing-mode.md) bridge. Stories are grouped by the flow they belong to: **Setup**, **Dashboard**, **Create**, **Connect**, **Templates**, **Settings**, and **Updates**. They exercise the real feature components together, including dialogs and nested panes. Actions use synthetic data. Switch stories or remount to start over.
+- **Windows** mounts Sandy against the in-memory [testing mode](testing-mode.md) bridge. Stories are grouped by the flow they belong to: **Setup**, **Dashboard**, **Create**, **Connect**, **Templates**, **MCP servers**, **Settings**, and **Updates**. They exercise the real feature components together, including dialogs and nested panes. Actions use synthetic data. Switch stories or remount to start over.
+- **Windows → MCP servers** covers the catalog at both window sizes, provider settings, custom setup, sign-in and saved registrations. **Sandbox Picker** and **Template Selection** show how the same registrations are used across features.
 
 The desktop shell uses warm off-white surfaces, dark ink, and a clay accent for the main action. Status always has a text label. Use the shared button, panel, field, and type styles. Motion should explain a transition or confirm an action. Verify the same interaction with reduced motion enabled: no information should depend on movement.
 

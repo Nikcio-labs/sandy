@@ -23,6 +23,17 @@ export interface McpInputDto {
   env: McpEnvVarDto[];
   skipAuth: boolean;
   clientId: string;
+  remote?: {
+    metadata: string;
+    resource: string;
+    scopes: string[];
+    noScope: boolean;
+    callbackPort: number | null;
+    identityHeaders: boolean;
+    disableHttp2: boolean;
+    headers: McpEnvVarDto[];
+    clientSecret: string;
+  };
 }
 
 /** The gateway state `sbx inspect` reports for one sandbox. */

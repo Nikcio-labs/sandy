@@ -93,7 +93,7 @@ export function serverMeta(server: McpServer): string {
 export function cleanupCopy(kind: McpServerKind): string {
   switch (kind) {
     case "remote":
-      return "Deletes its saved setup and sign-in.";
+      return "Deletes its saved setup and sign-in. Docker keeps separately stored header and client secrets.";
     case "manifest":
       return "Deletes its saved setup.";
     case "command":

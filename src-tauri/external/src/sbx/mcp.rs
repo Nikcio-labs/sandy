@@ -77,17 +77,29 @@ pub fn parse_list(output: &str) -> Result<Vec<wire::McpServerEntry>, String> {
         .collect()
 }
 
-/// Register a remote endpoint or, with `local`, a registry/manifest URL that
-/// resolves to a locally run server. `skip_auth` only applies to OAuth-backed
-/// remote endpoints; `client_id` names a pre-registered OAuth client.
+pub fn create_secret(name: &str, key: &str, value: &str) -> Result<(), String> {
+    let command = commands::mcp_secret_create(name, key);
+    if cli::capture_stdin(&command.arg_refs(), &format!("{value}\n"))
+        .is_ok_and(|result| result.status.success())
+    {
+        Ok(())
+    } else {
+        Err(format!(
+            "Couldn’t save mcp:{name}:{key}. Check the host secret store or choose another server name. Existing secrets are not overwritten."
+        ))
+    }
+}
+
+pub fn remove_secret(name: &str, key: &str) -> Result<(), String> {
+    run(&commands::mcp_secret_remove(name, key), "secret rm").map(|_| ())
+}
+
 pub fn add_url(
     name: &str,
     url: &str,
-    local: bool,
-    skip_auth: bool,
-    client_id: Option<&str>,
+    remote: Option<&commands::McpRemote<'_>>,
 ) -> Result<(), String> {
-    let command = commands::mcp_add_url(name, url, local, skip_auth, client_id);
+    let command = commands::mcp_add_url(name, url, remote);
     run(&command, &format!("mcp add {name}")).map(|_| ())
 }
 

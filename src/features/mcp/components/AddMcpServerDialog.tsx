@@ -13,12 +13,15 @@ import {
 import { kindLabel } from "../labels";
 import { logo, suggestedName, type Setup } from "../catalog";
 import { MCP_AUTHORIZATION_TIMEOUT_MS } from "../timeouts";
-
-interface EnvRow {
-  id: number;
-  key: string;
-  value: string;
-}
+import {
+  EndpointSettings,
+  LocalSettings,
+  providerVariables,
+  tokenHeader,
+  type Settings,
+} from "./ProviderSettings";
+import { RemoteSettings, initialRemote, remoteError, remoteSettings } from "./RemoteSettings";
+import { SecretRows, type SecretRow } from "./SecretRows";
 
 type FormError = { message: string; kind: "validation" | "failure" };
 
@@ -78,7 +81,6 @@ export function AddMcpServerDialog({
   const mounted = useMountedRef();
   const actionLock = useRef(false);
   const closed = useRef(false);
-  const nextEnvId = useRef(1);
   const preset = setup === "custom" ? null : setup;
   const local = preset?.kind === "command" ? preset : null;
   const [kind, setKind] = useState<McpServerKind>(preset?.kind ?? "remote");
@@ -89,14 +91,16 @@ export function AddMcpServerDialog({
   const [command, setCommand] = useState(local?.command ?? "npx");
   const [organization, setOrganization] = useState("");
   const [secret, setSecret] = useState("");
-  const presetArgs = local
-    ? [...local.args, ...(local.organization ? [organization.trim()] : [])]
-    : [];
-  const [args, setArgs] = useState("");
+  const [settings, setSettings] = useState<Settings>({});
+  const [args, setArgs] = useState(local?.args.join("\n") ?? "");
   const [dir, setDir] = useState("");
-  const [envRows, setEnvRows] = useState<EnvRow[]>([]);
-  const [skipAuth, setSkipAuth] = useState(false);
-  const [clientId, setClientId] = useState("");
+  const [envRows, setEnvRows] = useState<SecretRow[]>([]);
+  const [remote, setRemote] = useState(initialRemote);
+  const [apiToken, setApiToken] = useState("");
+  const authorization = tokenHeader(preset?.id ?? "", apiToken);
+  const webSettings = authorization
+    ? { ...remote, headers: [...remote.headers, { ...authorization, id: -1 }] }
+    : remote;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FormError | null>(null);
 
@@ -117,19 +121,47 @@ export function AddMcpServerDialog({
     dialog.current?.close();
   };
 
-  const addEnvRow = () => {
-    const rowId = nextEnvId.current;
-    nextEnvId.current += 1;
-    setEnvRows((rows) => [...rows, { id: rowId, key: "", value: "" }]);
-  };
-
-  const updateEnvRow = (rowId: number, patch: Partial<Omit<EnvRow, "id">>) => {
-    setEnvRows((rows) => rows.map((row) => (row.id === rowId ? { ...row, ...patch } : row)));
-  };
-
-  const removeEnvRow = (rowId: number) => {
-    setEnvRows((rows) => rows.filter((row) => row.id !== rowId));
-  };
+  const commandArgs = args
+    .split(/\r?\n/)
+    .map((arg) => arg.trim())
+    .filter(Boolean);
+  const env = providerVariables(local?.id ?? "", settings);
+  const githubOAuth = local?.id === "github" && settings.githubOAuth === "true";
+  const callbackPort = settings.GITHUB_OAUTH_CALLBACK_PORT?.trim();
+  if (local?.secret && !githubOAuth && secret.trim())
+    env.push({ key: local.secret.key, value: secret.trim() });
+  const domains = settings.domains?.split(/[,\s]+/).filter(Boolean) ?? [];
+  if (local?.organization) {
+    const position = commandArgs.indexOf("{organization}");
+    if (position >= 0) commandArgs[position] = organization.trim() || "{organization}";
+    if (settings.auth) commandArgs.push("--authentication", settings.auth);
+    if (domains.length) commandArgs.push("-d", ...new Set(["core", ...domains]));
+    if (settings.auth === "envvar")
+      env.push({ key: "ADO_MCP_AUTH_TOKEN", value: settings.token?.trim() ?? "" });
+    if (settings.auth === "pat") {
+      const bytes = new TextEncoder().encode(`${settings.email?.trim()}:${settings.token?.trim()}`);
+      env.push({
+        key: "PERSONAL_ACCESS_TOKEN",
+        value: btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join("")),
+      });
+    }
+  }
+  if (local?.id === "mongodb" && settings.readOnly !== "false") commandArgs.push("--readOnly");
+  env.push(
+    ...envRows
+      .filter((row) => row.key.trim() || row.value)
+      .map(({ key, value }) => ({ key: key.trim(), value })),
+  );
+  if (local?.id === "github" && commandArgs[0] === "run") {
+    if (githubOAuth && callbackPort)
+      commandArgs.splice(1, 0, "-p", `127.0.0.1:${callbackPort}:${callbackPort}`);
+    // Docker needs explicit forwarding by name. The values stay in the launcher.
+    commandArgs.splice(
+      1,
+      0,
+      ...env.filter(({ key }) => ENV_KEY_PATTERN.test(key)).flatMap(({ key }) => ["-e", key]),
+    );
+  }
 
   const validate = (): string | null => {
     const trimmedName = name.trim();
@@ -147,6 +179,7 @@ export function AddMcpServerDialog({
     if (kind === "remote" || kind === "manifest") {
       const problem = urlError(url.trim(), kind === "remote" ? "server" : "package");
       if (problem) return problem;
+      if (kind === "remote") return remoteError(webSettings);
     }
     if (kind === "command") {
       if (!command.trim()) return "Enter the program to run.";
@@ -156,15 +189,72 @@ export function AddMcpServerDialog({
       ) {
         return "Enter only your Azure DevOps organization name, such as contoso.";
       }
-      if (local?.secret && !secret.trim()) return `Enter the ${local.secret.label.toLowerCase()}.`;
-      if (local?.id === "mongodb" && !/^mongodb(?:\+srv)?:\/\/\S+/.test(secret.trim())) {
+      if (
+        local?.organization &&
+        args.split(/\r?\n/).filter((arg) => arg.trim() === "{organization}").length !== 1
+      )
+        return "Include {organization} exactly once on its own line in Arguments.";
+      if (domains.some((domain) => !/^[a-z][a-z-]*$/.test(domain)))
+        return "Use comma-separated domain names.";
+      if (settings.auth === "pat" && !settings.email?.trim())
+        return "Enter your Azure DevOps email.";
+      if (["pat", "envvar"].includes(settings.auth) && !settings.token?.trim())
+        return "Enter your Azure DevOps token.";
+      if (githubOAuth) {
+        if (!/^[1-9]\d{0,4}$/.test(callbackPort) || Number(callbackPort) > 65535)
+          return "Use a GitHub callback port from 1 to 65535.";
+        if (settings.GITHUB_OAUTH_CLIENT_SECRET?.trim() && !settings.GITHUB_OAUTH_CLIENT_ID?.trim())
+          return "Enter the GitHub OAuth client ID for this client secret.";
+      }
+      if (settings.PLAYWRIGHT_MCP_MOBILE && settings.PLAYWRIGHT_MCP_DEVICE?.trim())
+        return "Choose either a specific emulated device or a generic mobile device.";
+      if (settings.BRAVE_API_KEY_FILE?.trim() && secret.trim())
+        return "Use either the Brave Search API key or a key file.";
+      if (settings.MDB_MCP_CONNECTION_STRINGS?.trim()) {
+        let connections: unknown;
+        try {
+          connections = JSON.parse(settings.MDB_MCP_CONNECTION_STRINGS);
+        } catch {
+          return "Enter named connections as a JSON object.";
+        }
+        if (
+          !connections ||
+          typeof connections !== "object" ||
+          Array.isArray(connections) ||
+          !Object.keys(connections).length ||
+          Object.values(connections).some(
+            (value) => typeof value !== "string" || !/^mongodb(?:\+srv)?:\/\/\S+$/.test(value),
+          )
+        )
+          return "Use a JSON object with a MongoDB connection string for each name.";
+      }
+      if (
+        Boolean(settings.MDB_MCP_API_CLIENT_ID?.trim()) !==
+        Boolean(settings.MDB_MCP_API_CLIENT_SECRET?.trim())
+      )
+        return "Provide both Atlas client ID and secret.";
+      const alternateAuth =
+        githubOAuth ||
+        settings.BRAVE_API_KEY_FILE?.trim() ||
+        settings.FIRECRAWL_API_URL?.trim() ||
+        settings.FIRECRAWL_OAUTH_TOKEN?.trim() ||
+        settings.MDB_MCP_API_CLIENT_ID?.trim() ||
+        settings.MDB_MCP_CONNECTION_STRINGS?.trim() ||
+        settings.MDB_MCP_CONFIG?.trim();
+      if (local?.secret && !secret.trim() && !alternateAuth)
+        return `Enter the ${local.secret.label.toLowerCase()}.`;
+      if (
+        local?.id === "mongodb" &&
+        secret.trim() &&
+        !/^mongodb(?:\+srv)?:\/\/\S+$/.test(secret.trim())
+      ) {
         return "Use a connection string starting with mongodb:// or mongodb+srv://.";
       }
-      if (!local && ["npx", "node", "docker", "uvx"].includes(command.trim()) && !args.trim()) {
+      if (["npx", "node", "docker", "uvx"].includes(command.trim()) && !args.trim()) {
         return `Enter the arguments for ${command.trim()}, one per line.`;
       }
       const seen = new Set<string>();
-      for (const row of envRows) {
+      for (const row of env) {
         const key = row.key.trim();
         if (!key) {
           if (row.value) return "Each value needs a variable name.";
@@ -201,24 +291,12 @@ export function AddMcpServerDialog({
       kind,
       url: kind === "remote" || kind === "manifest" ? url.trim() : "",
       command: kind === "command" ? command.trim() : "",
-      args: local
-        ? presetArgs
-        : kind === "command"
-          ? args
-              .split(/\r?\n/)
-              .map((arg) => arg.trim())
-              .filter(Boolean)
-          : [],
+      args: kind === "command" ? commandArgs : [],
       dir: kind === "command" ? dir.trim() : "",
-      env: local?.secret
-        ? [{ key: local.secret.key, value: secret.trim() }]
-        : kind === "command"
-          ? envRows
-              .filter((row) => row.key.trim())
-              .map((row) => ({ key: row.key.trim(), value: row.value }))
-          : [],
-      skipAuth: kind === "remote" ? skipAuth : false,
-      clientId: kind === "remote" ? clientId.trim() : "",
+      env: kind === "command" ? env : [],
+      skipAuth: kind === "remote" && remote.skipAuth,
+      clientId: kind === "remote" ? remote.clientId.trim() : "",
+      ...(kind === "remote" && { remote: remoteSettings(webSettings) }),
     };
     try {
       await withActionTimeout(
@@ -357,30 +435,23 @@ export function AddMcpServerDialog({
                   value={url}
                   placeholder="https://mcp.example.com/mcp"
                   onChange={(event) => setRemoteUrl(event.target.value)}
+                  aria-describedby={`${id}-endpoint-help`}
                 />
               </label>
-              <details className="mcp-advanced">
-                <summary>Advanced</summary>
-                <label className="check" htmlFor={`${id}-skip-auth`}>
-                  <input
-                    id={`${id}-skip-auth`}
-                    type="checkbox"
-                    checked={skipAuth}
-                    onChange={(event) => setSkipAuth(event.target.checked)}
-                  />
-                  Sign in later
-                </label>
-                <p className="help">Save now and authorize from Saved when you’re ready.</p>
-                <label className="field" htmlFor={`${id}-client-id`}>
-                  Client ID (optional)
-                  <input
-                    id={`${id}-client-id`}
-                    value={clientId}
-                    placeholder="Only for a pre-registered OAuth app"
-                    onChange={(event) => setClientId(event.target.value)}
-                  />
-                </label>
-              </details>
+              <p className="help mcp-name-hint" id={`${id}-endpoint-help`}>
+                Include any provider-specific path and query settings here. Use headers for secrets.
+              </p>
+              {preset && (
+                <EndpointSettings
+                  id={preset.id}
+                  title={preset.title}
+                  url={remoteUrl}
+                  onChange={setRemoteUrl}
+                  token={apiToken}
+                  onToken={setApiToken}
+                />
+              )}
+              <RemoteSettings value={remote} onChange={setRemote} />
             </>
           )}
           {kind === "manifest" && (
@@ -416,7 +487,7 @@ export function AddMcpServerDialog({
                   <span className="help">For dev.azure.com/contoso, enter contoso.</span>
                 </label>
               )}
-              {local.secret && (
+              {local.secret && !githubOAuth && (
                 <label className="field">
                   {local.secret.label}
                   <input
@@ -430,11 +501,18 @@ export function AddMcpServerDialog({
                   </span>
                 </label>
               )}
-              <code className="mcp-command">{[command, ...presetArgs].join(" ")}</code>
+              <LocalSettings
+                id={local.id}
+                title={local.title}
+                values={settings}
+                onChange={setSettings}
+              />
+              <code className="mcp-command">{[command, ...commandArgs].join(" ")}</code>
             </>
           )}
-          {kind === "command" && !local && (
-            <>
+          {kind === "command" && (
+            <details className="mcp-advanced" open={!local}>
+              <summary>{local ? "Advanced" : "Launch settings"}</summary>
               <label className="field" htmlFor={`${id}-command`}>
                 Program
                 <input
@@ -462,6 +540,9 @@ export function AddMcpServerDialog({
                 />
                 <span className="help">
                   Put each flag and value on its own line. Keep secrets in Variables below.
+                  {local?.organization && " Keep {organization} where the organization belongs."}
+                  {local?.id === "github" &&
+                    " Docker run forwards the variables below by name automatically."}
                 </span>
               </label>
               <label className="field" htmlFor={`${id}-dir`}>
@@ -473,49 +554,8 @@ export function AddMcpServerDialog({
                   onChange={(event) => setDir(event.target.value)}
                 />
               </label>
-              <fieldset className="fieldset">
-                <legend className="legend">Variables (optional)</legend>
-                <p className="help mcp-envhelp">
-                  Use the variable name from the provider, such as API_KEY. Values are kept in your
-                  system credential manager.
-                </p>
-                {envRows.map((row, index) => (
-                  <div className="mcp-envrow" key={row.id}>
-                    <label className="field">
-                      <span className="sr-only">Environment variable name, row {index + 1}</span>
-                      <input
-                        value={row.key}
-                        placeholder="VARIABLE_NAME"
-                        autoComplete="off"
-                        spellCheck={false}
-                        onChange={(event) => updateEnvRow(row.id, { key: event.target.value })}
-                      />
-                    </label>
-                    <label className="field">
-                      <span className="sr-only">Environment variable value, row {index + 1}</span>
-                      <input
-                        type="password"
-                        autoComplete="new-password"
-                        value={row.value}
-                        placeholder="Value"
-                        onChange={(event) => updateEnvRow(row.id, { value: event.target.value })}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="iconbtn mcp-envremove"
-                      aria-label={`Remove environment variable ${row.key.trim() || `row ${index + 1}`}`}
-                      onClick={() => removeEnvRow(row.id)}
-                    >
-                      <Icon name="trash" size={16} />
-                    </button>
-                  </div>
-                ))}
-                <button type="button" className="btn small" onClick={addEnvRow}>
-                  <Icon name="plus" size={14} /> Add variable
-                </button>
-              </fieldset>
-            </>
+              <SecretRows rows={envRows} onChange={setEnvRows} />
+            </details>
           )}
           <div className="actionbar end">
             {onBack && (

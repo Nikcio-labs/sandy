@@ -101,6 +101,157 @@ const openDialog = async () => {
 };
 
 describe("MCP servers", () => {
+  it("uses only the selected GitHub sign-in method and publishes its loopback callback", async () => {
+    const mock = await openMcpPage();
+    const requests: McpInputDto[] = [];
+    mock.handle("add_mcp_server", ({ input }) => requests.push(input as McpInputDto));
+    await clickButton("Catalog");
+    await clickButton("GitHub");
+    const dialog = await openDialog();
+    await setValue(field("Personal access token"), "unused-token", "Personal access token");
+    await click(dialog.querySelector("summary"), "GitHub settings");
+    await click(field("Use browser sign-in"), "Use browser sign-in");
+    await setValue(field("Callback port"), "9010", "Callback port");
+    await setValue(field("OAuth client ID"), "example", "OAuth client ID");
+    await setValue(field("OAuth client secret"), "synthetic-value", "OAuth client secret");
+    await clickButton("Add server", dialog);
+    expect(requests[0].args).toEqual([
+      "run",
+      "-e",
+      "GITHUB_OAUTH_CALLBACK_PORT",
+      "-e",
+      "GITHUB_OAUTH_CLIENT_ID",
+      "-e",
+      "GITHUB_OAUTH_CLIENT_SECRET",
+      "-p",
+      "127.0.0.1:9010:9010",
+      "-i",
+      "--rm",
+      "ghcr.io/github/github-mcp-server",
+    ]);
+    expect(requests[0].env).toEqual([
+      { key: "GITHUB_OAUTH_CALLBACK_PORT", value: "9010" },
+      { key: "GITHUB_OAUTH_CLIENT_ID", value: "example" },
+      { key: "GITHUB_OAUTH_CLIENT_SECRET", value: "synthetic-value" },
+    ]);
+  });
+
+  it("validates named MongoDB connections and defaults to read-only without a primary URI", async () => {
+    const mock = await openMcpPage();
+    const requests: McpInputDto[] = [];
+    mock.handle("add_mcp_server", ({ input }) => requests.push(input as McpInputDto));
+    await clickButton("Catalog");
+    await clickButton("MongoDB");
+    const dialog = await openDialog();
+    await click(dialog.querySelector("summary"), "MongoDB settings");
+    await click(dialog.querySelector("details details summary"), "Connections and tools");
+    const connections = field("Named connections");
+    expect(connections?.type).toBe("password");
+    await setValue(connections, "{}", "Named connections");
+    await clickButton("Add server", dialog);
+    expect(requests).toHaveLength(0);
+    const entries = '{"analytics":"mongodb://localhost:27017"}';
+    await setValue(connections, entries, "Named connections");
+    await clickButton("Add server", dialog);
+    expect(requests[0].args).toEqual(["-y", "mongodb-mcp-server@latest", "--readOnly"]);
+    expect(requests[0].env).toEqual([{ key: "MDB_MCP_CONNECTION_STRINGS", value: entries }]);
+  });
+
+  it("combines provider URL controls with advanced OAuth and masked request headers", async () => {
+    const mock = await openMcpPage();
+    const requests: McpInputDto[] = [];
+    mock.handle("add_mcp_server", ({ input }) => requests.push(input as McpInputDto));
+    await clickButton("Catalog");
+    await clickButton("Supabase");
+    const dialog = await openDialog();
+    await setValue(field("Server URL"), "https://mcp.supabase.com/mcp?other=keep", "Server URL");
+    await click(dialog.querySelector("summary"), "Supabase settings");
+    await setValue(field("Project reference"), "demo", "Project reference");
+    await click(field("Read-only tools"), "Read-only tools");
+    await click(dialog.querySelectorAll("summary")[1], "Advanced");
+    await setValue(field("Client secret"), "test-secret", "Client secret");
+    await clickButton("Add server", dialog);
+    expect(requests).toHaveLength(0);
+    expect(dialog.textContent).toContain("Enter the client ID");
+    await setValue(field("Client ID"), "example", "Client ID");
+    await setValue(field("OAuth scopes"), "read\nwrite", "OAuth scopes");
+    await setValue(field("Callback port"), "65536", "Callback port");
+    await clickButton("Add server", dialog);
+    expect(requests).toHaveLength(0);
+    await setValue(field("Callback port"), "4321", "Callback port");
+    await clickButton("Add header", dialog);
+    await setValue(field("HTTP header name"), "X-API-Key", "HTTP header name");
+    await setValue(field("HTTP header value"), "header-secret", "HTTP header value");
+    expect(field("HTTP header value")?.type).toBe("password");
+    expect(dialog.innerText).not.toContain("header-secret");
+    await clickButton("Add server", dialog);
+    expect(requests).toMatchObject([
+      {
+        url: "https://mcp.supabase.com/mcp?other=keep&project_ref=demo&read_only=true",
+        clientId: "example",
+        remote: {
+          clientSecret: "test-secret",
+          scopes: ["read", "write"],
+          callbackPort: 4321,
+          headers: [{ key: "X-API-Key", value: "header-secret" }],
+        },
+      },
+    ]);
+  });
+
+  it("merges Azure credentials, tool domains, and launch overrides without putting tokens in arguments", async () => {
+    const mock = await openMcpPage();
+    const requests: McpInputDto[] = [];
+    mock.handle("add_mcp_server", ({ input }) => requests.push(input as McpInputDto));
+    await clickButton("Catalog");
+    await clickButton("Azure DevOps");
+    const dialog = await openDialog();
+    await setValue(field("Organization"), "contoso", "Organization");
+    await click(dialog.querySelector("summary"), "Azure DevOps settings");
+    await setValue(field("Authentication"), "envvar", "Authentication");
+    await setValue(
+      dialog.querySelector<HTMLInputElement>("input[type=password]"),
+      "synthetic-token",
+      "Bearer token",
+    );
+    await setValue(field("Tool domains"), "wiki,work-items,core", "Tool domains");
+    await setValue(field("Default project"), "Example", "Default project");
+    await click(dialog.querySelectorAll("summary")[1], "Advanced");
+    await setValue(field("Program"), "/opt/npx", "Program");
+    await setValue(field("Arguments"), "-y\n@azure-devops/mcp@latest\n{organization}", "Arguments");
+    await setValue(field("Folder"), "/tmp/work", "Folder");
+    await clickButton("Add variable", dialog);
+    await setValue(field("Environment variable name"), "ado_mcp_auth_token", "Variable");
+    await setValue(field("Environment variable value"), "extra", "Value");
+    await clickButton("Add server", dialog);
+    expect(requests).toHaveLength(0);
+    expect(dialog.innerText).toContain("listed twice");
+    await setValue(field("Environment variable name"), "EXTRA", "Variable");
+    await clickButton("Add server", dialog);
+    expect(requests).toMatchObject([
+      {
+        command: "/opt/npx",
+        dir: "/tmp/work",
+        args: [
+          "-y",
+          "@azure-devops/mcp@latest",
+          "contoso",
+          "--authentication",
+          "envvar",
+          "-d",
+          "core",
+          "wiki",
+          "work-items",
+        ],
+        env: [
+          { key: "ado_mcp_project", value: "Example" },
+          { key: "ADO_MCP_AUTH_TOKEN", value: "synthetic-token" },
+          { key: "EXTRA", value: "extra" },
+        ],
+      },
+    ]);
+  });
+
   it("finds Jira by tool, avoids duplicate names and validates an Azure organization", async () => {
     const mock = installTauri();
     mounted = mountApp(<App />, mock);

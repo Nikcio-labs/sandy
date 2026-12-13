@@ -19,6 +19,7 @@ Create is the guided wizard for assembling a sandbox: choose providers, pick an 
 ## How to get to it (user POV)
 
 - Review template → **MCP servers** → **Browse catalog**.
+- In the picker, choose Sentry → **Sentry settings**. Enter `inspect,triage` in **Enabled skills** and a synthetic token in **Sentry access token**. Click **Add & select**. After saving the template, verify its YAML contains `sentry` but no URL, skills or token.
 
 - Dashboard → **Create sandbox**.
 - Templates → **Create template**.

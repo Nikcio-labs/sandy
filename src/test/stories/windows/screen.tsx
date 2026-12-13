@@ -16,6 +16,7 @@ export type Action =
   | { role: "radio" | "checkbox"; name: RegExp }
   | { select: { name: RegExp; value: string } }
   | { project: string }
+  | { fill: RegExp; value: string }
   | { reveal: string }
   | { scrollTo: string };
 
@@ -38,10 +39,15 @@ export function screen(preset: Preset, actions: Action[], ready: RegExp): StoryO
     },
     render: () => (label === "setup" ? <SetupWindow /> : <App />),
     async play({ canvasElement }) {
-      const canvas = within(canvasElement);
+      // Catalog dialogs can be portaled outside the template form and canvas.
+      const canvas = within(canvasElement.ownerDocument.body);
       for (const action of actions) {
         if (typeof action === "object" && "project" in action) {
           await userEvent.type(await canvas.findByPlaceholderText("Template name"), action.project);
+        } else if (typeof action === "object" && "fill" in action) {
+          const field = await canvas.findByLabelText(action.fill);
+          await userEvent.clear(field);
+          await userEvent.type(field, action.value);
         } else if (typeof action === "object" && "select" in action) {
           const combobox = await canvas.findByRole("combobox", { name: action.select.name });
           await within(combobox).findByRole("option", { name: action.select.value });

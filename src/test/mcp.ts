@@ -64,7 +64,12 @@ export function mcpHandlers(
     servers.set(input.name, {
       name: input.name,
       transport: local ? "local stdio" : "remote http",
-      status: local || !input.skipAuth ? "ready" : "needs-auth",
+      status:
+        local ||
+        !input.skipAuth ||
+        input.remote?.headers.some((header) => header.key.toLowerCase() === "authorization")
+          ? "ready"
+          : "needs-auth",
     });
   });
 

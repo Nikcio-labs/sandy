@@ -19,6 +19,18 @@ export interface McpEnvVar {
   value: string;
 }
 
+export interface McpRemoteSettings {
+  metadata: string;
+  resource: string;
+  scopes: string[];
+  noScope: boolean;
+  callbackPort: number | null;
+  identityHeaders: boolean;
+  disableHttp2: boolean;
+  headers: McpEnvVar[];
+  clientSecret: string;
+}
+
 export interface McpInput {
   name: string;
   kind: McpServerKind;
@@ -29,6 +41,7 @@ export interface McpInput {
   env: McpEnvVar[];
   skipAuth: boolean;
   clientId: string;
+  remote?: McpRemoteSettings;
 }
 
 /** How a sandbox's MCP gateway starts and which registrations are attached. */
@@ -69,6 +82,19 @@ export function toMcpInputDto(input: McpInput): McpInputDto {
     env: input.env.map((entry) => ({ key: entry.key, value: entry.value })),
     skipAuth: input.skipAuth,
     clientId: input.clientId,
+    ...(input.remote && {
+      remote: {
+        metadata: input.remote.metadata,
+        resource: input.remote.resource,
+        scopes: [...input.remote.scopes],
+        noScope: input.remote.noScope,
+        callbackPort: input.remote.callbackPort,
+        identityHeaders: input.remote.identityHeaders,
+        disableHttp2: input.remote.disableHttp2,
+        headers: input.remote.headers.map(({ key, value }) => ({ key, value })),
+        clientSecret: input.remote.clientSecret,
+      },
+    }),
   };
 }
 

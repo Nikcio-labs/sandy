@@ -152,16 +152,22 @@ describe("template MCP servers", () => {
     const token = inputFor("Personal access token");
     expect(token?.type).toBe("password");
     await setValue(token, "synthetic-token", "Personal access token");
+    await click(document.querySelector("dialog summary"), "GitHub settings");
+    await setValue(inputFor("Toolsets"), "repos,issues", "Toolsets");
     await clickButton("Add & select");
     await waitFor(() => mcpCheckbox("github")?.checked === true);
     expect(savedRequest()).toBeNull();
     expect(registrations).toMatchObject([
       {
         command: "docker",
-        env: [{ key: "GITHUB_PERSONAL_ACCESS_TOKEN", value: "synthetic-token" }],
+        env: [
+          { key: "GITHUB_TOOLSETS", value: "repos,issues" },
+          { key: "GITHUB_PERSONAL_ACCESS_TOKEN", value: "synthetic-token" },
+        ],
       },
     ]);
     expect(registrations[0].args.join(" ")).not.toContain("synthetic-token");
+    expect(registrations[0].args.join(" ")).toContain("-e GITHUB_TOOLSETS");
     await clickButton("Save template");
     await waitFor(() => document.body.innerText.includes("Template saved"));
     expect(savedRequest()?.mcp_servers).toEqual(["github"]);
@@ -170,6 +176,7 @@ describe("template MCP servers", () => {
     expect(yaml).toContain("sbx mcp load");
     expect(yaml).not.toContain("synthetic-token");
     expect(yaml).not.toContain("GITHUB_PERSONAL_ACCESS_TOKEN");
+    expect(yaml).not.toContain("repos,issues");
   });
 
   it("saves the servers chosen on the review step with matching lifecycle YAML", async () => {

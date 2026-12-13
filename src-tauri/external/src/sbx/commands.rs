@@ -91,27 +91,71 @@ pub fn mcp_list() -> CommandLine {
     CommandLine::new(["mcp", "ls", "--json"])
 }
 
-/// Register a remote endpoint or, with `local`, a registry/manifest that
-/// resolves to a locally run server. `--skip-auth` and `--client-id` only
-/// apply to remote endpoints.
-pub fn mcp_add_url(
-    name: &str,
-    url: &str,
-    local: bool,
-    skip_auth: bool,
-    client_id: Option<&str>,
-) -> CommandLine {
-    let mut args = vec!["mcp", "add", name, "--url", url];
-    if local {
-        args.push("--local");
+#[derive(Default)]
+pub struct McpRemote<'a> {
+    pub skip_auth: bool,
+    pub client_id: &'a str,
+    pub metadata: &'a str,
+    pub resource: &'a str,
+    pub callback_port: Option<u16>,
+    pub scopes: &'a [String],
+    pub no_scope: bool,
+    pub identity_headers: bool,
+    pub disable_http2: bool,
+    pub header_names: Vec<&'a str>,
+}
+
+pub fn mcp_header_key(header: &str) -> String {
+    format!("header-{}", header.to_ascii_lowercase())
+}
+
+/// A pre-existing MCP secret may belong to another client. Piped stdin cannot
+/// confirm replacement, so omit the force flag used by explicit secret edits.
+pub fn mcp_secret_create(name: &str, key: &str) -> CommandLine {
+    CommandLine::new(["secret", "set", &format!("mcp:{name}:{key}")])
+}
+
+pub fn mcp_secret_remove(name: &str, key: &str) -> CommandLine {
+    secret_remove(&format!("mcp:{name}:{key}"), None)
+}
+
+pub fn mcp_add_url(name: &str, url: &str, remote: Option<&McpRemote<'_>>) -> CommandLine {
+    let mut command = CommandLine::new(["mcp", "add", name, "--url", url]);
+    let args = &mut command.args;
+    let Some(options) = remote else {
+        args.push("--local".into());
+        return command;
+    };
+    for (enabled, flag) in [
+        (options.skip_auth, "--skip-auth"),
+        (options.no_scope, "--no-scope"),
+        (options.identity_headers, "--sandbox-identity-headers"),
+        (options.disable_http2, "--disable-http2"),
+    ] {
+        if enabled {
+            args.push(flag.into());
+        }
     }
-    if skip_auth {
-        args.push("--skip-auth");
+    for (flag, value) in [
+        ("--client-id", options.client_id),
+        ("--oauth-authorization-server", options.metadata),
+        ("--resource", options.resource),
+    ] {
+        if !value.is_empty() {
+            args.extend([flag.into(), value.into()]);
+        }
     }
-    if let Some(client_id) = client_id {
-        args.extend(["--client-id", client_id]);
+    if let Some(port) = options.callback_port {
+        args.extend(["--callback-port".into(), port.to_string()]);
     }
-    CommandLine::new(args)
+    for scope in options.scopes {
+        args.extend(["--scope".into(), csv_args(std::slice::from_ref(scope))]);
+    }
+    for header in &options.header_names {
+        let key = mcp_header_key(header);
+        args.extend(["--header".into(), format!("{header}: ${{{key}}}")]);
+    }
+    command
 }
 
 /// Register a local stdio command. `--args` takes one CSV-encoded value even
@@ -239,9 +283,7 @@ mod tests {
             args(mcp_add_url(
                 "notion",
                 "https://mcp.notion.com/mcp",
-                false,
-                false,
-                None
+                Some(&McpRemote::default())
             )),
             [
                 "mcp",
@@ -255,8 +297,6 @@ mod tests {
             args(mcp_add_url(
                 "registry",
                 "https://registry.example/server.json",
-                true,
-                false,
                 None
             )),
             [
@@ -272,9 +312,11 @@ mod tests {
             args(mcp_add_url(
                 "slack",
                 "https://mcp.example/mcp",
-                false,
-                true,
-                Some("client-123")
+                Some(&McpRemote {
+                    skip_auth: true,
+                    client_id: "client-123",
+                    ..Default::default()
+                })
             )),
             [
                 "mcp",
@@ -286,6 +328,54 @@ mod tests {
                 "--client-id",
                 "client-123"
             ]
+        );
+    }
+
+    #[test]
+    fn remote_settings_keep_header_values_out_of_argv() {
+        let options = McpRemote {
+            metadata: "/path with spaces/metadata.json",
+            resource: "https://example.com/",
+            callback_port: Some(8080),
+            scopes: &["read".into(), "write".into()],
+            header_names: vec!["Authorization", "X-Api-Key"],
+            identity_headers: true,
+            disable_http2: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            args(mcp_add_url(
+                "tools",
+                "https://example.com/mcp",
+                Some(&options)
+            )),
+            [
+                "mcp",
+                "add",
+                "tools",
+                "--url",
+                "https://example.com/mcp",
+                "--sandbox-identity-headers",
+                "--disable-http2",
+                "--oauth-authorization-server",
+                "/path with spaces/metadata.json",
+                "--resource",
+                "https://example.com/",
+                "--callback-port",
+                "8080",
+                "--scope",
+                "read",
+                "--scope",
+                "write",
+                "--header",
+                "Authorization: ${header-authorization}",
+                "--header",
+                "X-Api-Key: ${header-x-api-key}"
+            ]
+        );
+        assert_eq!(
+            args(mcp_secret_create("tools", &mcp_header_key("X-Api-Key"))),
+            ["secret", "set", "mcp:tools:header-x-api-key"]
         );
     }
 

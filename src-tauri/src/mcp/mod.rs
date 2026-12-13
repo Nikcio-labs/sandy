@@ -1,4 +1,5 @@
 mod local;
+mod remote;
 
 use std::{collections::HashSet, fs, path::Path};
 
@@ -42,6 +43,8 @@ pub(crate) struct Input {
     env: Vec<Variable>,
     skip_auth: bool,
     client_id: String,
+    #[serde(default)]
+    remote: remote::Settings,
 }
 
 pub(crate) fn validate_name(name: &str) -> Result<(), String> {
@@ -82,6 +85,9 @@ impl Input {
                 return Err("Environment variables require a local command.".into());
             }
             self.url = url.into();
+            if self.kind == Kind::Remote {
+                self.remote.validate(&self.client_id, self.skip_auth)?;
+            }
             return Ok(());
         }
         if self.command.trim().is_empty()
@@ -255,14 +261,8 @@ pub(crate) fn add(root: &Path, mut input: Input) -> Result<(), String> {
         Kind::Command => local::register(root, input, |command, args, dir| {
             gateway::add_command(&name, command, args, dir)
         }),
-        Kind::Remote => gateway::add_url(
-            &name,
-            &input.url,
-            false,
-            input.skip_auth,
-            (!input.client_id.is_empty()).then_some(input.client_id.as_str()),
-        ),
-        Kind::Manifest => gateway::add_url(&name, &input.url, true, false, None),
+        Kind::Remote => remote::register(&input),
+        Kind::Manifest => gateway::add_url(&name, &input.url, None),
     }
 }
 
@@ -309,6 +309,7 @@ mod tests {
             url: String::new(),
             skip_auth: false,
             client_id: String::new(),
+            remote: remote::Settings::default(),
             env: vec![Variable {
                 key: "API_KEY".into(),
                 value: "private".into(),

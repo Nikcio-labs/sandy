@@ -161,11 +161,24 @@
 }
 
 .mcp-advanced .check {
-  margin-top: 2px;
+  display: flex;
+  margin-top: 12px;
 }
 
-.mcp-advanced .field {
-  margin: 8px 0 0;
+.mcp-advanced > .field,
+.mcp-advanced > .fieldset {
+  margin: 12px 0 0;
+}
+
+.mcp-advanced + .mcp-advanced {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.mcp-advanced > .mcp-advanced {
+  margin: 12px 0 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
 }
 
 .mcp-loadrow {
