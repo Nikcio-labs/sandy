@@ -19,7 +19,7 @@ The wizard opens as a frameless full-height pane inside the main content area, p
 The current step scrolls independently above the pinned action bar, with step progression in the left rail on desktop and in a horizontal top bar on compact viewports. At 600 × 480, verify you can move back, review the environment and save without scrolling to find the buttons.
 
 - Choose one agent or workload. Sandy uses its kit format to show compatible tools in the next step.
-- The built-in `shell` workload is listed first and marked **Recommended**. It leaves the choice of tools open, which gives the most freedom to pick exactly what the environment should contain. The info icon explains this on hover or keyboard focus. Shell is otherwise an ordinary v3 workload: it combines with v3 mixins and is saved like any other selection.
+- The built-in `shell` workload is listed first and marked **Recommended**. It leaves the choice of tools open, which gives the most freedom to pick exactly what the environment should contain. The info icon explains this on hover or keyboard focus; its explanation floats above the option cards and stays on screen near the window edges. Shell is otherwise an ordinary v3 workload: it combines with v3 mixins and is saved like any other selection.
 - Search matches name, description, and source.
 - Empty results offer **Clear search** or **Review providers**.
 
