@@ -93,26 +93,26 @@ export const Badges = () => (
     <span className="badge">12</span>
     <span className="badge accent">Agent</span>
     <span className="badge green">Recommended</span>
-    <span className="badge pill">v1.2.0</span>
+    <span className="badge pill">v4.0.0</span>
   </div>
 );
 export const Fields = () => (
   <>
     <div className="fields">
       <label className="field">
-        Project
-        <input placeholder="Project name" />
+        Template
+        <input placeholder="Template name" />
       </label>
       <label className="field">
         Release
         <select>
-          <option>v1.2.0</option>
+          <option>v4.0.0</option>
         </select>
       </label>
     </div>
     <label className="check">
       <input type="checkbox" defaultChecked />
-      Start without a project folder
+      Clone mode
     </label>
   </>
 );
@@ -224,7 +224,7 @@ export const DetailPane = () => (
   >
     <dl className="details">
       <dt>Agent</dt>
-      <dd>claude-code</dd>
+      <dd>claude</dd>
     </dl>
   </Pane>
 );

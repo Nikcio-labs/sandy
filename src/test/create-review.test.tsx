@@ -90,10 +90,11 @@ describe("Create wizard review step", () => {
     expect(document.querySelector(".review-field-error")?.textContent).toMatch(/Spaces/);
     expect(saveButton.disabled).toBe(true);
 
-    // Underscores are flagged live too.
+    // Underscores are valid: the live rules match the backend environment name.
     await setInputValue(nameInput, "my_app");
-    expect(document.querySelector(".review-field-error")?.textContent).toMatch(/Underscores/);
-    expect(saveButton.disabled).toBe(true);
+    expect(nameInput.getAttribute("aria-invalid")).toBeNull();
+    expect(document.querySelector(".review-field-error")).toBeNull();
+    expect(saveButton.disabled).toBe(false);
 
     // A valid template name clears the error and enables saving without adding a workspace.
     await setInputValue(nameInput, "web-app");
@@ -165,6 +166,33 @@ describe("Create wizard review step", () => {
     // Open the right-hand Advanced sidebar and verify save location, live YAML, and technical details.
     await clickButton("Advanced");
     await waitFor(() => document.querySelector(".review-advanced-drawer") !== null);
+    const drawer = document.querySelector<HTMLElement>(".review-advanced-drawer")!;
+    expect(drawer.getAttribute("role")).toBe("dialog");
+    expect(drawer.getAttribute("aria-modal")).toBe("true");
+    expect(drawer.contains(document.activeElement)).toBe(true);
+
+    // Tabbing past either end of the drawer wraps instead of reaching the
+    // form hidden behind the backdrop.
+    const focusables = [
+      ...drawer.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((item) => item.offsetParent !== null);
+    expect(focusables.length).toBeGreaterThan(1);
+    focusables[focusables.length - 1].focus();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      await settle();
+    });
+    expect(document.activeElement).toBe(focusables[0]);
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }),
+      );
+      await settle();
+    });
+    expect(document.activeElement).toBe(focusables[focusables.length - 1]);
+
     const yaml = document.querySelector("pre.catalog-yaml")?.textContent ?? "";
     expect(yaml).toContain('path: "/home/user/projects/web"');
     expect(yaml).toContain("clone: true");

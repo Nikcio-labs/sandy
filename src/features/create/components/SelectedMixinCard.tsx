@@ -215,7 +215,7 @@ export function SelectedMixinCard({
       {versionPicker.configuredUpdate && (
         <div className="mixin-update">
           <span className="help">
-            Newer release available ({mixinVersionLabel(versionPicker.configuredUpdate)}).
+            Another release is configured ({mixinVersionLabel(versionPicker.configuredUpdate)}).
           </span>
           <button
             type="button"

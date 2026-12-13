@@ -15,6 +15,15 @@ import "./ReviewStep.css";
 const CLONE_MODE_TIP =
   "Clone mode copies your workspace into the sandbox so edits stay isolated from your local folder.";
 
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
 export function ReviewStep({
   agent,
   mixins,
@@ -77,6 +86,7 @@ export function ReviewStep({
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const advancedButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const wasAdvancedOpen = useRef(false);
 
@@ -91,10 +101,31 @@ export function ReviewStep({
 
   useEffect(() => {
     if (!advancedOpen) return;
+    // The drawer covers the pane, so keyboard focus stays inside it until it
+    // closes instead of walking into the form behind the backdrop.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         setAdvancedOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const drawer = drawerRef.current;
+      if (!drawer) return;
+      const items = [...drawer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
+        (item) => item.offsetParent !== null,
+      );
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      const inside = active instanceof HTMLElement && drawer.contains(active);
+      if (event.shiftKey && (!inside || active === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || active === last)) {
+        event.preventDefault();
+        first.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -155,7 +186,11 @@ export function ReviewStep({
           <Icon name="settings" size={14} />
           <span>Advanced</span>
           {hasCustomSavePath && (
-            <span className="review-advanced-dot" aria-label="Custom save location set" />
+            <span
+              className="review-advanced-dot"
+              role="img"
+              aria-label="Custom save location set"
+            />
           )}
         </button>
       </div>
@@ -210,7 +245,8 @@ export function ReviewStep({
             </span>
           ) : (
             <span id={`${id}-name-feedback`} className="help">
-              2–63 letters, numbers, hyphens, or dots. Used as the default sandbox name.
+              Start with a letter or number; up to 128 letters, numbers, dots, underscores, or
+              hyphens. Used as the default sandbox name.
             </span>
           )}
         </label>
@@ -507,8 +543,11 @@ export function ReviewStep({
             onClick={() => setAdvancedOpen(false)}
           />
           <aside
+            ref={drawerRef}
             id={`${id}-advanced-sidebar`}
             className="review-advanced-drawer"
+            role="dialog"
+            aria-modal="true"
             aria-labelledby={`${id}-advanced-title`}
           >
             <div className="review-advanced-head">
@@ -538,6 +577,11 @@ export function ReviewStep({
                       placeholder="Sandy’s default location"
                       aria-describedby={`${id}-path-help`}
                       onChange={(event) => onSavePath(event.target.value)}
+                      onKeyDown={(event) => {
+                        // The drawer lives inside the review form; Enter here
+                        // must not trigger Save template behind the backdrop.
+                        if (event.key === "Enter") event.preventDefault();
+                      }}
                     />
                     <button
                       type="button"

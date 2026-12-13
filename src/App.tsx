@@ -105,7 +105,7 @@ export default function App() {
               />
             </div>
             {createPane && (
-              <div className="createhome pane-open">
+              <div className="pane-open">
                 <CreatePage
                   creatingTemplate={view === "templates"}
                   backLabel={view === "templates" ? "Templates" : "Sandboxes"}

@@ -210,24 +210,19 @@ export function previewTemplate(request: SaveTemplateRequest): string {
 }
 
 /**
- * Live validation for template names, matching sbx's sandbox name rules so a
- * name saved here will also be accepted when launching via `sbx env`.
+ * Live validation for template names. These rules mirror the backend's
+ * environment-name check (`src-tauri/src/environments/validation.rs`): a name
+ * written here is saved as `name:` in `sbxenv.yaml` and used as the default
+ * sandbox name, so the two validators must accept the same values.
  */
 export function validateTemplateName(value: string): string | null {
   if (!value) return "Enter a template name.";
   if (/\s/.test(value)) return "Spaces aren’t allowed. Use hyphens or dots instead.";
-  if (value.includes("_")) return "Underscores aren’t allowed. Use hyphens instead.";
-  if (!/^[a-zA-Z0-9.-]+$/.test(value)) return "Use only letters, numbers, hyphens, and dots.";
-  if (value.length < 2) return "Use at least 2 characters.";
-  if (value.length > 63) return "Use 63 characters or fewer.";
-  if (value.toLowerCase() === "default") return '“default” is reserved. Choose another name.';
-  if (
-    value
-      .split(".")
-      .some((part) => !part || !/^[a-zA-Z0-9]/.test(part) || !/[a-zA-Z0-9]$/.test(part))
-  ) {
-    return "Start and end each dot-separated part with a letter or number.";
+  if (!/^[a-zA-Z0-9]/.test(value)) return "Start with a letter or number.";
+  if (!/^[a-zA-Z0-9_.-]+$/.test(value)) {
+    return "Use only letters, numbers, dots, underscores, or hyphens.";
   }
+  if (value.length > 128) return "Use 128 characters or fewer.";
   return null;
 }
 

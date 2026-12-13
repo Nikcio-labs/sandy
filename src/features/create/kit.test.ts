@@ -186,18 +186,20 @@ describe("review validation and YAML preview", () => {
     kind: "workload",
   };
 
-  it("validates template names against sbx sandbox naming rules", () => {
+  it("validates template names with the backend environment-name rules", () => {
     expect(validateTemplateName("web-app")).toBeNull();
     expect(validateTemplateName("app.v2")).toBeNull();
-    expect(validateTemplateName("ab")).toBeNull();
+    expect(validateTemplateName("my_app")).toBeNull();
+    expect(validateTemplateName("a")).toBeNull();
+    expect(validateTemplateName("my-app-")).toBeNull();
+    expect(validateTemplateName("a..b")).toBeNull();
+    expect(validateTemplateName("default")).toBeNull();
+    expect(validateTemplateName("a".repeat(128))).toBeNull();
     expect(validateTemplateName("")).toMatch(/Enter a template name/);
-    expect(validateTemplateName("a")).toMatch(/at least 2/);
     expect(validateTemplateName("my app")).toMatch(/Spaces/);
-    expect(validateTemplateName("my_app")).toMatch(/Underscores/);
-    expect(validateTemplateName("my-app-")).toMatch(/Start and end/);
-    expect(validateTemplateName("a..b")).toMatch(/Start and end/);
-    expect(validateTemplateName("default")).toMatch(/reserved/);
-    expect(validateTemplateName("a".repeat(64))).toMatch(/63 characters/);
+    expect(validateTemplateName("-app")).toMatch(/Start with a letter or number/);
+    expect(validateTemplateName("app/name")).toMatch(/Use only letters/);
+    expect(validateTemplateName("a".repeat(129))).toMatch(/128 characters/);
   });
 
   it("validates host workspace paths and container targets", () => {
