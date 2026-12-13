@@ -1814,6 +1814,32 @@ fn trusted_sources_merge_and_reject_managed_policy() {
     ));
 }
 
+/// The Create wizard mirrors the launch trust rule in TypeScript to suggest
+/// trust. Both test suites assert the same cases so the two implementations
+/// cannot drift apart.
+#[test]
+fn source_policy_agrees_with_the_shared_contract_cases() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        case: String,
+        repository: String,
+        prefixes: Vec<String>,
+        trusted: bool,
+    }
+
+    let cases: Vec<Case> = serde_json::from_str(include_str!(
+        "../../../src/common/lib/providerTrustCases.json"
+    ))
+    .unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let policy =
+            serde_json::json!({ "source": "override", "value": case.prefixes }).to_string();
+        let result = ensure_source_trusted_with(&case.repository, &mut |_| Ok(policy.clone()));
+        assert_eq!(result.is_ok(), case.trusted, "{}", case.case);
+    }
+}
+
 #[test]
 fn launch_checks_trusted_sources_instead_of_provider_enablement() {
     let fixture = Fixture::new();

@@ -29,26 +29,48 @@ export function providerLocationIsValid(kind: string, value: string): boolean {
   return kind === "local" ? isAbsoluteLocalPath(value) : repositoryIsValid(value);
 }
 
-function prefixMatches(prefix: string, source: string): boolean {
-  const cleaned = prefix.trim().replace(/\/+$/, "");
-  return cleaned === "*" || source === cleaned || source.startsWith(`${cleaned}/`);
-}
+/**
+ * The outcome of reading `kit.allowedSources`. A failed or pending read is
+ * unknown, not an empty list, so callers cannot mistake it for "nothing
+ * trusted" and offer a trust action the launch check may not need.
+ */
+export type TrustedProviderList =
+  | { status: "checking" }
+  | { status: "ready"; prefixes: string[] }
+  | { status: "unreadable"; error: string };
 
 /**
- * Whether `kit.allowedSources` covers both spellings launch checks for this
- * repository. Null means the repository is not usable yet, the provider is
- * local (which never needs remote trust), or the trust list has not loaded,
- * so no trust suggestion should be shown.
+ * What the trust list says about one provider. Every state is either shown to
+ * the user or deliberately quiet, so a caller that only knows trusted vs not
+ * cannot render nothing for an unknown list.
  */
-export function isProviderTrusted(
+export type ProviderTrust =
+  | "trusted"
+  | "needs-trust"
+  | "checking"
+  | "unreadable"
+  /** Local folders never go through the remote trust check. */
+  | "not-applicable";
+
+function prefixMatches(prefix: string, source: string): boolean {
+  // Mirrors the Rust launch check (src-tauri/src/environments/source_policy.rs);
+  // src/common/lib/providerTrustCases.json is asserted by both test suites so
+  // the two implementations cannot drift apart again.
+  const cleaned = prefix.replace(/\/+$/, "");
+  return prefix === "*" || source === cleaned || source.startsWith(`${cleaned}/`);
+}
+
+export function providerTrustStatus(
   repository: string,
-  trusted: string[] | null,
-  kind = "github",
-): boolean | null {
-  if (kind !== "github" || trusted === null || !repositoryIsValid(repository)) return null;
+  kind: string,
+  list: TrustedProviderList,
+): ProviderTrust {
+  if (kind !== "github" || !repositoryIsValid(repository)) return "not-applicable";
+  if (list.status === "checking") return "checking";
+  if (list.status === "unreadable") return "unreadable";
   const source = `github.com/${normalizeRepository(repository)}`;
-  return (
-    trusted.some((prefix) => prefixMatches(prefix, source)) &&
-    trusted.some((prefix) => prefixMatches(prefix, `${source}.git`))
-  );
+  const covered =
+    list.prefixes.some((prefix) => prefixMatches(prefix, source)) &&
+    list.prefixes.some((prefix) => prefixMatches(prefix, `${source}.git`));
+  return covered ? "trusted" : "needs-trust";
 }

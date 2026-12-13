@@ -1,0 +1,92 @@
+[
+  {
+    "case": "both canonical spellings",
+    "repository": "team/kits",
+    "prefixes": ["github.com/team/kits", "github.com/team/kits.git"],
+    "trusted": true
+  },
+  {
+    "case": "canonical spelling only",
+    "repository": "team/kits",
+    "prefixes": ["github.com/team/kits"],
+    "trusted": false
+  },
+  {
+    "case": ".git spelling only",
+    "repository": "team/kits",
+    "prefixes": ["github.com/team/kits.git"],
+    "trusted": false
+  },
+  {
+    "case": "trailing slashes are ignored",
+    "repository": "team/kits",
+    "prefixes": ["github.com/team/kits/", "github.com/team/kits.git/"],
+    "trusted": true
+  },
+  {
+    "case": "repeated trailing slashes are ignored",
+    "repository": "team/kits",
+    "prefixes": ["github.com/team/kits//", "github.com/team/kits.git//"],
+    "trusted": true
+  },
+  {
+    "case": "space-padded prefixes are not trimmed",
+    "repository": "team/kits",
+    "prefixes": [" github.com/team/kits", " github.com/team/kits.git"],
+    "trusted": false
+  },
+  {
+    "case": "trailing spaces are not trimmed",
+    "repository": "team/kits",
+    "prefixes": ["github.com/team/kits ", "github.com/team/kits.git "],
+    "trusted": false
+  },
+  {
+    "case": "a single trailing-slash prefix does not cover both spellings",
+    "repository": "team/kits",
+    "prefixes": ["github.com/team/kits/"],
+    "trusted": false
+  },
+  {
+    "case": "an owner prefix covers its repositories",
+    "repository": "team/kits",
+    "prefixes": ["github.com/team"],
+    "trusted": true
+  },
+  {
+    "case": "wildcard trusts every source",
+    "repository": "team/kits",
+    "prefixes": ["*"],
+    "trusted": true
+  },
+  {
+    "case": "a space-padded wildcard does not trust everything",
+    "repository": "team/kits",
+    "prefixes": [" * "],
+    "trusted": false
+  },
+  {
+    "case": "a repository prefix is not an owner prefix",
+    "repository": "team/kits",
+    "prefixes": ["github.com/team/kits-evil", "github.com/team/kits-evil.git"],
+    "trusted": false
+  },
+  {
+    "case": "unrelated registry prefixes do not trust GitHub repositories",
+    "repository": "team/kits",
+    "prefixes": ["docker.io/", "ghcr.io/trusted/"],
+    "trusted": false
+  },
+  {
+    "case": "the .git spelling with a trailing slash alone does not cover both",
+    "repository": "team/kits",
+    "prefixes": ["github.com/team/kits.git/"],
+    "trusted": false
+  },
+  {
+    "case": "an https repository is normalized before matching",
+    "repository": "https://github.com/team/kits.git",
+    "prefixes": ["github.com/team/kits", "github.com/team/kits.git"],
+    "trusted": true
+  }
+]

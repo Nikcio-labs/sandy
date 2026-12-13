@@ -277,6 +277,19 @@
   white-space: nowrap;
 }
 
+/* The trust status cell while the list is loading or unreadable. It replaces
+   the trust action rather than falling back to it: an unknown list must not
+   look like a provider that needs trusting. */
+.provider-trust-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
 .catalog-choice-group {
   margin-top: 14px;
 }

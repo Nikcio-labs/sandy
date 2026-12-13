@@ -5,7 +5,7 @@ import { getProviders, saveProviders } from "../../../domain/catalog";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Icon from "../../../common/components/Icon";
 import { useTrustedProviders } from "../../../common/hooks/useTrustedProviders";
-import { isProviderTrusted } from "../../../common/lib/providerSources";
+import { providerTrustStatus } from "../../../common/lib/providerSources";
 import {
   defaultProviderLabel,
   normalizeProviderLocation,
@@ -34,7 +34,8 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   const lock = useRef(false);
   const id = useId();
   const dirty = providers !== null && JSON.stringify(providers) !== saved;
-  const shownError = error ?? trusted.error;
+  const shownError = error ?? (trusted.list.status === "unreadable" ? trusted.list.error : null);
+  const trustUnreadable = trusted.list.status === "unreadable";
   // An empty reference is valid: discovery resolves it to the latest tag.
   const incomplete =
     providers?.some(
@@ -159,8 +160,8 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
       {shownError && (
         <ErrorBanner
           title="Provider configuration needs attention."
-          actionLabel={providers === null || trusted.error ? "Try again" : undefined}
-          onAction={providers === null || trusted.error ? retry : undefined}
+          actionLabel={providers === null || trustUnreadable ? "Try again" : undefined}
+          onAction={providers === null || trustUnreadable ? retry : undefined}
           disabled={loading}
         >
           <p>{shownError}</p>
@@ -246,7 +247,11 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                     key={provider.id}
                     provider={provider}
                     disabled={disabled || saving}
-                    trusted={isProviderTrusted(provider.repository, trusted.trusted, provider.kind)}
+                    trust={providerTrustStatus(
+                      provider.repository,
+                      provider.kind,
+                      trusted.list,
+                    )}
                     trusting={
                       provider.kind === "github" &&
                       trusted.trusting !== null &&

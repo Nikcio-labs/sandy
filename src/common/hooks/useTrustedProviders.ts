@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { trustSource, trustedSources } from "../../domain/settings";
+import type { TrustedProviderList } from "../lib/providerSources";
 
 /**
  * The sandbox's `kit.allowedSources` trust list. Provider enablement controls
@@ -8,31 +9,21 @@ import { trustSource, trustedSources } from "../../domain/settings";
  * behind the user's back.
  */
 export function useTrustedProviders() {
-  const [trusted, setTrusted] = useState<string[] | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [list, setList] = useState<TrustedProviderList>({ status: "checking" });
   const [trusting, setTrusting] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    setList({ status: "checking" });
     trustedSources()
-      .then((result) => {
-        if (!active) return;
-        setTrusted(result);
-        setError(null);
+      .then((prefixes) => {
+        if (active) setList({ status: "ready", prefixes });
       })
       .catch((failure) => {
         // An unreadable trust list is not "nothing trusted": leave it unknown
         // so no row claims to be trusted or untrusted.
-        if (active) {
-          setTrusted(null);
-          setError(String(failure));
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        if (active) setList({ status: "unreadable", error: String(failure) });
       });
     return () => {
       active = false;
@@ -43,7 +34,6 @@ export function useTrustedProviders() {
     async (repository: string) => {
       if (trusting !== null) return null;
       setTrusting(repository);
-      setError(null);
       try {
         const notice = await trustSource(repository);
         setRevision((value) => value + 1);
@@ -56,10 +46,8 @@ export function useTrustedProviders() {
   );
 
   return {
-    trusted,
-    loading,
+    list,
     trusting,
-    error,
     trust,
     reload: () => setRevision((value) => value + 1),
   };
