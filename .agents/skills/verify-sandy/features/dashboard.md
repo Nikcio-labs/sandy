@@ -7,6 +7,7 @@ The dashboard is the home page: every local sandbox the CLI reports, with its st
 - `dashboard-mcp` — see attached servers even when stopped; add or stop using them while running.
 
 - `dashboard-list` — rows show name, agent, workspace, and state; the header and rail badge count the list.
+- `dashboard-workspaces` — the inspector lists each host workspace on its own line under **Workspace**, or **Workspaces** when there are several.
 - `dashboard-select` — the first row is selected automatically; selecting another row opens its inspector.
 - `dashboard-lifecycle` — **Start**, **Stop**, and **Restart** change the CLI row state and announce a toast; only the pressed button spins.
 - `dashboard-remove` — **Remove** is offered only for a non-running sandbox and requires confirmation.
@@ -41,6 +42,7 @@ Preconditions:
 - **Start experiments.** Select the stopped row: `await page.getByRole("button", { name: /^experiments\b/ }).click()`. The inspector shows `Start sandbox`; click it: `await page.locator(".inspector").getByRole("button", { name: "Start sandbox", exact: true }).click()`. Wait for the toast `Started experiments.` and state `Running`; calls contain `start_sandbox`.
 - **Restart web.** With `web` selected, click **Restart**: `await page.locator(".inspector").getByRole("button", { name: "Restart", exact: true }).click()`. Wait for `Restarted web.` and state `Running`; calls contain `restart_sandbox`.
 - **Remove experiments.** Start from a fresh `ready` reload, select `experiments`, and choose **Remove**. The dialog heading is `Remove experiments?`; click **Remove sandbox**: `await page.getByRole("dialog").getByRole("button", { name: "Remove sandbox" }).click()`. The dialog closes, the row disappears, and calls contain `remove_sandbox`.
+- **Multiple workspaces.** In a ready instance, run `await page.evaluate(() => window.sandyTesting.setOverrides({ sandboxes: { result: [{ name: "web", state: "running", agent: "claude", workspaces: ["/home/user/projects/web", "/home/user/projects/docs"] }, { name: "experiments", state: "stopped", agent: "opencode", workspaces: [] }] } }))` and refresh. The inspector labels the field **Workspaces**, lists each path on its own line, and says `These folders are shared with your host`. Select `experiments` to see the singular **Workspace** label with `None (mountless)`.
 - **Search.** Fill the search field: `await page.getByRole("searchbox", { name: "Search sandboxes" }).fill("opencode")`. One row remains and the status reads `Showing 1 of 2 sandboxes`. Clear the field with `.fill("")`; both rows return. Fill `missing` instead to see `No matching sandboxes` with **Clear search**; that button appears only when there are no matches.
 - **Empty state.** Open `/?testing=empty`. Assert the heading `Room for your next project`, no `.row` and one **Create sandbox** button in the empty panel.
 - **Load error.** Open `/?testing=error`. Assert the alert `Couldn’t refresh your sandboxes.` containing `Could not reach the sandbox daemon.`, the subtitle `Unable to load sandboxes`, and no rows. **Try again** is present.
@@ -58,4 +60,4 @@ Preconditions:
 - `calls` contains plugin names as well as Sandy commands. Assert membership, not an exact array, and expect `sandboxes` again after a lifecycle action.
 - Refresh failure is not the same as a first-load failure: a refresh failure keeps the previous rows and offers retry above them.
 - A reload restores `web` running and `experiments` stopped; never carry a stopped fixture into a later journey without saying so.
-- Search matches name, agent and workspace. The display label "No host workspace" isn't part of the searchable workspace path.
+- Search matches name, agent and any workspace path. The display label "No host workspace" isn't part of the searchable workspace path.

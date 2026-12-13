@@ -22,7 +22,7 @@ export interface SandboxInfoDto {
   name: string;
   state: string;
   agent: string;
-  workspace: string;
+  workspaces: string[];
 }
 
 export interface ConnectionInfoDto {

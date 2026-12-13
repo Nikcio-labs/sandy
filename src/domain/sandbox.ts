@@ -34,7 +34,7 @@ export interface SandboxInfo {
   name: string;
   state: string;
   agent: string;
-  workspace: string;
+  workspaces: string[];
 }
 
 export interface ConnectionInfo {
@@ -74,7 +74,7 @@ export function toSandboxInfo(dto: SandboxInfoDto): SandboxInfo {
     name: dto.name,
     state: dto.state,
     agent: dto.agent,
-    workspace: dto.workspace,
+    workspaces: [...dto.workspaces],
   };
 }
 

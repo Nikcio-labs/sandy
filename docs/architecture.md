@@ -14,7 +14,7 @@ Start with the [guide for the feature](README.md#feature-guides) you are changin
 | Boundary | Owns | Example |
 | --- | --- | --- |
 | `src-tauri/external` (`sandy-external`) | Native clients, command arguments, provider payloads and file formats. No Tauri or application dependency. | `sbx ls --json` reports `status` and an array of `workspaces`. |
-| `src-tauri/src` | Mapping, validation, application policy and persistence. | `sbx` maps a row to `SandboxInfo` with a state and workspace display string. `environments` decides whether to resume an existing sandbox or create one. |
+| `src-tauri/src` | Mapping, validation, application policy and persistence. | `sbx` maps a row to `SandboxInfo` with a state and the workspace paths the CLI reported. `environments` decides whether to resume an existing sandbox or create one. |
 | `src-tauri/src/commands` | Feature-specific Tauri handlers. Register names once in `mod.rs`; use `helpers` to log outcomes and offload blocking work. | Dashboard exposes `sandboxes`; Templates sends launch progress over a channel. |
 | `packages/external` (`@sandy/external`) | Desktop SDK bindings. No React or Sandy workflows. | The updater emits SDK-specific download events. |
 | `src/domain/ipc` | Private command names, arguments, channels and serialized responses. | A saved template arrives with a `kit_version` field. |
