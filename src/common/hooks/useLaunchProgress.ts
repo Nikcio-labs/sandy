@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { LaunchProgress } from "../../domain/templates";
+import type { LaunchOutcome, LaunchProgress } from "../../domain/templates";
 import {
   LAUNCH_STALL_TIMEOUT_MS,
   LAUNCH_TOTAL_TIMEOUT_MS,
@@ -112,8 +112,8 @@ export function useLaunchProgress() {
   );
 
   const run = async (
-    launch: (onProgress: (progress: LaunchProgress) => void) => Promise<string>,
-  ): Promise<string> => {
+    launch: (onProgress: (progress: LaunchProgress) => void) => Promise<LaunchOutcome>,
+  ): Promise<LaunchOutcome> => {
     const current = ++attempt.current;
     // A retry may start before the previous burst's flush; keep its lines.
     flush();

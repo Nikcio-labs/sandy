@@ -337,7 +337,9 @@ describe("template MCP servers", () => {
     await waitFor(() => document.body.innerText.includes("Resume web"));
     await clickButton("Resume sandbox");
     await waitFor(() => document.body.innerText.includes("Sandbox resumed"));
-    expect(document.body.innerText).toContain("web is running again.");
+    expect(document.body.innerText).toContain(
+      "web is running again with its existing agent, kits, and workspace.",
+    );
     await clickButton("View sandbox");
 
     await waitFor(() => document.querySelector(".inspector h2")?.textContent === "web");

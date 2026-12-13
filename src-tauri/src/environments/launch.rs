@@ -20,6 +20,19 @@ use sandy_external::environment::{
 };
 use sandy_external::github::source_repository;
 use sandy_external::sbx::commands;
+use serde::Serialize;
+
+/// What a launch did, for the UI that reports the result.
+///
+/// `resumed` is the CLI's decision, not a repeated UI pre-check: a sandbox can
+/// appear between the check and the launch, and only the launch knows which
+/// path it took. The message is the CLI's summary sentence followed by the
+/// command output it captured.
+#[derive(Debug, Clone, Serialize)]
+pub struct LaunchOutcome {
+    pub resumed: bool,
+    pub message: String,
+}
 
 pub fn launch_template(
     root: &Path,
@@ -27,7 +40,7 @@ pub fn launch_template(
     name: Option<String>,
     workspace: Option<String>,
     progress: &mut dyn FnMut(LaunchProgress),
-) -> Result<String, String> {
+) -> Result<LaunchOutcome, String> {
     launch_with(root, id, name, workspace, &mut SbxRuntime, progress)
 }
 
@@ -76,7 +89,7 @@ pub(super) fn launch_with(
     workspace: Option<String>,
     runtime: &mut impl SandboxRuntime,
     progress: &mut dyn FnMut(LaunchProgress),
-) -> Result<String, String> {
+) -> Result<LaunchOutcome, String> {
     let (record, saved, environment) = {
         let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
         let record = records(root)?
@@ -105,9 +118,12 @@ pub(super) fn launch_with(
                 format!("Existing sandbox {name} could not be started. Retry with sbx run --detach --name {name}:\n{error}")
             })?;
         progress(LaunchProgress::Ready);
-        return Ok(format!(
-            "Started existing sandbox {name} in the background using its existing agent, kits, and workspace.\n{output}"
-        ));
+        return Ok(LaunchOutcome {
+            resumed: true,
+            message: format!(
+                "Started existing sandbox {name} in the background using its existing agent, kits, and workspace.\n{output}"
+            ),
+        });
     }
     // A launch override can only redirect the primary workspace of a template
     // that records one. A mountless template has no mount slot to fill, so
@@ -133,7 +149,11 @@ pub(super) fn launch_with(
             workspace.as_deref(),
             runtime,
             progress,
-        );
+        )
+        .map(|message| LaunchOutcome {
+            resumed: false,
+            message,
+        });
     }
 
     let original = canonicalize(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
@@ -236,6 +256,10 @@ pub(super) fn launch_with(
         runtime,
         progress,
     )
+    .map(|message| LaunchOutcome {
+        resumed: false,
+        message,
+    })
 }
 
 #[allow(clippy::too_many_arguments)]

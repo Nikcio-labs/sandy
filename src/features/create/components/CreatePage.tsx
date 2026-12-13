@@ -112,6 +112,7 @@ export default function CreatePage({
     browse,
     saved,
     launched,
+    launchOutcome,
     launchPhase,
     launchLines,
     copyNotice,
@@ -167,11 +168,14 @@ export default function CreatePage({
         )}
       </span>
     );
+    const didResume = launchOutcome?.resumed ?? false;
     headerTitle =
       busy !== null
         ? "Launching sandbox"
         : launched
-          ? "Sandbox launched"
+          ? didResume
+            ? "Sandbox resumed"
+            : "Sandbox launched"
           : failed
             ? "Launch failed"
             : editing
@@ -181,7 +185,9 @@ export default function CreatePage({
       busy !== null
         ? (launchPhaseLabel(launchPhase) ?? "Launching your sandbox…")
         : launched
-          ? `${saved.name} is ready in your sandboxes.`
+          ? didResume
+            ? `${saved.name} is running again with its existing agent, kits, and workspace.`
+            : `${saved.name} is ready in your sandboxes.`
           : failed
             ? `${saved.name} is saved. Review the console output and retry when ready.`
             : editing
@@ -357,6 +363,7 @@ export default function CreatePage({
                 saved={saved}
                 launched={launched}
                 launchLines={launchLines}
+                launchOutcome={launchOutcome}
                 busy={busy !== null}
                 error={error}
                 copyNotice={copyNotice}

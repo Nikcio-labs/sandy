@@ -1,4 +1,5 @@
-import type { SavedTemplate } from "../../../domain/templates";
+import type { LaunchOutcome, SavedTemplate } from "../../../domain/templates";
+import { launchSummary } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { LaunchConsole } from "../../../common/components/LaunchConsole";
 import "./FinishedPanel.css";
@@ -7,6 +8,7 @@ export function FinishedPanel({
   saved,
   launched,
   launchLines,
+  launchOutcome,
   busy,
   error,
   copyNotice,
@@ -19,6 +21,7 @@ export function FinishedPanel({
   saved: SavedTemplate;
   launched: boolean;
   launchLines: readonly string[];
+  launchOutcome: LaunchOutcome | null;
   busy: boolean;
   error: string | null;
   copyNotice: string;
@@ -28,7 +31,10 @@ export function FinishedPanel({
   onClose: () => void;
   onLaunched?: (sandbox: string) => void;
 }) {
-  const attempted = launched || busy || error !== null || launchLines.length > 0;
+  // The CLI's concluding summary is not part of its streamed output.
+  const summary = launchOutcome ? launchSummary(launchOutcome) : "";
+  const lines = [...launchLines, ...(summary ? [summary] : [])];
+  const attempted = launched || busy || error !== null || lines.length > 0;
 
   return (
     <div
@@ -37,7 +43,7 @@ export function FinishedPanel({
       {attempted ? (
         <LaunchConsole
           phase={null}
-          lines={launchLines}
+          lines={lines}
           emptyText={busy ? "Waiting for sbx output…" : "The CLI reported no console output."}
         />
       ) : (

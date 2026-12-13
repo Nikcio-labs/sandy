@@ -70,8 +70,17 @@ export interface LaunchTemplateRequestDto {
   workspace?: string;
 }
 
+/** What the launch command did, so the UI reports the CLI's verdict, not its guess. */
+export interface LaunchOutcomeDto {
+  /** True when the CLI resumed an existing sandbox instead of creating one. */
+  resumed: boolean;
+  /** The CLI's summary sentence, followed by the command output it captured. */
+  message: string;
+}
+
 export const checkKitPatterns = (checks: [pattern: string, value: string][]) =>
   invoke<boolean[]>("check_kit_patterns", { checks });
+
 export const saveTemplate = (request: SaveTemplateRequestDto) =>
   invoke<SavedTemplateDto>("save_template", { request });
 export const pickLocalTemplateFile = () => invoke<string | null>("pick_local_template_file");
@@ -93,5 +102,5 @@ export const launchTemplate = (
 ) => {
   const channel = new Channel<LaunchProgressDto>();
   channel.onmessage = onProgress;
-  return invoke<string>("launch_template", { ...request, onProgress: channel });
+  return invoke<LaunchOutcomeDto>("launch_template", { ...request, onProgress: channel });
 };

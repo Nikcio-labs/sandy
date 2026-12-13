@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import type { SavedTemplate } from "../../../domain/templates";
-import { launchTemplate } from "../../../domain/templates";
+import type { LaunchOutcome, SavedTemplate } from "../../../domain/templates";
+import { launchSummary, launchTemplate } from "../../../domain/templates";
 import { listSandboxes } from "../../../domain/sandbox";
 import { pickWorkspace } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
@@ -14,9 +14,16 @@ import { TextField } from "../../../common/components/TextField";
 import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
 import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
-import { actionErrorMessage } from "../../../common/lib/actionTimeout";
+import {
+  ACTION_TIMEOUT_MS,
+  actionErrorMessage,
+  withActionTimeout,
+} from "../../../common/lib/actionTimeout";
 import { absolutePathCheck, requiredValue, validateWith } from "../../../common/lib/validation";
 import "./LaunchPage.css";
+
+/** A slow or unavailable list read must never pass for a free name. */
+const NAME_CHECK_FAILED = "Couldn’t check whether this sandbox name already exists.";
 
 function sandboxNameError(value: string): string | null {
   const trimmed = value.trim();
@@ -75,35 +82,61 @@ export function LaunchPage({
   // A successful launch keeps the pane open so the CLI output can be read;
   // the dashboard handoff happens only through View sandbox.
   const [launched, setLaunched] = useState(false);
-  const [resumed, setResumed] = useState(false);
+  // The CLI's verdict, not the pre-check: a sandbox can appear between the
+  // check and the launch, and only the launch knows whether it resumed one.
+  const [launchOutcome, setLaunchOutcome] = useState<LaunchOutcome | null>(null);
   // A sandbox with this name already exists: launching resumes it instead of
   // applying the template, so the workspace choices are locked.
-  const [existing, setExisting] = useState<string | null>(null);
+  const [nameCheck, setNameCheck] = useState<{
+    name: string;
+    state: "checking" | "exists" | "missing" | "failed";
+  } | null>(null);
+  const [checkAttempt, setCheckAttempt] = useState(0);
   const [scrolled, setScrolled] = useState(false);
 
   useBusyReporting(busy !== null, onBusyChange);
 
+  const candidate = name.trim();
+  // Derive from the checked name so a verdict is never shown for a name the
+  // user has already edited away from.
+  const existence =
+    candidate === ""
+      ? "idle"
+      : nameCheck?.name === candidate
+        ? nameCheck.state
+        : "checking";
+  const resume = existence === "exists";
+  const checking = existence === "checking";
+  const checkFailed = existence === "failed";
+
   useEffect(() => {
-    const candidate = name.trim();
-    if (!candidate) {
-      setExisting(null);
+    const requested = name.trim();
+    if (!requested) {
+      setNameCheck(null);
       return;
     }
     let active = true;
-    listSandboxes()
+    setNameCheck({ name: requested, state: "checking" });
+    // The CLI cannot cancel a read, so the deadline only frees the pane: a late
+    // list still resolves the shared call but is ignored here.
+    withActionTimeout(ACTION_TIMEOUT_MS, "The sandbox list did not answer in time.", () =>
+      listSandboxes(),
+    )
       .then((sandboxes) => {
-        if (active)
-          setExisting(sandboxes.some((sandbox) => sandbox.name === candidate) ? candidate : null);
+        if (!active) return;
+        setNameCheck({
+          name: requested,
+          state: sandboxes.some((sandbox) => sandbox.name === requested) ? "exists" : "missing",
+        });
       })
       .catch(() => {
-        // Without the list the resume state is unknown; launch reports it.
+        if (active) setNameCheck({ name: requested, state: "failed" });
       });
     return () => {
       active = false;
     };
-  }, [name]);
+  }, [name, checkAttempt]);
 
-  const resume = existing === name.trim();
   const nameValid = sandboxNameError(name) === null;
   const workspaceValid =
     resume ||
@@ -159,11 +192,14 @@ export function LaunchPage({
       );
       return;
     }
+    // The submit button is disabled in these states; this also guards a
+    // programmatic submit and keeps an unknown verdict from launching blind.
+    if (existence !== "exists" && existence !== "missing") return;
     actionLock.current = true;
     setBusy("launch");
     setLaunchError(null);
     setLaunched(false);
-    setResumed(resume);
+    setLaunchOutcome(null);
     setAttempted(true);
     // An empty override is an explicit mountless launch. Omitting it keeps
     // the template's additional mounts when there is no primary workspace, and
@@ -174,7 +210,7 @@ export function LaunchPage({
       ? ""
       : hasPrimaryWorkspace && !useSavedPath ? trimmedWorkspace : undefined;
     try {
-      await launchProgress.run((onProgress) =>
+      const outcome = await launchProgress.run((onProgress) =>
         launchTemplate(
           {
             id: template.id,
@@ -185,6 +221,7 @@ export function LaunchPage({
         ),
       );
       if (!mounted.current) return;
+      setLaunchOutcome(outcome);
       setLaunched(true);
     } catch (failure) {
       if (mounted.current) setLaunchError(actionErrorMessage(failure));
@@ -214,9 +251,12 @@ export function LaunchPage({
       </span>
     );
   } else if (launched) {
-    headerTitle = resumed ? "Sandbox resumed" : "Sandbox launched";
-    headerSubtitle = resumed
-      ? `${sandboxName} is running again.`
+    const didResume = launchOutcome?.resumed ?? false;
+    headerTitle = didResume ? "Sandbox resumed" : "Sandbox launched";
+    // A resumed launch kept the existing sandbox's configuration and never
+    // applied the template, so the result must say what was actually kept.
+    headerSubtitle = didResume
+      ? `${sandboxName} is running again with its existing agent, kits, and workspace.`
       : `${sandboxName} is ready in your sandboxes.`;
     headerSubtitleRole = "status";
     headerLeading = (
@@ -251,6 +291,10 @@ export function LaunchPage({
       ))}
     </ul>
   );
+
+  // The CLI's concluding summary is not part of its streamed output.
+  const summary = launchOutcome ? launchSummary(launchOutcome) : "";
+  const consoleLines = [...launchProgress.lines, ...(summary ? [summary] : [])];
 
   return (
     <section
@@ -305,9 +349,31 @@ export function LaunchPage({
                 value={name}
                 placeholder="Sandbox name"
                 validate={validateWith(sandboxNameError)}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  // A verdict belongs to the name it was checked for; the
+                  // effect records the checking state for the new name.
+                  setNameCheck(null);
+                }}
                 help="Start with a letter or number. Dots, underscores and hyphens are also allowed."
               />
+              {checking && (
+                <p className="statusline" role="status">
+                  <span className="spinner" /> Checking whether {sandboxName} already exists…
+                </p>
+              )}
+              {checkFailed && (
+                <ErrorBanner
+                  title={NAME_CHECK_FAILED}
+                  actionLabel="Check again"
+                  onAction={() => setCheckAttempt((attempt) => attempt + 1)}
+                >
+                  <p>
+                    The sandbox list is unavailable, so launching is paused to avoid resuming an
+                    existing sandbox without saying so.
+                  </p>
+                </ErrorBanner>
+              )}
               {mcpServers.length > 0 && !resume && (
                 <dl className="details launch-mcp">
                   <dt>MCP servers</dt>
@@ -406,7 +472,7 @@ export function LaunchPage({
           {attempted && (
             <LaunchConsole
               phase={null}
-              lines={launchProgress.lines}
+              lines={consoleLines}
               emptyText={
                 launchError ? "The CLI reported no console output." : "Waiting for sbx output…"
               }
@@ -431,7 +497,11 @@ export function LaunchPage({
               <button type="button" className="btn" disabled={busy !== null} onClick={close}>
                 Cancel
               </button>
-              <button type="submit" className="btn primary" disabled={busy !== null || !ready}>
+              <button
+                type="submit"
+                className="btn primary"
+                disabled={busy !== null || checking || checkFailed || !ready}
+              >
                 {busy === "launch" ? (
                   <>
                     <span className="spinner" /> Launching…

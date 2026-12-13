@@ -51,14 +51,14 @@ async function open(template: SavedTemplate) {
   let request: Record<string, unknown> | null = null;
   mock.handle("launch_template", (args) => {
     request = args;
-    return Promise.resolve("ok");
+    return Promise.resolve({ resumed: false, message: "Created and started sandbox." });
   });
   mounted = mountApp(
     <LaunchPage template={template} onLaunched={() => {}} onClose={() => {}} />,
     mock,
   );
   await waitFor(() => document.querySelector(".launch-page") !== null);
-  await waitFor(() => button("Launch sandbox") !== undefined);
+  await waitFor(() => button("Launch sandbox")?.disabled === false);
   return {
     request: () => request,
     launch: async () => {

@@ -15,7 +15,7 @@ import {
   withActionTimeout,
 } from "../common/lib/actionTimeout";
 import type { SandboxInfo } from "../domain/sandbox";
-import type { SavedTemplate } from "../domain/templates";
+import type { LaunchOutcome, SavedTemplate } from "../domain/templates";
 import { installTauri, mountApp, type Mounted } from "./mount";
 import { applyOverrides, parseOverrides } from "./mode/overrides";
 import { waitFor } from "./wait";
@@ -136,14 +136,14 @@ describe("surfaces waiting on a hung CLI call", () => {
   it("keeps a streaming launch alive while progress keeps arriving", async () => {
     vi.useFakeTimers();
     const mock = installTauri();
-    let finish: (name: string) => void = () => {};
+    let finish: (outcome: LaunchOutcome) => void = () => {};
     let report: (progress: unknown) => void = () => {};
     mock.handle("launch_template", (args) => {
       report = (progress) => {
         const channel = args.onProgress as { onmessage?: (value: unknown) => void };
         channel.onmessage?.(progress);
       };
-      return new Promise<string>((resolve) => {
+      return new Promise<LaunchOutcome>((resolve) => {
         finish = resolve;
       });
     });
@@ -177,7 +177,7 @@ describe("surfaces waiting on a hung CLI call", () => {
     ).not.toContain("stopped reporting progress");
 
     await act(async () => {
-      finish("Created");
+      finish({ resumed: false, message: "Created" });
     });
     await flush();
     expect(launched).not.toHaveBeenCalled();
@@ -196,7 +196,7 @@ describe("surfaces waiting on a hung CLI call", () => {
         const channel = args.onProgress as { onmessage?: (value: unknown) => void };
         channel.onmessage?.(progress);
       };
-      return new Promise<string>(() => {});
+      return new Promise<LaunchOutcome>(() => {});
     });
     mounted = mountApp(
       <LaunchPage template={template} onLaunched={() => {}} onClose={() => {}} />,

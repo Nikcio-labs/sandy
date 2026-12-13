@@ -7,6 +7,7 @@ import {
 } from "./catalog";
 import * as templatesIpc from "./ipc/templates";
 import type {
+  LaunchOutcomeDto,
   LaunchProgressDto,
   LaunchTemplateRequestDto,
   SaveTemplateRequestDto,
@@ -39,6 +40,18 @@ export interface LaunchTemplateRequest {
    */
   workspace?: string;
 }
+
+/** What the CLI did for a launch; its verdict, not the UI's pre-check. */
+export interface LaunchOutcome {
+  /** The CLI resumed an existing sandbox, which kept its recorded configuration. */
+  resumed: boolean;
+  /** The CLI's summary sentence, followed by the command output it captured. */
+  message: string;
+}
+
+/** The CLI's one-line summary, without the command output appended to it. */
+export const launchSummary = (outcome: LaunchOutcome) =>
+  outcome.message.split("\n")[0]?.trim() ?? "";
 
 /** Phases and console lines reported while a template launch runs. */
 export type LaunchProgress =
@@ -190,6 +203,11 @@ export function toLaunchProgress(dto: LaunchProgressDto): LaunchProgress {
   return dto.kind === "output" ? { kind: "output", text: dto.text } : { kind: dto.kind };
 }
 
+export const toLaunchOutcome = (dto: LaunchOutcomeDto): LaunchOutcome => ({
+  resumed: dto.resumed,
+  message: dto.message,
+});
+
 export async function checkKitPatterns(checks: { pattern: string; value: string }[]) {
   const results = await templatesIpc.checkKitPatterns(
     checks.map(({ pattern, value }) => [pattern, value]),
@@ -211,12 +229,14 @@ export const updateTemplate = async (id: string, request: UpdateTemplateRequest)
   toSavedTemplate(await templatesIpc.updateTemplate(id, toUpdateTemplateRequestDto(request)));
 export const updateTemplateYaml = async (template: SavedTemplate, content: string) =>
   toSavedTemplate(await templatesIpc.updateTemplateYaml(template.id, content, template.content));
-export const launchTemplate = (
+export const launchTemplate = async (
   request: LaunchTemplateRequest,
   onProgress?: (progress: LaunchProgress) => void,
-) =>
-  templatesIpc.launchTemplate(toLaunchTemplateRequestDto(request), (progress) =>
-    onProgress?.(toLaunchProgress(progress)),
+): Promise<LaunchOutcome> =>
+  toLaunchOutcome(
+    await templatesIpc.launchTemplate(toLaunchTemplateRequestDto(request), (progress) =>
+      onProgress?.(toLaunchProgress(progress)),
+    ),
   );
 
 export { pickLocalTemplateFile, templateWarnings, deleteTemplate } from "./ipc/templates";

@@ -6,7 +6,7 @@
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
-import type { SavedTemplate } from "../domain/templates";
+import type { LaunchOutcome, SavedTemplate } from "../domain/templates";
 import type { LaunchProgressDto } from "../domain/ipc/templates";
 import { LaunchPage } from "../features/templates/components/LaunchPage";
 import { installTauri, mountApp, type Mounted } from "./mount";
@@ -49,6 +49,19 @@ afterAll(() => {
   for (const instance of mounted) instance.unmount();
 });
 
+const launchButton = () =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find((candidate) =>
+    (candidate.getAttribute("aria-label") ?? candidate.textContent ?? "").includes(
+      "Launch sandbox",
+    ),
+  );
+
+/** The pane gates launch on the sandbox-list name check, so wait for its verdict. */
+const startLaunch = async () => {
+  await waitFor(() => launchButton()?.disabled === false);
+  await clickButton("Launch sandbox");
+};
+
 const mountLaunch = () => {
   const mock = installTauri();
   mock.handle("sandboxes", () => []);
@@ -56,7 +69,7 @@ const mountLaunch = () => {
   mock.handle("launch_template", (args) => {
     const channel = args.onProgress as ProgressChannel | undefined;
     report = (progress) => channel?.onmessage?.(progress);
-    return new Promise<string>(() => {});
+    return new Promise<LaunchOutcome>(() => {});
   });
   const view = mountApp(
     <LaunchPage template={template} onLaunched={() => {}} onClose={() => {}} />,
@@ -69,7 +82,7 @@ const mountLaunch = () => {
 describe("launch console bounds", () => {
   it("renders 10,000 lines as a bounded, responsive console", async () => {
     const report = mountLaunch();
-    await clickButton("Launch sandbox");
+    await startLaunch();
     await waitFor(() => report() !== null);
 
     const started = performance.now();
@@ -100,7 +113,7 @@ describe("launch console bounds", () => {
 
   it("neutralizes terminal control and bidi characters before display", async () => {
     const report = mountLaunch();
-    await clickButton("Launch sandbox");
+    await startLaunch();
     await waitFor(() => report() !== null);
 
     await act(async () => {

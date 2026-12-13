@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::LIBRARY;
 use super::launch::launch_template;
-use super::launch::{SandboxRuntime, launch_with};
+use super::launch::{LaunchOutcome, SandboxRuntime, launch_with};
 use super::library::{
     MAX_TEMPLATE_BYTES, MAX_TEMPLATE_FLOW_OPENERS, SaveTemplateRequest, StagedTemplate,
     TemplateRecord, TemplateSource, UpdateTemplateRequest, WorkspaceMount, add_local_template,
@@ -766,7 +766,12 @@ fn launches_noninteractively_with_name_workspace_override_and_no_mutation() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox second"));
+    assert!(
+        result
+            .message
+            .contains("Created and started sandbox second")
+    );
+    assert!(!result.resumed);
     assert_eq!(runtime.calls[0], ["exists", "second"]);
     assert_eq!(
         &runtime.calls[1][..5],
@@ -814,7 +819,8 @@ fn existing_sandbox_is_resumed_without_recreating_environment() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Started existing sandbox example"));
+    assert!(result.message.contains("Started existing sandbox example"));
+    assert!(result.resumed);
     assert_eq!(
         runtime.calls,
         [
@@ -1074,7 +1080,8 @@ fn resuming_an_existing_sandbox_does_not_replay_mcp_post_create_hooks() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Started existing sandbox example"));
+    assert!(result.message.contains("Started existing sandbox example"));
+    assert!(result.resumed);
     assert_eq!(
         runtime.calls,
         [
@@ -1592,7 +1599,12 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(
+        result
+            .message
+            .contains("Created and started sandbox example")
+    );
+    assert!(!result.resumed);
 }
 
 #[test]
@@ -1718,9 +1730,15 @@ esac
     crate::sbx::test_env::set_var("PATH", path);
 
     let created = launch_template(&fixture.root, &saved.id, None, None, &mut |_| {}).unwrap();
-    assert!(created.contains("Created and started sandbox example"));
+    assert!(
+        created
+            .message
+            .contains("Created and started sandbox example")
+    );
+    assert!(!created.resumed);
     let resumed = launch_template(&fixture.root, &saved.id, None, None, &mut |_| {}).unwrap();
-    assert!(resumed.contains("Started existing sandbox example"));
+    assert!(resumed.message.contains("Started existing sandbox example"));
+    assert!(resumed.resumed);
     let commands = std::fs::read_to_string(fixture.base.join("commands")).unwrap();
     let commands: Vec<_> = commands.lines().collect();
     assert_eq!(commands.len(), 7, "{commands:?}");
@@ -1842,7 +1860,12 @@ fn launch_checks_trusted_sources_instead_of_provider_enablement() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(
+        result
+            .message
+            .contains("Created and started sandbox example")
+    );
+    assert!(!result.resumed);
 }
 
 #[test]
@@ -1894,7 +1917,12 @@ fn mountless_templates_save_launch_and_stay_isolated() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(
+        result
+            .message
+            .contains("Created and started sandbox example")
+    );
+    assert!(!result.resumed);
     let launch: Environment =
         serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
     // The launch file stays mountless: no workspace field is written.
@@ -2560,4 +2588,19 @@ fn local_kit_mount_only_uses_original_until_explicit_mountless_launch() {
         );
     }
     assert_eq!(std::fs::read_to_string(path).unwrap(), content);
+}
+
+#[test]
+fn launch_outcome_reports_the_resume_verdict_on_the_wire() {
+    let resumed = LaunchOutcome {
+        resumed: true,
+        message: "Started existing sandbox web in the background.".into(),
+    };
+    assert_eq!(
+        serde_json::to_value(&resumed).unwrap(),
+        serde_json::json!({
+            "resumed": true,
+            "message": "Started existing sandbox web in the background.",
+        })
+    );
 }

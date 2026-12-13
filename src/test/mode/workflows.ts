@@ -233,8 +233,14 @@ export function workflowHandlers(
     }
     report({ kind: "ready" });
     return existing
-      ? `Started existing sandbox ${name} in the background.`
-      : `Created and started sandbox ${name} in the background.`;
+      ? {
+          resumed: true,
+          message: `Started existing sandbox ${name} in the background using its existing agent, kits, and workspace.`,
+        }
+      : {
+          resumed: false,
+          message: `Created and started sandbox ${name} in the background without attaching an interactive session.`,
+        };
   });
 
   mock.handle("list_settings", () => copy([...settings.values()]));

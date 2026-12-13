@@ -253,7 +253,7 @@ describe("local kit providers and local template files", () => {
     });
     mock.handle("launch_template", (args) => {
       launches.push(args);
-      return "ok";
+      return { resumed: false, message: "Created and started sandbox fresh." };
     });
     mock.handle("delete_template", (args) => {
       deleted.push(String(args.id));
@@ -308,6 +308,7 @@ describe("local kit providers and local template files", () => {
       'input[placeholder="Project path (absolute or relative to the file)"]',
     );
     expect(wsInput?.value).toBe("./app");
+    await waitFor(() => button("Launch sandbox")?.disabled === false);
     await click(button("Launch sandbox"), "Launch sandbox");
     await waitFor(() => document.body.innerText.includes("Sandbox launched"));
     expect(launches).toHaveLength(1);

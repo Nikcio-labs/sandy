@@ -25,6 +25,7 @@ import {
   updateTemplate,
 } from "../../../domain/templates";
 import type {
+  LaunchOutcome,
   SavedTemplate,
   SaveTemplateRequest,
   UpdateTemplateRequest,
@@ -82,6 +83,9 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedTemplate | null>(null);
   const [launched, setLaunched] = useState(false);
+  // The CLI's verdict, so the finished panel never claims a launch applied the
+  // template when the sandbox already existed.
+  const [launchOutcome, setLaunchOutcome] = useState<LaunchOutcome | null>(null);
   const [copyNotice, setCopyNotice] = useState("");
   const lock = useRef(false);
   const editingId = templateId;
@@ -411,8 +415,9 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   };
 
   const launch = async (template: SavedTemplate) => {
+    setLaunchOutcome(null);
     // Always pass the saved configuration's name, not a generated launch label.
-    await launchProgress.run((onProgress) =>
+    const outcome = await launchProgress.run((onProgress) =>
       launchTemplate(
         {
           id: template.id,
@@ -425,6 +430,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
       ),
     );
     if (!mounted.current) return;
+    setLaunchOutcome(outcome);
     setLaunched(true);
   };
 
@@ -641,6 +647,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     browse,
     saved,
     launched,
+    launchOutcome,
     launchPhase: launchProgress.phase,
     launchLines: launchProgress.lines,
     copyNotice,

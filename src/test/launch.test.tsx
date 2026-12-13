@@ -6,7 +6,7 @@
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
-import type { SavedTemplate } from "../domain/templates";
+import type { LaunchOutcome, SavedTemplate } from "../domain/templates";
 import type { LaunchProgressDto, SavedTemplateDto } from "../domain/ipc/templates";
 import type { KitOptionDto } from "../domain/ipc/catalog";
 import { LaunchPage } from "../features/templates/components/LaunchPage";
@@ -56,6 +56,11 @@ const launchConsole = () =>
     element.getAttribute("aria-label")?.includes("Launch console output"),
   ) ?? null;
 
+const launchButton = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find((candidate) =>
+    (candidate.getAttribute("aria-label") ?? candidate.textContent ?? "").includes(label),
+  );
+
 const clickButton = async (label: string) => {
   const accessibleName = (candidate: HTMLButtonElement) =>
     candidate.getAttribute("aria-label") ?? candidate.textContent ?? "";
@@ -92,6 +97,7 @@ describe("template launch console", () => {
     );
     mounted.push(view);
 
+    await waitFor(() => launchButton("Launch sandbox")?.disabled === false);
     await clickButton("Launch sandbox");
     await waitFor(() => launchConsole()?.textContent?.includes("pulling image attempt 1") ?? false);
     await waitFor(() => document.body.innerText.includes("Environment creation failed"));
@@ -108,12 +114,12 @@ describe("template launch console", () => {
     mock.handle("sandboxes", () => [
       { name: "web", state: "running", agent: "claude-code", workspaces: [template.workspace] },
     ]);
-    let finish: ((output: string) => void) | null = null;
+    let finish: ((outcome: LaunchOutcome) => void) | null = null;
     mock.handle("launch_template", (args) => {
       const channel = args.onProgress as ProgressChannel | undefined;
       channel?.onmessage?.({ kind: "starting" });
       channel?.onmessage?.({ kind: "output", text: "Starting existing sandbox web…" });
-      return new Promise<string>((resolve) => {
+      return new Promise<LaunchOutcome>((resolve) => {
         finish = resolve;
       });
     });
@@ -137,14 +143,23 @@ describe("template launch console", () => {
       () => launchConsole()?.textContent?.includes("Starting existing sandbox web…") ?? false,
     );
     await act(async () => {
-      finish?.("Started existing sandbox web in the background.");
+      finish?.({
+        resumed: true,
+        message:
+          "Started existing sandbox web in the background using its existing agent, kits, and workspace.\nresume-command-output",
+      });
       await settle(50);
     });
     // A resume also waits for the explicit handoff and keeps its output visible.
     await waitFor(() => document.body.innerText.includes("Sandbox resumed"));
-    expect(document.body.innerText).toContain("web is running again.");
+    expect(document.body.innerText).toContain(
+      "web is running again with its existing agent, kits, and workspace.",
+    );
     expect(handedOff).toBeNull();
     expect(launchConsole()?.textContent).toContain("Starting existing sandbox web…");
+    // The console keeps the CLI's summary sentence, not its whole message.
+    expect(launchConsole()?.textContent).toContain("Started existing sandbox web in the background");
+    expect(launchConsole()?.textContent).not.toContain("resume-command-output");
     await clickButton("View sandbox");
     expect(handedOff).toBe("web");
   }, 90_000);
@@ -162,12 +177,12 @@ describe("template launch console", () => {
     mock.handle("update_template", () => savedDto);
     const pending: Array<{
       report: (progress: LaunchProgressDto) => void;
-      resolve: (output: string) => void;
+      resolve: (outcome: LaunchOutcome) => void;
       reject: (error: Error) => void;
     }> = [];
     mock.handle("launch_template", (args) => {
       const channel = args.onProgress as ProgressChannel | undefined;
-      return new Promise<string>((resolve, reject) => {
+      return new Promise<LaunchOutcome>((resolve, reject) => {
         pending.push({
           report: (progress) => channel?.onmessage?.(progress),
           resolve,
@@ -233,7 +248,11 @@ describe("template launch console", () => {
     expect(launchConsole()?.textContent).toContain("pulling image for the updated template");
 
     await act(async () => {
-      pending[1].resolve("Created and started sandbox web-app in the background.");
+      pending[1].resolve({
+        resumed: false,
+        message:
+          "Created and started sandbox web-app in the background without attaching an interactive session.\ncreated",
+      });
       await settle(50);
     });
     await waitFor(() => document.body.innerText.includes("Sandbox launched"));
@@ -248,5 +267,43 @@ describe("template launch console", () => {
     expect(handedOff).toBeNull();
     await clickButton("View sandbox");
     expect(handedOff).toBe("web-app");
+  }, 90_000);
+
+  it("reports a CLI resume on the wizard's finished panel", async () => {
+    const mock = installTauri();
+    mock.handle("read_template_details", () => ({
+      template: savedDto,
+      agent: agentDto,
+      mixins: [],
+      arguments: {},
+    }));
+    mock.handle("get_providers", () => []);
+    mock.handle("discover_kits", () => ({ kits: [agentDto], warnings: [] }));
+    mock.handle("update_template", () => savedDto);
+    mock.handle("launch_template", () => ({
+      resumed: true,
+      message:
+        "Started existing sandbox web-app in the background using its existing agent, kits, and workspace.\nresume-command-output",
+    }));
+    const view = mountApp(
+      <CreatePage templateId={template.id} onClose={() => {}} onLaunched={() => {}} />,
+      mock,
+    );
+    mounted.push(view);
+
+    await waitFor(() => document.body.innerText.includes("Choose an agent or workload"));
+    await clickButton("Choose tools");
+    await clickButton("Review template");
+    await clickButton("Update & launch");
+    await waitFor(() => document.body.innerText.includes("Sandbox resumed"));
+    // The panel must not claim the template was applied when the sandbox existed.
+    expect(document.querySelector(".panehead")?.textContent).toContain(
+      "web-app is running again with its existing agent, kits, and workspace.",
+    );
+    expect(document.body.innerText).not.toContain("web-app is ready in your sandboxes.");
+    expect(launchConsole()?.textContent).toContain(
+      "Started existing sandbox web-app in the background",
+    );
+    expect(launchConsole()?.textContent).not.toContain("resume-command-output");
   }, 90_000);
 });
