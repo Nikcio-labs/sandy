@@ -161,8 +161,8 @@ describe("template MCP servers", () => {
       {
         command: "docker",
         env: [
-          { key: "GITHUB_TOOLSETS", value: "repos,issues" },
           { key: "GITHUB_PERSONAL_ACCESS_TOKEN", value: "synthetic-token" },
+          { key: "GITHUB_TOOLSETS", value: "repos,issues" },
         ],
       },
     ]);

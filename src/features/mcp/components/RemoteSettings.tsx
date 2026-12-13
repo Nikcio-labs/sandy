@@ -1,4 +1,5 @@
 import type { McpRemoteSettings } from "../../../domain/mcp";
+import { SecretField } from "../../../common/components/SecretInput";
 import { SecretRows, type SecretRow } from "./SecretRows";
 
 export const initialRemote = {
@@ -56,114 +57,134 @@ export function remoteError(draft: Draft) {
 
 export function RemoteSettings({
   value,
+  syncedHeaders = false,
   onChange,
 }: {
   value: Draft;
+  syncedHeaders?: boolean;
   onChange: (draft: Draft) => void;
 }) {
   const update = (patch: Partial<Draft>) => onChange({ ...value, ...patch });
+  const headerCount = value.headers.filter((row) => row.key.trim() || row.value).length;
+
   return (
     <details className="mcp-advanced">
-      <summary>Advanced</summary>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={value.skipAuth}
-          onChange={(event) =>
-            update({ skipAuth: event.target.checked, noScope: false, callbackPort: "" })
-          }
-        />
-        Sign in later
-      </label>
-      <p className="help">Save now and authorize from Saved when you’re ready.</p>
-      <label className="field">
-        Client ID (optional)
-        <input
-          value={value.clientId}
-          placeholder="Only for a pre-registered OAuth app"
-          onChange={(event) => update({ clientId: event.target.value })}
-        />
-      </label>
-      <label className="field">
-        Client secret (optional)
-        <input
-          type="password"
-          autoComplete="new-password"
-          value={value.clientSecret}
-          placeholder="Only for a confidential OAuth app"
-          onChange={(event) => update({ clientSecret: event.target.value })}
-        />
-      </label>
-      <label className="field">
-        OAuth scopes
-        <textarea
-          rows={2}
-          placeholder="One per line, or leave blank for automatic discovery"
-          disabled={value.noScope}
-          value={value.noScope ? "" : value.scopes}
-          onChange={(event) => update({ scopes: event.target.value })}
-        />
-      </label>
-      {!value.skipAuth && (
-        <>
+      <summary>
+        <span>Advanced</span>
+        {headerCount > 0 && (
+          <span className="mcp-summary-meta">
+            {headerCount} {headerCount === 1 ? "header" : "headers"}
+          </span>
+        )}
+      </summary>
+      <div className="mcp-advanced-body">
+        <div className="mcp-checks">
           <label className="check">
             <input
               type="checkbox"
-              checked={value.noScope}
-              onChange={(event) => update({ noScope: event.target.checked })}
+              checked={value.skipAuth}
+              onChange={(event) =>
+                update({ skipAuth: event.target.checked, noScope: false, callbackPort: "" })
+              }
             />
-            Request no scopes at sign-in
+            Sign in later
+          </label>
+          {!value.skipAuth && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={value.noScope}
+                onChange={(event) => update({ noScope: event.target.checked })}
+              />
+              Request no scopes at sign-in
+            </label>
+          )}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={value.identityHeaders}
+              onChange={(event) => update({ identityHeaders: event.target.checked })}
+            />
+            Send sandbox name and ID headers
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={value.disableHttp2}
+              onChange={(event) => update({ disableHttp2: event.target.checked })}
+            />
+            Use HTTP/1.1 instead of HTTP/2
+          </label>
+        </div>
+        <p className="help">
+          With Sign in later checked, save now and authorize from Saved when you’re ready.
+        </p>
+        <div className="mcp-fields">
+          <label className="field">
+            Client ID (optional)
+            <input
+              value={value.clientId}
+              placeholder="Only for a pre-registered OAuth app"
+              onChange={(event) => update({ clientId: event.target.value })}
+            />
+          </label>
+          <SecretField
+            label="Client secret (optional)"
+            value={value.clientSecret}
+            placeholder="Only for a confidential OAuth app"
+            onChange={(event) => update({ clientSecret: event.target.value })}
+          />
+          {!value.skipAuth && (
+            <label className="field">
+              Callback port
+              <input
+                inputMode="numeric"
+                placeholder="Automatic unless your OAuth app requires a fixed port"
+                value={value.callbackPort}
+                onChange={(event) => update({ callbackPort: event.target.value })}
+              />
+            </label>
+          )}
+          <label className="field">
+            Authorization server metadata
+            <input
+              value={value.metadata}
+              placeholder="Metadata JSON file path or URL if discovery is unavailable"
+              onChange={(event) => update({ metadata: event.target.value })}
+            />
           </label>
           <label className="field">
-            Callback port
+            Resource URI
             <input
-              inputMode="numeric"
-              placeholder="Automatic unless your OAuth app requires a fixed port"
-              value={value.callbackPort}
-              onChange={(event) => update({ callbackPort: event.target.value })}
+              value={value.resource}
+              placeholder="Override the detected OAuth resource identifier"
+              onChange={(event) => update({ resource: event.target.value })}
             />
           </label>
-        </>
-      )}
-      <label className="field">
-        Authorization server metadata
-        <input
-          value={value.metadata}
-          placeholder="Metadata JSON file path or URL if discovery is unavailable"
-          onChange={(event) => update({ metadata: event.target.value })}
+          <label className="field mcp-span-full">
+            OAuth scopes
+            <textarea
+              rows={2}
+              placeholder="One per line, or leave blank for automatic discovery"
+              disabled={value.noScope}
+              value={value.noScope ? "" : value.scopes}
+              onChange={(event) => update({ scopes: event.target.value })}
+            />
+          </label>
+        </div>
+        <SecretRows
+          headers
+          synced={syncedHeaders}
+          rows={value.headers}
+          onChange={(headers) => update({ headers })}
         />
-      </label>
-      <label className="field">
-        Resource URI
-        <input
-          value={value.resource}
-          placeholder="Override the detected OAuth resource identifier"
-          onChange={(event) => update({ resource: event.target.value })}
-        />
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={value.identityHeaders}
-          onChange={(event) => update({ identityHeaders: event.target.checked })}
-        />
-        Send sandbox name and ID headers
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={value.disableHttp2}
-          onChange={(event) => update({ disableHttp2: event.target.checked })}
-        />
-        Use HTTP/1.1 instead of HTTP/2
-      </label>
-      <SecretRows headers rows={value.headers} onChange={(headers) => update({ headers })} />
-      {(value.clientSecret || value.headers.length > 0) && (
-        <p className="help">
-          Docker keeps client and header secrets after removal. Existing secrets won’t be
-          overwritten.
-        </p>
-      )}
+        {(value.clientSecret || value.headers.length > 0) && (
+          <p className="help">
+            Docker keeps client and header secrets after removal. Existing secrets won’t be
+            overwritten.
+          </p>
+        )}
+      </div>
     </details>
   );
 }

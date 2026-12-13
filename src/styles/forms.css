@@ -48,6 +48,32 @@
   padding-right: 28px;
 }
 
+.secret-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.field .secret-input input,
+.secret-input input {
+  padding-right: 40px;
+}
+
+/* Replace native browser reveal buttons (e.g. Edge/WebView2) with the shared
+   toggle so every platform behaves the same without stealing input focus. */
+.secret-input input::-ms-reveal,
+.secret-input input::-ms-clear {
+  display: none;
+}
+
+.secret-toggle {
+  position: absolute;
+  right: 4px;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+}
+
 .field input:disabled,
 .field select:disabled,
 .path-row input:disabled,

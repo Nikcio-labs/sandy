@@ -1,4 +1,5 @@
-import type { McpEnvVar } from "../../../domain/mcp";
+import { SecretField } from "../../../common/components/SecretInput";
+import { getRowValue, type SecretRow } from "../envSync";
 import { azureCredentials, githubOAuth, optionGroups, type Field } from "../localOptions";
 
 const localFields: Record<string, Field[]> = {
@@ -159,189 +160,260 @@ const tokenLabels: Record<string, string> = {
   huggingface: "Hugging Face access token",
 };
 
-export function tokenHeader(id: string, token: string) {
-  if (!tokenLabels[id] || !token.trim()) return null;
-  const prefix = id === "sentry" ? "Sentry-Bearer" : "Bearer";
-  return { key: "Authorization", value: `${prefix} ${token.trim()}` };
+export const AZURE_AUTH_ENV_KEYS = [
+  ...azureCredentials.map(({ key }) => key),
+  "ADO_MCP_AUTH_TOKEN",
+  "PERSONAL_ACCESS_TOKEN",
+];
+
+export const GITHUB_OAUTH_ENV_KEYS = githubOAuth.map(({ key }) => key);
+
+export function tokenPrefix(id: string): string | null {
+  if (!tokenLabels[id]) return null;
+  return id === "sentry" ? "Sentry-Bearer" : "Bearer";
 }
 
-export type Settings = Record<string, string>;
-
-export function providerVariables(id: string, values: Settings): McpEnvVar[] {
+function allLocalFields(id: string): Field[] {
   const fields = [
     ...(localFields[id] ?? []),
     ...(optionGroups[id] ?? []).flatMap((group) => group.fields),
   ];
-  if (id === "azure-devops" && values.auth === "env") fields.push(...azureCredentials);
-  if (id === "github" && values.githubOAuth === "true") fields.push(...githubOAuth);
-  return fields.flatMap(({ key }) => {
-    const value = values[key]?.trim();
-    return value ? [{ key, value }] : [];
-  });
+  if (id === "azure-devops") fields.push(...azureCredentials);
+  if (id === "github") fields.push(...githubOAuth);
+  return fields;
 }
+
+/** Uppercased variable names whose catalog controls are plain text, not secrets. */
+export function nonSecretLocalKeys(id: string): Set<string> {
+  return new Set(
+    allLocalFields(id)
+      .filter((field) => !field.masked)
+      .map((field) => field.key.toUpperCase()),
+  );
+}
+
+/** Uppercased variable names owned by a local preset's guided configuration. */
+export function presetLocalKeys(id: string, secretKey?: string): Set<string> {
+  const keys = new Set(allLocalFields(id).map((field) => field.key.toUpperCase()));
+  if (secretKey) keys.add(secretKey.toUpperCase());
+  if (id === "azure-devops") {
+    keys.add("ADO_MCP_AUTH_TOKEN");
+    keys.add("PERSONAL_ACCESS_TOKEN");
+  }
+  return keys;
+}
+
+export type LocalModeState = {
+  auth: string;
+  email: string;
+  token: string;
+  domains: string;
+  githubOAuth: boolean;
+  readOnly: boolean;
+};
 
 function Fields({
   fields,
-  values,
+  valueOf,
   update,
 }: {
   fields: Field[];
-  values: Settings;
+  valueOf: (key: string) => string;
   update: (key: string, value: string) => void;
 }) {
-  return fields.map(({ key, label, hint, options, checkedValue, masked }) => {
-    const value = values[key] ?? "";
-    if (checkedValue)
-      return (
-        <label className="check" key={key}>
-          <input
-            type="checkbox"
-            checked={value === checkedValue}
-            onChange={(event) => update(key, event.target.checked ? checkedValue : "")}
-          />
-          {label}
-        </label>
-      );
-    return (
-      <label className="field" key={key}>
-        {label}
-        {options ? (
-          <select value={value} onChange={(event) => update(key, event.target.value)}>
-            <option value="">Provider default</option>
-            {options.map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </select>
-        ) : (
-          <input
-            type={masked ? "password" : "text"}
-            autoComplete={masked ? "new-password" : "off"}
-            placeholder={hint}
-            value={value}
-            onChange={(event) => update(key, event.target.value)}
-          />
-        )}
-      </label>
-    );
-  });
+  const checks = fields.filter((field) => Boolean(field.checkedValue));
+  const inputs = fields.filter((field) => !field.checkedValue);
+
+  return (
+    <>
+      {checks.length > 0 && (
+        <div className="mcp-checks">
+          {checks.map(({ key, label, checkedValue }) => (
+            <label className="check" key={key}>
+              <input
+                type="checkbox"
+                checked={valueOf(key) === checkedValue}
+                onChange={(event) => update(key, event.target.checked ? checkedValue! : "")}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      )}
+      {inputs.length > 0 && (
+        <div className="mcp-fields">
+          {inputs.map(({ key, label, hint, options, masked }) => {
+            const value = valueOf(key);
+            if (masked) {
+              return (
+                <SecretField
+                  key={key}
+                  label={label}
+                  placeholder={hint}
+                  value={value}
+                  onChange={(event) => update(key, event.target.value)}
+                />
+              );
+            }
+            return (
+              <label className="field" key={key}>
+                {label}
+                {options ? (
+                  <select value={value} onChange={(event) => update(key, event.target.value)}>
+                    <option value="">Provider default</option>
+                    {options.map((option) => (
+                      <option key={option}>{option}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    placeholder={hint}
+                    value={value}
+                    onChange={(event) => update(key, event.target.value)}
+                  />
+                )}
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
 }
 
 export function LocalSettings({
   id,
   title,
-  values,
-  onChange,
+  envRows,
+  mode,
+  onEnvChange,
+  onAuthChange,
+  onPatChange,
+  onDomainsChange,
+  onGitHubOAuthChange,
+  onReadOnlyChange,
 }: {
   id: string;
   title: string;
-  values: Settings;
-  onChange: (values: Settings) => void;
+  envRows: SecretRow[];
+  mode: LocalModeState;
+  onEnvChange: (key: string, value: string) => void;
+  onAuthChange: (auth: string) => void;
+  onPatChange: (email: string, token: string) => void;
+  onDomainsChange: (domains: string) => void;
+  onGitHubOAuthChange: (enabled: boolean) => void;
+  onReadOnlyChange: (readOnly: boolean) => void;
 }) {
-  const update = (key: string, value: string) => onChange({ ...values, [key]: value });
+  const valueOf = (key: string) => getRowValue(envRows, key);
+
   return (
     <details className="mcp-advanced">
-      <summary>{title} settings</summary>
-      {id === "azure-devops" && (
-        <>
-          <label className="field">
-            Authentication
-            <select
-              value={values.auth ?? ""}
-              onChange={(event) =>
-                onChange({ ...values, auth: event.target.value, token: "", email: "" })
-              }
-            >
-              <option value="">Browser sign-in</option>
-              <option value="azcli">Azure CLI</option>
-              <option value="env">Azure environment credentials</option>
-              <option value="envvar">Bearer token</option>
-              <option value="pat">Personal access token</option>
-            </select>
-          </label>
-          {values.auth === "pat" && (
-            <label className="field">
-              Email
+      <summary>
+        <span>{title} settings</span>
+      </summary>
+      <div className="mcp-advanced-body">
+        {id === "azure-devops" && (
+          <>
+            <div className="mcp-fields">
+              <label className="field">
+                Authentication
+                <select value={mode.auth} onChange={(event) => onAuthChange(event.target.value)}>
+                  <option value="">Browser sign-in</option>
+                  <option value="azcli">Azure CLI</option>
+                  <option value="env">Azure environment credentials</option>
+                  <option value="envvar">Bearer token</option>
+                  <option value="pat">Personal access token</option>
+                </select>
+              </label>
+              {mode.auth === "envvar" && (
+                <SecretField
+                  label="Bearer token"
+                  value={valueOf("ADO_MCP_AUTH_TOKEN")}
+                  onChange={(event) => onEnvChange("ADO_MCP_AUTH_TOKEN", event.target.value)}
+                />
+              )}
+              {mode.auth === "pat" && (
+                <>
+                  <label className="field">
+                    Email
+                    <input
+                      value={mode.email}
+                      onChange={(event) => onPatChange(event.target.value, mode.token)}
+                    />
+                  </label>
+                  <SecretField
+                    label="Personal access token"
+                    value={mode.token}
+                    onChange={(event) => onPatChange(mode.email, event.target.value)}
+                  />
+                </>
+              )}
+              <label className="field mcp-span-full">
+                Tool domains
+                <input
+                  placeholder="All domains"
+                  value={mode.domains}
+                  onChange={(event) => onDomainsChange(event.target.value)}
+                />
+                <span className="help">
+                  Separate with commas: work, work-items, search, test-plans, repositories, wiki,
+                  pipelines, advanced-security. Filtered lists include core.
+                </span>
+              </label>
+            </div>
+            {mode.auth === "env" && (
+              <>
+                <p className="help">Leave blank to use Azure credentials already on the host.</p>
+                <Fields fields={azureCredentials} valueOf={valueOf} update={onEnvChange} />
+              </>
+            )}
+          </>
+        )}
+        {id === "github" && (
+          <>
+            <label className="check">
               <input
-                value={values.email ?? ""}
-                onChange={(event) => update("email", event.target.value)}
+                type="checkbox"
+                checked={mode.githubOAuth}
+                onChange={(event) => onGitHubOAuthChange(event.target.checked)}
               />
+              Use browser sign-in instead of a personal access token
             </label>
-          )}
-          {(values.auth === "envvar" || values.auth === "pat") && (
-            <label className="field">
-              {values.auth === "pat" ? "Personal access token" : "Bearer token"}
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={values.token ?? ""}
-                onChange={(event) => update("token", event.target.value)}
-              />
-            </label>
-          )}
-          {values.auth === "env" && (
-            <>
-              <p className="help">Leave blank to use Azure credentials already on the host.</p>
-              <Fields fields={azureCredentials} values={values} update={update} />
-            </>
-          )}
-          <label className="field">
-            Tool domains
-            <input
-              placeholder="All domains"
-              value={values.domains ?? ""}
-              onChange={(event) => update("domains", event.target.value)}
-            />
-            <span className="help">
-              Separate with commas: work, work-items, search, test-plans, repositories, wiki,
-              pipelines, advanced-security. Filtered lists include core.
-            </span>
-          </label>
-        </>
-      )}
-      {id === "github" && (
-        <>
+            {mode.githubOAuth && (
+              <>
+                <p className="help">
+                  Docker publishes the callback port on localhost. Use an available port registered
+                  with your app.
+                </p>
+                <Fields fields={githubOAuth} valueOf={valueOf} update={onEnvChange} />
+              </>
+            )}
+          </>
+        )}
+        {id === "mongodb" && (
           <label className="check">
             <input
               type="checkbox"
-              checked={values.githubOAuth === "true"}
-              onChange={(event) =>
-                onChange({
-                  ...values,
-                  githubOAuth: String(event.target.checked),
-                  GITHUB_OAUTH_CALLBACK_PORT: values.GITHUB_OAUTH_CALLBACK_PORT || "8085",
-                })
-              }
+              checked={mode.readOnly}
+              onChange={(event) => onReadOnlyChange(event.target.checked)}
             />
-            Use browser sign-in instead of a personal access token
+            Read-only tools
           </label>
-          {values.githubOAuth === "true" && (
-            <>
-              <p className="help">
-                Docker publishes the callback port on localhost. Use an available port registered
-                with your app.
-              </p>
-              <Fields fields={githubOAuth} values={values} update={update} />
-            </>
-          )}
-        </>
-      )}
-      {id === "mongodb" && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={values.readOnly !== "false"}
-            onChange={(event) => update("readOnly", String(event.target.checked))}
-          />
-          Read-only tools
-        </label>
-      )}
-      <Fields fields={localFields[id] ?? []} values={values} update={update} />
-      {optionGroups[id]?.map(({ title, fields }) => (
-        <details className="mcp-advanced" key={title}>
-          <summary>{title}</summary>
-          <Fields fields={fields} values={values} update={update} />
-        </details>
-      ))}
+        )}
+        <Fields fields={localFields[id] ?? []} valueOf={valueOf} update={onEnvChange} />
+        {optionGroups[id]?.map(({ title: groupTitle, fields }) => (
+          <details className="mcp-advanced mcp-nested" key={groupTitle}>
+            <summary>
+              <span>{groupTitle}</span>
+            </summary>
+            <div className="mcp-advanced-body">
+              <Fields fields={fields} valueOf={valueOf} update={onEnvChange} />
+            </div>
+          </details>
+        ))}
+      </div>
     </details>
   );
 }
@@ -365,9 +437,7 @@ export function EndpointSettings({
   if (!fields.length && !tokenLabels[id]) return null;
   if (!URL.canParse(url)) return null;
   const endpoint = new URL(url);
-  const values = Object.fromEntries(
-    fields.map(({ key }) => [key, endpoint.searchParams.getAll(key).join(",")]),
-  );
+  const valueOf = (key: string) => endpoint.searchParams.getAll(key).join(",");
   const update = (key: string, value: string) => {
     const next = new URL(url);
     const params = next.searchParams;
@@ -379,65 +449,65 @@ export function EndpointSettings({
   };
   return (
     <details className="mcp-advanced">
-      <summary>{title} settings</summary>
-      {(fields.length > 0 || id === "linear") && (
-        <p className="help">
-          These options update the server URL. Leave blank for provider defaults.
-        </p>
-      )}
-      {id === "linear" && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={endpoint.pathname.endsWith("/readonly")}
-            onChange={(event) => {
-              const base = endpoint.pathname.replace(/\/readonly$/, "").replace(/\/$/, "");
-              const next = new URL(url);
-              next.pathname = event.target.checked ? `${base}/readonly` : base;
-              onChange(next.href);
-            }}
-          />
-          Read-only tools
-        </label>
-      )}
-      {id === "datadog" && (
-        <label className="field">
-          Datadog site
-          <select
-            value={endpoint.hostname}
-            onChange={(event) => {
-              const next = new URL(url);
-              next.hostname = event.target.value;
-              onChange(next.href);
-            }}
-          >
-            {!Object.values(datadogSites).includes(endpoint.hostname) && (
-              <option value={endpoint.hostname}>Custom</option>
-            )}
-            {Object.entries(datadogSites).map(([name, host]) => (
-              <option key={host} value={host}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <Fields fields={fields} values={values} update={update} />
-      {tokenLabels[id] && (
-        <label className="field">
-          {tokenLabels[id]} (optional)
-          <input
-            type="password"
-            autoComplete="new-password"
+      <summary>
+        <span>{title} settings</span>
+      </summary>
+      <div className="mcp-advanced-body">
+        {(fields.length > 0 || id === "linear") && (
+          <p className="help">
+            These options update the server URL. Leave blank for provider defaults.
+          </p>
+        )}
+        {id === "linear" && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={endpoint.pathname.endsWith("/readonly")}
+              onChange={(event) => {
+                const base = endpoint.pathname.replace(/\/readonly$/, "").replace(/\/$/, "");
+                const next = new URL(url);
+                next.pathname = event.target.checked ? `${base}/readonly` : base;
+                onChange(next.href);
+              }}
+            />
+            Read-only tools
+          </label>
+        )}
+        {id === "datadog" && (
+          <div className="mcp-fields">
+            <label className="field">
+              Datadog site
+              <select
+                value={endpoint.hostname}
+                onChange={(event) => {
+                  const next = new URL(url);
+                  next.hostname = event.target.value;
+                  onChange(next.href);
+                }}
+              >
+                {!Object.values(datadogSites).includes(endpoint.hostname) && (
+                  <option value={endpoint.hostname}>Custom</option>
+                )}
+                {Object.entries(datadogSites).map(([name, host]) => (
+                  <option key={host} value={host}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+        <Fields fields={fields} valueOf={valueOf} update={update} />
+        {tokenLabels[id] && (
+          <SecretField
+            label={`${tokenLabels[id]} (optional)`}
             value={token}
             onChange={(event) => onToken(event.target.value)}
             placeholder="Leave blank to use the default sign-in"
+            help="Replaces browser sign-in and stays in sync with the Authorization header under Advanced. Docker keeps this header secret on the host after removal."
           />
-          <span className="help">
-            Replaces browser sign-in. Docker keeps this header secret on the host after removal.
-          </span>
-        </label>
-      )}
+        )}
+      </div>
     </details>
   );
 }

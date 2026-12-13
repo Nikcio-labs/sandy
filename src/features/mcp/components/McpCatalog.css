@@ -62,11 +62,11 @@
 }
 
 .appdialog.mcp-browse {
-  width: min(880px, calc(100vw - 36px));
+  width: min(980px, calc(100vw - 48px));
 }
 
 .mcp-browse .mcp-grid {
-  max-height: min(55dvh, 480px);
+  max-height: min(68dvh, 620px);
   padding: 1px 5px 4px 1px;
   overflow: auto;
 }

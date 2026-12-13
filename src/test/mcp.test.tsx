@@ -46,9 +46,11 @@ const clickButton = (label: string, root: ParentNode = document) =>
 const field = (label: string) => {
   for (const candidate of document.querySelectorAll<HTMLLabelElement>("label")) {
     if (!candidate.textContent?.includes(label)) continue;
-    const control = candidate.querySelector<
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >("input, textarea, select");
+    const control =
+      (candidate.control as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null) ??
+      candidate.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+        "input, textarea, select",
+      );
     if (control) return control;
   }
   return null;
@@ -220,13 +222,18 @@ describe("MCP servers", () => {
     await setValue(field("Program"), "/opt/npx", "Program");
     await setValue(field("Arguments"), "-y\n@azure-devops/mcp@latest\n{organization}", "Arguments");
     await setValue(field("Folder"), "/tmp/work", "Folder");
+    // Catalog settings already populate the Advanced variables list.
+    expect(field("Environment variable name, row 1")?.value).toBe("ADO_MCP_AUTH_TOKEN");
+    expect(field("Environment variable value, row 1")?.type).toBe("password");
+    expect(field("Environment variable name, row 2")?.value).toBe("ado_mcp_project");
+    expect(field("Environment variable value, row 2")?.value).toBe("Example");
     await clickButton("Add variable", dialog);
-    await setValue(field("Environment variable name"), "ado_mcp_auth_token", "Variable");
-    await setValue(field("Environment variable value"), "extra", "Value");
+    await setValue(field("Environment variable name, row 3"), "ado_mcp_auth_token", "Variable");
+    await setValue(field("Environment variable value, row 3"), "extra", "Value");
     await clickButton("Add server", dialog);
     expect(requests).toHaveLength(0);
     expect(dialog.innerText).toContain("listed twice");
-    await setValue(field("Environment variable name"), "EXTRA", "Variable");
+    await setValue(field("Environment variable name, row 3"), "EXTRA", "Variable");
     await clickButton("Add server", dialog);
     expect(requests).toMatchObject([
       {
@@ -244,12 +251,106 @@ describe("MCP servers", () => {
           "work-items",
         ],
         env: [
-          { key: "ado_mcp_project", value: "Example" },
           { key: "ADO_MCP_AUTH_TOKEN", value: "synthetic-token" },
+          { key: "ado_mcp_project", value: "Example" },
           { key: "EXTRA", value: "extra" },
         ],
       },
     ]);
+  });
+
+  it("keeps catalog variables and remote tokens in sync with Advanced and toggles secrets without stealing focus", async () => {
+    await openMcpPage();
+    await clickButton("Catalog");
+    await clickButton("GitHub");
+    const dialog = await openDialog();
+
+    // Wide configuration dialog uses more of the desktop viewport.
+    expect(dialog.getBoundingClientRect().width).toBeGreaterThan(800);
+
+    const tokenInput = field("Personal access token") as HTMLInputElement;
+    expect(tokenInput.type).toBe("password");
+    await setValue(tokenInput, "ghp_example123", "Personal access token");
+
+    // Clicking the eye button toggles visibility without shifting focus away from the input.
+    tokenInput.focus();
+    expect(document.activeElement).toBe(tokenInput);
+    const toggle = button("Show value", dialog)!;
+    await act(async () => {
+      toggle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+      toggle.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      toggle.click();
+      await settle(20);
+    });
+    expect(tokenInput.type).toBe("text");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(tokenInput);
+
+    await act(async () => {
+      toggle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+      toggle.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      toggle.click();
+      await settle(20);
+    });
+    expect(tokenInput.type).toBe("password");
+    expect(document.activeElement).toBe(tokenInput);
+
+    // Focusing another field and pressing the eye toggle keeps focus off the toggle button.
+    const nameInput = field("Name") as HTMLInputElement;
+    nameInput.focus();
+    await act(async () => {
+      toggle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+      toggle.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      toggle.click();
+      await settle(20);
+    });
+    expect(tokenInput.type).toBe("text");
+    expect(document.activeElement).toBe(nameInput);
+
+    // Catalog settings sync two-way with Advanced variables.
+    await click(dialog.querySelector("summary"), "GitHub settings");
+    await click(field("Read-only tools"), "Read-only tools");
+    await setValue(field("Toolsets"), "repos,issues", "Toolsets");
+    await click(dialog.querySelectorAll("summary")[1], "Advanced");
+
+    expect(field("Environment variable name, row 1")?.value).toBe("GITHUB_PERSONAL_ACCESS_TOKEN");
+    expect(field("Environment variable value, row 1")?.type).toBe("password");
+    expect(field("Environment variable name, row 2")?.value).toBe("GITHUB_READ_ONLY");
+    expect(field("Environment variable value, row 2")?.value).toBe("1");
+    expect(field("Environment variable value, row 2")?.type).toBe("text");
+    expect(field("Environment variable name, row 3")?.value).toBe("GITHUB_TOOLSETS");
+    expect(field("Environment variable value, row 3")?.value).toBe("repos,issues");
+
+    // Editing or removing a synced variable in Advanced updates the catalog controls above.
+    await setValue(field("Environment variable value, row 3"), "repos,pull_requests", "Toolsets");
+    expect(field("Toolsets")?.value).toBe("repos,pull_requests");
+    await clickButton("Remove environment variable GITHUB_READ_ONLY", dialog);
+    expect((field("Read-only tools") as HTMLInputElement).checked).toBe(false);
+
+    // Switching to browser sign-in swaps PAT for callback port in Advanced variables.
+    await click(field("Use browser sign-in"), "Use browser sign-in");
+    const keysAfterOAuth = [
+      ...dialog.querySelectorAll<HTMLInputElement>('.mcp-envrow input[placeholder="VARIABLE_NAME"]'),
+    ].map((input) => input.value);
+    expect(keysAfterOAuth).not.toContain("GITHUB_PERSONAL_ACCESS_TOKEN");
+    expect(keysAfterOAuth).toContain("GITHUB_OAUTH_CALLBACK_PORT");
+
+    await clickButton("Cancel", dialog);
+
+    // Remote provider API key stays in sync with Advanced HTTP headers.
+    await clickButton("Linear");
+    const linearDialog = await openDialog();
+    await click(linearDialog.querySelector("summary"), "Linear settings");
+    await setValue(field("Linear API key"), "lin_api_example", "Linear API key");
+    await click(linearDialog.querySelectorAll("summary")[1], "Advanced");
+    expect(field("HTTP header name, row 1")?.value).toBe("Authorization");
+    expect(field("HTTP header value, row 1")?.value).toBe("Bearer lin_api_example");
+    expect(field("HTTP header value, row 1")?.type).toBe("password");
+    await setValue(field("HTTP header value, row 1"), "Bearer lin_api_updated", "Authorization");
+    expect(field("Linear API key")?.value).toBe("lin_api_updated");
+    await clickButton("Remove HTTP header Authorization", linearDialog);
+    expect(field("Linear API key")?.value).toBe("");
+    await clickButton("Cancel", linearDialog);
   });
 
   it("finds Jira by tool, avoids duplicate names and validates an Azure organization", async () => {
