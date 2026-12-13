@@ -20,6 +20,7 @@ import {
   validateAdditionalWorkspaceTarget,
   validateTemplateName,
   validateWorkspaceHostPath,
+  type KitArguments,
   type KitOption,
 } from "./kit";
 
@@ -185,6 +186,14 @@ describe("kit argument patterns", () => {
         choices: [],
         pattern: "(?<",
       },
+      {
+        name: "optional",
+        description: "",
+        required: false,
+        default: null,
+        choices: [],
+        pattern: "^v[0-9]+$",
+      },
     ],
   };
 
@@ -192,6 +201,7 @@ describe("kit argument patterns", () => {
     const argument = patternKit.arguments[0];
     expect(argumentIssue(argument, "v22.1")).toBeNull();
     expect(argumentIssue(argument, "")).toBeNull();
+    expect(argumentValidation(argument, "").state).toBe("neutral");
     expect(argumentIssue(argument, "1.2.3")).toBe("invalid");
     expect(argumentValidation(argument, "1.2.3")).toEqual({
       state: "invalid",
@@ -204,6 +214,33 @@ describe("kit argument patterns", () => {
     const malformed = patternKit.arguments[1];
     expect(argumentIssue(malformed, "anything")).toBeNull();
     expect(argumentValidation(malformed, "anything").state).toBe("valid");
+  });
+
+  it("treats a blank optional value without a default as omitted", () => {
+    const optional = patternKit.arguments[2];
+    const values: KitArguments = { [patternKit.id]: {} };
+    expect(argumentIssue(optional, "")).toBeNull();
+    expect(argumentValidation(optional, "")).toEqual({ state: "neutral" });
+    expect(kitArgumentsValid(patternKit, values)).toBe(true);
+    expect(kitInputIssue(patternKit, values)).toBeNull();
+    expect(resolvedArguments([patternKit], values)[patternKit.id]).not.toHaveProperty("optional");
+
+    values[patternKit.id].optional = "";
+    expect(resolvedArguments([patternKit], values)[patternKit.id]).not.toHaveProperty("optional");
+  });
+
+  it("still validates explicit values and defaults for optional arguments", () => {
+    const optional = patternKit.arguments[2];
+    expect(argumentIssue(optional, "1.2.3")).toBe("invalid");
+    expect(argumentIssue(optional, "v22")).toBeNull();
+
+    const defaulted: KitOption = {
+      ...patternKit,
+      arguments: [{ ...optional, default: "1.2.3" }],
+    };
+    const values: KitArguments = { [defaulted.id]: {} };
+    expect(kitArgumentsValid(defaulted, values)).toBe(false);
+    expect(kitInputIssue(defaulted, values)).toBe("invalid");
   });
 
   it("blocks saving and names the invalid input", () => {

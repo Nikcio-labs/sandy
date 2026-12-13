@@ -6,7 +6,7 @@ import type {
   Provider,
 } from "../../domain/catalog";
 import type { AdditionalWorkspace, SaveTemplateRequest } from "../../domain/templates";
-import { invalid, valid, wholeValuePattern } from "../../common/lib/validation";
+import { invalid, neutral, valid, wholeValuePattern } from "../../common/lib/validation";
 import type { FieldValidation } from "../../common/lib/validation";
 
 export type { AdditionalWorkspace, KitArgument, KitArguments, KitOption, SaveTemplateRequest };
@@ -129,17 +129,18 @@ export function argumentValue(values: KitArguments, kit: KitOption, argument: Ki
 
 export type KitArgumentIssue = "missing" | "invalid";
 
-/**
- * Why a kit argument's resolved value is unusable, or null when it is usable.
- * Patterns match the whole value; a pattern the browser cannot compile is
- * ignored so a malformed provider descriptor cannot lock the form.
- */
+/** Only omitted values bypass validation. An explicit blank can override a default. */
+function argumentOmitted(argument: KitArgument, value: string): boolean {
+  return value === "" && argument.default === null && !argument.required;
+}
+
 export function argumentIssue(
   argument: KitArgument,
   value: string,
 ): KitArgumentIssue | null {
   if (argument.required && !value.trim()) return "missing";
-  if (argument.pattern) {
+  if (argumentOmitted(argument, value)) return null;
+  if (argument.pattern !== null) {
     const pattern = wholeValuePattern(argument.pattern);
     if (pattern && !pattern.test(value)) return "invalid";
   }
@@ -149,7 +150,7 @@ export function argumentIssue(
 /** Live feedback for a kit argument input, matching the kit's validity rules. */
 export function argumentValidation(argument: KitArgument, value: string): FieldValidation {
   const issue = argumentIssue(argument, value);
-  if (!issue) return valid();
+  if (!issue) return value === "" ? neutral() : valid();
   return invalid(
     issue === "missing"
       ? "Enter a value for this required setting."
@@ -167,7 +168,7 @@ export function kitArgumentsValid(kit: KitOption, values: KitArguments): boolean
 function choicesAllow(argument: KitArgument, value: string): boolean {
   return (
     !argument.choices.length ||
-    (!value && !argument.required && argument.default === null) ||
+    argumentOmitted(argument, value) ||
     argument.choices.includes(value)
   );
 }
@@ -177,8 +178,9 @@ export function kitInputIssue(kit: KitOption, values: KitArguments): KitArgument
   let invalidInput = false;
   for (const argument of kit.arguments) {
     const value = argumentValue(values, kit, argument);
-    if (argument.required && !value.trim()) return "missing";
-    if (argumentIssue(argument, value) || !choicesAllow(argument, value)) invalidInput = true;
+    const issue = argumentIssue(argument, value);
+    if (issue === "missing") return "missing";
+    if (issue || !choicesAllow(argument, value)) invalidInput = true;
   }
   return invalidInput ? "invalid" : null;
 }
@@ -193,12 +195,7 @@ export function resolvedArguments(kits: KitOption[], values: KitArguments): KitA
       kit.id,
       Object.fromEntries(
         kit.arguments
-          .filter(
-            (argument) =>
-              argumentValue(values, kit, argument) !== "" ||
-              argument.default !== null ||
-              argument.required,
-          )
+          .filter((argument) => !argumentOmitted(argument, argumentValue(values, kit, argument)))
           .map((argument) => [argument.name, argumentValue(values, kit, argument)]),
       ),
     ]),

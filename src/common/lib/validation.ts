@@ -1,3 +1,5 @@
+import { RE2JS } from "re2js";
+
 /**
  * Shared validation vocabulary for form fields.
  *
@@ -126,17 +128,27 @@ export function cliNameCheck(value: string, subject = "name"): string | null {
   return null;
 }
 
-/**
- * Compile a provider-declared pattern for whole-value matching. Kit descriptors
- * author Go RE2 expressions, so the Unicode-aware flag keeps property classes
- * like `\p{L}` working. The webview still cannot compile every RE2 form; a
- * pattern that does not compile here is treated as absent rather than as a
- * rule no value can satisfy, and the CLI still validates the value at launch.
- */
-export function wholeValuePattern(pattern: string): RegExp | null {
+type WholeValuePattern = { test: (value: string) => boolean };
+
+// Several views validate the same kit on each edit. Retain only a small set of
+// compiled expressions, including failures, never the user's input.
+const patterns = new Map<string, WholeValuePattern | null>();
+const encoder = new TextEncoder();
+
+/** Match provider expressions without running a backtracking RegExp on the UI thread. */
+export function wholeValuePattern(pattern: string): WholeValuePattern | null {
+  const cached = patterns.get(pattern);
+  if (cached !== undefined) return cached;
+  // Keep the compilation budget in sync with native template validation.
+  if (pattern.length > 4096 || encoder.encode(pattern).length > 4096) return null;
+  let result: WholeValuePattern | null;
   try {
-    return new RegExp(`^(?:${pattern})$`, "u");
+    const compiled = RE2JS.compile(pattern);
+    result = { test: (value) => compiled.matches(value) };
   } catch {
-    return null;
+    result = null;
   }
+  if (patterns.size >= 32) patterns.delete(patterns.keys().next().value!);
+  patterns.set(pattern, result);
+  return result;
 }

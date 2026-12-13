@@ -65,11 +65,15 @@ describe("shared field validation", () => {
     expect(version.test("v22 ")).toBe(false);
     expect(wholeValuePattern("^[0-9]+$")!.test("12")).toBe(true);
     expect(wholeValuePattern("^[0-9]+$")!.test("12.1")).toBe(false);
-    // RE2 Unicode classes match the same way here instead of degrading to a
-    // literal "p"; forms this engine cannot compile must not lock the field.
     expect(wholeValuePattern("\\p{L}+")!.test("héllo")).toBe(true);
     expect(wholeValuePattern("\\p{L}+")!.test("hello2")).toBe(false);
-    expect(wholeValuePattern("(?P<name>x)")).toBeNull();
+    const release = wholeValuePattern("(?i)(?P<tag>stable|v[[:digit:]]+)")!;
+    expect(release.test("STABLE")).toBe(true);
+    expect(release.test("v12")).toBe(true);
+    expect(release.test("prefix-v12")).toBe(false);
+    expect(release.test("v12\n")).toBe(false);
+    expect(wholeValuePattern("(?=stable)stable")).toBeNull();
     expect(wholeValuePattern("(?<")).toBeNull();
+    expect(wholeValuePattern("é".repeat(2049))).toBeNull();
   });
 });

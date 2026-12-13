@@ -194,9 +194,6 @@ pub(super) fn validate_arguments(
                     arg.choices.join(", ")
                 ));
             }
-            // Providers write Go RE2 patterns. A pattern this engine cannot
-            // compile is ignored rather than failing the save: the provider
-            // owns descriptor validity, and `sbx` still refuses the value.
             if value.contains('\0') {
                 return Err(format!("{}.{} contains a NUL byte", kit.name, arg.name));
             }
@@ -214,8 +211,28 @@ pub(super) fn validate_arguments(
     Ok(())
 }
 
-/// Kit patterns match the complete value, so the anchors are added even when
-/// the provider already wrote its own.
+/// Match the editor's compilation budget and full-string semantics. Unsupported
+/// or oversized provider expressions are left to `sbx` at launch.
 fn whole_value_regex(pattern: &str) -> Option<regex::Regex> {
-    regex::Regex::new(&format!("^(?:{pattern})$")).ok()
+    if pattern.len() > 4096 {
+        return None;
+    }
+    regex::Regex::new(&format!(r"\A(?:{pattern})\z")).ok()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::whole_value_regex;
+
+    #[test]
+    fn kit_patterns_match_the_editor_for_re2_syntax_and_size_limits() {
+        let release = whole_value_regex("(?i)(?P<tag>stable|v[[:digit:]]+)").unwrap();
+        assert!(release.is_match("STABLE"));
+        assert!(release.is_match("v12"));
+        assert!(!release.is_match("prefix-v12"));
+        assert!(!release.is_match("v12\n"));
+        assert!(whole_value_regex("(?=stable)stable").is_none());
+        assert!(whole_value_regex(&"é".repeat(2049)).is_none());
+    }
 }

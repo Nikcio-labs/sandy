@@ -20,6 +20,7 @@
     "@sandy/external": "workspace:*",
     "dompurify": "3.5.1",
     "marked": "18.4.1",
+    "re2js": "2.11.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
