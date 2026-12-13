@@ -1,0 +1,25 @@
+name: Visual review cleanup
+
+# pull_request_target provides a write token for pull requests from forks. This
+# job checks out no code from the pull request; it only deletes the disposable
+# screenshot branch named after the pull request number.
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  delete:
+    name: Delete the screenshot branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the screenshot branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: visual-review/pr-${{ github.event.pull_request.number }}
+        run: |
+          if ! gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" 2>/dev/null; then
+            echo "No screenshot branch to delete."
+          fi

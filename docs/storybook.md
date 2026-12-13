@@ -10,9 +10,11 @@ The desktop shell uses warm off-white surfaces, dark ink, and a clay accent for 
 
 ## Reviewing a pull request
 
-The **Storybook** workflow builds the PR merge result and its base with their own lockfiles. It captures every indexed story in Chromium on the same runner, using a fixed clock, reduced motion and local fonts. This catches indirect changes such as a token affecting multiple dialogs. No snapshot commits, service tokens or external accounts are needed.
+The **Storybook** workflow builds the PR merge result and its base with their own lockfiles. It captures every indexed story in Chromium on the same runner, using a fixed clock, reduced motion and local fonts. This catches indirect changes such as a token affecting multiple dialogs. No snapshot commits on the main branches, service tokens or external accounts are needed.
 
-Open the check's workflow summary for the changed story IDs. Download **visual-review**, extract it, and open `index.html` to see the base, PR and highlighted difference side by side. Click an image for full size. Added and removed stories have only one image. The first run against a base without Storybook and manual workflow runs show every story as added. Visual differences are for review; broken builds, failed interactions and browser errors fail the check. The **storybook** artifact contains the interactive PR build; serve its extracted directory with a local HTTP server.
+A follow-up **Visual review comment** workflow posts one sticky comment on the pull request when the screenshots change. It lists the added, changed and removed stories and embeds the base, PR and highlighted difference images for each, so the comparison can be reviewed in place. Later pushes update that same comment and any duplicates are removed; it never adds a second comment. When the screenshots settle back to no changes the existing comment says so, and a pull request that never changes visuals gets no comment at all. The images live on a disposable `visual-review/pr-<number>` branch that is deleted when the pull request closes.
+
+Open the check's workflow summary for the changed story IDs, or download **visual-review** from the workflow run and open `index.html` for the full side-by-side view. Added and removed stories have only one image. The first run against a base without Storybook and manual workflow runs show every story as added. Visual differences are for review; broken builds, failed interactions and browser errors fail the check. The **storybook** artifact contains the interactive PR build; serve its extracted directory with a local HTTP server.
 
 ## Local checks and coverage
 

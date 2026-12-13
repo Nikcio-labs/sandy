@@ -110,15 +110,21 @@ try {
   await browser.close();
 }
 
+type Status = "added" | "changed" | "removed";
+
 const sections = [];
+const stories: Array<{ id: string; status: Status }> = [];
+const counts: Record<Status, number> = { added: 0, changed: 0, removed: 0 };
 const summary = [`## Storybook visual review · ${after.size} stories`, ""];
 for (const id of new Set([...after.keys(), ...before.keys()])) {
   const a = before.get(id);
   const b = after.get(id);
   const diff = a && b ? await compare(id, a, b) : null;
   if (a && b && !diff) continue;
-  const status = !a ? "Added" : !b ? "Removed" : "Changed";
-  summary.push(`- ${status}: \`${id}\``);
+  const status: Status = !a ? "added" : !b ? "removed" : "changed";
+  counts[status] += 1;
+  stories.push({ id, status });
+  summary.push(`- ${status[0].toUpperCase()}${status.slice(1)}: \`${id}\``);
   const images = [
     [a, "Base"],
     [b, "PR"],
@@ -136,6 +142,10 @@ summary.push("", result);
 const markdown = summary.join("\n") + "\n";
 console.log(markdown);
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown);
+await writeFile(
+  `${output}/report.json`,
+  `${JSON.stringify({ total: after.size, counts, stories }, null, 2)}\n`,
+);
 await writeFile(
   `${output}/index.html`,
   `<!doctype html>

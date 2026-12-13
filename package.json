@@ -13,7 +13,7 @@
     "preview": "vp preview",
     "check:tauri-versions": "node scripts/check-tauri-versions.mjs",
     "test:a11y": "vp test src/test",
-    "test": "node --test scripts/boundaries.test.mjs scripts/release-signing.test.mjs && vp test",
+    "test": "node --test scripts/boundaries.test.mjs scripts/release-signing.test.mjs scripts/visual-review-comment.test.mjs && vp test",
     "tauri": "tauri"
   },
   "dependencies": {
