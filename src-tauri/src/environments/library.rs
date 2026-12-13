@@ -29,11 +29,24 @@ pub struct WorkspaceMount {
     pub read_only: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TemplateSource {
+    /// Created by Sandy's wizard; editable in Sandy and deleted with its file.
+    #[default]
+    Managed,
+    /// An existing local environment file linked into the library; never edited
+    /// or deleted on disk by Sandy.
+    LocalFile,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedTemplate {
     pub id: String,
     pub name: String,
     pub path: String,
+    #[serde(default)]
+    pub source: TemplateSource,
     pub agent: String,
     /// Empty for mountless templates: the sandbox has no host workspace.
     pub workspace: String,
@@ -43,7 +56,7 @@ pub struct SavedTemplate {
     pub additional_workspaces: Vec<WorkspaceMount>,
     #[serde(default)]
     pub mcp_servers: Vec<String>,
-    pub kit_version: u8,
+    pub kit_version: Option<u8>,
     pub content: String,
 }
 
@@ -105,7 +118,11 @@ pub struct TemplateDetails {
 pub(super) struct TemplateRecord {
     pub(super) id: String,
     pub(super) path: String,
-    pub(super) agent: KitOption,
+    #[serde(default)]
+    pub(super) source: TemplateSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) agent: Option<KitOption>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) mixins: Vec<KitOption>,
 }
 
@@ -119,7 +136,9 @@ pub(super) fn records(root: &Path) -> Result<Vec<TemplateRecord>, String> {
             // in memory: templates.json is left untouched, and the rest of
             // the library only ever sees v3 built-ins.
             for record in &mut library {
-                record.agent = upgrade_legacy_builtin(&record.agent);
+                if let Some(agent) = &record.agent {
+                    record.agent = Some(upgrade_legacy_builtin(agent));
+                }
             }
             Ok(library)
         }
@@ -241,7 +260,8 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
     let record = TemplateRecord {
         id: id.clone(),
         path: path_string(&path)?,
-        agent: request.agent,
+        source: TemplateSource::Managed,
+        agent: Some(request.agent),
         mixins: request.mixins,
     };
     library.push(record.clone());
@@ -252,11 +272,114 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
     Ok(summary(&record, &environment, content))
 }
 
+/// Link an existing local `sbxenv.yaml` file into the templates library without
+/// copying or editing the file. Relative paths inside the file stay intact and
+/// resolve against the file's directory when launched.
+pub fn add_local_template(root: &Path, path: &str) -> Result<SavedTemplate, String> {
+    let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
+    let trimmed = path.trim();
+    if trimmed.is_empty() || !Path::new(trimmed).is_absolute() {
+        return Err("Choose an absolute path to a local environment file".into());
+    }
+    let canonical =
+        canonicalize(trimmed).map_err(|e| format!("Environment file {trimmed}: {e}"))?;
+    if !canonical.is_file() {
+        return Err(format!(
+            "Environment file {} is not a regular file",
+            canonical.display()
+        ));
+    }
+    let canonical_str = path_string(&canonical)?;
+    let mut library = records(root)?;
+    if library.iter().any(|record| {
+        record.path == canonical_str
+            || canonicalize(&record.path).is_ok_and(|existing| existing == canonical)
+    }) {
+        return Err(format!(
+            "Environment file {} is already in your templates library",
+            canonical.display()
+        ));
+    }
+    let content =
+        std::fs::read_to_string(&canonical).map_err(|e| format!("{}: {e}", canonical.display()))?;
+    let environment = Environment::from_yaml(&content)
+        .map_err(|e| format!("{}: invalid environment YAML: {e}", canonical.display()))?;
+    validate_local_environment(&canonical, &environment)?;
+    let record = TemplateRecord {
+        id: unique_id(),
+        path: canonical_str,
+        source: TemplateSource::LocalFile,
+        agent: None,
+        mixins: Vec::new(),
+    };
+    library.push(record.clone());
+    write_json(&root.join("templates.json"), &library)
+        .map_err(|error| format!("Template library could not be saved: {error}"))?;
+    Ok(summary(&record, &environment, content))
+}
+
+fn validate_local_environment(path: &Path, environment: &Environment) -> Result<(), String> {
+    if environment.schema_version != "1" {
+        return Err(format!(
+            "{}: unsupported environment schemaVersion {:?}; expected \"1\"",
+            path.display(),
+            environment.schema_version
+        ));
+    }
+    if environment.agent_name().trim().is_empty() {
+        return Err(format!(
+            "{}: environment file must declare an agent",
+            path.display()
+        ));
+    }
+    if !environment.name.trim().is_empty() {
+        validate_name(environment.name.trim())?;
+    }
+    Ok(())
+}
+
+/// Derive a valid default template/sandbox name when a user-authored local
+/// environment file omits `name:`, matching `sbx`'s `<agent>-<directory>` rule.
+fn derived_template_name(environment: &Environment, path: &Path) -> String {
+    if !environment.name.trim().is_empty() {
+        return environment.name.trim().to_string();
+    }
+    let dir_part = path
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+        .or_else(|| path.file_stem().and_then(|stem| stem.to_str()))
+        .unwrap_or("environment");
+    let raw = format!("{}-{dir_part}", environment.agent_name());
+    let mut sanitized = String::new();
+    let mut last_hyphen = false;
+    for byte in raw.bytes() {
+        if byte.is_ascii_alphanumeric() || b"_.-".contains(&byte) {
+            if sanitized.is_empty() && !byte.is_ascii_alphanumeric() {
+                continue;
+            }
+            sanitized.push(byte as char);
+            last_hyphen = false;
+        } else if !sanitized.is_empty() && !last_hyphen {
+            sanitized.push('-');
+            last_hyphen = true;
+        }
+    }
+    let trimmed = sanitized.trim_end_matches('-');
+    let capped: String = trimmed.chars().take(128).collect();
+    if capped.is_empty() {
+        "local-template".into()
+    } else {
+        capped
+    }
+}
+
 fn summary(record: &TemplateRecord, environment: &Environment, content: String) -> SavedTemplate {
     SavedTemplate {
         id: record.id.clone(),
-        name: environment.name.clone(),
+        name: derived_template_name(environment, Path::new(&record.path)),
         path: record.path.clone(),
+        source: record.source,
         agent: environment.agent_name(),
         workspace: environment
             .workspace
@@ -277,7 +400,7 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
             })
             .collect(),
         mcp_servers: environment.mcp_servers(),
-        kit_version: record.agent.schema_version,
+        kit_version: record.agent.as_ref().map(|agent| agent.schema_version),
         content,
     }
 }
@@ -300,15 +423,25 @@ pub(super) fn read_template(
     record: &TemplateRecord,
 ) -> Result<(SavedTemplate, Environment), String> {
     let (template, environment) = parse_template(record)?;
-    validate_selection(&record.agent, &record.mixins)?;
+    if record.source == TemplateSource::LocalFile {
+        validate_local_environment(Path::new(&record.path), &environment)?;
+        return Ok((template, environment));
+    }
+    let agent = record.agent.as_ref().ok_or_else(|| {
+        format!(
+            "{}: saved template is missing recorded agent metadata",
+            record.path
+        )
+    })?;
+    validate_selection(agent, &record.mixins)?;
     validate_name(&environment.name)?;
-    if environment.schema_version != "1" || environment.agent_name() != record.agent.name {
+    if environment.schema_version != "1" || environment.agent_name() != agent.name {
         return Err(format!(
             "{}: environment schema or agent changed; save a new template with the selected kits",
             record.path
         ));
     }
-    let expected = selected(&record.agent, &record.mixins);
+    let expected = selected(agent, &record.mixins);
     if environment
         .kits
         .iter()
@@ -342,15 +475,27 @@ pub fn read_template_details(root: &Path, id: &str) -> Result<TemplateDetails, S
         .iter()
         .find(|record| record.id == id)
         .ok_or("Unknown saved template")?;
+    if record.source == TemplateSource::LocalFile {
+        return Err(
+            "Linked local environment files cannot be edited in Sandy; edit the file directly on disk"
+                .into(),
+        );
+    }
     let (template, environment) = read_template(record)?;
-    let expected = selected(&record.agent, &record.mixins);
+    let agent = record.agent.as_ref().ok_or_else(|| {
+        format!(
+            "{}: saved template is missing recorded agent metadata",
+            record.path
+        )
+    })?;
+    let expected = selected(agent, &record.mixins);
     let mut arguments: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for (kit, entry) in expected.iter().zip(&environment.kits) {
         arguments.insert(kit.id.clone(), entry.arguments());
     }
     Ok(TemplateDetails {
         template,
-        agent: record.agent.clone(),
+        agent: agent.clone(),
         mixins: record.mixins.clone(),
         arguments,
     })
@@ -447,6 +592,12 @@ pub fn update_template(
         .position(|record| record.id == id)
         .ok_or("Unknown saved template")?;
     let record = library.remove(index);
+    if record.source == TemplateSource::LocalFile {
+        return Err(
+            "Linked local environment files cannot be edited in Sandy; edit the file directly on disk"
+                .into(),
+        );
+    }
     let save = SaveTemplateRequest {
         name: request.name,
         workspace: request.workspace,
@@ -480,7 +631,8 @@ pub fn update_template(
     let updated = TemplateRecord {
         id: record.id,
         path: record.path,
-        agent: save.agent,
+        source: TemplateSource::Managed,
+        agent: Some(save.agent),
         mixins: save.mixins,
     };
     library.insert(index, updated.clone());
@@ -489,8 +641,10 @@ pub fn update_template(
     Ok(summary(&updated, &environment, content))
 }
 
-/// Removes a saved template: its file and the library record. Sandboxes
-/// created from the template keep their own copies of the environment.
+/// Removes a saved template: its file and the library record for managed
+/// templates, or only the library record for linked local environment files
+/// (leaving the user's file untouched on disk). Sandboxes created from the
+/// template keep their own copies of the environment.
 pub fn delete_template(root: &Path, id: &str) -> Result<(), String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
     let mut library = records(root)?;
@@ -499,16 +653,18 @@ pub fn delete_template(root: &Path, id: &str) -> Result<(), String> {
         .position(|record| record.id == id)
         .ok_or("Unknown saved template")?;
     let record = library.remove(index);
-    // The template file is deleted wherever it lives. A missing file is
-    // already gone: deleting the stale record still helps.
-    match std::fs::remove_file(&record.path) {
-        Ok(()) => {
-            // Library-owned templates live in an empty templates/<id>/ folder;
-            // custom locations never have one, and remove_dir keeps files.
-            let _ = std::fs::remove_dir(root.join("templates").join(&record.id));
+    if record.source == TemplateSource::Managed {
+        // The template file is deleted wherever it lives. A missing file is
+        // already gone: deleting the stale record still helps.
+        match std::fs::remove_file(&record.path) {
+            Ok(()) => {
+                // Library-owned templates live in an empty templates/<id>/ folder;
+                // custom locations never have one, and remove_dir keeps files.
+                let _ = std::fs::remove_dir(root.join("templates").join(&record.id));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Cannot delete {}: {e}", record.path)),
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(format!("Cannot delete {}: {e}", record.path)),
     }
     write_json(&root.join("templates.json"), &library)
         .map_err(|error| format!("Template library could not be saved: {error}"))

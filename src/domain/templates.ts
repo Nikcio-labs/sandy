@@ -12,9 +12,12 @@ import type {
   SaveTemplateRequestDto,
   SavedTemplateDto,
   TemplateDetailsDto,
+  TemplateSourceDto,
   UpdateTemplateRequestDto,
   WorkspaceMountDto,
 } from "./ipc/templates";
+
+export type TemplateSource = TemplateSourceDto;
 
 export interface AdditionalWorkspace {
   path: string;
@@ -61,12 +64,13 @@ export interface SavedTemplate {
   id: string;
   name: string;
   path: string;
+  source?: TemplateSource;
   agent: string;
   /** Empty for mountless templates: the sandbox has no host workspace. */
   workspace: string;
   workspaceClone: boolean;
   additionalWorkspaces: AdditionalWorkspace[];
-  kitVersion: number;
+  kitVersion: number | null;
   content: string;
   /** Host MCP registrations recorded at save time; absent on older libraries. */
   mcpServers?: string[];
@@ -116,11 +120,12 @@ export function toSavedTemplate(dto: SavedTemplateDto): SavedTemplate {
     id: dto.id,
     name: dto.name,
     path: dto.path,
+    source: dto.source === "local_file" ? "local_file" : "managed",
     agent: dto.agent,
     workspace: dto.workspace,
     workspaceClone: Boolean(dto.workspace_clone),
     additionalWorkspaces: (dto.additional_workspaces ?? []).map(toAdditionalWorkspace),
-    kitVersion: dto.kit_version,
+    kitVersion: typeof dto.kit_version === "number" ? dto.kit_version : null,
     content: dto.content,
     ...(dto.mcp_servers !== undefined ? { mcpServers: [...dto.mcp_servers] } : {}),
   };
@@ -180,6 +185,8 @@ export function toLaunchProgress(dto: LaunchProgressDto): LaunchProgress {
 
 export const saveTemplate = async (request: SaveTemplateRequest) =>
   toSavedTemplate(await templatesIpc.saveTemplate(toSaveTemplateRequestDto(request)));
+export const addLocalTemplate = async (path: string) =>
+  toSavedTemplate(await templatesIpc.addLocalTemplate(path));
 export const listTemplates = async () => (await templatesIpc.listTemplates()).map(toSavedTemplate);
 export const readTemplateDetails = async (id: string) =>
   toTemplateDetails(await templatesIpc.readTemplateDetails(id));
@@ -193,4 +200,4 @@ export const launchTemplate = (
     onProgress?.(toLaunchProgress(progress)),
   );
 
-export { templateWarnings, deleteTemplate } from "./ipc/templates";
+export { pickLocalTemplateFile, templateWarnings, deleteTemplate } from "./ipc/templates";

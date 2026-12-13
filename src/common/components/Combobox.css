@@ -13,11 +13,12 @@
   width: 100%;
   max-width: none;
   min-width: 0;
+  height: auto;
   padding: 9px 32px 9px 10px;
   font: inherit;
   font-weight: 400;
   border: 1px solid var(--field-border);
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   color: var(--ink);
   background: var(--surface);
 }

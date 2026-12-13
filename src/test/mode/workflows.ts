@@ -18,6 +18,9 @@ import type {
 } from "../../domain/ipc/templates";
 import {
   debugLog as initialDebugLog,
+  localKitFolderFixture,
+  localTemplateFileFixture,
+  localTemplateFixture,
   providersResponse,
   settingsResponse,
   templateDetailsResponse,
@@ -123,6 +126,27 @@ export function workflowHandlers(
     return copy(record.template);
   });
 
+  mock.handle("pick_local_template_file", () => localTemplateFileFixture);
+
+  mock.handle("add_local_template", (args) => {
+    const path = typeof args.path === "string" ? args.path.trim() : "";
+    if (!path) throw new Error("Choose an absolute path to a local environment file");
+    if ([...templates.values()].some(({ template }) => template.path === path)) {
+      throw new Error(`Environment file ${path} is already in your templates library`);
+    }
+    const id = `tpl-${nextTemplateId++}`;
+    const template: SavedTemplateDto = {
+      ...copy(localTemplateFixture),
+      id,
+      path,
+    };
+    templates.set(id, {
+      ...copy(templateDetailsResponse(templatesResponse[1])),
+      template,
+    });
+    return copy(template);
+  });
+
   mock.handle("list_templates", () =>
     copy([...templates.values()].map((record) => record.template)),
   );
@@ -130,6 +154,11 @@ export function workflowHandlers(
   mock.handle("read_template_details", (args) => {
     const record = templates.get(args.id as string);
     if (!record) throw new Error(`Unknown saved template: ${String(args.id)}`);
+    if (record.template.source === "local_file") {
+      throw new Error(
+        "Linked local environment files cannot be edited in Sandy; edit the file directly on disk",
+      );
+    }
     return copy(record);
   });
 
@@ -137,6 +166,11 @@ export function workflowHandlers(
     const id = args.id as string;
     const existing = templates.get(id);
     if (!existing) throw new Error(`Unknown saved template: ${id}`);
+    if (existing.template.source === "local_file") {
+      throw new Error(
+        "Linked local environment files cannot be edited in Sandy; edit the file directly on disk",
+      );
+    }
     const request = args.request as UpdateTemplateRequestDto;
     const record = templateRecord(id, existing.template.path, request);
     templates.set(id, record);
@@ -241,6 +275,8 @@ export function workflowHandlers(
   mock.handle("pick_workspace", () => templatesResponse[0].workspace);
 
   mock.handle("pick_template_path", () => `${TEMPLATES_DIR}/custom.yaml`);
+
+  mock.handle("pick_kit_folder", () => localKitFolderFixture);
 
   mock.handle("read_debug_log", () => debugLog);
 

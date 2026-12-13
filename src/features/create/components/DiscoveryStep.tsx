@@ -57,11 +57,14 @@ export function DiscoveryStep({
           <ul className="provider-list" aria-label="Providers">
             {providers.map((provider) => {
               const checked = selection[provider.id] ?? provider.enabled;
-              const repository = repositoryName(provider.repository);
+              const isLocal = provider.kind === "local";
+              const repository = isLocal
+                ? provider.repository.trim()
+                : repositoryName(provider.repository);
               const label = provider.label.trim() || repository || "Kit source";
               const fetching = freshProvider === provider.id;
               const needsTrust =
-                checked && isProviderTrusted(provider.repository, trusted) === false;
+                checked && isProviderTrusted(provider.repository, trusted, provider.kind) === false;
               return (
                 <li key={provider.id} className={checked ? undefined : "provider-off"}>
                   <label className="check provider-toggle">
@@ -71,11 +74,13 @@ export function DiscoveryStep({
                       disabled={busy}
                       onChange={(event) => onToggleProvider(provider.id, event.target.checked)}
                     />
-                    <Icon name="globe" size={18} />
+                    <Icon name={isLocal ? "folder" : "globe"} size={18} />
                     <span className="provider-copy">
                       <strong>{label}</strong>
                       {repository && repository !== label && (
-                        <span className="help">github.com/{repository}</span>
+                        <span className="help">
+                          {isLocal ? repository : `github.com/${repository}`}
+                        </span>
                       )}
                     </span>
                   </label>
@@ -99,7 +104,11 @@ export function DiscoveryStep({
                     </button>
                   )}
                   <span className="badge pill provider-version">
-                    {checked ? provider.reference.trim() || "Latest release" : "Off"}
+                    {checked
+                      ? isLocal
+                        ? "Local"
+                        : provider.reference.trim() || "Latest release"
+                      : "Off"}
                   </span>
                   <button
                     type="button"
@@ -109,11 +118,12 @@ export function DiscoveryStep({
                   >
                     {fetching ? (
                       <>
-                        <span className="spinner" /> Fetching…
+                        <span className="spinner" /> {isLocal ? "Scanning…" : "Fetching…"}
                       </>
                     ) : (
                       <>
-                        <Icon name="refresh" size={16} /> Fetch fresh kits
+                        <Icon name="refresh" size={16} />{" "}
+                        {isLocal ? "Rescan folder" : "Fetch fresh kits"}
                       </>
                     )}
                   </button>

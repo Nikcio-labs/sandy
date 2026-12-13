@@ -1,0 +1,236 @@
+/*
+ * Settings → Kit providers: clean stacked cards without notched fieldsets.
+ * Each card puts identity, type badge, enable switch, and remove action in one
+ * header row, followed by a single aligned field row (Repository + combined
+ * Version combobox for GitHub, or full-width Kit folder + Browse for local).
+ */
+
+.providers-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin: 12px 0 16px;
+}
+
+.provider-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.provider-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
+  min-width: 0;
+}
+
+.provider-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.provider-card-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.provider-card-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--brand-faint);
+  color: var(--brand-dark);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.provider-card-off .provider-card-icon {
+  background: var(--surface-sunken);
+  color: var(--muted);
+}
+
+.provider-card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.provider-card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.provider-card-off .provider-card-title,
+.provider-card-title.is-placeholder {
+  color: var(--muted);
+}
+
+.provider-card-title.is-placeholder {
+  font-weight: 500;
+}
+
+.provider-rename-btn {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+}
+
+.provider-rename-input {
+  max-width: 280px;
+  padding: 5px 9px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.provider-card-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.provider-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.provider-remove-btn {
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+}
+
+.provider-remove-btn:hover:not(:disabled) {
+  color: var(--red);
+  background: var(--red-soft);
+}
+
+.provider-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(220px, 1fr);
+  gap: 14px;
+  align-items: start;
+  min-width: 0;
+}
+
+.provider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.provider-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.provider-input-group {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.provider-input-group > .combobox,
+.provider-input-group > input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Match the adjacent input's exact height instead of inheriting .btn's 40px floor. */
+.provider-input-group > .btn {
+  flex-shrink: 0;
+  min-height: 0;
+  padding-block: 0;
+}
+
+.provider-addon-btn {
+  width: 40px;
+  padding-inline: 0;
+}
+
+.provider-browse-btn {
+  padding-inline: 14px;
+}
+
+.provider-field-help {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.provider-trust-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--sand-soft);
+  border: 1px solid var(--sand-border);
+  font-size: 13px;
+  color: var(--sand);
+}
+
+.provider-trust-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 240px;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.provider-trust-copy svg {
+  flex-shrink: 0;
+}
+
+.provider-card .inline-error {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .provider-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .provider-card {
+    padding: 14px;
+  }
+}

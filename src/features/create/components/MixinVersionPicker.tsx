@@ -19,6 +19,9 @@ const EMPTY_VERSION_STATE: ProviderVersionState = {
   error: null,
 };
 
+const isLocalKitSource = (source: string) =>
+  /^(\/|\\\\|[a-zA-Z]:[\\/]|\.\.?[\\/])/.test(source.trim());
+
 /**
  * Older templates only carry a source, so fall back to its commit. Discovery
  * can still label the exact pinned commit when the configured release points
@@ -31,7 +34,9 @@ export function mixinVersionLabel(kit: KitOption, known: readonly KitOption[] = 
   const reference = kit.reference || discovered;
   if (reference) return reference;
   const commit = /#ref=([0-9a-f]{7,40})/i.exec(kit.source)?.[1];
-  return commit ? `commit ${commit.slice(0, 7)}` : kit.source;
+  if (commit) return `commit ${commit.slice(0, 7)}`;
+  if (isLocalKitSource(kit.source)) return "Local";
+  return kit.source;
 }
 
 export function configuredMixinUpdate(
@@ -57,7 +62,9 @@ export function useProviderVersions(providers: Provider[], mixins: KitOption[]) 
 
   const load = useCallback(
     async (provider: Provider, refresh = false) => {
-      if (!provider.enabled || inFlight.current.has(provider.id)) return;
+      if (!provider.enabled || provider.kind === "local" || inFlight.current.has(provider.id)) {
+        return;
+      }
       inFlight.current.add(provider.id);
       requested.current.add(provider.id);
       setByProvider((previous) => ({
@@ -102,7 +109,9 @@ export function useProviderVersions(providers: Provider[], mixins: KitOption[]) 
   useEffect(() => {
     const neededProviderIds = new Set(mixins.map((kit) => kit.providerId));
     for (const provider of providers) {
-      if (!provider.enabled || !neededProviderIds.has(provider.id)) continue;
+      if (!provider.enabled || provider.kind === "local" || !neededProviderIds.has(provider.id)) {
+        continue;
+      }
       if (requested.current.has(provider.id)) continue;
       void load(provider, false);
     }
@@ -144,7 +153,7 @@ export function useMixinVersionSwitch({
   const switchError = switchFailure?.source === kit.source ? switchFailure.message : null;
 
   const configuredUpdate = configuredMixinUpdate(kit, agent, configured);
-  const canChange = Boolean(provider && provider.enabled);
+  const canChange = Boolean(provider && provider.enabled && provider.kind !== "local");
 
   const options: string[] = [];
   const pushOption = (value: string | null | undefined) => {

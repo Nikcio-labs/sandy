@@ -23,8 +23,9 @@ mod tests;
 
 pub use launch::launch_template;
 pub use library::{
-    SaveTemplateRequest, SavedTemplate, TemplateDetails, UpdateTemplateRequest, delete_template,
-    list_templates, read_template_details, save_template, template_warnings, update_template,
+    SaveTemplateRequest, SavedTemplate, TemplateDetails, UpdateTemplateRequest, add_local_template,
+    delete_template, list_templates, read_template_details, save_template, template_warnings,
+    update_template,
 };
 
 use std::sync::Mutex;
@@ -69,6 +70,33 @@ pub fn pick_template_path(app: &tauri::AppHandle) -> Result<Option<String>, Stri
         .set_file_name("sbxenv.yaml")
         .add_filter("Environment YAML", &["yaml", "yml"])
         .blocking_save_file();
+    path.map(|path| match path.into_path() {
+        Ok(path) => path_string(&strip_verbatim(&path)),
+        Err(error) => Err(error.to_string()),
+    })
+    .transpose()
+}
+
+pub fn pick_kit_folder(app: &tauri::AppHandle) -> Result<Option<String>, String> {
+    let path = app
+        .dialog()
+        .file()
+        .set_title("Choose a kit folder or a parent folder containing kits")
+        .blocking_pick_folder();
+    path.map(|path| match path.into_path() {
+        Ok(path) => path_string(&strip_verbatim(&path)),
+        Err(error) => Err(error.to_string()),
+    })
+    .transpose()
+}
+
+pub fn pick_local_template_file(app: &tauri::AppHandle) -> Result<Option<String>, String> {
+    let path = app
+        .dialog()
+        .file()
+        .set_title("Choose an environment file")
+        .add_filter("Environment YAML", &["yaml", "yml"])
+        .blocking_pick_file();
     path.map(|path| match path.into_path() {
         Ok(path) => path_string(&strip_verbatim(&path)),
         Err(error) => Err(error.to_string()),

@@ -40,7 +40,17 @@ pub fn sandbox_remove(name: &str) -> CommandLine {
 }
 
 pub fn create_environment(name: &str, path: &str) -> CommandLine {
-    CommandLine::new(["env", "create", "--force", "--name", name, path])
+    create_environment_files(name, &[path])
+}
+
+/// Pass one or more environment files to `sbx env create`. Multiple paths
+/// deep-merge in order so an overlay file can override fields like `workspace`
+/// while every relative path in the base file still resolves against its own
+/// directory.
+pub fn create_environment_files(name: &str, paths: &[&str]) -> CommandLine {
+    let mut args = vec!["env", "create", "--force", "--name", name];
+    args.extend(paths);
+    CommandLine::new(args)
 }
 
 pub fn setup_ssh() -> CommandLine {
@@ -517,6 +527,32 @@ mod tests {
         assert_eq!(
             args(interactive_exec("box", "/bin/bash")),
             ["exec", "-it", "box", "/bin/bash"]
+        );
+        assert_eq!(
+            args(create_environment("box", "/tmp/sbxenv.yaml")),
+            [
+                "env",
+                "create",
+                "--force",
+                "--name",
+                "box",
+                "/tmp/sbxenv.yaml"
+            ]
+        );
+        assert_eq!(
+            args(create_environment_files(
+                "box",
+                &["/proj/sbxenv.yaml", "/launches/1/override.yaml"]
+            )),
+            [
+                "env",
+                "create",
+                "--force",
+                "--name",
+                "box",
+                "/proj/sbxenv.yaml",
+                "/launches/1/override.yaml"
+            ]
         );
     }
 }

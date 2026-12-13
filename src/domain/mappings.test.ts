@@ -203,6 +203,7 @@ describe("template mappings", () => {
       id: "tpl-1",
       name: "Web app",
       path: "/templates/web-app.yaml",
+      source: "managed",
       agent: "agent",
       workspace: "/projects/web",
       workspaceClone: false,
@@ -215,6 +216,19 @@ describe("template mappings", () => {
     expect(details.mixins.map((mixin) => mixin.id)).toEqual(["kit:mixin"]);
     expect(details.arguments).toEqual({ "kit:agent": { MODEL: "fast" } });
     expect(details.arguments["kit:agent"]).not.toBe(dto.arguments["kit:agent"]);
+  });
+
+  it("maps linked local environment files with a null kit version", () => {
+    const template = toSavedTemplate({
+      ...savedTemplateDto,
+      source: "local_file",
+      workspace: "./app",
+      kit_version: null,
+    });
+
+    expect(template.source).toBe("local_file");
+    expect(template.workspace).toBe("./app");
+    expect(template.kitVersion).toBeNull();
   });
 
   it("maps saved MCP attachments and copies them without sharing the array", () => {

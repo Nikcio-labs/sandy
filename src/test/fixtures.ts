@@ -429,15 +429,74 @@ export const debugLog: string = (
   .map((entry) => JSON.stringify(entry))
   .join("\n");
 
-const providerReference = (providers: unknown): string | null => {
-  if (!Array.isArray(providers)) return null;
+export const localKitFolderFixture = "/home/user/kits/local-mixins";
+export const localTemplateFileFixture = "/home/user/projects/local-app/sbxenv.yaml";
+
+export const localTemplateFixture: SavedTemplateDto = {
+  id: "tpl-local-1",
+  name: "local-app",
+  path: localTemplateFileFixture,
+  source: "local_file",
+  agent: "shell",
+  workspace: "./app",
+  workspace_clone: false,
+  additional_workspaces: [{ path: "./docs", target: "/workspace/docs", read_only: true }],
+  kit_version: null,
+  content: [
+    'schemaVersion: "1"',
+    "name: local-app",
+    "agent: shell",
+    "workspace: ./app",
+    "additionalWorkspaces:",
+    "  - path: ./docs",
+    "    target: /workspace/docs",
+    "    readOnly: true",
+    "kits:",
+    "  - ./kits/local-tool",
+    "",
+  ].join("\n"),
+  mcp_servers: [],
+};
+
+export function localProviderKits(provider: ProviderDto): KitOptionDto[] {
+  const folder = provider.repository.trim().replace(/[\\/]+$/, "");
+  const source = `${folder}/local-tool`;
+  return [
+    {
+      id: `${provider.id}:${source}`,
+      name: "local-tool",
+      display_name: "Local Dev Tool",
+      description: "Local mixin discovered from disk",
+      source,
+      schema_version: 3,
+      kind: "mixin",
+      provider_id: provider.id,
+      required_agent: null,
+      reference: null,
+      arguments: [],
+    },
+  ];
+}
+
+export function catalogForProviders(providers: unknown): CatalogDto {
+  if (!Array.isArray(providers)) return providerCatalog(null);
   const enabled = providers.filter(
     (provider): provider is ProviderDto =>
       !!provider && typeof provider === "object" && (provider as ProviderDto).enabled !== false,
   );
-  const provider = enabled.find((candidate) => candidate.kind === "github") ?? enabled[0];
-  return provider?.reference ?? null;
-};
+  const github = enabled.find((candidate) => candidate.kind === "github");
+  const locals = enabled.filter((candidate) => candidate.kind === "local");
+  const base = github
+    ? providerCatalog(github.reference)
+    : {
+        kits: providerCatalog(null).kits.filter((kit) => kit.provider_id === "builtin"),
+        warnings: [],
+      };
+  return {
+    kits: [...locals.flatMap(localProviderKits), ...base.kits],
+    warnings: [...base.warnings],
+  };
+}
 
 export const defaultHandlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   check_setup: () => setupCompleteResponse,
@@ -449,6 +508,11 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
   connection_info: (args) => connectionInfoResponse(args.name as string),
   list_templates: () => templatesResponse,
   template_warnings: () => [],
+  pick_local_template_file: () => localTemplateFileFixture,
+  add_local_template: (args) => ({
+    ...localTemplateFixture,
+    path: typeof args.path === "string" ? args.path : localTemplateFileFixture,
+  }),
   read_template_details: (args) => {
     const template =
       templatesResponse.find((candidate) => candidate.id === args.id) ?? templatesResponse[0];
@@ -456,13 +520,17 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
   },
   get_providers: () => providersResponse,
   save_providers: (args) => args.providers,
+  pick_kit_folder: () => localKitFolderFixture,
   trusted_sources: () => [
     `github.com/${FIXTURE_REPOSITORY}`,
     `github.com/${FIXTURE_REPOSITORY}.git`,
   ],
   trust_source: (args) => `Trusted github.com/${String(args.repository)}`,
-  provider_versions: () => [...providerTags],
-  discover_kits: (args) => providerCatalog(providerReference(args.providers)),
+  provider_versions: (args) => {
+    const provider = args.provider as ProviderDto | undefined;
+    return provider?.kind === "local" ? [] : [...providerTags];
+  },
+  discover_kits: (args) => catalogForProviders(args.providers),
   list_settings: () => settingsResponse,
   list_secrets: () => structuredClone(emptySecretsResponse),
   get_preferences: () => ({ clipboard_tip_dismissed: false }),

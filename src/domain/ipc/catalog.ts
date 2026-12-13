@@ -52,3 +52,4 @@ export const discoverKits = (providers: ProviderDto[], refresh?: boolean) =>
   });
 export const pickWorkspace = () => invoke<string | null>("pick_workspace");
 export const pickTemplatePath = () => invoke<string | null>("pick_template_path");
+export const pickKitFolder = () => invoke<string | null>("pick_kit_folder");

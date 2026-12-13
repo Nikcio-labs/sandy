@@ -222,4 +222,4 @@ export const providerVersions = (provider: Provider, refresh?: boolean) =>
 export const discoverKits = async (providers: Provider[], refresh?: boolean) =>
   toCatalog(await catalogIpc.discoverKits(providers.map(toProviderDto), refresh));
 
-export { pickWorkspace, pickTemplatePath } from "./ipc/catalog";
+export { pickWorkspace, pickTemplatePath, pickKitFolder } from "./ipc/catalog";

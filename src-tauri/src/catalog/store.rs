@@ -56,13 +56,28 @@ pub(super) fn validate_provider(provider: &Provider) -> Result<(), String> {
     }
     match provider.kind.as_str() {
         "github" => github_repository(&provider.repository).map(|_| ()),
+        "local" => local_folder(&provider.repository).map(|_| ()),
         // Docker Hub providers were removed; keep them out of new saves but
         // tolerate them when reading an older configuration (get_providers).
         "dockerhub" => Err(
-            "Docker Hub providers are no longer supported; use a GitHub repository provider".into(),
+            "Docker Hub providers are no longer supported; use a GitHub repository or local folder provider".into(),
         ),
         _ => Err(format!("Unsupported provider kind: {}", provider.kind)),
     }
+}
+
+pub(crate) fn local_folder(path: &str) -> Result<String, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Choose an absolute local folder path".into());
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err("Local folder path contains control characters".into());
+    }
+    if !Path::new(trimmed).is_absolute() {
+        return Err("Local kit provider path must be an absolute directory path".into());
+    }
+    Ok(trimmed.into())
 }
 
 pub(crate) fn github_repository(repository: &str) -> Result<String, String> {

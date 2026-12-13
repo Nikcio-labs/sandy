@@ -27,6 +27,7 @@ export function LaunchPage({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const id = useId();
+  const isLocalFile = template.source === "local_file";
   const mounted = useMountedRef();
   const actionLock = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
@@ -134,11 +135,16 @@ export function LaunchPage({
     setResumed(resume);
     setAttempted(true);
     // An empty override is an explicit mountless launch. Omitting it keeps
-    // the template's additional mounts when there is no primary workspace.
+    // the template's additional mounts when there is no primary workspace, and
+    // for linked local environment files lets sbx resolve unchanged relative
+    // paths directly against the environment file without an overlay.
+    const trimmedWorkspace = workspace.trim();
     const workspaceOverride = hasPrimaryWorkspace
       ? mountless
         ? ""
-        : workspace.trim()
+        : isLocalFile && trimmedWorkspace === template.workspace
+          ? undefined
+          : trimmedWorkspace
       : mountless
         ? ""
         : undefined;
@@ -326,7 +332,11 @@ export function LaunchPage({
                           id={`${id}-launch-workspace`}
                           required
                           value={workspace}
-                          placeholder="Absolute project path"
+                          placeholder={
+                            isLocalFile
+                              ? "Project path (absolute or relative to the file)"
+                              : "Absolute project path"
+                          }
                           onChange={(event) => setWorkspace(event.target.value)}
                         />
                         <button type="button" className="btn" onClick={() => void browse()}>

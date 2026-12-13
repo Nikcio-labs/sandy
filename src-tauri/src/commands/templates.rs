@@ -19,6 +19,28 @@ pub(super) async fn save_template(
 }
 
 #[tauri::command]
+pub(super) async fn pick_local_template_file(
+    app: tauri::AppHandle,
+) -> Result<Option<String>, String> {
+    logged("pick_local_template_file", async move {
+        blocking(move || environments::pick_local_template_file(&app)).await
+    })
+    .await
+}
+
+#[tauri::command]
+pub(super) async fn add_local_template(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<environments::SavedTemplate, String> {
+    logged("add_local_template", async move {
+        let root = data_dir(&app)?;
+        blocking(move || environments::add_local_template(&root, &path)).await
+    })
+    .await
+}
+
+#[tauri::command]
 pub(super) async fn list_templates(
     app: tauri::AppHandle,
 ) -> Result<Vec<environments::SavedTemplate>, String> {
