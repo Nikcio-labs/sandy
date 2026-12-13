@@ -216,6 +216,23 @@ export function SelectField({
     };
   }, [open]);
 
+  // Focus stays on the trigger. Scroll only the popup, not the page behind it.
+  useLayoutEffect(() => {
+    if (!open || !placement) return;
+    const menu = list.current;
+    const option = menu?.children[activeIndex];
+    if (!menu || !option) return;
+    const menuRect = menu.getBoundingClientRect();
+    const viewTop = menuRect.top + menu.clientTop;
+    const viewBottom = viewTop + menu.clientHeight;
+    const optionRect = option.getBoundingClientRect();
+    if (optionRect.top < viewTop) {
+      menu.scrollTop -= viewTop - optionRect.top;
+    } else if (optionRect.bottom > viewBottom) {
+      menu.scrollTop += optionRect.bottom - viewBottom;
+    }
+  }, [activeIndex, open, placement]);
+
   const openMenu = () => {
     if (disabled) return;
     setActive(Math.max(selectedIndex, 0));
@@ -312,6 +329,7 @@ export function SelectField({
         </button>
         {open &&
           portalTarget &&
+          // Portal events still bubble to the enclosing React card and its drag handler.
           createPortal(
             <span
               ref={list}
@@ -320,6 +338,8 @@ export function SelectField({
               role="listbox"
               aria-labelledby={label ? labelId : undefined}
               aria-label={label ? undefined : (nativeProps["aria-label"] ?? "Options")}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
               style={
                 placement
                   ? {
@@ -344,7 +364,7 @@ export function SelectField({
                     className={`select-option${index === activeIndex ? " active" : ""}`}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={() => choose(option)}
-                    onPointerEnter={() => setActive(index)}
+                    onPointerMove={() => setActive(index)}
                   >
                     <span className="select-check" aria-hidden="true">
                       {isSelected && <Icon name="check" size={13} />}

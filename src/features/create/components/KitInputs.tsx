@@ -81,59 +81,56 @@ export function KitInputs({
             )}
           </>
         );
-        return (
-          <div className="field kit-input-field" key={argument.name}>
-            <label htmlFor={inputId} className="kit-input-label">
-              <code className="kit-input-name">{argument.name}</code>
-              {argument.required ? (
-                <span className="badge danger">Required</span>
-              ) : (
-                <span className="help kit-input-optional">Optional</span>
-              )}
-            </label>
-            {argument.choices.length ? (
-              <SelectField
-                id={inputId}
-                value={value}
-                required={argument.required}
-                validation={validation}
-                showValidation={showValidation}
-                onChange={(event) =>
-                  onChange(
-                    kit.id,
-                    argument.name,
-                    argument.choices.includes("")
-                      ? event.target.value
-                      : event.target.value || argument.default || "",
-                  )
-                }
-                help={help}
-              >
-                {!argument.choices.includes("") && (
-                  <option value="">
-                    {argument.required ? "Choose a value" : "Use kit default"}
-                  </option>
-                )}
-                {argument.choices.map((choice) => (
-                  <option key={choice} value={choice}>
-                    {choice || "Empty value"}
-                  </option>
-                ))}
-              </SelectField>
+        const label = (
+          <span className="kit-input-label">
+            <code className="kit-input-name">{argument.name}</code>
+            {argument.required ? (
+              <span className="badge danger">Required</span>
             ) : (
-              <TextField
-                id={inputId}
-                value={value}
-                required={argument.required}
-                validation={validation}
-                validate={(next) => argumentValidation(argument, next)}
-                showValidation={showValidation}
-                placeholder={argument.default ? argument.default : "Enter value"}
-                onChange={(event) => onChange(kit.id, argument.name, event.target.value)}
-                help={help}
-              />
+              <span className="help kit-input-optional">Optional</span>
             )}
-          </div>
+          </span>
+        );
+        const field = {
+          id: inputId,
+          containerClassName: "kit-input-field",
+          label,
+          value,
+          required: argument.required,
+          validation,
+          showValidation,
+          help,
+        };
+        return argument.choices.length ? (
+          <SelectField
+            key={argument.name}
+            {...field}
+            onChange={(event) => {
+              const next = event.target.value;
+              onChange(
+                kit.id,
+                argument.name,
+                argument.choices.includes("") ? next : next || argument.default || "",
+              );
+            }}
+          >
+            {!argument.choices.includes("") && (
+              <option value="">{argument.required ? "Choose a value" : "Use kit default"}</option>
+            )}
+            {argument.choices.map((choice) => (
+              <option key={choice} value={choice}>
+                {choice || "Empty value"}
+              </option>
+            ))}
+          </SelectField>
+        ) : (
+          <TextField
+            key={argument.name}
+            {...field}
+            validate={(next) => argumentValidation(argument, next)}
+            placeholder={argument.default ? argument.default : "Enter value"}
+            onChange={(event) => onChange(kit.id, argument.name, event.target.value)}
+          />
         );
       })}
     </fieldset>

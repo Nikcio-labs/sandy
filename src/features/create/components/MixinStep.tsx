@@ -166,7 +166,11 @@ export function MixinStep({
 
   const startRowDrag = (fromIndex: number, event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || mixins.length <= 1) return;
-    if ((event.target as Element | null)?.closest("select, input, textarea, .mixin-remove")) {
+    if (
+      (event.target as Element | null)?.closest(
+        "select, input, textarea, .mixin-remove, .select-control",
+      )
+    ) {
       return;
     }
 
@@ -312,6 +316,7 @@ export function MixinStep({
     <form
       ref={formRef}
       className="panel catalog-panel tools-step"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         if (!inputValid) {
