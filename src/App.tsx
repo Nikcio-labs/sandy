@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Rail, Titlebar } from "./app/AppShell";
 import type { View } from "./app/AppShell";
 import BootSplash from "./common/components/BootSplash";
@@ -14,6 +14,11 @@ import { UpdateProvider } from "./features/updates";
 
 export default function App() {
   const [view, setView] = useState<View>("sandboxes");
+  const templateLeaveGuard = useRef<((leave: () => void) => void) | null>(null);
+  const requestLeave = (leave: () => void) => {
+    if (templateLeaveGuard.current) templateLeaveGuard.current(leave);
+    else leave();
+  };
   // The create wizard opens as a full-height pane inside main. Edit mode
   // targets one saved template per visit.
   const [createPane, setCreatePane] = useState<{ templateId?: string } | null>(null);
@@ -32,7 +37,7 @@ export default function App() {
   // shortcut must always land on the Updates card, so it requests the home view.
   const [settingsHomeRequest, setSettingsHomeRequest] = useState(0);
   const { status, statusError, loading, checkSetup } = useSetup({
-    onNeedsSettings: () => setView("settings"),
+    onNeedsSettings: () => requestLeave(() => setView("settings")),
   });
   const setupReady = isSetupComplete(status);
 
@@ -74,8 +79,8 @@ export default function App() {
             view={view}
             busy={busy}
             count={count}
-            onNavigate={navigate}
-            onShowUpdates={showUpdates}
+            onNavigate={(next) => requestLeave(() => navigate(next))}
+            onShowUpdates={() => requestLeave(showUpdates)}
           />
           <main className="main" id="main-content" tabIndex={-1}>
             {view === "sandboxes" && (
@@ -93,6 +98,7 @@ export default function App() {
             {view === "templates" && (
               <div hidden={createPane !== null || launchPane !== null} className="pagehost">
                 <TemplatesPage
+                  leaveGuard={templateLeaveGuard}
                   active={createPane === null && launchPane === null}
                   onCreate={() => setCreatePane({})}
                   onEdit={(templateId) => setCreatePane({ templateId })}
@@ -151,12 +157,12 @@ export default function App() {
         <ClipboardPasteTip
           setupReady={setupReady}
           imagePasteOn={status?.imagePasteOn ?? null}
-          onOpenSettings={() => {
+          onOpenSettings={() => requestLeave(() => {
             setCreatePane(null);
             setLaunchPane(null);
             setView("settings");
             window.requestAnimationFrame(focusMain);
-          }}
+          })}
           onDismissed={focusMain}
         />
         </div>

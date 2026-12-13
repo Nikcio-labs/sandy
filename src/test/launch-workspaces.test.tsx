@@ -72,6 +72,20 @@ async function open(template: SavedTemplate) {
 }
 
 describe("launching templates with additional workspaces", () => {
+  it("keeps kit-only mounts unless explicitly dropped", async () => {
+    const dialog = await open({ ...noMounts, kitMounts: ["./cache"] });
+    expect(document.body.textContent).toContain("./cache");
+    expect(checkbox("Run with no host workspaces")?.checked).toBe(false);
+    await dialog.launch();
+    expect(dialog.request()).not.toHaveProperty("workspace");
+  });
+
+  it("lets a managed template resolve its saved relative workspace at launch", async () => {
+    const dialog = await open({ ...primary, workspace: "./web-app" });
+    await dialog.launch();
+    expect(dialog.request()).not.toHaveProperty("workspace");
+  });
+
   it("keeps an extra-only template's mounts by default and omits the override", async () => {
     const dialog = await open(extraOnly);
 

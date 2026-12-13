@@ -15,7 +15,8 @@ use super::validation::{
     canonicalize, ensure_outside, path_string, selected, validate_name, workspace_path,
 };
 use sandy_external::environment::{
-    is_relative_local_path, rewrite_local_mountless_yaml, rewrite_yaml, workspace_override_yaml,
+    Environment, is_relative_local_path, resolve_snapshot_paths, rewrite_local_mountless_yaml,
+    rewrite_yaml, workspace_override_yaml,
 };
 use sandy_external::github::source_repository;
 use sandy_external::sbx::commands;
@@ -120,12 +121,12 @@ pub(super) fn launch_with(
         );
     }
 
-    let agent = record.agent.as_ref().ok_or_else(|| {
-        format!(
-            "{}: saved template is missing recorded agent metadata",
-            record.path
-        )
-    })?;
+    let original = canonicalize(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
+    let original_dir = original
+        .parent()
+        .ok_or("Template has no parent directory")?;
+    let resolved = resolve_snapshot_paths(&saved.content, original_dir)?;
+    let environment = Environment::from_yaml(&resolved).map_err(|e| e.to_string())?;
     // An explicit empty workspace override asks for a mountless launch and
     // drops every host mount, including the template's additional workspaces.
     // Omitting the override keeps the template's mounts, which may be
@@ -135,10 +136,12 @@ pub(super) fn launch_with(
     let workspace = match workspace_override {
         Some("") => None,
         Some(path) => Some(workspace_path(path)?),
-        None if saved.workspace.is_empty() => None,
-        None => Some(workspace_path(&saved.workspace)?),
+        None => environment
+            .workspace
+            .as_ref()
+            .map(|ws| workspace_path(&ws.path()))
+            .transpose()?,
     };
-    let original = canonicalize(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
     let mut mounted_dirs = Vec::new();
     if let Some(workspace) = workspace.as_deref() {
         mounted_dirs.push(workspace.to_path_buf());
@@ -150,26 +153,46 @@ pub(super) fn launch_with(
                 mounted_dirs.push(workspace_path(&host)?);
             }
         }
+        for path in environment.mount_paths() {
+            if Path::new(&path).is_absolute() {
+                mounted_dirs.push(workspace_path(&path)?);
+            }
+        }
     }
     for dir in &mounted_dirs {
         ensure_outside(&original, dir)?;
     }
     let mut checked = HashSet::new();
     let mut checked_any = false;
-    for kit in selected(agent, &record.mixins) {
-        if let Some(repository) = source_repository(&kit.source) {
-            if checked.insert(repository.to_string()) {
-                checked_any = true;
-                progress(LaunchProgress::Authorizing);
-                ensure_source_trusted_with(repository, &mut |args| runtime.run(args))?;
+    if let Some(agent) = record.agent.as_ref() {
+        for kit in selected(agent, &record.mixins) {
+            if let Some(repository) = source_repository(&kit.source) {
+                if checked.insert(repository.to_string()) {
+                    checked_any = true;
+                    progress(LaunchProgress::Authorizing);
+                    ensure_source_trusted_with(repository, &mut |args| runtime.run(args))?;
+                }
+            } else if Path::new(&kit.source).is_absolute() {
+                validate_local_kit_path(Path::new(&kit.source))?;
+            } else {
+                return Err(format!(
+                    "Unsupported saved source: {}. Select a kit from a trusted GitHub provider, a local kit folder, or a built-in agent",
+                    kit.source
+                ));
             }
-        } else if Path::new(&kit.source).is_absolute() {
-            validate_local_kit_path(Path::new(&kit.source))?;
-        } else {
-            return Err(format!(
-                "Unsupported saved source: {}. Select a kit from a trusted GitHub provider, a local kit folder, or a built-in agent",
-                kit.source
-            ));
+        }
+    } else {
+        for entry in &environment.kits {
+            let source = entry.source();
+            if let Some(repository) = source_repository(&source) {
+                if checked.insert(repository.to_string()) {
+                    checked_any = true;
+                    progress(LaunchProgress::Authorizing);
+                    ensure_source_trusted_with(repository, &mut |args| runtime.run(args))?;
+                }
+            } else if Path::new(&source).is_absolute() {
+                validate_local_kit_path(Path::new(&source))?;
+            }
         }
     }
     // Use an immutable per-launch snapshot, preserving the original file and the
@@ -182,7 +205,7 @@ pub(super) fn launch_with(
         .map(path_string)
         .transpose()?;
     let content = rewrite_yaml(
-        &saved.content,
+        &resolved,
         &name,
         mount.as_deref(),
         drop_additional_workspaces,
@@ -237,8 +260,9 @@ fn launch_local_file(
         }
     }
 
-    let has_mounts =
-        environment.workspace.is_some() || !environment.additional_workspaces.is_empty();
+    let has_mounts = environment.workspace.is_some()
+        || !environment.additional_workspaces.is_empty()
+        || !environment.mounts.is_empty();
     let (launch_files, reported_path): (Vec<String>, String) =
         if workspace_override == Some("") && has_mounts {
             let snapshot_path = prepare_launch_file(root, "sbxenv.yaml", &[])?;

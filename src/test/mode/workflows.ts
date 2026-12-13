@@ -17,6 +17,7 @@ import type {
   UpdateTemplateRequestDto,
 } from "../../domain/ipc/templates";
 import {
+  applyTemplateYaml,
   debugLog as initialDebugLog,
   localKitFolderFixture,
   localTemplateFileFixture,
@@ -175,6 +176,19 @@ export function workflowHandlers(
     const record = templateRecord(id, existing.template.path, request);
     templates.set(id, record);
     return copy(record.template);
+  });
+
+  mock.handle("update_template_yaml", (args) => {
+    const id = args.id as string;
+    const existing = templates.get(id);
+    if (!existing) throw new Error(`Unknown saved template: ${id}`);
+    if (args.expectedContent !== existing.template.content) {
+      throw new Error("The template changed on disk. Reload before saving.");
+    }
+    const content = typeof args.content === "string" ? args.content : "";
+    const updatedTemplate = applyTemplateYaml(existing.template, content);
+    templates.set(id, { ...existing, template: updatedTemplate });
+    return copy(updatedTemplate);
   });
 
   mock.handle("delete_template", (args) => {

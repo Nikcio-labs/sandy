@@ -31,6 +31,8 @@ export interface SavedTemplateDto {
   workspace_clone?: boolean;
   additional_workspaces?: WorkspaceMountDto[];
   kit_version?: number | null;
+  wizard_editable?: boolean;
+  kit_mounts?: string[];
   content: string;
   mcp_servers?: string[];
 }
@@ -81,6 +83,8 @@ export const readTemplateDetails = (id: string) =>
   invoke<TemplateDetailsDto>("read_template_details", { id });
 export const updateTemplate = (id: string, request: UpdateTemplateRequestDto) =>
   invoke<SavedTemplateDto>("update_template", { id, request });
+export const updateTemplateYaml = (id: string, content: string, expectedContent: string) =>
+  invoke<SavedTemplateDto>("update_template_yaml", { id, content, expectedContent });
 export const deleteTemplate = (id: string) => invoke<void>("delete_template", { id });
 
 export const launchTemplate = (

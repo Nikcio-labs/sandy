@@ -54,6 +54,8 @@ export function LaunchPage({
       .slice(0, 128),
   );
   const hasPrimaryWorkspace = Boolean(template.workspace);
+  const kitMounts = template.kitMounts ?? [];
+  const hasOtherMounts = template.additionalWorkspaces.length + kitMounts.length > 0;
   const hasAdditionalWorkspaces = template.additionalWorkspaces.length > 0;
   const additionalLabel = `${template.additionalWorkspaces.length} additional ${
     template.additionalWorkspaces.length === 1 ? "workspace" : "workspaces"
@@ -61,7 +63,9 @@ export function LaunchPage({
   const [workspace, setWorkspace] = useState(template.workspace);
   // Only a template with no host mounts starts mountless; additional
   // workspaces stay attached unless the user opts into a mountless launch.
-  const [mountless, setMountless] = useState(!hasPrimaryWorkspace && !hasAdditionalWorkspaces);
+  const [mountless, setMountless] = useState(!hasPrimaryWorkspace && !hasOtherMounts);
+  const useSavedPath = workspace.trim() === template.workspace &&
+    (isLocalFile || absolutePathCheck(template.workspace, "workspace") !== null);
   const [busy, setBusy] = useState<"launch" | "workspace" | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const launchProgress = useLaunchProgress();
@@ -105,6 +109,7 @@ export function LaunchPage({
     resume ||
     !hasPrimaryWorkspace ||
     mountless ||
+    useSavedPath ||
     (isLocalFile ? Boolean(workspace.trim()) : absolutePathCheck(workspace, "workspace") === null);
   // A primary workspace is optional: mountless templates and templates with
   // only additional workspaces launch with a name alone.
@@ -165,15 +170,9 @@ export function LaunchPage({
     // for linked local environment files lets sbx resolve unchanged relative
     // paths directly against the environment file without an overlay.
     const trimmedWorkspace = workspace.trim();
-    const workspaceOverride = hasPrimaryWorkspace
-      ? mountless
-        ? ""
-        : isLocalFile && trimmedWorkspace === template.workspace
-          ? undefined
-          : trimmedWorkspace
-      : mountless
-        ? ""
-        : undefined;
+    const workspaceOverride = mountless
+      ? ""
+      : hasPrimaryWorkspace && !useSavedPath ? trimmedWorkspace : undefined;
     try {
       await launchProgress.run((onProgress) =>
         launchTemplate(
@@ -197,8 +196,8 @@ export function LaunchPage({
 
   const intro = hasPrimaryWorkspace
     ? "Choose a name and workspace for this launch only."
-    : hasAdditionalWorkspaces
-      ? "Choose a name. This template's additional workspaces stay attached."
+    : hasOtherMounts
+      ? "Choose a name. This template’s host folders stay attached."
       : "Choose a name. This template has no host workspaces, so the sandbox is mountless.";
 
   let headerTitle = template.name;
@@ -355,7 +354,7 @@ export function LaunchPage({
                             : "Absolute project path"
                         }
                         validate={
-                          isLocalFile
+                          isLocalFile || useSavedPath
                             ? requiredValue
                             : validateWith((value) => absolutePathCheck(value, "workspace"))
                         }
@@ -372,9 +371,9 @@ export function LaunchPage({
                     </>
                   )}
                 </>
-              ) : hasAdditionalWorkspaces ? (
+              ) : hasOtherMounts ? (
                 <>
-                  {!mountless && (
+                  {!mountless && hasAdditionalWorkspaces && (
                     <>
                       <p className="help intro">
                         This template has no primary workspace. It mounts {additionalLabel} from
@@ -394,6 +393,14 @@ export function LaunchPage({
                   )}
                 </>
               ) : null}
+              {!resume && !mountless && kitMounts.length > 0 && (
+                <div className="launch-extra-workspaces">
+                  <p className="help">Kit mounts from this computer:</p>
+                  <ul className="launch-mounts">
+                    {kitMounts.map((host, index) => <li key={index}><code>{host}</code></li>)}
+                  </ul>
+                </div>
+              )}
             </fieldset>
           )}
           {attempted && (

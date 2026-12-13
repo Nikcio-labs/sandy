@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
 import {
   addLocalTemplate,
   listTemplates,
   pickLocalTemplateFile,
   templateWarnings,
+  updateTemplateYaml,
 } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
@@ -18,6 +19,7 @@ import { PageHead } from "../../../common/components/PageHead";
 import "./TemplatesPage.css";
 
 export interface TemplatesPageProps {
+  leaveGuard?: Ref<(leave: () => void) => void>;
   /** Whether Templates is the visible page (false while hidden behind the edit/create or launch pane). */
   active?: boolean;
   onCreate: () => void;
@@ -31,6 +33,7 @@ export interface TemplatesPageProps {
 }
 
 export default function TemplatesPage({
+  leaveGuard,
   active = true,
   onCreate,
   onEdit,
@@ -103,13 +106,31 @@ export default function TemplatesPage({
   );
   const detail = (templates ?? []).find((template) => template.id === inspected) ?? null;
 
-  const copyYaml = async (template: SavedTemplate) => {
+  const copyYaml = async (content: string) => {
     try {
-      await copyText(template.content);
+      await copyText(content);
       setNotice({ kind: "success", text: "YAML copied" });
     } catch {
       setNotice({ kind: "error", text: "Couldn’t copy the YAML. Select and copy it manually." });
     }
+  };
+
+  const copyPath = async (path: string) => {
+    try {
+      await copyText(path);
+      setNotice({ kind: "success", text: "Template path copied" });
+    } catch {
+      setNotice({ kind: "error", text: "Couldn’t copy the file path." });
+    }
+  };
+
+  const saveYaml = async (template: SavedTemplate, content: string) => {
+    const updated = await updateTemplateYaml(template, content);
+    if (!mounted.current) return;
+    setTemplates((previous) =>
+      previous ? previous.map((item) => (item.id === updated.id ? updated : item)) : [updated],
+    );
+    setNotice({ kind: "success", text: "Environment YAML saved." });
   };
 
   const addLocalFile = async () => {
@@ -137,6 +158,7 @@ export default function TemplatesPage({
       {detail ? (
         <TemplateInspector
           key={detail.id}
+          leaveGuard={leaveGuard}
           active={active}
           template={detail}
           onBack={() => {
@@ -153,7 +175,9 @@ export default function TemplatesPage({
             setDeleting(template);
           }}
           onLaunch={onLaunch}
-          onCopyYaml={() => void copyYaml(detail)}
+          onCopyYaml={(content) => void copyYaml(content)}
+          onCopyPath={(path) => void copyPath(path)}
+          onSaveYaml={(content) => saveYaml(detail, content)}
         />
       ) : (
         <>
@@ -311,7 +335,9 @@ export default function TemplatesPage({
                             {template.agent} ·{" "}
                             {template.source === "local_file"
                               ? "Local file"
-                              : `Kit v${template.kitVersion ?? 3}`}{" "}
+                              : template.wizardEditable === false || template.kitVersion === null
+                                ? "Custom YAML"
+                                : `Kit v${template.kitVersion}`}{" "}
                             ·{" "}
                             {template.workspace ||
                               (template.additionalWorkspaces.length
@@ -320,7 +346,7 @@ export default function TemplatesPage({
                                       ? "workspace"
                                       : "workspaces"
                                   }`
-                                : "mountless")}
+                                : template.kitMounts?.length ? "Kit mounts" : "mountless")}
                           </small>
                         </span>
                         <Icon name="chevron-right" size={16} />

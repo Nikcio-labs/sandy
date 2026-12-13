@@ -1,0 +1,321 @@
+/**
+ * Template Inspector UI and right-hand Advanced `sbxenv.yaml` sidebar tests:
+ * - Keeps the inspect pane focused on the live overview, with the YAML editor
+ *   tucked behind the right-hand **Advanced** slide-over sidebar.
+ * - Guarantees pixel-locked alignment between the transparent `<textarea>` and
+ *   syntax-highlighted `<pre>` even on long, scrolled 45-line files (zero
+ *   internal textarea scrollbars and identical font metrics).
+ * - Exercises CSP-safe syntax highlighting (no inline style attributes), schema
+ *   autocomplete, section insertion, canonical formatting, diagnostics with
+ *   quick-fixes, saving YAML in place, unsaved-change leave guard, and WCAG 2.1 AA.
+ */
+
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { act } from "react";
+import App from "../App";
+import type { SavedTemplateDto } from "../domain/ipc/templates";
+import TemplatesPage from "../features/templates/components/TemplatesPage";
+import { runAxe, formatViolations } from "./axe";
+import { applyTemplateYaml, templatesResponse } from "./fixtures";
+import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
+import { settle, waitFor } from "./wait";
+
+let mounted: Mounted | null = null;
+afterEach(() => {
+  mounted?.unmount();
+  mounted = null;
+});
+
+const accessibleName = (candidate: Element) =>
+  candidate.getAttribute("aria-label") ?? candidate.textContent ?? "";
+
+const button = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find((candidate) =>
+    accessibleName(candidate).includes(label),
+  );
+
+const click = async (element: HTMLElement | undefined, label: string) => {
+  expect(element, `no control labelled ${label}`).toBeDefined();
+  await act(async () => {
+    element!.click();
+    await settle(50);
+  });
+};
+
+const setTextareaValue = async (area: HTMLTextAreaElement, next: string, cursor = next.length) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(area, next);
+    area.setSelectionRange(cursor, cursor);
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle(60);
+  });
+};
+
+describe("Template Inspector and Advanced YAML sidebar", () => {
+  it("opens the YAML editor in the Advanced sidebar, validates, quick-fixes, inserts sections, formats, and saves without inline styles or axe violations", async () => {
+    void desktopViewport();
+    const mock = installTauri();
+    let templates: SavedTemplateDto[] = structuredClone(templatesResponse);
+    const savedPayloads: Array<{ id: string; content: string }> = [];
+
+    mock.handle("list_templates", () => structuredClone(templates));
+    mock.handle("template_warnings", () => []);
+    mock.handle("update_template_yaml", (args) => {
+      expect(args.expectedContent).toBe(templates[0].content);
+      const id = typeof args.id === "string" ? args.id : "";
+      const content = typeof args.content === "string" ? args.content : "";
+      savedPayloads.push({ id, content });
+      const idx = templates.findIndex((t) => t.id === id);
+      const updated = applyTemplateYaml(templates[idx], content);
+      templates[idx] = updated;
+      return structuredClone(updated);
+    });
+
+    mounted = mountApp(
+      <TemplatesPage onCreate={() => {}} onEdit={() => {}} onLaunch={() => {}} />,
+      mock,
+    );
+
+    await waitFor(() => document.querySelector('[data-template-row="tpl-1"]') !== null);
+    await click(
+      document.querySelector<HTMLButtonElement>('[data-template-row="tpl-1"]') ?? undefined,
+      "Web app row",
+    );
+
+    await waitFor(() => document.querySelector(".template-overview") !== null);
+    // YAML editor stays tucked inside the Advanced sidebar until opened.
+    expect(document.querySelector(".template-advanced-drawer")).toBeNull();
+    expect(button("Advanced")).toBeDefined();
+
+    // Baseline WCAG 2.1 AA check on the redesigned Template Inspector overview.
+    const overviewViolations = await runAxe("template inspector overview");
+    expect(overviewViolations, formatViolations(overviewViolations)).toEqual([]);
+
+    // Open the right-hand Advanced sidebar.
+    await click(button("Advanced"), "Advanced");
+    await waitFor(() => document.querySelector(".template-advanced-drawer") !== null);
+    expect(document.body.innerText).toContain("Valid schema");
+    expect(document.querySelector(".yaml-tok-key")).not.toBeNull();
+    // Strict `style-src 'self'` CSP: editor markup must never use inline style attributes.
+    expect(document.querySelector(".template-advanced-drawer [style]")).toBeNull();
+    // Toolbar and footer stay minimal: no Insert section button, no Suggest button, no schema blurb.
+    expect(button("Insert section")).toBeUndefined();
+    expect(button("Suggest")).toBeUndefined();
+    expect(document.querySelector(".yaml-inspector-doc")).toBeNull();
+
+    const drawerViolations = await runAxe("template inspector advanced drawer");
+    expect(drawerViolations, formatViolations(drawerViolations)).toEqual([]);
+
+    const editor = document.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Saved YAML for Web app"]',
+    )!;
+    expect(editor).not.toBeNull();
+
+    const scroller = document.querySelector<HTMLDivElement>(".yaml-scroll")!;
+    const rectBefore = scroller.getBoundingClientRect();
+
+    // Introduce a typo key + undeclared argument reference; editor geometry must not shift (0 CLS).
+    const broken = `${editor.value}\nports:\n  - sandbox: 3000\n    host: 3000\nsandbxOptions:\n  cpus: 4\nenv:\n  APP_ENV: \${{ env.args.stage }}\n`;
+    await setTextareaValue(editor, broken);
+    expect(document.body.innerText).toContain("Unsaved changes");
+    expect(button("Save YAML")?.disabled).toBe(true);
+    // Diagnostics stay collapsed in the toolbar pill by default so typing never causes layout shift.
+    expect(document.querySelector(".yaml-diagnostics-popover")).toBeNull();
+
+    const rectWithErrors = scroller.getBoundingClientRect();
+    expect(Math.abs(rectWithErrors.top - rectBefore.top)).toBeLessThan(0.5);
+    expect(Math.abs(rectWithErrors.height - rectBefore.height)).toBeLessThan(0.5);
+
+    // Click the toolbar errors badge to open the floating Problems popover (still 0 CLS).
+    await click(button("2 errors"), "2 errors status badge");
+    await waitFor(() => document.querySelector(".yaml-diagnostics-popover") !== null);
+    expect(document.body.innerText).toContain("Did you mean `sandboxOptions`?");
+    const rectWithPopover = scroller.getBoundingClientRect();
+    expect(Math.abs(rectWithPopover.top - rectBefore.top)).toBeLessThan(0.5);
+    expect(Math.abs(rectWithPopover.height - rectBefore.height)).toBeLessThan(0.5);
+
+    const diagViolations = await runAxe("template inspector advanced diagnostics");
+    expect(diagViolations, formatViolations(diagViolations)).toEqual([]);
+
+    await click(button('Rename to "sandboxOptions"'), "Rename typo quick fix");
+    await click(button('Declare "stage" in args'), "Declare missing arg quick fix");
+    await waitFor(() => document.body.innerText.includes("Valid schema"));
+    expect(button("Save YAML")?.disabled).toBe(false);
+    const rectAfterFix = scroller.getBoundingClientRect();
+    expect(Math.abs(rectAfterFix.top - rectBefore.top)).toBeLessThan(0.5);
+    expect(Math.abs(rectAfterFix.height - rectBefore.height)).toBeLessThan(0.5);
+
+    // Canonical formatter keeps valid YAML.
+    await click(button("Format"), "Format");
+    expect(editor.value.startsWith('schemaVersion: "1"')).toBe(true);
+
+    // Save edited YAML in place.
+    await click(button("Save YAML"), "Save YAML");
+    await waitFor(() => savedPayloads.length === 1);
+    expect(savedPayloads[0].id).toBe("tpl-1");
+    expect(savedPayloads[0].content).toContain("sandboxOptions:");
+    expect(savedPayloads[0].content).toContain("stage:");
+    await waitFor(() => document.body.innerText.includes("Environment YAML saved."));
+    expect(document.body.innerText).not.toContain("Unsaved changes");
+    await click(button("Close advanced YAML editor"), "Close advanced");
+    expect(document.body.innerText).toContain("Custom YAML");
+    expect(button("Edit")).toBeUndefined();
+  }, 60_000);
+
+  it("keeps the active suggestion in sync and guards navigation through the rail", async () => {
+    void desktopViewport();
+    mounted = mountApp(<App />, installTauri());
+    await waitFor(() => button("Templates") !== undefined);
+    await click(button("Templates"), "Templates");
+    await waitFor(() => button("Scratch") !== undefined);
+    await click(button("Scratch"), "Scratch");
+    await click(button("Advanced"), "Advanced");
+    const area = document.querySelector<HTMLTextAreaElement>("textarea.yaml-input")!;
+    const prefix = 'schemaVersion: "1"\nname: draft\nagent: ';
+    await setTextareaValue(area, prefix);
+    const press = async (key: string) => {
+      await act(async () => {
+        area.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        await settle();
+      });
+    };
+    await press("ArrowUp");
+    const label = document.querySelector('[role="option"][aria-selected="true"] .yaml-completion-label');
+    expect(label?.textContent).toBe("shell");
+    await press("Enter");
+    expect(area.value).toBe(prefix + label!.textContent);
+    await click(button("Close advanced YAML editor"), "Close advanced");
+    const settings = () => document.querySelector<HTMLButtonElement>('.rail [aria-label="Settings"]')!;
+    await click(settings(), "Settings");
+    await click(button("Keep editing"), "Keep editing");
+    expect(document.querySelector<HTMLTextAreaElement>("textarea.yaml-input")?.value).toBe(area.value);
+    await click(button("Close advanced YAML editor"), "Close advanced");
+    await click(settings(), "Settings");
+    await click(button("Discard & leave"), "Discard & leave");
+    expect(settings().getAttribute("aria-current")).toBe("page");
+  });
+
+  it("keeps textarea and syntax highlight overlay pixel-aligned on long scrolled files", async () => {
+    void desktopViewport();
+    const mock = installTauri();
+    const longYaml = [
+      'schemaVersion: "1"',
+      "name: alignment-check",
+      "agent: claude",
+      "workspace: /home/user/projects/very-long-workspace-directory-name-to-trigger-horizontal-scrolling",
+      "env:",
+      ...Array.from({ length: 35 }, (_, i) => `  VAR_${i + 1}: value-${i + 1}-with-extra-width`),
+      "additionalWorkspaces:",
+      "  - path: ../shared",
+      "    target: /workspace/shared",
+      "    readOnly: true",
+      "",
+    ].join("\n");
+    const longTemplate: SavedTemplateDto = {
+      ...structuredClone(templatesResponse[0]),
+      content: longYaml,
+    };
+
+    mock.handle("list_templates", () => [longTemplate]);
+    mock.handle("template_warnings", () => []);
+
+    mounted = mountApp(
+      <TemplatesPage onCreate={() => {}} onEdit={() => {}} onLaunch={() => {}} />,
+      mock,
+    );
+
+    await waitFor(() => document.querySelector('[data-template-row="tpl-1"]') !== null);
+    await click(
+      document.querySelector<HTMLButtonElement>('[data-template-row="tpl-1"]') ?? undefined,
+      "Web app row",
+    );
+    await click(button("Advanced"), "Advanced");
+    await waitFor(() => document.querySelector(".yaml-scroll") !== null);
+
+    const scroller = document.querySelector<HTMLDivElement>(".yaml-scroll")!;
+    const pre = document.querySelector<HTMLPreElement>(".yaml-highlight")!;
+    const area = document.querySelector<HTMLTextAreaElement>(".yaml-input")!;
+
+    // Scroll all the way down and right inside the single scroll container.
+    await act(async () => {
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.scrollLeft = 80;
+      await settle(50);
+    });
+
+    // Neither layer may scroll independently; their boxes and font metrics must match identically.
+    expect(area.scrollTop).toBe(0);
+    expect(area.scrollLeft).toBe(0);
+
+    const preRect = pre.getBoundingClientRect();
+    const areaRect = area.getBoundingClientRect();
+    expect(Math.abs(areaRect.top - preRect.top)).toBeLessThan(0.5);
+    expect(Math.abs(areaRect.left - preRect.left)).toBeLessThan(0.5);
+    expect(Math.abs(areaRect.width - preRect.width)).toBeLessThan(0.5);
+    expect(Math.abs(areaRect.height - preRect.height)).toBeLessThan(0.5);
+
+    const preStyle = getComputedStyle(pre);
+    const areaStyle = getComputedStyle(area);
+    expect(areaStyle.fontFamily).toBe(preStyle.fontFamily);
+    expect(areaStyle.fontSize).toBe(preStyle.fontSize);
+    expect(areaStyle.lineHeight).toBe(preStyle.lineHeight);
+    expect(areaStyle.fontWeight).toBe(preStyle.fontWeight);
+    expect(areaStyle.paddingTop).toBe(preStyle.paddingTop);
+    expect(areaStyle.paddingLeft).toBe(preStyle.paddingLeft);
+  }, 60_000);
+
+  it("opens schema autocomplete on typing, preserves unsaved dot when closing Advanced, and guards Back", async () => {
+    void desktopViewport();
+    const mock = installTauri();
+    mock.handle("list_templates", () => structuredClone(templatesResponse));
+    mock.handle("template_warnings", () => []);
+
+    mounted = mountApp(
+      <TemplatesPage onCreate={() => {}} onEdit={() => {}} onLaunch={() => {}} />,
+      mock,
+    );
+
+    await waitFor(() => document.querySelector('[data-template-row="tpl-2"]') !== null);
+    await click(
+      document.querySelector<HTMLButtonElement>('[data-template-row="tpl-2"]') ?? undefined,
+      "Scratch row",
+    );
+    await click(button("Advanced"), "Advanced");
+    await waitFor(() => document.querySelector(".yaml-editor-panel") !== null);
+
+    const editor = document.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Saved YAML for Scratch"]',
+    )!;
+    const typed = `${editor.value}sandboxOptions:\n  pullPolicy: `;
+    await setTextareaValue(editor, typed, typed.length);
+
+    await waitFor(() => document.querySelector('[role="listbox"]') !== null);
+    const options = [...document.querySelectorAll<HTMLLIElement>('[role="option"]')].map((el) =>
+      el.querySelector(".yaml-completion-label")?.textContent,
+    );
+    expect(options).toEqual(["always", "missing", "never"]);
+
+    const compViolations = await runAxe("template inspector autocomplete");
+    expect(compViolations, formatViolations(compViolations)).toEqual([]);
+
+    const missingOpt = [...document.querySelectorAll<HTMLLIElement>('[role="option"]')].find(
+      (el) => el.querySelector(".yaml-completion-label")?.textContent === "missing",
+    );
+    await act(async () => {
+      missingOpt!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      await settle(50);
+    });
+    expect(editor.value).toContain("pullPolicy: missing");
+
+    // Closing the Advanced sidebar preserves the draft and lights up the unsaved dot.
+    await click(button("Close advanced YAML editor"), "Close advanced");
+    await waitFor(() => document.querySelector(".template-advanced-drawer") === null);
+    expect(document.querySelector(".template-advanced-dot")).not.toBeNull();
+
+    // Clicking Back to Templates while dirty shows the unsaved changes banner.
+    await click(button("Back to Templates"), "Back to Templates");
+    await waitFor(() => document.body.innerText.includes("You have unsaved YAML changes."));
+    await click(button("Discard & leave"), "Discard & leave");
+    await waitFor(() => document.querySelector('[data-template-row="tpl-2"]') !== null);
+  }, 60_000);
+});

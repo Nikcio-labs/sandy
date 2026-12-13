@@ -35,8 +35,7 @@ pub enum TemplateSource {
     /// Created by Sandy's wizard; editable in Sandy and deleted with its file.
     #[default]
     Managed,
-    /// An existing local environment file linked into the library; never edited
-    /// or deleted on disk by Sandy.
+    /// Removing a link never deletes the user's file.
     LocalFile,
 }
 
@@ -57,6 +56,8 @@ pub struct SavedTemplate {
     #[serde(default)]
     pub mcp_servers: Vec<String>,
     pub kit_version: Option<u8>,
+    pub wizard_editable: bool,
+    pub kit_mounts: Vec<String>,
     pub content: String,
 }
 
@@ -374,6 +375,22 @@ fn derived_template_name(environment: &Environment, path: &Path) -> String {
     }
 }
 
+fn wizard_editable(record: &TemplateRecord, environment: &Environment, content: &str) -> bool {
+    record.agent.is_some()
+        && environment.mounts.is_empty()
+        && environment.lifecycle == mcp_lifecycle(&environment.mcp_servers())
+        && environment
+            .workspace
+            .as_ref()
+            .is_none_or(|ws| Path::new(&ws.path()).is_absolute())
+        && environment
+            .additional_workspaces
+            .iter()
+            .all(|ws| Path::new(&ws.host_path()).is_absolute())
+        && !content.replace("$${{", "").contains("${{")
+        && environment.round_trips(content)
+}
+
 fn summary(record: &TemplateRecord, environment: &Environment, content: String) -> SavedTemplate {
     SavedTemplate {
         id: record.id.clone(),
@@ -401,6 +418,8 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
             .collect(),
         mcp_servers: environment.mcp_servers(),
         kit_version: record.agent.as_ref().map(|agent| agent.schema_version),
+        wizard_editable: wizard_editable(record, environment, &content),
+        kit_mounts: environment.mount_paths().collect(),
         content,
     }
 }
@@ -427,14 +446,12 @@ pub(super) fn read_template(
         validate_local_environment(Path::new(&record.path), &environment)?;
         return Ok((template, environment));
     }
-    let agent = record.agent.as_ref().ok_or_else(|| {
-        format!(
-            "{}: saved template is missing recorded agent metadata",
-            record.path
-        )
-    })?;
+    let Some(agent) = record.agent.as_ref() else {
+        validate_local_environment(Path::new(&record.path), &environment)?;
+        return Ok((template, environment));
+    };
     validate_selection(agent, &record.mixins)?;
-    validate_name(&environment.name)?;
+    validate_name(&template.name)?;
     if environment.schema_version != "1" || environment.agent_name() != agent.name {
         return Err(format!(
             "{}: environment schema or agent changed; save a new template with the selected kits",
@@ -482,12 +499,11 @@ pub fn read_template_details(root: &Path, id: &str) -> Result<TemplateDetails, S
         );
     }
     let (template, environment) = read_template(record)?;
-    let agent = record.agent.as_ref().ok_or_else(|| {
-        format!(
-            "{}: saved template is missing recorded agent metadata",
-            record.path
-        )
-    })?;
+    let agent = record
+        .agent
+        .as_ref()
+        .filter(|_| template.wizard_editable)
+        .ok_or("This template has custom YAML settings. Edit it in Advanced.")?;
     let expected = selected(agent, &record.mixins);
     let mut arguments: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for (kit, entry) in expected.iter().zip(&environment.kits) {
@@ -553,6 +569,7 @@ pub(super) fn write_template(
     path: &Path,
     content: &str,
     permissions: std::fs::Permissions,
+    expected_content: &str,
 ) -> Result<(), String> {
     let temporary = path.with_file_name(format!(".{}.tmp", unique_id()));
     let result = (|| {
@@ -568,6 +585,12 @@ pub(super) fn write_template(
             .and_then(|_| file.sync_all())
             .map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
         drop(file);
+        // Check after syncing the temporary file to minimize the window for external edits.
+        if std::fs::read(path).map_err(|e| format!("Cannot update {}: {e}", path.display()))?
+            != expected_content.as_bytes()
+        {
+            return Err("The template changed on disk. Copy your draft, then return to Templates and refresh before reapplying your edits.".into());
+        }
         std::fs::rename(&temporary, path)
             .map_err(|e| format!("Cannot update {}: {e}", path.display()))
     })();
@@ -623,11 +646,16 @@ pub fn update_template(
     // symlinked parent directory can point into a workspace while the
     // recorded path string stays outside it.
     ensure_outside_all(&path, workspace.as_deref(), &additional)?;
+    // The file may have gained advanced settings since the wizard opened.
+    let (previous, _) = read_template(&record)?;
+    if !previous.wizard_editable {
+        return Err("This template has custom YAML settings. Edit it in Advanced.".into());
+    }
     let environment = build_environment(&save, workspace.as_deref(), &additional)?;
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
-    write_template(&path, &content, permissions)?;
+    write_template(&path, &content, permissions, &previous.content)?;
     let updated = TemplateRecord {
         id: record.id,
         path: record.path,
@@ -639,6 +667,93 @@ pub fn update_template(
     write_json(&root.join("templates.json"), &library)
         .map_err(|error| format!("Template library could not be saved: {error}"))?;
     Ok(summary(&updated, &environment, content))
+}
+
+fn matches_recorded_kits(record: &TemplateRecord, environment: &Environment) -> bool {
+    let Some(agent) = record.agent.as_ref() else {
+        return false;
+    };
+    if environment.agent_name() != agent.name {
+        return false;
+    }
+    let expected = selected(agent, &record.mixins);
+    if environment
+        .kits
+        .iter()
+        .map(KitEntry::source)
+        .ne(expected.iter().map(|kit| kit.source.as_str()))
+    {
+        return false;
+    }
+    environment
+        .kits
+        .iter()
+        .zip(expected)
+        .all(|(entry, kit)| validate_arguments(kit, &entry.arguments()).is_ok())
+}
+
+fn ensure_outside_existing_workspace(template_path: &Path, candidate: &str) -> Result<(), String> {
+    let trimmed = candidate.trim();
+    if trimmed.is_empty() || trimmed.contains("${{") || !Path::new(trimmed).is_absolute() {
+        return Ok(());
+    }
+    if let Ok(canonical) = canonicalize(trimmed)
+        && canonical.is_dir()
+    {
+        ensure_outside(template_path, &canonical)?;
+    }
+    Ok(())
+}
+
+/// Persists direct YAML edits in place for either a managed template or a
+/// linked local environment file, refusing symlinks and writing atomically.
+/// When a managed template's `agent` or `kits` diverge from the wizard's
+/// recorded metadata, the stale wizard metadata is cleared so launching uses
+/// the edited YAML directly instead of failing with a drift error.
+pub fn update_template_yaml(
+    root: &Path,
+    id: &str,
+    content: &str,
+    expected_content: &str,
+) -> Result<SavedTemplate, String> {
+    let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
+    let mut library = records(root)?;
+    let index = library
+        .iter()
+        .position(|record| record.id == id)
+        .ok_or("Unknown saved template")?;
+    let mut record = library[index].clone();
+    let environment = Environment::from_yaml(content)
+        .map_err(|e| format!("{}: invalid environment YAML: {e}", record.path))?;
+    validate_local_environment(Path::new(&record.path), &environment)?;
+    let (path, permissions) = update_path(Path::new(&record.path))?;
+    if let Some(workspace) = environment.workspace.as_ref() {
+        ensure_outside_existing_workspace(&path, &workspace.path())?;
+    }
+    for extra in &environment.additional_workspaces {
+        ensure_outside_existing_workspace(&path, &extra.host_path())?;
+        if let Some(target) = extra.target_path()
+            && !target.trim().is_empty()
+            && !target.contains("${{")
+        {
+            validate_additional_target(target.trim())?;
+        }
+    }
+    for host in environment.mount_paths() {
+        ensure_outside_existing_workspace(&path, &host)?;
+    }
+    write_template(&path, content, permissions, expected_content)?;
+    if record.source == TemplateSource::Managed
+        && record.agent.is_some()
+        && !matches_recorded_kits(&record, &environment)
+    {
+        record.agent = None;
+        record.mixins.clear();
+        library[index] = record.clone();
+        write_json(&root.join("templates.json"), &library)
+            .map_err(|error| format!("Template library could not be saved: {error}"))?;
+    }
+    Ok(summary(&record, &environment, content.to_string()))
 }
 
 /// Removes a saved template: its file and the library record for managed
@@ -776,6 +891,7 @@ fn build_environment(
         agent: escape(&request.agent.name),
         workspace,
         additional_workspaces,
+        mounts: BTreeMap::new(),
         kits,
         lifecycle: mcp_lifecycle(&request.mcp_servers),
     })

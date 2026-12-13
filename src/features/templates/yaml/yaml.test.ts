@@ -1,0 +1,258 @@
+import { describe, expect, it } from "vite-plus/test";
+import { analyzeSbxEnvYaml } from "./analyze";
+import { getCursorFieldInfo, getYamlCompletions } from "./autocomplete";
+import { tokenizeYamlLine } from "./highlight";
+import {
+  applySmartIndent,
+  applyTabIndent,
+  formatSbxEnvYaml,
+  insertSbxSnippet,
+  toggleLineComment,
+  toggleWorkspaceCloneMode,
+} from "./utilities";
+
+describe("sbxenv.yaml analyzer and schema validation", () => {
+  it("accepts a comprehensive valid sbxenv.yaml with expressions, args, ports, secrets, mcp, and lifecycle", () => {
+    const yaml = `
+schemaVersion: "1"
+name: web-app
+agent: claude
+entrypoint: ["/bin/sh", "-c"]
+cmd: ["echo ready"]
+args:
+  channel:
+    default: stable
+    description: Release channel
+    enum:
+      - stable
+      - beta
+  cpus:
+    default: "4"
+    pattern: "[1-9][0-9]*"
+workspace:
+  path: ./web-app
+  clone: true
+additionalWorkspaces:
+  - path: ../shared
+    target: /workspace/shared
+    readOnly: true
+kits:
+  - docker.io/sbx/playwright:1.61.1
+  - source: ./kits/tool
+    args:
+      version: \${{ env.args.channel }}
+mounts:
+  /home/agent/history: ./history
+env:
+  RELEASE_CHANNEL: \${{ env.args.channel }}
+sandboxOptions:
+  cpus: \${{ env.args.cpus }}
+  memory: 8g
+  pullPolicy: always
+  skills: readonly
+  display: false
+  gpu: false
+ports:
+  - sandbox: 3000
+    host: 3000
+    protocol: tcp4
+secrets:
+  anthropic:
+    ref: op://Private/Anthropic/api-key
+    refresh: 55m
+  github:
+    command: gh auth token
+    snapshot: true
+bindings:
+  github:
+    apiKey:
+      domains:
+        - api.github.com
+registries:
+  ghcr.io:
+    secret:
+      command: gh auth token
+mcp:
+  servers:
+    - name: docs
+      url: https://mcp.example.com/mcp
+    - name: fs
+      command: npx
+      args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
+lifecycle:
+  initialize:
+    - name: Prepare
+      command: ./scripts/init.sh
+      workdir: \${{ env.fileDir }}
+      timeout: 5m
+  postCreate:
+    - command: ./scripts/seed.sh
+      timeout: 90s
+  preRemove:
+    - command: ./scripts/archive.sh
+`.trimStart();
+
+    const result = analyzeSbxEnvYaml(yaml);
+    expect(result.errorCount).toBe(0);
+    expect(result.warningCount).toBe(0);
+    expect(result.summary.agent).toBe("claude");
+    expect(result.summary.workspace).toBe("./web-app");
+    expect(result.summary.workspaceClone).toBe(true);
+    expect(result.summary.additionalWorkspaces).toHaveLength(1);
+    expect(result.summary.kits).toEqual(["docker.io/sbx/playwright:1.61.1", "./kits/tool"]);
+    expect(result.summary.ports).toHaveLength(1);
+    expect(result.summary.argsCount).toBe(2);
+    expect(result.summary.secretsCount).toBe(2);
+    expect(result.summary.lifecycleCount).toBe(3);
+    expect(result.summary.mcpServers).toEqual(["docs", "fs"]);
+  });
+
+  it("flags unknown properties with typo quick-fixes and enforces schema rules", () => {
+    const yaml = [
+      "schemaVersion: 1",
+      "agent: claude",
+      "sandbxOptions:",
+      "  cpus: 2",
+      "ports:",
+      "  - sandbox: 70000",
+      "    protocol: http",
+      "",
+    ].join("\n");
+
+    const result = analyzeSbxEnvYaml(yaml);
+    const schemaWarn = result.diagnostics.find((d) => d.path === "schemaVersion");
+    expect(schemaWarn?.severity).toBe("warning");
+    expect(schemaWarn?.fix?.label).toBe('Quote as "1"');
+    expect(schemaWarn!.fix!.apply(yaml)).toContain('schemaVersion: "1"');
+
+    const typoErr = result.diagnostics.find((d) => d.path === "sandbxOptions");
+    expect(typoErr?.severity).toBe("error");
+    expect(typoErr?.message).toContain("sandboxOptions");
+    expect(typoErr?.fix?.label).toBe('Rename to "sandboxOptions"');
+    expect(typoErr!.fix!.apply(yaml)).toContain("sandboxOptions:");
+
+    expect(result.diagnostics.some((d) => d.path === "ports[0].sandbox")).toBe(true);
+    expect(result.diagnostics.some((d) => d.path === "ports[0].protocol")).toBe(true);
+  });
+
+  it("validates args, secrets, mcp, and expression rules with quick-fixes", () => {
+    const yaml = [
+      'schemaVersion: "1"',
+      "agent: claude",
+      "args:",
+      "  badArg:",
+      "    default: a",
+      "    required: true",
+      "    enum: [a, b]",
+      "    pattern: 'a|b'",
+      "env:",
+      "  MISSING: ${{ env.args.release }}",
+      "  HOST_VAR: ${MY_HOST_VAR}",
+      "secrets:",
+      "  api:",
+      "    value: super-secret",
+      "  snap:",
+      "    command: gh auth token",
+      "    snapshot: true",
+      "    refresh: 55m",
+      "mcp:",
+      "  servers:",
+      "    - name: broken",
+      "      url: https://example.com",
+      "      command: npx",
+      "",
+    ].join("\n");
+
+    const result = analyzeSbxEnvYaml(yaml);
+    const missingArg = result.diagnostics.find((d) => d.message.includes("release"));
+    expect(missingArg?.severity).toBe("error");
+    expect(missingArg?.fix?.label).toBe('Declare "release" in args');
+    expect(missingArg!.fix!.apply(yaml)).toContain("  release:\n    required: true");
+
+    expect(result.diagnostics.some((d) => d.message.includes("cannot set both `default` and `required`"))).toBe(true);
+    expect(result.diagnostics.some((d) => d.message.includes("cannot use `enum` and `pattern`"))).toBe(true);
+    expect(result.diagnostics.some((d) => d.severity === "warning" && d.path === "secrets.api.value")).toBe(true);
+    expect(result.diagnostics.some((d) => d.severity === "error" && d.path === "secrets.snap.refresh")).toBe(true);
+    expect(result.diagnostics.some((d) => d.severity === "error" && d.path === "mcp.servers[0]")).toBe(true);
+    expect(result.diagnostics.some((d) => d.severity === "info" && d.path === "env.HOST_VAR")).toBe(true);
+  });
+});
+
+describe("sbxenv.yaml autocomplete and field inspector", () => {
+  it("suggests built-in agents, nested keys, enum values, expressions, and lifecycle vars", () => {
+    const agentYaml = 'schemaVersion: "1"\nagent: cl';
+    const agentComp = getYamlCompletions(agentYaml, agentYaml.length);
+    expect(agentComp?.items.some((i) => i.label === "claude")).toBe(true);
+
+    const optYaml = 'schemaVersion: "1"\nagent: claude\nsandboxOptions:\n  pullPolicy: ';
+    const optComp = getYamlCompletions(optYaml, optYaml.length);
+    expect(optComp?.items.map((i) => i.label)).toEqual(["always", "missing", "never"]);
+
+    const nestedKeyYaml = 'schemaVersion: "1"\nagent: claude\nports:\n  - sandbox: 3000\n    ';
+    const portComp = getYamlCompletions(nestedKeyYaml, nestedKeyYaml.length);
+    const portKeys = portComp?.items.map((i) => i.label) ?? [];
+    expect(portKeys).toContain("host");
+    expect(portKeys).toContain("protocol");
+    expect(portKeys).not.toContain("sandbox");
+
+    const exprYaml = 'schemaVersion: "1"\nagent: claude\nargs:\n  envName:\n    default: dev\nenv:\n  APP: ${{ env.';
+    const analysis = analyzeSbxEnvYaml(exprYaml);
+    const exprComp = getYamlCompletions(exprYaml, exprYaml.length, analysis.declaredArgs);
+    const exprLabels = exprComp?.items.map((i) => i.label) ?? [];
+    expect(exprLabels).toContain("env.projectDir");
+    expect(exprLabels).toContain("env.fileDir");
+    expect(exprLabels).toContain("env.args.envName");
+
+    const lcYaml = 'schemaVersion: "1"\nagent: claude\nlifecycle:\n  postCreate:\n    - command: echo $SBX_';
+    const lcComp = getYamlCompletions(lcYaml, lcYaml.length);
+    expect(lcComp?.items.some((i) => i.label === "$SBX_SANDBOX_NAME")).toBe(true);
+
+    const info = getCursorFieldInfo(optYaml, optYaml.length);
+    expect(info?.pathLabel).toBe("sandboxOptions.pullPolicy");
+    expect(info?.defaultLabel).toBe('"always"');
+  });
+});
+
+describe("sbxenv.yaml highlighter and utilities", () => {
+  it("tokenizes keys, scalars, comments, and expressions", () => {
+    const tokens = tokenizeYamlLine("  API_URL: ${{ env.args.endpoint }} # dynamic");
+    expect(tokens.some((t) => t.kind === "key" && t.text === "API_URL")).toBe(true);
+    expect(tokens.some((t) => t.kind === "expr" && t.text === "${{ env.args.endpoint }}")).toBe(true);
+    expect(tokens.some((t) => t.kind === "comment" && t.text === "# dynamic")).toBe(true);
+  });
+
+  it("inserts snippets, merges into existing sections, toggles clone mode, and formats canonically", () => {
+    const base = 'ports:\n  - sandbox: 8080\nagent: claude\nschemaVersion: 1\nworkspace: ./app\n';
+    const withPort = insertSbxSnippet(base, "port");
+    expect(withPort?.content).toContain("sandbox: 8080\n  - sandbox: 3000");
+
+    const cloned = toggleWorkspaceCloneMode(base);
+    expect(cloned?.content).toContain("workspace:\n  path: ./app\n  clone: true");
+    const uncloned = toggleWorkspaceCloneMode(cloned!.content);
+    expect(uncloned?.content).toContain("workspace: ./app");
+
+    const formatted = formatSbxEnvYaml(base);
+    expect("content" in formatted).toBe(true);
+    if ("content" in formatted) {
+      expect(formatted.content.indexOf('schemaVersion: "1"')).toBe(0);
+      expect(formatted.content.indexOf("agent: claude")).toBeLessThan(
+        formatted.content.indexOf("workspace:"),
+      );
+    }
+  });
+
+  it("handles smart Enter indentation, Tab indent/outdent, and comment toggling", () => {
+    const afterColon = applySmartIndent("sandboxOptions:", 15, 15);
+    expect(afterColon.content).toBe("sandboxOptions:\n  ");
+
+    const indented = applyTabIndent("foo: 1\nbar: 2", 0, 13, false);
+    expect(indented.content).toBe("  foo: 1\n  bar: 2");
+    const outdented = applyTabIndent(indented.content, 0, indented.content.length, true);
+    expect(outdented.content).toBe("foo: 1\nbar: 2");
+
+    const commented = toggleLineComment("  cpus: 4", 2, 9);
+    expect(commented.content).toBe("  # cpus: 4");
+    const uncommented = toggleLineComment(commented.content, 2, commented.content.length);
+    expect(uncommented.content).toBe("  cpus: 4");
+  });
+});

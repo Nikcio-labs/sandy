@@ -71,6 +71,8 @@ export interface SavedTemplate {
   workspaceClone: boolean;
   additionalWorkspaces: AdditionalWorkspace[];
   kitVersion: number | null;
+  wizardEditable?: boolean;
+  kitMounts?: string[];
   content: string;
   /** Host MCP registrations recorded at save time; absent on older libraries. */
   mcpServers?: string[];
@@ -126,6 +128,8 @@ export function toSavedTemplate(dto: SavedTemplateDto): SavedTemplate {
     workspaceClone: Boolean(dto.workspace_clone),
     additionalWorkspaces: (dto.additional_workspaces ?? []).map(toAdditionalWorkspace),
     kitVersion: typeof dto.kit_version === "number" ? dto.kit_version : null,
+    wizardEditable: dto.wizard_editable,
+    kitMounts: dto.kit_mounts?.slice(),
     content: dto.content,
     ...(dto.mcp_servers !== undefined ? { mcpServers: [...dto.mcp_servers] } : {}),
   };
@@ -202,6 +206,8 @@ export const readTemplateDetails = async (id: string) =>
   toTemplateDetails(await templatesIpc.readTemplateDetails(id));
 export const updateTemplate = async (id: string, request: UpdateTemplateRequest) =>
   toSavedTemplate(await templatesIpc.updateTemplate(id, toUpdateTemplateRequestDto(request)));
+export const updateTemplateYaml = async (template: SavedTemplate, content: string) =>
+  toSavedTemplate(await templatesIpc.updateTemplateYaml(template.id, content, template.content));
 export const launchTemplate = (
   request: LaunchTemplateRequest,
   onProgress?: (progress: LaunchProgress) => void,
