@@ -142,6 +142,7 @@ fn kit(name: &str, kind: &str, version: u8, provider: &str) -> KitOption {
     KitOption {
         id: name.into(),
         name: name.into(),
+        display_name: None,
         description: String::new(),
         source: if provider == "builtin" {
             name.into()

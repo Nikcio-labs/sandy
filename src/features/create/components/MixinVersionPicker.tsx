@@ -3,7 +3,7 @@ import type { Provider } from "../../../domain/catalog";
 import { discoverKits, providerVersions } from "../../../domain/catalog";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import type { KitOption } from "../kit";
-import { isCompatibleMixin, sameMixin } from "../kit";
+import { isCompatibleMixin, kitLabel, sameMixin } from "../kit";
 
 export interface ProviderVersionState {
   values: string[];
@@ -183,9 +183,10 @@ export function useMixinVersionSwitch({
         return;
       }
       const sameMixinOnly = catalog.kits.find((item) => sameMixin(item, kit));
+      const label = kitLabel(kit);
       const reason = sameMixinOnly
-        ? `Release ${nextTag} of ${kit.name} is not compatible with ${agent.name}.`
-        : `Release ${nextTag} does not include ${kit.name}.`;
+        ? `Release ${nextTag} of ${label} is not compatible with ${agent.name}.`
+        : `Release ${nextTag} does not include ${label}.`;
       setSwitchFailure({
         source: kit.source,
         message: `${reason}${catalog.warnings.length ? ` ${catalog.warnings.join(" ")}` : ""}`,

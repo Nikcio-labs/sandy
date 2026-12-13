@@ -7,6 +7,7 @@ import {
   isCompatibleMixin,
   isRecommendedAgent,
   kitArgumentsValid,
+  kitLabel,
   mixinIdentity,
   previewTemplate,
   resolvedArguments,
@@ -22,6 +23,7 @@ import {
 const mixin: KitOption = {
   id: "node-1",
   name: "node",
+  displayName: "Node.js / PNPM",
   source: "git+https://github.com/team/tools.git#ref=111&dir=node",
   providerId: "tools",
   reference: "v1",
@@ -40,6 +42,20 @@ const provider = (id: string): Provider => ({
   repository: `team/${id}`,
   reference: "",
   enabled: true,
+});
+
+describe("kit labels", () => {
+  it("prefers a provider display name without changing kit identity", () => {
+    expect(kitLabel(mixin)).toBe("Node.js / PNPM");
+    expect(kitLabel({ ...mixin, displayName: null })).toBe("node");
+    expect(mixinIdentity(mixin)).toContain(":node:");
+  });
+
+  it("borrows the discovered label when a saved record predates labels", () => {
+    const saved = { ...mixin, displayName: null, source: mixin.source.replace("111", "000") };
+    expect(kitLabel(saved, mixin)).toBe("Node.js / PNPM");
+    expect(kitLabel(saved)).toBe("node");
+  });
 });
 
 describe("per-provider fresh kits", () => {

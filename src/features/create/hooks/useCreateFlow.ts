@@ -10,6 +10,7 @@ import {
   applyProviderRefreshes,
   argumentsAreValid,
   isCompatibleMixin,
+  kitLabel,
   resolvedArguments,
   sortAgents,
   transferInputs,
@@ -183,7 +184,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const matchingMixins = compatible.filter(
     (kit) =>
       (!providerFilter || kit.providerId === providerFilter) &&
-      `${kit.name} ${kit.description} ${kit.source}`
+      `${kitLabel(kit)} ${kit.name} ${kit.description} ${kit.source}`
         .toLowerCase()
         .includes(mixinSearch.trim().toLowerCase()),
   );
@@ -192,7 +193,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     kits.filter(
       (kit) =>
         kit.kind !== "mixin" &&
-        `${kit.name} ${kit.description} ${kit.source}`
+        `${kitLabel(kit)} ${kit.name} ${kit.description} ${kit.source}`
           .toLowerCase()
           .includes(agentSearch.trim().toLowerCase()),
     ),

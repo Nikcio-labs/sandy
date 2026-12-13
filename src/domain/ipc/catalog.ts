@@ -20,6 +20,8 @@ export interface KitArgumentDto {
 export interface KitOptionDto {
   id: string;
   name: string;
+  /** The provider's label for a mixin. Older records omit it. */
+  display_name?: string | null;
   description: string;
   source: string;
   schema_version: number;

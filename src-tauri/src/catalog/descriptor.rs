@@ -52,19 +52,29 @@ pub(super) fn option_from_descriptor(
             choices: argument.choices.clone(),
         })
         .collect();
+    let display_name = descriptor
+        .display_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|label| !label.is_empty())
+        .map(str::to_owned);
+    // A mixin's displayName becomes its label, so it must not also stand in for
+    // the description. Agent and workload pickers only show the description, so
+    // they keep the fallback until they render a label of their own.
+    let description = match (descriptor.description.clone(), kind) {
+        (Some(description), _) => description,
+        (None, "mixin") => String::new(),
+        (None, _) => display_name.clone().unwrap_or_default(),
+    };
     Ok(KitOption {
         id: format!("{provider_id}:{source}"),
         name,
+        display_name: if kind == "mixin" { display_name } else { None },
         source: source.into(),
         schema_version,
         kind: kind.into(),
         provider_id: provider_id.into(),
-        description: descriptor
-            .description
-            .as_deref()
-            .or(descriptor.display_name.as_deref())
-            .unwrap_or_default()
-            .into(),
+        description,
         required_agent: descriptor
             .requires
             .as_ref()

@@ -86,10 +86,10 @@ describe("Create wizard steps", () => {
     await clickButton("Choose tools");
     await waitFor(() => document.querySelector('.tool-option input[type="checkbox"]') !== null);
     const node = [...document.querySelectorAll<HTMLElement>("label.tool-option")].find(
-      (candidate) => candidate.querySelector("strong")?.textContent === "node",
+      (candidate) => candidate.querySelector("strong")?.textContent === "Node.js / PNPM",
     );
     const rust = [...document.querySelectorAll<HTMLElement>("label.tool-option")].find(
-      (candidate) => candidate.querySelector("strong")?.textContent === "rust",
+      (candidate) => candidate.querySelector("strong")?.textContent === "Rust / cargo",
     );
     expect(node, "no node mixin in catalog").toBeDefined();
     expect(rust, "no rust mixin in catalog").toBeDefined();
@@ -99,7 +99,7 @@ describe("Create wizard steps", () => {
       await settle();
     });
     const rustToggle = [...document.querySelectorAll<HTMLElement>("li.mixin-card")]
-      .find((card) => card.querySelector(".mixin-card-title-row strong")?.textContent === "rust")
+      .find((card) => card.querySelector(".mixin-card-title-row strong")?.textContent === "Rust / cargo")
       ?.querySelector<HTMLButtonElement>(".mixin-card-toggle");
     expect(rustToggle, "no rust expand button").toBeDefined();
     await act(async () => {

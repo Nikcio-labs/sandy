@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { KitArguments, KitOption } from "../kit";
-import { argumentValue } from "../kit";
+import { argumentValue, kitLabel } from "../kit";
 
 export interface KitInputSummary {
   name: string;
@@ -43,7 +43,7 @@ export function KitInputs({
   if (!kit.arguments.length) return null;
   return (
     <fieldset className="catalog-unframed kit-inputs-list" disabled={disabled}>
-      <legend className="sr-only">{kit.name} settings</legend>
+      <legend className="sr-only">{kitLabel(kit)} settings</legend>
       {kit.arguments.map((argument, argumentIndex) => {
         const inputId = `${id}-${argumentIndex}`;
         const value = argumentValue(values, kit, argument);

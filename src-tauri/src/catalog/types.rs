@@ -27,6 +27,10 @@ pub struct KitArgument {
 pub struct KitOption {
     pub id: String,
     pub name: String,
+    /// Provider-declared label for mixins, shown instead of the kit name.
+    /// The name stays authoritative for identity and generated template files.
+    #[serde(default)]
+    pub display_name: Option<String>,
     pub description: String,
     pub source: String,
     pub schema_version: u8,

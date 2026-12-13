@@ -45,6 +45,11 @@ const orderedCardNames = () =>
     (element) => element.textContent,
   );
 
+// Labels the captured provider descriptors declare through displayName.
+const NODE_LABEL = "Node.js / PNPM";
+const RUST_LABEL = "Rust / cargo";
+const DOCKER_HUB_LABEL = "Docker Hub";
+
 const mounted: Mounted[] = [];
 afterAll(() => {
   for (const instance of mounted) instance.unmount();
@@ -81,9 +86,9 @@ describe("unified tools step", () => {
 
     // Selecting a tool with only optional settings starts minimized with a one-line summary
     // and keeps the selected tools details pane compact.
-    await click(catalogOption("node"), "node tool");
-    await waitFor(() => mixinCard("node") !== undefined);
-    const nodeCard = mixinCard("node")!;
+    await click(catalogOption(NODE_LABEL), "node tool");
+    await waitFor(() => mixinCard(NODE_LABEL) !== undefined);
+    const nodeCard = mixinCard(NODE_LABEL)!;
     expect(nodeCard.classList.contains("expanded")).toBe(false);
     expect(document.querySelector(".tools-workbench")?.classList.contains("details-wide")).toBe(
       false,
@@ -98,40 +103,60 @@ describe("unified tools step", () => {
 
     // Expand node to inspect its contained settings; the details pane widens.
     await click(nodeCard.querySelector<HTMLButtonElement>(".mixin-card-toggle"), "Expand node");
-    await waitFor(() => mixinCard("node")?.classList.contains("expanded") === true);
-    expect(mixinCard("node")!.textContent).toContain("nodeVersion");
+    await waitFor(() => mixinCard(NODE_LABEL)?.classList.contains("expanded") === true);
+    expect(mixinCard(NODE_LABEL)!.textContent).toContain("nodeVersion");
     expect(document.querySelector(".tools-workbench")?.classList.contains("details-wide")).toBe(
       true,
     );
 
     // Selecting a tool with NO settings minimizes the open node card and returns the details pane to compact.
-    await click(catalogOption("docker-hub"), "docker-hub tool");
-    await waitFor(() => mixinCard("docker-hub") !== undefined);
-    expect(mixinCard("node")?.classList.contains("expanded")).toBe(false);
-    expect(mixinCard("docker-hub")?.classList.contains("expanded")).toBe(false);
-    expect(mixinCard("docker-hub")?.querySelector(".mixin-card-toggle")).toBeNull();
+    await click(catalogOption(DOCKER_HUB_LABEL), "docker-hub tool");
+    await waitFor(() => mixinCard(DOCKER_HUB_LABEL) !== undefined);
+    expect(mixinCard(NODE_LABEL)?.classList.contains("expanded")).toBe(false);
+    expect(mixinCard(DOCKER_HUB_LABEL)?.classList.contains("expanded")).toBe(false);
+    expect(mixinCard(DOCKER_HUB_LABEL)?.querySelector(".mixin-card-toggle")).toBeNull();
     expect(document.querySelector(".tools-workbench")?.classList.contains("details-wide")).toBe(
       false,
     );
 
-    // Trashcan remove button removes docker-hub cleanly.
-    const removeButton = mixinCard("docker-hub")!.querySelector<HTMLButtonElement>(
-      'button[aria-label="Remove docker-hub"]',
+    // Trashcan remove button removes the tool cleanly.
+    const removeButton = mixinCard(DOCKER_HUB_LABEL)!.querySelector<HTMLButtonElement>(
+      `button[aria-label="Remove ${DOCKER_HUB_LABEL}"]`,
     );
     expect(removeButton?.querySelector("svg")).not.toBeNull();
-    await click(removeButton, "Remove docker-hub");
-    await waitFor(() => mixinCard("docker-hub") === undefined);
+    await click(removeButton, `Remove ${DOCKER_HUB_LABEL}`);
+    await waitFor(() => mixinCard(DOCKER_HUB_LABEL) === undefined);
+  }, 90_000);
+
+  it("shows the provider display name while the kit name stays searchable", async () => {
+    await openToolsStep();
+
+    const node = catalogOption(NODE_LABEL);
+    expect(node?.querySelector("strong")?.textContent).toBe(NODE_LABEL);
+    await click(node, "node tool");
+    await waitFor(() => mixinCard(NODE_LABEL) !== undefined);
+    expect(mixinCard(NODE_LABEL)?.querySelector("strong")?.textContent).toBe(NODE_LABEL);
+
+    const search = document.querySelector<HTMLInputElement>('input[placeholder="Search tools…"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(search, "node");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      await settle(50);
+    });
+    await waitFor(
+      () => catalogOption(NODE_LABEL) !== undefined && catalogOption(RUST_LABEL) === undefined,
+    );
   }, 90_000);
 
   it("reorders tools by dragging a row and via keyboard arrows on the handle", async () => {
     await openToolsStep();
-    await click(catalogOption("node"), "node tool");
-    await click(catalogOption("rust"), "rust tool");
+    await click(catalogOption(NODE_LABEL), "node tool");
+    await click(catalogOption(RUST_LABEL), "rust tool");
     await waitFor(() => orderedCardNames().length === 2);
-    expect(orderedCardNames()).toEqual(["node", "rust"]);
+    expect(orderedCardNames()).toEqual([NODE_LABEL, RUST_LABEL]);
 
-    const nodeHead = mixinCard("node")!.querySelector<HTMLElement>(".mixin-card-head")!;
-    const rustHead = mixinCard("rust")!.querySelector<HTMLElement>(".mixin-card-head")!;
+    const nodeHead = mixinCard(NODE_LABEL)!.querySelector<HTMLElement>(".mixin-card-head")!;
+    const rustHead = mixinCard(RUST_LABEL)!.querySelector<HTMLElement>(".mixin-card-head")!;
     const nodeRect = nodeHead.getBoundingClientRect();
     const rustRect = rustHead.getBoundingClientRect();
 
@@ -161,32 +186,32 @@ describe("unified tools step", () => {
       );
       await settle(50);
     });
-    expect(orderedCardNames()).toEqual(["rust", "node"]);
+    expect(orderedCardNames()).toEqual([RUST_LABEL, NODE_LABEL]);
 
     // Keyboard arrow down on rust's reorder handle moves it back below node.
-    const handle = mixinCard("rust")!.querySelector<HTMLButtonElement>(".mixin-drag-handle")!;
+    const handle = mixinCard(RUST_LABEL)!.querySelector<HTMLButtonElement>(".mixin-drag-handle")!;
     await act(async () => {
       handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
       await settle(50);
     });
-    expect(orderedCardNames()).toEqual(["node", "rust"]);
+    expect(orderedCardNames()).toEqual([NODE_LABEL, RUST_LABEL]);
   }, 90_000);
 
   it("changes a tool version in place from the inline version dropdown and keeps an expanded card open", async () => {
     await openToolsStep();
-    await click(catalogOption("node"), "node tool");
-    await waitFor(() => mixinCard("node") !== undefined);
+    await click(catalogOption(NODE_LABEL), "node tool");
+    await waitFor(() => mixinCard(NODE_LABEL) !== undefined);
 
-    const card = mixinCard("node")!;
+    const card = mixinCard(NODE_LABEL)!;
     expect(card.textContent).not.toContain("Change version");
     expect(card.textContent).not.toContain("Apply version");
 
     // Expand the card first so we verify version switching preserves expansion.
     await click(card.querySelector<HTMLButtonElement>(".mixin-card-toggle"), "Expand node");
-    await waitFor(() => mixinCard("node")?.classList.contains("expanded") === true);
+    await waitFor(() => mixinCard(NODE_LABEL)?.classList.contains("expanded") === true);
 
-    const versionSelect = mixinCard("node")!.querySelector<HTMLSelectElement>(
-      'select[aria-label="node version"]',
+    const versionSelect = mixinCard(NODE_LABEL)!.querySelector<HTMLSelectElement>(
+      `select[aria-label="${NODE_LABEL} version"]`,
     )!;
     await waitFor(() =>
       [...versionSelect.options].some((option) => option.value === previousProviderReference),
@@ -201,11 +226,11 @@ describe("unified tools step", () => {
 
     await waitFor(
       () =>
-        mixinCard("node")?.querySelector<HTMLSelectElement>('select[aria-label="node version"]')
+        mixinCard(NODE_LABEL)?.querySelector<HTMLSelectElement>(`select[aria-label="${NODE_LABEL} version"]`)
           ?.value === previousProviderReference,
     );
-    expect(mixinCard("node")?.classList.contains("expanded")).toBe(true);
-    expect(mixinCard("node")?.textContent).toContain(`Update to ${latestProviderReference}`);
+    expect(mixinCard(NODE_LABEL)?.classList.contains("expanded")).toBe(true);
+    expect(mixinCard(NODE_LABEL)?.textContent).toContain(`Update to ${latestProviderReference}`);
   }, 90_000);
 
   it("auto-expands tools with required settings and reveals missing required inputs on submit", async () => {

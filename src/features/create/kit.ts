@@ -111,6 +111,16 @@ export function isCompatibleMixin(mixin: KitOption, agent: KitOption): boolean {
   );
 }
 
+/**
+ * The label a kit is shown under. Providers may declare a display name for
+ * their mixins; the kit name stays authoritative for identity, duplicate
+ * checks, and generated template files. `fallback` is the same mixin from
+ * discovery, for template records saved before labels existed.
+ */
+export function kitLabel(kit: KitOption, fallback?: KitOption | null): string {
+  return kit.displayName ?? fallback?.displayName ?? kit.name;
+}
+
 export function argumentValue(values: KitArguments, kit: KitOption, argument: KitArgument): string {
   return values[kit.id]?.[argument.name] ?? argument.default ?? "";
 }

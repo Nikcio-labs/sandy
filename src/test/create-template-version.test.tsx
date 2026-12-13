@@ -44,7 +44,9 @@ describe("editing a template with legacy kit metadata", () => {
 
     await waitFor(
       () =>
-        document.querySelector<HTMLSelectElement>('select[aria-label="node version"]')?.value ===
+        document.querySelector<HTMLSelectElement>(
+          'select[aria-label="Node.js / PNPM version"]',
+        )?.value ===
         latestProviderReference,
     );
     const commit = providerCommits[latestProviderReference].slice(0, 7);

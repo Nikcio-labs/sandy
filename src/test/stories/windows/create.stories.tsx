@@ -15,23 +15,27 @@ const mixins: Action[] = [
   "Next",
   { role: "radio", name: /^shell\b/ },
   "Choose tools",
-  { role: "checkbox", name: /^node\b/ },
+  { role: "checkbox", name: /^Node\.js \/ PNPM/ },
 ];
 const review: Action[] = [...mixins, "Review template", { project: "web-tools" }];
 export const Mixins = screen(
   "ready",
-  [...mixins, { role: "checkbox", name: /^rust\b/ }, { role: "checkbox", name: /^github-cli\b/ }],
+  [
+    ...mixins,
+    { role: "checkbox", name: /^Rust \/ cargo/ },
+    { role: "checkbox", name: /^GitHub git identity/ },
+  ],
   /nodeVersion: lts/,
 );
 export const CompactMixins = { ...Mixins, globals: compact, tags: ["compact"] };
 export const MixinVersion = screen(
   "ready",
-  [...mixins, { select: { name: /node version/i, value: "v3.1.3" } }],
+  [...mixins, { select: { name: /Node\.js \/ PNPM version/i, value: "v3.1.3" } }],
   /Update to v4\.0\.0/,
 );
 export const ToolSettings = screen(
   "ready",
-  [...mixins, { role: "checkbox", name: /^rust\b/ }, /^rust$/],
+  [...mixins, { role: "checkbox", name: /^Rust \/ cargo/ }, /^Rust \/ cargo$/],
   /rustVersion/,
 );
 export const ProjectDetails = screen("ready", review, /Save template/);

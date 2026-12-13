@@ -168,6 +168,7 @@ export function providerCatalog(reference?: string | null): CatalogDto {
         (name): KitOptionDto => ({
           id: `builtin:${name}`,
           name,
+          display_name: null,
           description: `Built-in ${name} agent (v3)`,
           source: name,
           schema_version: 3,
