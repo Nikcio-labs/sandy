@@ -5,7 +5,11 @@ import { getProviders, saveProviders } from "../../../domain/catalog";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useTrustedProviders } from "../../../common/hooks/useTrustedProviders";
 import { isProviderTrusted } from "../../../common/lib/providerSources";
-import { normalizeRepository, repositoryIsValid } from "../providerRepository";
+import {
+  normalizeProviderLocation,
+  normalizeRepository,
+  providerLocationIsValid,
+} from "../providerRepository";
 import { ProviderEditor } from "./ProviderEditor";
 
 export interface ProvidersProps {
@@ -30,8 +34,9 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   const shownError = error ?? trusted.error;
   // An empty reference is valid: discovery resolves it to the latest tag.
   const incomplete =
-    providers?.some((provider) => provider.enabled && !repositoryIsValid(provider.repository)) ??
-    false;
+    providers?.some(
+      (provider) => provider.enabled && !providerLocationIsValid(provider.kind, provider.repository),
+    ) ?? false;
 
   useEffect(() => {
     callbacks.current = { onChange, onDirtyChange };
@@ -88,12 +93,16 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (lock.current || !providers) return;
-    if (
-      providers.some(
-        (provider) => !provider.label.trim() || !repositoryIsValid(provider.repository),
-      )
-    ) {
-      setError("Give each provider a name and a valid repository before saving.");
+    const invalidProviders = providers.filter(
+      (provider) => !provider.label.trim() || !providerLocationIsValid(provider.kind, provider.repository),
+    );
+    if (invalidProviders.length > 0) {
+      const hasInvalidLocal = invalidProviders.some((provider) => provider.kind === "local");
+      setError(
+        hasInvalidLocal
+          ? "Give each provider a name and a valid repository or absolute local folder path before saving."
+          : "Give each provider a name and a valid repository before saving.",
+      );
       return;
     }
     lock.current = true;
@@ -105,8 +114,8 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
         providers.map((provider) => ({
           ...provider,
           label: provider.label.trim(),
-          repository: normalizeRepository(provider.repository),
-          reference: provider.reference.trim(),
+          repository: normalizeProviderLocation(provider.kind, provider.repository),
+          reference: provider.kind === "local" ? "" : provider.reference.trim(),
         })),
       );
       setProviders(result);
@@ -133,7 +142,8 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
             Provider configuration
           </h2>
           <p className="help intro">
-            Enable a repository to find its kits in Create. Trust it separately to allow launches.
+            Enable a GitHub repository or local kit folder to find its kits in Create. Trust GitHub
+            repositories separately to allow launches.
           </p>
         </div>
         {providers !== null && (
@@ -166,8 +176,9 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                 key={provider.id}
                 provider={provider}
                 disabled={disabled || saving}
-                trusted={isProviderTrusted(provider.repository, trusted.trusted)}
+                trusted={isProviderTrusted(provider.repository, trusted.trusted, provider.kind)}
                 trusting={
+                  provider.kind === "github" &&
                   trusted.trusting !== null &&
                   trusted.trusting === normalizeRepository(provider.repository)
                 }
@@ -180,7 +191,8 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
             ))}
             {!providers.length && (
               <p className="note">
-                No providers configured. Add a GitHub repository to get started.
+                No providers configured. Add a GitHub repository or a local kit folder to get
+                started.
               </p>
             )}
             <div className="actionbar">
@@ -203,8 +215,28 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
               >
                 Add provider
               </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  update([
+                    ...providers,
+                    {
+                      id: crypto.randomUUID(),
+                      label: "",
+                      kind: "local",
+                      repository: "",
+                      reference: "",
+                      enabled: true,
+                    },
+                  ])
+                }
+              >
+                Add local folder
+              </button>
               {!providers.some(
                 (provider) =>
+                  provider.kind === "github" &&
                   normalizeRepository(provider.repository) === "nikcio/docker-sandboxing",
               ) && (
                 <button
@@ -232,7 +264,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
               <span className="help" role="status">
                 {notice ||
                   (incomplete
-                    ? "Give each enabled repository a valid repository URL."
+                    ? "Give each enabled provider a valid repository URL or absolute folder path."
                     : dirty
                       ? "Unsaved provider changes"
                       : "Using the saved provider configuration")}

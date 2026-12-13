@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
-import { listTemplates, templateWarnings } from "../../../domain/templates";
+import {
+  addLocalTemplate,
+  listTemplates,
+  pickLocalTemplateFile,
+  templateWarnings,
+} from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
@@ -42,8 +47,11 @@ export default function TemplatesPage({
   const [search, setSearch] = useState("");
   const [inspected, setInspected] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<SavedTemplate | null>(null);
+  const [addingLocal, setAddingLocal] = useState(false);
+  const [addLocalError, setAddLocalError] = useState<string | null>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const loadingLock = useRef(false);
+  const addLocalLock = useRef(false);
   const generation = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -104,6 +112,26 @@ export default function TemplatesPage({
     }
   };
 
+  const addLocalFile = async () => {
+    if (addLocalLock.current) return;
+    addLocalLock.current = true;
+    setAddingLocal(true);
+    setAddLocalError(null);
+    try {
+      const path = await pickLocalTemplateFile();
+      if (!path || !mounted.current) return;
+      const added = await addLocalTemplate(path);
+      if (!mounted.current) return;
+      setNotice({ kind: "success", text: `Added ${added.name} from local file.` });
+      await refresh();
+    } catch (failure) {
+      if (mounted.current) setAddLocalError(String(failure));
+    } finally {
+      addLocalLock.current = false;
+      if (mounted.current) setAddingLocal(false);
+    }
+  };
+
   return (
     <div className={`templatehome ${detail ? "pane-open" : ""}`}>
       {detail ? (
@@ -131,12 +159,23 @@ export default function TemplatesPage({
         <>
           <PageHead
             title="Templates"
-            subtitle="Reuse a saved environment to start a sandbox."
+            subtitle="Reuse a saved environment or a local environment file to start a sandbox."
             action={
               templates?.length !== 0 && (
-                <button type="button" className="btn primary" onClick={onCreate}>
-                  <Icon name="plus" size={18} /> <span>Create template</span>
-                </button>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={addingLocal}
+                    onClick={() => void addLocalFile()}
+                  >
+                    <Icon name="folder" size={16} />{" "}
+                    <span>{addingLocal ? "Adding…" : "Add local file"}</span>
+                  </button>
+                  <button type="button" className="btn primary" onClick={onCreate}>
+                    <Icon name="plus" size={18} /> <span>Create template</span>
+                  </button>
+                </div>
               )
             }
           />
@@ -161,6 +200,17 @@ export default function TemplatesPage({
               </button>
             </div>
             <div className="templatelinks">
+              {addLocalError && (
+                <div className="panelnotice">
+                  <ErrorBanner
+                    title="Couldn’t add the local environment file."
+                    actionLabel="Dismiss"
+                    onAction={() => setAddLocalError(null)}
+                  >
+                    <p>{addLocalError}</p>
+                  </ErrorBanner>
+                </div>
+              )}
               {error && (
                 <div className="panelnotice">
                   <ErrorBanner
@@ -213,11 +263,23 @@ export default function TemplatesPage({
                   </span>
                   <h3>A starting point worth keeping</h3>
                   <p>
-                    Save an environment with an agent and compatible mixins, then reuse it here.
+                    Save an environment with an agent and compatible mixins, or add an existing
+                    local environment file to reuse it here.
                   </p>
-                  <button type="button" className="btn primary" onClick={onCreate}>
-                    Create template
-                  </button>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={addingLocal}
+                      onClick={() => void addLocalFile()}
+                    >
+                      <Icon name="folder" size={16} />{" "}
+                      <span>{addingLocal ? "Adding…" : "Add local file"}</span>
+                    </button>
+                    <button type="button" className="btn primary" onClick={onCreate}>
+                      Create template
+                    </button>
+                  </div>
                 </div>
               )}
               {!!templates?.length && (
@@ -246,7 +308,11 @@ export default function TemplatesPage({
                         <span>
                           <strong>{template.name}</strong>
                           <small>
-                            {template.agent} · Kit v{template.kitVersion} ·{" "}
+                            {template.agent} ·{" "}
+                            {template.source === "local_file"
+                              ? "Local file"
+                              : `Kit v${template.kitVersion ?? 3}`}{" "}
+                            ·{" "}
                             {template.workspace ||
                               (template.additionalWorkspaces.length
                                 ? `${template.additionalWorkspaces.length} additional ${

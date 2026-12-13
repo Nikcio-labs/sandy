@@ -21,6 +21,7 @@ export function TemplateInspector({
   onLaunch: (template: SavedTemplate) => void;
   onCopyYaml: () => void;
 }) {
+  const isLocalFile = template.source === "local_file";
   return (
     <Pane
       active={active}
@@ -29,7 +30,7 @@ export function TemplateInspector({
       onBack={onBack}
       actions={
         <>
-          {onEdit && (
+          {onEdit && !isLocalFile && (
             <button type="button" className="btn" onClick={() => onEdit(template.id)}>
               <Icon name="edit" size={16} /> Edit
             </button>
@@ -43,7 +44,13 @@ export function TemplateInspector({
       <div className="templatepanebody">
         <div className="actions">
           <span className="badge">{template.agent}</span>
-          <span className="badge accent">Kit v{template.kitVersion}</span>
+          {isLocalFile ? (
+            <span className="badge accent">Local file</span>
+          ) : (
+            template.kitVersion !== null && (
+              <span className="badge accent">Kit v{template.kitVersion}</span>
+            )
+          )}
         </div>
         <dl className="details">
           <dt>Workspace</dt>
@@ -101,7 +108,7 @@ export function TemplateInspector({
           className="btn small danger"
           onClick={(event) => onDelete(template, event.currentTarget)}
         >
-          <Icon name="trash" size={14} /> Delete
+          <Icon name="trash" size={14} /> {isLocalFile ? "Remove" : "Delete"}
         </button>
       </div>
     </Pane>

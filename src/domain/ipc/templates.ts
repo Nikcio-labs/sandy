@@ -19,15 +19,18 @@ export interface SaveTemplateRequestDto {
   save_path?: string;
 }
 
+export type TemplateSourceDto = "managed" | "local_file";
+
 export interface SavedTemplateDto {
   id: string;
   name: string;
   path: string;
+  source?: TemplateSourceDto;
   agent: string;
   workspace: string;
   workspace_clone?: boolean;
   additional_workspaces?: WorkspaceMountDto[];
-  kit_version: number;
+  kit_version?: number | null;
   content: string;
   mcp_servers?: string[];
 }
@@ -67,6 +70,9 @@ export interface LaunchTemplateRequestDto {
 
 export const saveTemplate = (request: SaveTemplateRequestDto) =>
   invoke<SavedTemplateDto>("save_template", { request });
+export const pickLocalTemplateFile = () => invoke<string | null>("pick_local_template_file");
+export const addLocalTemplate = (path: string) =>
+  invoke<SavedTemplateDto>("add_local_template", { path });
 export const listTemplates = () => invoke<SavedTemplateDto[]>("list_templates");
 export const templateWarnings = () => invoke<string[]>("template_warnings");
 export const readTemplateDetails = (id: string) =>

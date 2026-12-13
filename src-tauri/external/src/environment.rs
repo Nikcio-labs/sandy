@@ -1,13 +1,61 @@
 //! `sbx env` file format and interpolation rules.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+
+fn deserialize_schema_version<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum RawVersion {
+        Text(String),
+        Number(u64),
+    }
+    match RawVersion::deserialize(deserializer)? {
+        RawVersion::Text(text) => Ok(text),
+        RawVersion::Number(number) => Ok(number.to_string()),
+    }
+}
+
+fn deserialize_kit_args<'de, D>(deserializer: D) -> Result<BTreeMap<String, String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum RawArg {
+        Text(String),
+        Bool(bool),
+        Int(i64),
+        Uint(u64),
+        Float(f64),
+    }
+    let raw = BTreeMap::<String, RawArg>::deserialize(deserializer)?;
+    Ok(raw
+        .into_iter()
+        .map(|(key, value)| {
+            let text = match value {
+                RawArg::Text(text) => text,
+                RawArg::Bool(value) => value.to_string(),
+                RawArg::Int(value) => value.to_string(),
+                RawArg::Uint(value) => value.to_string(),
+                RawArg::Float(value) => value.to_string(),
+            };
+            (key, text)
+        })
+        .collect())
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Environment {
+    #[serde(deserialize_with = "deserialize_schema_version")]
     pub schema_version: String,
+    #[serde(default)]
     pub name: String,
     pub agent: String,
     /// Omitted for mountless sandboxes: no host directory is bound into the
@@ -226,6 +274,7 @@ pub enum KitEntry {
     Source(String),
     WithArgs {
         source: String,
+        #[serde(default, deserialize_with = "deserialize_kit_args")]
         args: BTreeMap<String, String>,
     },
 }
@@ -245,6 +294,164 @@ impl KitEntry {
             }
         }
     }
+}
+
+/// `sbx` recognizes relative local kit references only when they begin with an
+/// explicit `.` or `..` path segment (e.g. `./my-kit`, `../kit.zip`).
+pub fn is_relative_local_path(value: &str) -> bool {
+    value == "."
+        || value == ".."
+        || value.starts_with("./")
+        || value.starts_with("../")
+        || value.starts_with(".\\")
+        || value.starts_with("..\\")
+}
+
+/// Build a minimal `sbxenv.yaml` overlay that overrides only `workspace`.
+/// Passing the original local file followed by this overlay to `sbx env create`
+/// keeps every relative path in the original file resolving against its own
+/// directory without editing the original file.
+pub fn workspace_override_yaml(original_content: &str, workspace: &str) -> Result<String, String> {
+    use serde_yaml_ng::{Mapping, Value};
+    let document: Value = serde_yaml_ng::from_str(original_content).map_err(|e| e.to_string())?;
+    let fields = document
+        .as_mapping()
+        .ok_or("Environment file is not a mapping")?;
+    let mut overlay = Mapping::new();
+    overlay.insert("schemaVersion".into(), Value::String("1".into()));
+    let escaped = Value::String(escape(workspace));
+    if let Some(Value::Mapping(object)) = fields.get("workspace") {
+        let mut updated = object.clone();
+        updated.insert("path".into(), escaped);
+        overlay.insert("workspace".into(), Value::Mapping(updated));
+    } else {
+        overlay.insert("workspace".into(), escaped);
+    }
+    serde_yaml_ng::to_string(&Value::Mapping(overlay)).map_err(|e| e.to_string())
+}
+
+/// Prepare a mountless launch snapshot from a local environment file without
+/// editing the original file. Because `sbx` multi-file merge cannot remove
+/// `workspace:` or clear `additionalWorkspaces:`, this strips both mount keys
+/// and resolves relative kit paths and `${{ env.fileDir }}` /
+/// `${{ env.projectDir }}` references against `base_dir` so the snapshot works
+/// from Sandy's launch directory.
+pub fn rewrite_local_mountless_yaml(
+    content: &str,
+    name: &str,
+    base_dir: &Path,
+) -> Result<String, String> {
+    use serde_yaml_ng::Value;
+    let mut document: Value = serde_yaml_ng::from_str(content).map_err(|e| e.to_string())?;
+    let fields = document
+        .as_mapping_mut()
+        .ok_or("Environment file is not a mapping")?;
+    fields.insert("name".into(), name.into());
+    fields.remove("workspace");
+    fields.remove("additionalWorkspaces");
+    if let Some(Value::Sequence(kits)) = fields.get_mut("kits") {
+        for entry in kits {
+            match entry {
+                Value::String(source) => {
+                    *source = resolve_kit_source_for_snapshot(source, base_dir)?;
+                }
+                Value::Mapping(object) => {
+                    if let Some(Value::String(source)) = object.get_mut("source") {
+                        *source = resolve_kit_source_for_snapshot(source, base_dir)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let base_text = base_dir
+        .to_str()
+        .ok_or_else(|| format!("Path is not valid Unicode: {}", base_dir.display()))?;
+    replace_env_dir_in_value(&mut document, base_text);
+    rewrite_mcp_hooks(&mut document);
+    serde_yaml_ng::to_string(&document).map_err(|e| e.to_string())
+}
+
+fn resolve_kit_source_for_snapshot(source: &str, base_dir: &Path) -> Result<String, String> {
+    let raw = unescape(source);
+    if !is_relative_local_path(&raw) {
+        return Ok(source.to_string());
+    }
+    let joined = normalize_joined_path(base_dir, Path::new(&raw));
+    let text = joined
+        .to_str()
+        .ok_or_else(|| format!("Path is not valid Unicode: {}", joined.display()))?;
+    Ok(escape(text))
+}
+
+fn normalize_joined_path(base_dir: &Path, relative: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut result = base_dir.to_path_buf();
+    for component in relative.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                result.pop();
+            }
+            Component::Normal(part) => result.push(part),
+            Component::RootDir | Component::Prefix(_) => result.push(component.as_os_str()),
+        }
+    }
+    result
+}
+
+fn replace_env_dir_in_value(value: &mut serde_yaml_ng::Value, base_dir: &str) {
+    use serde_yaml_ng::Value;
+    match value {
+        Value::String(text) => {
+            *text = replace_unescaped_env_dir(text, base_dir);
+        }
+        Value::Sequence(items) => {
+            for item in items {
+                replace_env_dir_in_value(item, base_dir);
+            }
+        }
+        Value::Mapping(map) => {
+            for (_, entry) in map.iter_mut() {
+                replace_env_dir_in_value(entry, base_dir);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Replace unescaped `${{ env.fileDir }}` and `${{ env.projectDir }}`
+/// interpolations with the escaped original directory while leaving literal
+/// `$${{ ... }}` escapes untouched.
+fn replace_unescaped_env_dir(text: &str, base_dir: &str) -> String {
+    if !text.contains("${{") {
+        return text.to_string();
+    }
+    let escaped_dir = escape(base_dir);
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(pos) = rest.find("${{") {
+        if pos > 0 && rest.as_bytes()[pos - 1] == b'$' {
+            // `$${{` is an escaped literal sequence, not an interpolation.
+            out.push_str(&rest[..pos + 3]);
+            rest = &rest[pos + 3..];
+            continue;
+        }
+        out.push_str(&rest[..pos]);
+        let after_open = &rest[pos + 3..];
+        if let Some(close) = after_open.find("}}") {
+            let expr = after_open[..close].trim();
+            if expr == "env.fileDir" || expr == "env.projectDir" {
+                out.push_str(&escaped_dir);
+                rest = &after_open[close + 2..];
+                continue;
+            }
+        }
+        out.push_str("${{");
+        rest = after_open;
+    }
+    out.push_str(rest);
+    out
 }
 
 pub fn escape(value: &str) -> String {
@@ -380,5 +587,64 @@ mod tests {
         let yaml = "schemaVersion: '1'\nname: demo\nagent: shell\nlifecycle:\n  postCreate:\n    - name: Audit\n      command: ./audit.sh\n";
         let parsed = Environment::from_yaml(yaml).expect("decode");
         assert!(parsed.mcp_servers().is_empty());
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn parses_numeric_schema_version_optional_name_and_scalar_kit_args() {
+        let yaml = "schemaVersion: 1\nagent: shell\nworkspace: ./app\nkits:\n  - source: ./kits/node\n    args:\n      version: 22\n      strict: true\n";
+        let parsed = Environment::from_yaml(yaml).expect("decode");
+        assert_eq!(parsed.schema_version, "1");
+        assert_eq!(parsed.name, "");
+        assert_eq!(parsed.agent_name(), "shell");
+        assert_eq!(
+            parsed.workspace.as_ref().map(Workspace::path).as_deref(),
+            Some("./app")
+        );
+        assert_eq!(parsed.kits[0].source(), "./kits/node");
+        assert_eq!(
+            parsed.kits[0]
+                .arguments()
+                .get("version")
+                .map(String::as_str),
+            Some("22")
+        );
+        assert_eq!(
+            parsed.kits[0].arguments().get("strict").map(String::as_str),
+            Some("true")
+        );
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn workspace_override_preserves_clone_and_extra_keys() {
+        let original = "schemaVersion: '1'\nagent: claude\nworkspace:\n  path: ./app\n  clone: true\n  extra: 42\nkits:\n  - ./kits/node\n";
+        let overlay = workspace_override_yaml(original, "/work/${{proj}}").expect("overlay");
+        let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&overlay).expect("valid YAML");
+        assert_eq!(yaml["schemaVersion"], "1");
+        assert_eq!(yaml["workspace"]["path"], "/work/$${{proj}}");
+        assert_eq!(yaml["workspace"]["clone"], true);
+        assert_eq!(yaml["workspace"]["extra"], 42);
+        assert!(yaml.get("kits").is_none());
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn mountless_local_snapshot_resolves_relative_kits_and_env_dirs() {
+        let original = "schemaVersion: '1'\nname: demo\nagent: shell\nworkspace: ./app\nadditionalWorkspaces:\n  - path: ../docs\nkits:\n  - ./kits/node\n  - source: ../shared/python\n    args:\n      dir: '${{ env.fileDir }}/cache'\n      literal: '$${{ env.fileDir }}/kept'\n";
+        let rewritten =
+            rewrite_local_mountless_yaml(original, "isolated", Path::new("/repo/envs/dev"))
+                .expect("rewrite");
+        let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&rewritten).expect("valid YAML");
+        assert_eq!(yaml["name"], "isolated");
+        assert!(yaml.get("workspace").is_none());
+        assert!(yaml.get("additionalWorkspaces").is_none());
+        assert_eq!(yaml["kits"][0], "/repo/envs/dev/kits/node");
+        assert_eq!(yaml["kits"][1]["source"], "/repo/envs/shared/python");
+        assert_eq!(yaml["kits"][1]["args"]["dir"], "/repo/envs/dev/cache");
+        assert_eq!(
+            yaml["kits"][1]["args"]["literal"],
+            "$${{ env.fileDir }}/kept"
+        );
     }
 }

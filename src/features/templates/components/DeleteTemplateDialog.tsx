@@ -21,6 +21,7 @@ export function DeleteTemplateDialog({
   onClose: () => void;
 }) {
   const id = useId();
+  const isLocalFile = template.source === "local_file";
   const dialog = useRef<HTMLDialogElement>(null);
   const mounted = useMountedRef();
   const actionLock = useRef(false);
@@ -47,7 +48,9 @@ export function DeleteTemplateDialog({
     try {
       await withActionTimeout(
         ACTION_TIMEOUT_MS,
-        `Deleting ${template.name} did not finish. Try again.`,
+        isLocalFile
+          ? `Removing ${template.name} did not finish. Try again.`
+          : `Deleting ${template.name} did not finish. Try again.`,
         () => deleteTemplate(template.id),
       );
       if (!mounted.current) return;
@@ -78,11 +81,13 @@ export function DeleteTemplateDialog({
     >
       <div aria-busy={busy}>
         <div className="sectionhead">
-          <h2 id={`${id}-delete-title`}>Delete {template.name}?</h2>
+          <h2 id={`${id}-delete-title`}>
+            {isLocalFile ? `Remove ${template.name}?` : `Delete ${template.name}?`}
+          </h2>
           <button
             type="button"
             className="iconbtn"
-            aria-label="Close delete dialog"
+            aria-label={isLocalFile ? "Close remove dialog" : "Close delete dialog"}
             disabled={busy}
             onClick={close}
           >
@@ -90,13 +95,27 @@ export function DeleteTemplateDialog({
           </button>
         </div>
         <p className="help intro" id={`${id}-delete-description`}>
-          This permanently removes the saved template file <code>{template.path}</code>. Sandboxes
-          already created from it keep working.
+          {isLocalFile ? (
+            <>
+              This removes {template.name} from your Templates library. The local file{" "}
+              <code>{template.path}</code> stays untouched on disk, and sandboxes already created
+              from it keep working.
+            </>
+          ) : (
+            <>
+              This permanently removes the saved template file <code>{template.path}</code>.
+              Sandboxes already created from it keep working.
+            </>
+          )}
         </p>
         {deleteError && (
-          <ErrorBanner title="Couldn’t delete this template.">
+          <ErrorBanner
+            title={
+              isLocalFile ? "Couldn’t remove this template." : "Couldn’t delete this template."
+            }
+          >
             <p>{deleteError}</p>
-            <span>Try deleting it again.</span>
+            <span>{isLocalFile ? "Try removing it again." : "Try deleting it again."}</span>
           </ErrorBanner>
         )}
         <div className="actionbar end">
@@ -111,20 +130,27 @@ export function DeleteTemplateDialog({
           >
             {busy ? (
               <>
-                <span className="spinner" /> Deleting…
+                <span className="spinner" /> {isLocalFile ? "Removing…" : "Deleting…"}
               </>
             ) : deleteError ? (
-              "Retry delete"
+              isLocalFile ? (
+                "Retry remove"
+              ) : (
+                "Retry delete"
+              )
             ) : (
               <>
-                <Icon name="trash" size={16} /> Delete template
+                <Icon name="trash" size={16} />{" "}
+                {isLocalFile ? "Remove from library" : "Delete template"}
               </>
             )}
           </button>
         </div>
         {busy && (
           <p className="statusline" role="status">
-            Removing the saved template file…
+            {isLocalFile
+              ? "Removing the template from your library…"
+              : "Removing the saved template file…"}
           </p>
         )}
       </div>

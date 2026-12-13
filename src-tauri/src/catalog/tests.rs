@@ -619,3 +619,181 @@ fn version_cache_keeps_entries_per_provider_and_misses_on_change() {
     assert_eq!(bytes.matches("\"key\"").count(), 2, "{bytes}");
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn local_provider_discovers_single_kit_folder() {
+    let root = std::env::temp_dir().join(format!("sandy-local-kit-{}", unique_id()));
+    let kit_dir = root.join("node-tool");
+    std::fs::create_dir_all(&kit_dir).unwrap();
+    std::fs::write(
+        kit_dir.join("Dockerfile"),
+        "# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   displayName: Local Node\n#   description: Local node toolchain\n#   args:\n#     nodeVersion:\n#       default: '22'\nFROM scratch\n",
+    )
+    .unwrap();
+    let canonical = dunce::canonicalize(&kit_dir).unwrap();
+    let provider = Provider {
+        id: "local-node".into(),
+        label: "Local Node".into(),
+        kind: "local".into(),
+        repository: canonical.to_string_lossy().into_owned(),
+        reference: String::new(),
+        enabled: true,
+    };
+
+    let catalog = super::discover_kits(&root, vec![provider.clone()], false).unwrap();
+    assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+    let found = catalog
+        .kits
+        .iter()
+        .find(|kit| kit.provider_id == "local-node")
+        .expect("discovered local mixin");
+    assert_eq!(found.name, "node-tool");
+    assert_eq!(found.display_name.as_deref(), Some("Local Node"));
+    assert_eq!(found.description, "Local node toolchain");
+    assert_eq!(found.source, canonical.to_string_lossy());
+    assert_eq!(found.schema_version, 3);
+    assert_eq!(found.kind, "mixin");
+    assert_eq!(found.reference, None);
+    assert_eq!(found.arguments.len(), 1);
+    assert_eq!(found.arguments[0].name, "nodeVersion");
+    assert_eq!(found.arguments[0].default.as_deref(), Some("22"));
+    assert!(
+        super::provider_versions(&root, provider, false)
+            .unwrap()
+            .is_empty()
+    );
+
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn local_provider_discovers_parent_folder_with_multiple_kits_and_rescans_edits() {
+    let root = std::env::temp_dir().join(format!("sandy-local-parent-{}", unique_id()));
+    let kits_root = root.join("my-kits");
+    let mixin_a = kits_root.join("mixins").join("rust");
+    let mixin_b = kits_root.join("legacy-v2");
+    let ambiguous = kits_root.join("ambiguous");
+    std::fs::create_dir_all(&mixin_a).unwrap();
+    std::fs::create_dir_all(&mixin_b).unwrap();
+    std::fs::create_dir_all(&ambiguous).unwrap();
+    std::fs::create_dir_all(kits_root.join(".git")).unwrap();
+
+    std::fs::write(
+        mixin_a.join("Dockerfile"),
+        "# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   name: rust-local\nFROM scratch\n",
+    )
+    .unwrap();
+    std::fs::write(
+        mixin_b.join("spec.yaml"),
+        "schemaVersion: 2\nkind: mixin\nname: legacy-tool\ndescription: V2 tool\n",
+    )
+    .unwrap();
+    // Ignored because it lives under .git.
+    std::fs::write(
+        kits_root.join(".git").join("spec.yaml"),
+        "schemaVersion: 2\nkind: mixin\nname: ignored-git\n",
+    )
+    .unwrap();
+    // Ambiguous directory with two descriptors must be dropped with a warning.
+    std::fs::write(
+        ambiguous.join("a.dockerfile"),
+        "# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   name: first\nFROM scratch\n",
+    )
+    .unwrap();
+    std::fs::write(
+        ambiguous.join("b.dockerfile"),
+        "# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   name: second\nFROM scratch\n",
+    )
+    .unwrap();
+
+    let canonical_root = dunce::canonicalize(&kits_root).unwrap();
+    let provider = Provider {
+        id: "local-parent".into(),
+        label: "Team local kits".into(),
+        kind: "local".into(),
+        repository: canonical_root.to_string_lossy().into_owned(),
+        reference: String::new(),
+        enabled: true,
+    };
+
+    let catalog = super::discover_kits(&root, vec![provider.clone()], false).unwrap();
+    let local_kits: Vec<_> = catalog
+        .kits
+        .iter()
+        .filter(|kit| kit.provider_id == "local-parent")
+        .collect();
+    assert_eq!(local_kits.len(), 2, "{local_kits:?}");
+    assert!(
+        local_kits
+            .iter()
+            .any(|kit| kit.name == "rust-local" && kit.schema_version == 3)
+    );
+    assert!(
+        local_kits
+            .iter()
+            .any(|kit| kit.name == "legacy-tool" && kit.schema_version == 2)
+    );
+    assert!(
+        catalog
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("multiple kit descriptors in one directory")),
+        "{:?}",
+        catalog.warnings
+    );
+
+    // Adding a new local mixin on disk is picked up immediately without refresh=true.
+    let mixin_c = kits_root.join("python");
+    std::fs::create_dir_all(&mixin_c).unwrap();
+    std::fs::write(
+        mixin_c.join("Dockerfile"),
+        "# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   name: python-local\nFROM scratch\n",
+    )
+    .unwrap();
+    let rescanned = super::discover_kits(&root, vec![provider], false).unwrap();
+    assert!(
+        rescanned
+            .kits
+            .iter()
+            .any(|kit| kit.provider_id == "local-parent" && kit.name == "python-local")
+    );
+
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn local_provider_rejects_relative_paths_and_warns_on_missing_folder() {
+    let root = std::env::temp_dir().join(format!("sandy-local-invalid-{}", unique_id()));
+    let relative = Provider {
+        id: "rel".into(),
+        label: "Relative".into(),
+        kind: "local".into(),
+        repository: "./kits".into(),
+        reference: String::new(),
+        enabled: true,
+    };
+    let error = save_providers(&root, vec![relative]).unwrap_err();
+    assert!(error.contains("absolute"), "{error}");
+
+    let missing_path = root.join("does-not-exist");
+    let missing = Provider {
+        id: "missing".into(),
+        label: "Missing folder".into(),
+        kind: "local".into(),
+        repository: missing_path.to_string_lossy().into_owned(),
+        reference: String::new(),
+        enabled: true,
+    };
+    save_providers(&root, vec![missing.clone()]).unwrap();
+    let catalog = super::discover_kits(&root, vec![missing], false).unwrap();
+    assert!(
+        catalog
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("Missing folder")),
+        "{:?}",
+        catalog.warnings
+    );
+    assert!(catalog.kits.iter().any(|kit| kit.provider_id == "builtin"));
+    std::fs::remove_dir_all(root).unwrap();
+}

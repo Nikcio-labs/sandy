@@ -7,8 +7,9 @@ use super::LIBRARY;
 use super::launch::launch_template;
 use super::launch::{SandboxRuntime, launch_with};
 use super::library::{
-    SaveTemplateRequest, TemplateRecord, UpdateTemplateRequest, WorkspaceMount, delete_template,
-    list_templates, read_template_details, save_template, template_warnings, update_template,
+    SaveTemplateRequest, TemplateRecord, TemplateSource, UpdateTemplateRequest, WorkspaceMount,
+    add_local_template, delete_template, list_templates, read_template_details, save_template,
+    template_warnings, update_template,
 };
 use super::source_policy::{
     ensure_source_trusted_with, prefix_matches, trust_source_with, trusted_sources_with,
@@ -797,7 +798,8 @@ fn update_template_rejects_a_template_directory_that_resolves_inside_the_workspa
         &[TemplateRecord {
             id: "linked".into(),
             path: path_string(&recorded).unwrap(),
-            agent: saved_agent(),
+            source: TemplateSource::Managed,
+            agent: Some(saved_agent()),
             mixins: vec![],
         }],
     );
@@ -934,7 +936,8 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
         &[TemplateRecord {
             id: "legacy".into(),
             path: path_string(&mixed).unwrap(),
-            agent: kit("claude", "agent", 2, "builtin"),
+            source: TemplateSource::Managed,
+            agent: Some(kit("claude", "agent", 2, "builtin")),
             mixins: vec![kit("browser", "mixin", 2, "hub")],
         }],
     );
@@ -944,7 +947,7 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
     // any sandbox work happens.
     let listed = list_templates(&fixture.root).unwrap();
     assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].kit_version, 3);
+    assert_eq!(listed[0].kit_version, Some(3));
     let mut runtime = MockRuntime::default();
     let error = launch_with(
         &fixture.root,
@@ -974,7 +977,8 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
         &[TemplateRecord {
             id: "legacy".into(),
             path: path_string(&alone).unwrap(),
-            agent: kit("claude", "agent", 2, "builtin"),
+            source: TemplateSource::Managed,
+            agent: Some(kit("claude", "agent", 2, "builtin")),
             mixins: vec![],
         }],
     );
@@ -1510,4 +1514,186 @@ fn workspace_clone_and_additional_workspaces_round_trip_and_validate() {
         serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
     assert!(launch.workspace.is_none());
     assert!(launch.additional_workspaces.is_empty());
+}
+
+#[test]
+fn local_template_file_preserves_relative_paths_without_editing_and_removes_without_deleting() {
+    let fixture = Fixture::new();
+    let project = fixture.base.join("my-project");
+    let app_dir = project.join("app");
+    let docs_dir = project.join("docs");
+    let local_kit = project.join("kits").join("node");
+    let alt_ws = fixture.base.join("alt-workspace");
+    std::fs::create_dir_all(&app_dir).unwrap();
+    std::fs::create_dir_all(&docs_dir).unwrap();
+    std::fs::create_dir_all(&local_kit).unwrap();
+    std::fs::create_dir_all(&alt_ws).unwrap();
+
+    let env_file = project.join("sbxenv.yaml");
+    let original_yaml = "\
+schemaVersion: 1
+agent: shell
+workspace:
+  path: ./app
+  clone: true
+additionalWorkspaces:
+  - path: ./docs
+    readOnly: true
+kits:
+  - ./kits/node
+";
+    std::fs::write(&env_file, original_yaml).unwrap();
+
+    let added = add_local_template(&fixture.root, &path_string(&env_file).unwrap()).unwrap();
+    assert_eq!(added.source, TemplateSource::LocalFile);
+    assert_eq!(added.name, "shell-my-project");
+    assert_eq!(added.agent, "shell");
+    assert_eq!(added.workspace, "./app");
+    assert!(added.workspace_clone);
+    assert_eq!(added.additional_workspaces.len(), 1);
+    assert_eq!(added.additional_workspaces[0].path, "./docs");
+    assert_eq!(added.kit_version, None);
+
+    // Duplicate registration is rejected.
+    let duplicate_err =
+        add_local_template(&fixture.root, &path_string(&env_file).unwrap()).unwrap_err();
+    assert!(duplicate_err.contains("already"), "{duplicate_err}");
+
+    // Linked local files cannot be opened for editing or overwritten by update_template.
+    assert!(read_template_details(&fixture.root, &added.id).is_err());
+
+    // Default launch passes the original file directly so sbx resolves every
+    // relative path against its directory without touching the file.
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &added.id,
+        Some("custom-run".into()),
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(
+        runtime.calls[1],
+        vec![
+            "env",
+            "create",
+            "--force",
+            "--name",
+            "custom-run",
+            &added.path,
+        ]
+    );
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), original_yaml);
+
+    // Overriding the workspace passes the original file plus a minimal overlay
+    // file so relative kits/additionalWorkspaces stay relative to the original.
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &added.id,
+        Some("override-run".into()),
+        Some(path_string(&alt_ws).unwrap()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(runtime.calls[1].len(), 7);
+    assert_eq!(runtime.calls[1][5], added.path);
+    let overlay_yaml: serde_yaml_ng::Value =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][6]).unwrap()).unwrap();
+    assert_eq!(
+        overlay_yaml["workspace"]["path"],
+        path_string(&alt_ws).unwrap()
+    );
+    assert_eq!(overlay_yaml["workspace"]["clone"], true);
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), original_yaml);
+
+    // Explicit mountless launch drops mounts into a snapshot with relative kits
+    // resolved against the original file's directory, never editing the file.
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &added.id,
+        Some("mountless-run".into()),
+        Some(String::new()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(runtime.calls[1].len(), 6);
+    assert_ne!(runtime.calls[1][5], added.path);
+    let snapshot: Environment =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
+    assert!(snapshot.workspace.is_none());
+    assert!(snapshot.additional_workspaces.is_empty());
+    assert_eq!(snapshot.kits[0].source(), path_string(&local_kit).unwrap());
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), original_yaml);
+
+    // Removing the local template removes only the library record, never the file.
+    delete_template(&fixture.root, &added.id).unwrap();
+    assert!(env_file.exists());
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), original_yaml);
+    assert!(list_templates(&fixture.root).unwrap().is_empty());
+}
+
+#[test]
+fn managed_template_with_local_kit_launches_without_remote_trust_check() {
+    let fixture = Fixture::new();
+    let local_kit_dir = fixture.base.join("local-mixin");
+    std::fs::create_dir_all(&local_kit_dir).unwrap();
+    let local_kit = KitOption {
+        id: format!("local:{}", path_string(&local_kit_dir).unwrap()),
+        name: "local-mixin".into(),
+        display_name: Some("Local Mixin".into()),
+        description: "Local kit".into(),
+        source: path_string(&local_kit_dir).unwrap(),
+        schema_version: 3,
+        kind: "mixin".into(),
+        provider_id: "local-provider".into(),
+        required_agent: None,
+        reference: None,
+        arguments: vec![],
+    };
+    let mut request = fixture.request();
+    request.agent = kit("shell", "workload", 3, "builtin");
+    request.mixins = vec![local_kit];
+    request.arguments.clear();
+
+    let saved = save_template(&fixture.root, request).unwrap();
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    // No settings_get kit.allowedSources call was needed for the local kit.
+    assert!(
+        !runtime
+            .calls
+            .iter()
+            .any(|call| call.first().map(String::as_str) == Some("settings")),
+        "{:?}",
+        runtime.calls
+    );
+    assert_eq!(runtime.calls[1][0], "env");
+
+    // Removing the local kit folder fails launch with a clear error.
+    std::fs::remove_dir_all(&local_kit_dir).unwrap();
+    let mut runtime = MockRuntime::default();
+    let error = launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("Local kit"), "{error}");
 }

@@ -12,6 +12,7 @@
 mod cache;
 mod descriptor;
 mod github;
+mod local;
 mod store;
 mod types;
 
@@ -30,6 +31,7 @@ use std::path::Path;
 use sandy_external::github::Github;
 
 use self::github::discover_github;
+use self::local::discover_local;
 use self::store::validate_provider;
 
 /// The built-in agents offered by the installed `sbx` CLI (`sbx run --help`;
@@ -60,6 +62,9 @@ pub fn provider_versions(
     refresh: bool,
 ) -> Result<Vec<String>, String> {
     validate_provider(&provider)?;
+    if provider.kind == "local" {
+        return Ok(Vec::new());
+    }
     if !refresh && let Some(values) = cache::read_versions(root, &provider) {
         return Ok(values);
     }
@@ -70,15 +75,17 @@ pub fn provider_versions(
 
 fn versions_with(github: &Github, provider: &Provider) -> Result<Vec<String>, String> {
     validate_provider(provider)?;
+    if provider.kind == "local" {
+        return Ok(Vec::new());
+    }
     let repository = github_repository(&provider.repository)?;
     let tags = github.tags(&repository)?;
     Ok(tags.into_iter().filter_map(|tag| tag.name).collect())
 }
 
-/// Cache-first: when a discovery result is cached for this exact provider
-/// configuration, it is served and the network is never touched. `refresh`
-/// bypasses the cache (and updates it). A cache miss fetches live and stores
-/// the result, so GitHub is called at most once per configuration change.
+/// Cache-first for remote GitHub providers; local folder providers are always
+/// scanned fresh from disk so edits to local kits show up immediately without
+/// hitting GitHub. `refresh` bypasses the GitHub cache and updates it.
 pub fn discover_kits(
     root: &Path,
     providers: Vec<Provider>,
@@ -89,19 +96,81 @@ pub fn discover_kits(
     for provider in &providers {
         validate_provider(provider)?;
     }
-    if !refresh && let Some(cached) = cache::read_catalog(root, &providers) {
-        return Ok(cached);
+    let has_enabled_local = providers
+        .iter()
+        .any(|provider| provider.enabled && provider.kind == "local");
+    if !has_enabled_local {
+        if !refresh && let Some(cached) = cache::read_catalog(root, &providers) {
+            return Ok(cached);
+        }
+        let mut catalog = discover_with(&Github::public()?, &providers)?;
+        append_builtins(&mut catalog);
+        // Per-version lookups discover with an ad hoc provider reference. They
+        // must not replace the single configured catalog snapshot; only the saved
+        // configuration (including its defaults) owns that cache entry.
+        if get_providers(root).is_ok_and(|saved| saved == providers) {
+            cache::write_catalog(root, &providers, &catalog);
+        }
+        return Ok(catalog);
     }
-    let mut catalog = discover_with(&Github::public()?, &providers)?;
+
+    let remote_providers: Vec<Provider> = providers
+        .iter()
+        .filter(|provider| provider.kind != "local")
+        .cloned()
+        .collect();
+    let local_providers: Vec<Provider> = providers
+        .iter()
+        .filter(|provider| provider.kind == "local")
+        .cloned()
+        .collect();
+
+    let mut catalog = if remote_providers.iter().any(|provider| provider.enabled) {
+        if !refresh && let Some(cached) = cache::read_catalog(root, &remote_providers) {
+            cached
+        } else {
+            let mut remote = discover_with(&Github::public()?, &remote_providers)?;
+            append_builtins(&mut remote);
+            let saved_remote = get_providers(root).ok().map(|saved| {
+                saved
+                    .into_iter()
+                    .filter(|provider| provider.kind != "local")
+                    .collect::<Vec<_>>()
+            });
+            if saved_remote.as_ref() == Some(&remote_providers) {
+                cache::write_catalog(root, &remote_providers, &remote);
+            }
+            remote
+        }
+    } else {
+        Catalog::default()
+    };
+
+    let mut local = discover_local_providers(&local_providers);
+    catalog.kits.append(&mut local.kits);
+    catalog.warnings.append(&mut local.warnings);
+    append_builtins(&mut catalog);
+    catalog
+        .kits
+        .sort_by(|a, b| (&a.kind, &a.name, &a.source).cmp(&(&b.kind, &b.name, &b.source)));
+    catalog.kits.dedup_by(|a, b| a.id == b.id);
+    Ok(catalog)
+}
+
+fn append_builtins(catalog: &mut Catalog) {
     // Since sbx v0.51.0 the built-in agent names resolve to published v3 kits
     // (docker.io/sbx/<name>:latest), so they must combine only with v3 mixins.
     // They must also be merged before caching: a cache hit has to return the
     // same catalog a fresh discovery would, otherwise the frontend would keep
     // flagging the built-ins as unverified on every discovery.
     for name in BUILTIN_AGENTS {
+        let id = format!("builtin:{name}");
+        if catalog.kits.iter().any(|kit| kit.id == id) {
+            continue;
+        }
         let description = format!("Built-in {name} agent (v3)");
         catalog.kits.push(KitOption {
-            id: format!("builtin:{name}"),
+            id,
             name: (*name).into(),
             display_name: None,
             description,
@@ -114,13 +183,22 @@ pub fn discover_kits(
             arguments: Vec::new(),
         });
     }
-    // Per-version lookups discover with an ad hoc provider reference. They
-    // must not replace the single configured catalog snapshot; only the saved
-    // configuration (including its defaults) owns that cache entry.
-    if get_providers(root).is_ok_and(|saved| saved == providers) {
-        cache::write_catalog(root, &providers, &catalog);
+}
+
+fn discover_local_providers(providers: &[Provider]) -> Catalog {
+    let mut catalog = Catalog::default();
+    for provider in providers.iter().filter(|p| p.enabled) {
+        match discover_local(provider) {
+            Ok(mut found) => {
+                catalog.kits.append(&mut found.kits);
+                catalog.warnings.append(&mut found.warnings);
+            }
+            Err(error) => catalog
+                .warnings
+                .push(format!("{}: {error}", provider.label)),
+        }
     }
-    Ok(catalog)
+    catalog
 }
 
 fn discover_with(github: &Github, providers: &[Provider]) -> Result<Catalog, String> {
@@ -128,6 +206,7 @@ fn discover_with(github: &Github, providers: &[Provider]) -> Result<Catalog, Str
     for provider in providers.iter().filter(|p| p.enabled) {
         let result = validate_provider(provider).and_then(|_| match provider.kind.as_str() {
             "github" => discover_github(github, provider),
+            "local" => discover_local(provider),
             other => Err(format!("Unsupported provider kind: {other}")),
         });
         match result {

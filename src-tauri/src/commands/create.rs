@@ -69,3 +69,11 @@ pub(super) async fn pick_template_path(app: tauri::AppHandle) -> Result<Option<S
     })
     .await
 }
+
+#[tauri::command]
+pub(super) async fn pick_kit_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    logged("pick_kit_folder", async move {
+        blocking(move || environments::pick_kit_folder(&app)).await
+    })
+    .await
+}
