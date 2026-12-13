@@ -50,7 +50,7 @@ jobs:
             number=""
             if [[ -n "$HEAD_REPOSITORY" && -n "$HEAD_BRANCH" ]]; then
               owner="${HEAD_REPOSITORY%%/*}"
-              number="$(gh api "repos/$GITHUB_REPOSITORY/pulls" \
+              number="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
                 -f state=all -f "head=$owner:$HEAD_BRANCH" \
                 --jq '.[0].number // empty')"
             fi
