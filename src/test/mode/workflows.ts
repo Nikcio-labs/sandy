@@ -1,8 +1,8 @@
 /**
  * Stateful browser-mode handlers for the workflows backed by persisted data:
- * templates, launches, settings, secrets, providers, and the debug log. State
- * lives for the lifetime of the mock, so a browser session behaves like a real
- * one instead of resetting on every read.
+ * templates, launches, settings, secrets, providers, MCP registrations, and
+ * the debug log. State lives for the lifetime of the mock, so a browser
+ * session behaves like a real one instead of resetting on every read.
  */
 
 import type { ProviderDto } from "../../domain/ipc/catalog";
@@ -24,6 +24,7 @@ import {
   templatesResponse,
   templateYaml,
 } from "../fixtures";
+import { mcpHandlers } from "../mcp";
 import type { TauriMock } from "../tauri-mock";
 
 const copy = <T>(value: T): T => structuredClone(value);
@@ -57,7 +58,9 @@ const templateRecord = (id: string, path: string, request: TemplateRequest): Tem
       additionalWorkspaces: request.additional_workspaces ?? [],
       mixins: request.mixins,
       arguments: request.arguments,
+      mcpServers: request.mcp_servers,
     }),
+    mcp_servers: [...(request.mcp_servers ?? [])],
   };
   return copy({
     template,
@@ -83,6 +86,7 @@ export function workflowHandlers(
     add(row: SandboxInfoDto): void;
   },
 ): void {
+  const mcp = mcpHandlers(mock, (name) => sandboxes.find(name)?.state);
   const templates = new Map<string, TemplateDetailsDto>(
     templatesResponse.map((template) => [template.id, copy(templateDetailsResponse(template))]),
   );
@@ -169,6 +173,11 @@ export function workflowHandlers(
         ? { ...existing, state: "running" }
         : { name, state: "running", agent: saved.template.agent, workspace },
     );
+    // A resume keeps the sandbox's existing gateway attachments. Only a new
+    // sandbox starts with the registrations recorded on its template.
+    if (!existing && saved.template.mcp_servers !== undefined) {
+      mcp.attach(name, saved.template.mcp_servers);
+    }
     report({ kind: "ready" });
     return existing
       ? `Started existing sandbox ${name} in the background.`

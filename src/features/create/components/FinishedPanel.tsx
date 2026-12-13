@@ -102,6 +102,7 @@ export function FinishedPanel({
                   }`
                 : "No host workspace"}
           </p>
+          {!!saved.mcpServers?.length && <p className="help">MCP servers: {saved.mcpServers.join(", ")}</p>}
           <p className="help">
             <code>{saved.path}</code>
           </p>

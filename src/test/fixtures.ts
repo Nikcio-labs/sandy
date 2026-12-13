@@ -5,6 +5,7 @@
  */
 
 import type { DebugLogEntry } from "../domain/diagnostics";
+import type { McpServerDto } from "../domain/ipc/mcp";
 import type { CatalogDto, KitArgumentsDto, KitOptionDto, ProviderDto } from "../domain/ipc/catalog";
 import type { ConnectionInfoDto, SandboxInfoDto, SetupStatusDto } from "../domain/ipc/sandbox";
 import type { SecretListDto } from "../domain/ipc/secrets";
@@ -243,6 +244,7 @@ export function templateYaml({
   additionalWorkspaces = [],
   mixins = [],
   arguments: values = {},
+  mcpServers = [],
 }: {
   name: string;
   agent: string;
@@ -252,6 +254,7 @@ export function templateYaml({
   additionalWorkspaces?: WorkspaceMountDto[];
   mixins?: KitOptionDto[];
   arguments?: KitArgumentsDto;
+  mcpServers?: string[];
 }): string {
   const lines = ['schemaVersion: "1"', `name: ${quote(name)}`, `agent: ${quote(escape(agent))}`];
   if (workspace) {
@@ -292,6 +295,20 @@ export function templateYaml({
       }
     }
   }
+  if (mcpServers.length) {
+    const token =
+      typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)
+        ? "%SBX_SANDBOX_NAME%"
+        : "$SBX_SANDBOX_NAME";
+    lines.push("lifecycle:", "  postCreate:");
+    for (const server of mcpServers) {
+      lines.push(
+        "    - name: Load MCP server tools",
+        `      command: ${quote(`sbx mcp load "${server}" --sandbox "${token}"`)}`,
+        "      timeout: 3m",
+      );
+    }
+  }
   return `${lines.join("\n")}\n`;
 }
 
@@ -312,7 +329,9 @@ export const templatesResponse: SavedTemplateDto[] = [
       workspace: "/home/user/projects/web",
       mixins: webAppMixins,
       arguments: webAppArguments,
+      mcpServers: ["notion"],
     }),
+    mcp_servers: ["notion"],
   },
   {
     id: "tpl-2",
@@ -322,6 +341,7 @@ export const templatesResponse: SavedTemplateDto[] = [
     workspace: "",
     kit_version: 3,
     content: yamlFor("Scratch", scratchAgent.name, ""),
+    mcp_servers: [],
   },
 ];
 
@@ -367,6 +387,12 @@ export const connectionInfoResponse = (name: string): ConnectionInfoDto => ({
   user: "_default_user_",
   command: `ssh ${name}.sbx`,
 });
+
+export const mcpServersResponse: McpServerDto[] = [
+  { name: "notion", transport: "remote http", status: "ready" },
+  { name: "linear", transport: "remote http", status: "needs-auth" },
+  { name: "filesystem", transport: "local stdio", status: "ready" },
+];
 
 export const settingsResponse: SettingRecordDto[] = realSettingsResponse;
 

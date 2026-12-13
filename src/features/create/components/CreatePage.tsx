@@ -12,6 +12,7 @@ import { DiscoveryStep } from "./DiscoveryStep";
 import { AgentStep } from "./AgentStep";
 import { MixinStep } from "./MixinStep";
 import { ReviewStep } from "./ReviewStep";
+import { TemplateMcp } from "./TemplateMcp";
 import { FinishedPanel } from "./FinishedPanel";
 import "./CreatePage.css";
 
@@ -357,6 +358,16 @@ export default function CreatePage({
                     )}
                     {step === 3 && request && agent && (
                       <ReviewStep
+                        mcp={
+                          <TemplateMcp
+                            servers={flow.mcpServers}
+                            error={flow.mcpServersError}
+                            loading={flow.mcpServersLoading}
+                            selected={flow.selectedMcpServers}
+                            onToggle={flow.toggleMcpServer}
+                            onRefresh={flow.reloadMcpServers}
+                          />
+                        }
                         agent={agent}
                         mixins={mixins}
                         selectedKits={flow.selectedKits}

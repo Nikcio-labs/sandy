@@ -20,6 +20,31 @@ pub struct SandboxEntry {
     pub workspaces: Option<Vec<String>>,
 }
 
+/// One `sbx mcp ls --json` row. Only consume fields used for display and
+/// selection; gateway metadata and diagnostics can vary by CLI version.
+#[derive(Debug, Clone, Deserialize)]
+pub struct McpServerEntry {
+    pub name: String,
+    #[serde(default)]
+    pub transport: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default, rename = "type")]
+    pub server_type: Option<String>,
+}
+
+/// `sbx inspect <sandbox> --json` fields used here. The CLI omits empty
+/// optional fields, and reports `-` for MCP information it cannot read.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SandboxSummary {
+    #[serde(default)]
+    pub mcp_gateway: Option<bool>,
+    #[serde(default)]
+    pub mcp_mode: Option<String>,
+    #[serde(default)]
+    pub mcp_servers: Option<Vec<Value>>,
+}
+
 /// `sbx diagnose --format json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct DiagnoseReport {
@@ -228,6 +253,14 @@ mod tests {
         assert_eq!(entry.name, "box");
         assert_eq!(entry.status, None);
         assert_eq!(entry.workspaces, None);
+    }
+
+    #[test]
+    fn mcp_entry_requires_a_name_but_allows_missing_status() {
+        let entry: McpServerEntry = parse(json!({"name":"tools","type":"stdio"}));
+        assert_eq!(entry.server_type.as_deref(), Some("stdio"));
+        assert_eq!(entry.status, None);
+        assert!(serde_json::from_value::<McpServerEntry>(json!({"transport":"stdio"})).is_err());
     }
 
     #[test]

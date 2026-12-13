@@ -4,6 +4,7 @@
 //!
 //! - [`cli`]: locating the executable, constructing commands, and running them
 //! - [`commands`]: the argument list for each `sbx` invocation Sandy uses
+//! - [`mcp`]: running and parsing the MCP registration commands
 //! - [`terminal`]: native terminal selection, launching, and platform quoting
 //! - [`wire`]: JSON payloads printed by `sbx`, without domain defaults
 //!
@@ -12,6 +13,7 @@
 
 pub mod cli;
 pub mod commands;
+pub mod mcp;
 pub mod terminal;
 pub mod wire;
 

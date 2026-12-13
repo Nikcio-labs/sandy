@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef } from "react";
 import type { SandboxInfo } from "../../../domain/sandbox";
+import type { ToastNotice } from "../../../common/components/Toast";
 import Icon from "../../../common/components/Icon";
 import { Avatar } from "../../../common/components/Avatar";
 import { Dunes } from "../../../common/components/Dunes";
 import { StatePill } from "../../../common/components/StatePill";
 import { SandboxActionLabels } from "../sandboxActions";
 import type { PendingAction, SandboxAction } from "../sandboxActions";
+import { SandboxMcpSection } from "./SandboxMcpSection";
 import "./SandboxInspector.css";
 
 export function SandboxInspector({
@@ -18,6 +20,7 @@ export function SandboxInspector({
   onOpen,
   onRemove,
   onClose,
+  onNotice,
 }: {
   detail: SandboxInfo;
   compact: boolean;
@@ -28,6 +31,7 @@ export function SandboxInspector({
   onOpen: () => void;
   onRemove: () => void;
   onClose: () => void;
+  onNotice: (notice: ToastNotice) => void;
 }) {
   const busy = !!pending;
   const back = useRef<HTMLButtonElement>(null);
@@ -46,7 +50,7 @@ export function SandboxInspector({
       className="panel inspector"
       aria-label="Sandbox details"
       onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape" && !event.currentTarget.querySelector("dialog[open]")) onClose();
       }}
     >
       {compact && (
@@ -122,6 +126,13 @@ export function SandboxInspector({
             <code>{detail.workspace || "None (mountless)"}</code>
           </dd>
         </dl>
+        <SandboxMcpSection
+          key={detail.name}
+          sandbox={detail.name}
+          running={running}
+          installed={installed}
+          onNotice={onNotice}
+        />
       </div>
       <div className="boundary-note">
         <Icon name={detail.workspace ? "folder" : "box"} size={17} />

@@ -29,6 +29,12 @@ Only one action can run per sandbox at a time. While it runs, that sandbox's row
 
 State parsing tolerates decorated CLI values and treats anything that is not clearly `running` or `stopped` as inactive. The detail pane still shows the CLI's own label so an unfamiliar future state is visible rather than hidden.
 
+## MCP servers
+
+The inspector reads the selected local sandbox's gateway with `sbx inspect`, including while stopped. **Refresh servers** checks again. Sandy checks on focus, after a state change, and every ten seconds while running. An unavailable list is distinct from a confirmed empty list; a failed refresh reports the error alongside the last successful read.
+
+On a running sandbox, **Add server** searches the [registrations saved on this computer](mcp.md) and omits already attached names when known. A failed add stays open for retry. **Stop using** detaches a server from this sandbox only, even if the registration has been removed. Changes persist across restarts. A dynamic gateway can discover the server again. Start a stopped sandbox to change its attachments.
+
 ## Removing a sandbox
 
 Remove is a confirmed, destructive action. The dialog says it deletes the sandbox and its internal files, while a workspace folder shared from the host keeps its files and persistent kit volumes survive until they are removed separately. The CLI is invoked non-interactively with its own confirmation skipped because Sandy has already asked. A failure keeps the dialog open with a retry; closing is blocked while the removal is in flight. A removal that has not finished after 30 seconds is treated as a retryable failure and unlocks the dialog, so a hung CLI cannot trap the user. The command keeps running after that deadline, so the next list refresh may already show the sandbox gone. On success the selection is cleared and the list updates on its next poll.
@@ -56,6 +62,8 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 - Create and Templates, which launch sandboxes and hand the new name back to the dashboard.
 
 ## Testing notes
+
+- Attach a saved server, verify it in the server's **Sandboxes** list, stop and restart the sandbox, then detach it. Check unavailable, empty, stale and failed reads separately.
 
 - Compare the **Dashboard** stories (**Dashboard**, **Stopped** and **Compact Dashboard**) under **Windows → Dashboard** in [Storybook](../storybook.md). Start and stop a sandbox and check both state labels with normal and reduced motion.
 

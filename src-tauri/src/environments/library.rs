@@ -13,10 +13,12 @@ use crate::storage::{unique_id, write_json};
 use super::LIBRARY;
 use super::validation::{
     builtin, canonicalize, ensure_outside, path_string, selected, upgrade_legacy_builtin,
-    validate_additional_target, validate_arguments, validate_name, validate_selection,
-    workspace_path,
+    validate_additional_target, validate_arguments, validate_mcp_servers, validate_name,
+    validate_selection, workspace_path,
 };
-use sandy_external::environment::{AdditionalWorkspace, Environment, KitEntry, Workspace, escape};
+use sandy_external::environment::{
+    AdditionalWorkspace, Environment, KitEntry, Workspace, escape, mcp_lifecycle,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceMount {
@@ -39,6 +41,8 @@ pub struct SavedTemplate {
     pub workspace_clone: bool,
     #[serde(default)]
     pub additional_workspaces: Vec<WorkspaceMount>,
+    #[serde(default)]
+    pub mcp_servers: Vec<String>,
     pub kit_version: u8,
     pub content: String,
 }
@@ -60,6 +64,8 @@ pub struct SaveTemplateRequest {
     #[serde(default)]
     pub arguments: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
+    pub mcp_servers: Vec<String>,
+    #[serde(default)]
     pub save_path: Option<String>,
 }
 
@@ -80,6 +86,8 @@ pub struct UpdateTemplateRequest {
     /// Keys are KitOption.id, never an ambiguous display name.
     #[serde(default)]
     pub arguments: BTreeMap<String, BTreeMap<String, String>>,
+    #[serde(default)]
+    pub mcp_servers: Vec<String>,
 }
 
 /// Everything the editor needs to prefill the wizard: the saved summary, the
@@ -268,6 +276,7 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
                 read_only: mount.read_only,
             })
             .collect(),
+        mcp_servers: environment.mcp_servers(),
         kit_version: record.agent.schema_version,
         content,
     }
@@ -443,6 +452,7 @@ pub fn update_template(
         workspace: request.workspace,
         workspace_clone: request.workspace_clone,
         additional_workspaces: request.additional_workspaces,
+        mcp_servers: request.mcp_servers,
         agent: request.agent,
         mixins: request.mixins,
         arguments: request.arguments,
@@ -534,6 +544,7 @@ fn build_environment(
     additional: &[ResolvedAdditionalWorkspace],
 ) -> Result<Environment, String> {
     validate_name(&request.name)?;
+    validate_mcp_servers(&request.mcp_servers)?;
     validate_selection(&request.agent, &request.mixins)?;
     let all: Vec<_> = std::iter::once(&request.agent)
         .chain(&request.mixins)
@@ -610,5 +621,6 @@ fn build_environment(
         workspace,
         additional_workspaces,
         kits,
+        lifecycle: mcp_lifecycle(&request.mcp_servers),
     })
 }

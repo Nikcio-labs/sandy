@@ -80,6 +80,8 @@ export function TemplateInspector({
               </dd>
             </>
           )}
+          <dt>MCP servers</dt>
+          <dd>{template.mcpServers?.length ? template.mcpServers.join(", ") : "None"}</dd>
           <dt>Template file</dt>
           <dd>
             <code>{template.path}</code>

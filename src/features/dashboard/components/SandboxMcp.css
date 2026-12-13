@@ -1,0 +1,250 @@
+/*
+ * The sandbox inspector's MCP section and the picker for adding an existing
+ * host registration to the selected sandbox. Panel, badge, button, banner,
+ * search, and dialog chrome stay shared; this file only adds the compact
+ * composition used inside the inspector.
+ */
+
+.insmcp {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.insmcp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.insmcp-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: -0.2px;
+}
+
+.insmcp-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
+}
+
+.insmcp-refresh {
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+}
+
+.insmcp-stopped {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.insmcp-status {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+.insmcp-banner {
+  margin-top: 10px;
+}
+
+.insmcp-state {
+  margin-top: 10px;
+}
+
+.insmcp-empty {
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.insmcp-empty strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.insmcp-empty span {
+  display: block;
+  margin-top: 2px;
+}
+
+.insmcp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.insmcp-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.insmcp-row:last-child {
+  border-bottom: 0;
+}
+
+.insmcp-row > .icon {
+  flex: none;
+  color: var(--brand-dark);
+}
+
+.insmcp-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.insmcp-unload {
+  min-height: 27px;
+  padding: 3px 7px;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.insmcp-unload .spinner {
+  width: 10px;
+  height: 10px;
+}
+
+.mcp-picker-dialog .actionbar {
+  margin-top: 18px;
+}
+
+.mcp-picker-note {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mcp-picker {
+  max-height: min(340px, 45dvh);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.mcp-picker-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+}
+
+.mcp-picker-row:last-child {
+  border-bottom: 0;
+}
+
+.mcp-picker-row:hover:not(:disabled) {
+  background: var(--surface-soft);
+}
+
+.mcp-picker-row:disabled {
+  opacity: 0.65;
+}
+
+.mcp-picker-row > .icon {
+  flex: none;
+  color: var(--brand-dark);
+}
+
+.mcp-picker-row > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+
+.mcp-picker-row strong {
+  display: block;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.mcp-picker-row small {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.mcp-picker-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  color: var(--brand-dark);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mcp-picker-action .spinner {
+  width: 10px;
+  height: 10px;
+}
+
+.mcp-picker-empty {
+  margin: 4px 0 0;
+  padding: 14px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.mcp-picker-empty strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--ink);
+}
+
+.mcp-picker-empty p {
+  margin: 0;
+}
+
+.mcp-picker-empty .textbtn {
+  margin-top: 6px;
+}
+
+@media (max-width: 560px) {
+  .insmcp-head {
+    align-items: flex-start;
+  }
+
+  .mcp-picker-row {
+    padding: 10px 11px;
+  }
+}

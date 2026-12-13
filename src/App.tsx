@@ -6,6 +6,7 @@ import { RailSlotProvider } from "./common/components/RailSlot";
 import { TitlebarSlotProvider } from "./common/components/TitlebarSlot";
 import { CreatePage } from "./features/create";
 import { SandboxesPage } from "./features/dashboard";
+import { McpServersPage } from "./features/mcp";
 import { SettingsPage } from "./features/settings";
 import { useSetup, ClipboardPasteTip, isSetupComplete } from "./features/setup";
 import { TemplatesPage } from "./features/templates";
@@ -96,6 +97,7 @@ export default function App() {
                 />
               </div>
             )}
+            {view === "mcp" && <McpServersPage />}
             <div hidden={view !== "settings" || createPane !== null} className="pagehost">
               <SettingsPage
                 status={status}

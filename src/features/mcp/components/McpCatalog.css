@@ -1,0 +1,72 @@
+.mcp-toolbar,
+.mcp-card,
+.mcp-setup-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mcp-toolbar {
+  margin-bottom: var(--space-md);
+}
+
+.mcp-toolbar .search.wide {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  min-height: 40px;
+}
+
+.mcp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr));
+  gap: 12px;
+}
+
+.mcp-card {
+  padding: 18px 14px 18px 18px;
+  color: var(--ink);
+  text-align: left;
+  transition:
+    border-color var(--hover),
+    background-color var(--hover);
+}
+
+.mcp-card:hover {
+  background: var(--brand-faint);
+  border-color: var(--brand-border);
+}
+
+.mcp-card strong {
+  font-size: 16px;
+  font-weight: 630;
+}
+
+.mcp-card small {
+  display: block;
+  font-size: var(--type-meta);
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.mcp-card svg {
+  margin-left: auto;
+  color: var(--faint);
+}
+
+.mcp-card img,
+.mcp-setup-title img {
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.appdialog.mcp-browse {
+  width: min(880px, calc(100vw - 36px));
+}
+
+.mcp-browse .mcp-grid {
+  max-height: min(55dvh, 480px);
+  padding: 1px 5px 4px 1px;
+  overflow: auto;
+}

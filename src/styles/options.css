@@ -1,3 +1,38 @@
+.segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-lg);
+  margin: 16px 0;
+}
+
+.segmented button {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: var(--radius-md);
+  padding: 8px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--brand-dark);
+  box-shadow: var(--shadow-panel);
+}
+
+.segmented button:hover:not(:disabled) {
+  color: var(--ink);
+}
+
 /*
  * The option-card pattern: a selectable card (radio or checkbox semantics
  * via a hidden input) shown as a quiet bordered tile with a fading check

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type { AdditionalWorkspaceDraft, KitOption } from "../kit";
 import {
   kitLabel,
@@ -26,6 +26,7 @@ const FOCUSABLE_SELECTOR = [
 ].join(",");
 
 export function ReviewStep({
+  mcp,
   agent,
   mixins,
   selectedKits,
@@ -51,6 +52,7 @@ export function ReviewStep({
   onBrowse,
   onBack,
 }: {
+  mcp: ReactNode;
   agent: KitOption;
   mixins: KitOption[];
   selectedKits: KitOption[];
@@ -135,8 +137,7 @@ export function ReviewStep({
 
   const nameError = validateTemplateName(name);
   // Show errors live as soon as the user types anything invalid, or after blur/submit when empty.
-  const showNameError =
-    nameError !== null && (name.length > 0 || nameTouched || submitAttempted);
+  const showNameError = nameError !== null && (name.length > 0 || nameTouched || submitAttempted);
   const nameValid = nameError === null;
 
   const mainPathError = hasWorkspace ? validateWorkspaceHostPath(workspace) : null;
@@ -171,8 +172,8 @@ export function ReviewStep({
           <h2>Review template</h2>
           <p className="help intro">
             {editing
-              ? "Update the template name or workspaces. Changes rewrite the existing file."
-              : "Name your template and optionally attach workspaces."}
+              ? "Review your changes before updating the saved file."
+              : "Name your template and optionally add workspaces and MCP servers."}
           </p>
         </div>
         <button
@@ -284,11 +285,7 @@ export function ReviewStep({
                 >
                   <Icon name="plus" size={14} /> Add main workspace
                 </button>
-                <button
-                  type="button"
-                  className="btn small"
-                  onClick={onAddAdditionalWorkspace}
-                >
+                <button type="button" className="btn small" onClick={onAddAdditionalWorkspace}>
                   <Icon name="plus" size={14} /> Add additional workspace
                 </button>
               </div>
@@ -329,11 +326,7 @@ export function ReviewStep({
                     </button>
                   </div>
                   {showMainPathError ? (
-                    <p
-                      id={`${id}-workspace-feedback`}
-                      className="review-field-error"
-                      role="alert"
-                    >
+                    <p id={`${id}-workspace-feedback`} className="review-field-error" role="alert">
                       {mainPathError}
                     </p>
                   ) : (
@@ -490,11 +483,7 @@ export function ReviewStep({
                     <Icon name="plus" size={14} /> Add main workspace
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="btn small"
-                  onClick={onAddAdditionalWorkspace}
-                >
+                <button type="button" className="btn small" onClick={onAddAdditionalWorkspace}>
                   <Icon name="plus" size={14} /> Add additional workspace
                 </button>
               </div>
@@ -502,17 +491,13 @@ export function ReviewStep({
           )}
         </section>
 
+        {mcp}
+
         <div className="actionbar">
           <button type="button" className="btn wizard-back" onClick={onBack}>
             Back
           </button>
-          <button
-            type="submit"
-            name="action"
-            value="save"
-            className="btn"
-            disabled={!canSubmit}
-          >
+          <button type="submit" name="action" value="save" className="btn" disabled={!canSubmit}>
             {editing ? "Update template" : "Save template"}
           </button>
           <button

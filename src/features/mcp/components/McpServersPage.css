@@ -1,0 +1,228 @@
+.mcphome .segmented {
+  margin: 0;
+  width: 220px;
+}
+
+.mcphome .banner + .mcp-catalog {
+  margin-top: var(--space-md);
+}
+
+.mcp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--surface-sunken);
+}
+
+/* The row's content column already absorbs free width; the status is a
+   fixed trailing label, not a second growing column. */
+.linkrow > .mcp-status {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.mcp-status.ok {
+  color: var(--green);
+  background: var(--green-soft);
+}
+
+.mcp-status.attention {
+  color: var(--sand);
+  background: var(--sand-soft);
+}
+
+.mcp-status.error {
+  color: var(--red);
+  background: var(--red-soft);
+}
+
+.mcp-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mcp-meta strong {
+  font-size: var(--type-heading);
+  overflow-wrap: anywhere;
+}
+
+.mcphome .panecontent > * {
+  max-width: 920px;
+}
+
+.mcp-setup .options.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mcp-setup .option {
+  padding: 10px;
+  gap: 0;
+}
+
+.mcp-setup .option-title strong {
+  font-size: 14px;
+}
+
+.mcp-setup .option-body {
+  gap: 4px;
+}
+
+.mcp-setup .option::after {
+  width: 12px;
+}
+
+.mcp-setup .actionbar .textbtn {
+  margin-right: auto;
+}
+
+.mcp-command {
+  display: block;
+  padding: 10px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  user-select: text;
+}
+
+.mcp-panebanner {
+  margin-top: 18px;
+}
+
+.mcp-section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.mcp-section h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.mcp-section .sectionhead {
+  margin-bottom: 10px;
+}
+
+.mcp-attached {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp-attached li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.mcp-attached li > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.mcp-risk {
+  margin: 10px 0 18px;
+}
+
+.mcp-setup .mcp-name-hint {
+  margin: -8px 0 16px;
+}
+
+.mcp-advanced {
+  margin: 2px 0 16px;
+}
+
+.mcp-advanced summary {
+  padding: 5px 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mcp-advanced .check {
+  margin-top: 2px;
+}
+
+.mcp-advanced .field {
+  margin: 8px 0 0;
+}
+
+.mcp-loadrow {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.mcp-loadrow .field {
+  flex: 1;
+  min-width: 190px;
+  max-width: 320px;
+  margin-bottom: 0;
+}
+
+.mcp-loadrow > .help {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.mcp-envhelp {
+  margin: 0 0 12px;
+}
+
+.mcp-envrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mcp-envrow .field {
+  margin-bottom: 0;
+}
+
+.mcp-envremove {
+  margin-bottom: 1px;
+}
+
+.mcp-kinds-legend {
+  display: block;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 720px) {
+  .mcp-envrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mcp-envremove {
+    justify-self: end;
+  }
+
+  .mcp-loadrow .field {
+    max-width: none;
+  }
+}

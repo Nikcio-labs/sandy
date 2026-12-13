@@ -1,0 +1,194 @@
+import { useId, useRef, useState } from "react";
+import { unloadMcpServer } from "../../../domain/mcp";
+import type { ToastNotice } from "../../../common/components/Toast";
+import Icon from "../../../common/components/Icon";
+import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import {
+  ACTION_TIMEOUT_MS,
+  actionErrorMessage,
+  withActionTimeout,
+} from "../../../common/lib/actionTimeout";
+import { useSandboxMcp } from "../hooks/useSandboxMcp";
+import { AddSandboxMcpDialog } from "./AddSandboxMcpDialog";
+import "./SandboxMcp.css";
+
+/**
+ * The selected sandbox's MCP servers: the registrations added to it and
+ * direct add/remove controls. Changing the list is a running-only action; the
+ * read itself also works while stopped.
+ */
+export function SandboxMcpSection({
+  sandbox,
+  running,
+  installed,
+  onNotice,
+}: {
+  sandbox: string;
+  running: boolean;
+  installed: boolean;
+  onNotice: (notice: ToastNotice) => void;
+}) {
+  const headingId = useId();
+  const mounted = useMountedRef();
+  const actionLock = useRef(false);
+  const [adding, setAdding] = useState(false);
+  const [unloading, setUnloading] = useState<string | null>(null);
+  const [unloadError, setUnloadError] = useState<{ name: string; message: string } | null>(null);
+  const { snapshot, loading, error, refresh } = useSandboxMcp({ sandbox, installed, running });
+
+  const unload = async (name: string) => {
+    if (actionLock.current || !running || !installed) return;
+    actionLock.current = true;
+    setUnloading(name);
+    setUnloadError(null);
+    try {
+      await withActionTimeout(
+        ACTION_TIMEOUT_MS,
+        `Removing ${name} from ${sandbox} didn’t finish. Try again.`,
+        () => unloadMcpServer(name, sandbox),
+      );
+      if (!mounted.current) return;
+      onNotice({ kind: "success", text: `Removed ${name} from ${sandbox}.` });
+      await refresh(true);
+    } catch (failure) {
+      if (!mounted.current) return;
+      setUnloadError({ name, message: actionErrorMessage(failure) });
+    } finally {
+      actionLock.current = false;
+      if (mounted.current) setUnloading(null);
+    }
+  };
+
+  const handleAdded = (name: string) => {
+    setAdding(false);
+    onNotice({ kind: "success", text: `Added ${name} to ${sandbox}.` });
+    void refresh(true);
+  };
+
+  const busy = unloading !== null;
+  const attached = snapshot?.servers ?? null;
+
+  return (
+    <section className="insmcp" aria-labelledby={headingId} aria-busy={busy}>
+      <div className="insmcp-head">
+        <h3 id={headingId}>
+          <span>MCP servers</span>
+          {attached !== null && attached.length > 0 && (
+            <span className="badge">{attached.length}</span>
+          )}
+        </h3>
+        <div className="insmcp-actions">
+          <button
+            type="button"
+            className="iconbtn insmcp-refresh"
+            aria-label="Refresh servers"
+            title="Refresh servers"
+            disabled={loading || busy || !installed}
+            onClick={() => void refresh(true)}
+          >
+            <Icon name="refresh" size={15} />
+          </button>
+          {running && (
+            <button
+              type="button"
+              className="btn small"
+              disabled={busy || !installed}
+              onClick={() => setAdding(true)}
+            >
+              <Icon name="plus" size={14} /> Add server
+            </button>
+          )}
+        </div>
+      </div>
+
+      {!running && <p className="help insmcp-stopped">Start the sandbox to change its servers.</p>}
+
+      {loading && snapshot === null && !error && (
+        <p className="statusline insmcp-status" role="status">
+          <span className="spinner" aria-hidden="true" /> Loading servers…
+        </p>
+      )}
+
+      {error && (
+        <div className="insmcp-banner">
+          <ErrorBanner
+            title={snapshot ? "Couldn’t refresh servers." : "Couldn’t read this sandbox’s servers."}
+            actionLabel="Try again"
+            disabled={loading || !installed}
+            onAction={() => void refresh(true)}
+          >
+            <p>{error}</p>
+            {snapshot && <p>Showing the last read.</p>}
+          </ErrorBanner>
+        </div>
+      )}
+
+      {snapshot && (
+        <div className="insmcp-state">
+          {attached === null ? (
+            <p className="insmcp-empty">Can’t show the server list.</p>
+          ) : attached.length === 0 ? (
+            <p className="insmcp-empty">
+              <strong>No servers added.</strong>
+              <span>
+                {running ? "Add one to give the agent its tools." : "Start the sandbox to add one."}
+              </span>
+            </p>
+          ) : (
+            <ul className="insmcp-list" aria-label="MCP servers in this sandbox">
+              {attached.map((name) => (
+                <li className="insmcp-row" key={name} data-sandbox-mcp={name}>
+                  <Icon name="mcp" size={15} />
+                  <span className="insmcp-name">{name}</span>
+                  {running && (
+                    <button
+                      type="button"
+                      className="btn small insmcp-unload"
+                      aria-label={`Stop using ${name}`}
+                      title={`Stop using ${name} in ${sandbox}`}
+                      disabled={busy || !installed}
+                      onClick={() => void unload(name)}
+                    >
+                      {unloading === name ? (
+                        <>
+                          <span className="spinner" aria-hidden="true" /> Removing…
+                        </>
+                      ) : (
+                        <>
+                          <Icon name="stop" size={12} /> Stop using
+                        </>
+                      )}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {unloadError && (
+        <div className="insmcp-banner">
+          <ErrorBanner
+            title={`Couldn’t remove ${unloadError.name}.`}
+            actionLabel="Try again"
+            disabled={busy || !running || !installed}
+            onAction={() => void unload(unloadError.name)}
+          >
+            <p>{unloadError.message}</p>
+          </ErrorBanner>
+        </div>
+      )}
+
+      {adding && (
+        <AddSandboxMcpDialog
+          sandbox={sandbox}
+          attached={attached}
+          onAdded={handleAdded}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </section>
+  );
+}

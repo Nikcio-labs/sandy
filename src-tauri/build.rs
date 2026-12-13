@@ -47,6 +47,14 @@ const COMMANDS: &[&str] = &[
     "update_template",
     "delete_template",
     "launch_template",
+    "mcp_servers",
+    "inspect_sandbox_mcp",
+    "mcp_server_sandboxes",
+    "add_mcp_server",
+    "remove_mcp_server",
+    "authorize_mcp_server",
+    "load_mcp_server",
+    "unload_mcp_server",
 ];
 
 // A build script has no caller to report a failed build to, and a missing ACL
