@@ -303,17 +303,10 @@ export function MixinStep({
         }
       }}
     >
-      <div className="tools-step-head">
-        <h2>Choose tools</h2>
-        <p className="help intro">
-          Add tools for {agent.name} and configure each mixin in place, or continue without extras.
-        </p>
-      </div>
-
       <div className={`tools-workbench ${hasExpandedCard ? "details-wide" : ""}`}>
         <section className="tools-pane tools-catalog-pane" aria-labelledby={`${id}-catalog-title`}>
           <div className="tools-pane-head tools-catalog-head">
-            <h3 id={`${id}-catalog-title`}>Available tools</h3>
+            <h2 id={`${id}-catalog-title`}>Available tools</h2>
             <span className="badge">
               {groups.length === allTools.length
                 ? allTools.length
@@ -393,7 +386,7 @@ export function MixinStep({
           aria-labelledby={`${id}-selected-title`}
         >
           <div className="tools-pane-head">
-            <h3 id={`${id}-selected-title`}>Selected tools</h3>
+            <h2 id={`${id}-selected-title`}>Selected tools</h2>
             <span className="badge accent">{mixins.length}</span>
             {mixins.length > 1 && <span className="tools-pane-hint">Drag to reorder</span>}
           </div>
@@ -446,7 +439,7 @@ export function MixinStep({
                 {agentExpanded && (
                   <div id={`${id}-agent-body`} className="mixin-card-body">
                     <div className="mixin-section">
-                      <h4 className="mixin-section-title">Settings</h4>
+                      <h3 className="mixin-section-title">Settings</h3>
                       <KitInputs
                         kit={agent}
                         values={values}
@@ -512,7 +505,7 @@ export function MixinStep({
                   <span className="avatar">
                     <Icon name="kit" size={20} />
                   </span>
-                  <h4>No tools added yet</h4>
+                  <h3>No tools added yet</h3>
                   <p className="help">
                     Select tools from the catalog to include runtimes, CLIs, or network rules. Each
                     tool’s settings and version live inside its own card here.

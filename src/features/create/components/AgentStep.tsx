@@ -30,7 +30,6 @@ export function AgentStep({
   const id = useId();
   return (
     <div className="panel catalog-panel">
-      <h2>Choose an agent or workload</h2>
       <SearchField
         id={`${id}-agent-search`}
         value={search}
@@ -75,9 +74,9 @@ export function AgentStep({
       )}
       {!agents.length && (
         <div className="note">
-          <h3>
+          <h2>
             {search ? "No matching agents or workloads" : "No agents or workloads were found"}
-          </h3>
+          </h2>
           <p>
             {search
               ? "Try a different search."

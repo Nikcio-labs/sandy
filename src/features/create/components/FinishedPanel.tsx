@@ -1,17 +1,15 @@
-import type { LaunchProgress, SavedTemplate } from "../../../domain/templates";
+import type { SavedTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
-import { LaunchConsole, launchPhaseLabel } from "../../../common/components/LaunchConsole";
+import { LaunchConsole } from "../../../common/components/LaunchConsole";
 import "./FinishedPanel.css";
 
 export function FinishedPanel({
   saved,
   launched,
-  launchPhase,
   launchOutput,
   busy,
   error,
   copyNotice,
-  edited,
   onRetryLaunch,
   onCopy,
   onTemplates,
@@ -20,13 +18,10 @@ export function FinishedPanel({
 }: {
   saved: SavedTemplate;
   launched: boolean;
-  launchPhase: LaunchProgress | null;
   launchOutput: string;
   busy: boolean;
   error: string | null;
   copyNotice: string;
-  /** Editing saved over the existing file instead of creating a new one. */
-  edited?: boolean;
   onRetryLaunch: () => void;
   onCopy: () => void;
   onTemplates?: () => void;
@@ -35,46 +30,11 @@ export function FinishedPanel({
 }) {
   const launchLines = launchOutput ? launchOutput.split("\n") : [];
   const attempted = launched || busy || error !== null || launchLines.length > 0;
-  const failed = attempted && !busy && !launched && error !== null;
-  const iconTone = launched ? "green" : failed ? "red" : "";
-  const heading = busy
-    ? "Launching sandbox"
-    : launched
-      ? "Sandbox launched"
-      : failed
-        ? "Launch failed"
-        : edited
-          ? "Template updated"
-          : "Template saved";
-  const message = busy
-    ? (launchPhaseLabel(launchPhase) ?? "Launching your sandbox…")
-    : launched
-      ? `${saved.name} is ready in your sandboxes.`
-      : failed
-        ? `${saved.name} is saved. Review the console output and retry when ready.`
-        : edited
-          ? `${saved.name} was saved over its existing file. You can launch it now, or reuse it from Templates later.`
-          : "You can launch this template now, or reuse it from Templates later.";
 
   return (
     <div
       className={`panel catalog-panel catalog-finished ${attempted ? "catalog-finished-launch" : ""}`.trim()}
     >
-      <div className="finished-header">
-        <span className={`empty-icon ${iconTone}`.trim()} aria-hidden="true">
-          {busy ? (
-            <span className="spinner finished-spinner" />
-          ) : (
-            <Icon name={launched ? "check" : failed ? "close" : "template"} size={26} />
-          )}
-        </span>
-        <div className="finished-copy">
-          <h2>{heading}</h2>
-          <p className="help intro" role={attempted ? "status" : undefined}>
-            {message}
-          </p>
-        </div>
-      </div>
       {attempted ? (
         <LaunchConsole
           phase={null}
@@ -102,14 +62,16 @@ export function FinishedPanel({
                   }`
                 : "No host workspace"}
           </p>
-          {!!saved.mcpServers?.length && <p className="help">MCP servers: {saved.mcpServers.join(", ")}</p>}
+          {!!saved.mcpServers?.length && (
+            <p className="help">MCP servers: {saved.mcpServers.join(", ")}</p>
+          )}
           <p className="help">
             <code>{saved.path}</code>
           </p>
           <details className="catalog-yaml-details">
             <summary>Show saved YAML</summary>
             <div className="sectionhead">
-              <h3>Kit format v{saved.kitVersion}</h3>
+              <h2>Kit format v{saved.kitVersion}</h2>
               <button type="button" className="btn" disabled={busy} onClick={onCopy}>
                 <Icon name="clipboard" size={16} /> Copy YAML
               </button>

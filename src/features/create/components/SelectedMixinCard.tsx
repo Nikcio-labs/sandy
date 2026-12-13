@@ -250,7 +250,7 @@ export function SelectedMixinCard({
           {kit.description && <p className="help mixin-card-desc">{kit.description}</p>}
 
           <div className="mixin-section">
-            <h4 className="mixin-section-title">Settings</h4>
+            <h3 className="mixin-section-title">Settings</h3>
             <KitInputs
               kit={kit}
               values={values}

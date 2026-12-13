@@ -27,7 +27,7 @@ export function TemplateMcp({
   return (
     <section className="catalog-mcp" aria-labelledby={id} aria-busy={loading}>
       <div className="review-section-head">
-        <h3 id={id}>MCP servers</h3>
+        <h2 id={id}>MCP servers</h2>
         <span className="badge">{selected.length} selected</span>
         <button type="button" className="btn small" onClick={() => setAdding(true)}>
           <Icon name="plus" size={14} /> Browse catalog

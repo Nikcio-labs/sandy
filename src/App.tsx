@@ -3,7 +3,6 @@ import { Rail, Titlebar } from "./app/AppShell";
 import type { View } from "./app/AppShell";
 import BootSplash from "./common/components/BootSplash";
 import { RailSlotProvider } from "./common/components/RailSlot";
-import { TitlebarSlotProvider } from "./common/components/TitlebarSlot";
 import { CreatePage } from "./features/create";
 import { SandboxesPage } from "./features/dashboard";
 import { McpServersPage } from "./features/mcp";
@@ -60,9 +59,8 @@ export default function App() {
 
   return (
     <UpdateProvider>
-      <TitlebarSlotProvider>
-        <RailSlotProvider>
-          <div className="shell">
+      <RailSlotProvider>
+        <div className="shell">
         <Titlebar />
         <div className="app">
           <Rail
@@ -138,8 +136,7 @@ export default function App() {
           onDismissed={focusMain}
         />
         </div>
-        </RailSlotProvider>
-      </TitlebarSlotProvider>
+      </RailSlotProvider>
     </UpdateProvider>
   );
 }

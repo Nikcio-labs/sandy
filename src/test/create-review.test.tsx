@@ -75,7 +75,7 @@ describe("Create wizard review step", () => {
   it("validates template names live and defaults to no host workspace", async () => {
     await openReviewStep();
 
-    expect(document.querySelector(".review-step h2")?.textContent).toBe("Review template");
+    expect(document.querySelector(".panehead .pane-title")?.textContent).toBe("Review template");
     expect(document.querySelector(".workspace-empty-card")?.textContent).toContain(
       "No host workspace",
     );
