@@ -18,7 +18,7 @@ pub(crate) fn unique_id() -> String {
 }
 
 /// Rename within the same directory so readers never observe a partial document.
-pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+pub(crate) fn write_json<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<(), String> {
     let parent = path.parent().ok_or("Missing data directory")?;
     std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     let temporary = parent.join(format!(".{}.tmp", unique_id()));

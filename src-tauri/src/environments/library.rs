@@ -196,7 +196,23 @@ fn ensure_outside_all(
     Ok(())
 }
 
+/// Writes the library index; the caller decides what a failure means for the
+/// template it was changing.
+fn commit_library(root: &Path, library: &[TemplateRecord]) -> Result<(), String> {
+    write_json(&root.join("templates.json"), library)
+}
+
 pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedTemplate, String> {
+    save_template_with(root, request, commit_library)
+}
+
+/// The commit is a parameter so tests can fail it deterministically instead of
+/// depending on the test user's file permissions.
+pub(super) fn save_template_with(
+    root: &Path,
+    request: SaveTemplateRequest,
+    mut write_library: impl FnMut(&Path, &[TemplateRecord]) -> Result<(), String>,
+) -> Result<SavedTemplate, String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
     // An empty workspace means a mountless sandbox, isolated from the host
     // file system. Library-owned files live in Sandy's app-data directory, so
@@ -212,6 +228,9 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
     let id = unique_id();
+    // Library-owned saves create templates/<id>/ before the file exists, so a
+    // failure must remove that directory too; custom locations have none.
+    let library_owned = request.save_path.is_none();
     let mut library = records(root)?;
     let path = if let Some(path) = &request.save_path {
         let path = PathBuf::from(path);
@@ -254,7 +273,10 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
         .write_all(content.as_bytes())
         .and_then(|_| file.sync_all())
     {
-        let _ = std::fs::remove_file(&path);
+        // Windows cannot remove a file that is still open, so close it before
+        // cleaning up the partial save.
+        drop(file);
+        discard_saved(&path, library_owned);
         return Err(format!("Cannot write {}: {error}", path.display()));
     }
     drop(file);
@@ -266,11 +288,21 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
         mixins: request.mixins,
     };
     library.push(record.clone());
-    if let Err(error) = write_json(&root.join("templates.json"), &library) {
-        let _ = std::fs::remove_file(&path);
+    if let Err(error) = write_library(root, &library) {
+        discard_saved(&path, library_owned);
         return Err(format!("Template library could not be saved: {error}"));
     }
     Ok(summary(&record, &environment, content))
+}
+
+/// Removes a file whose save failed, and the per-template directory a
+/// library-owned save created for it before the file was written.
+fn discard_saved(path: &Path, library_owned: bool) {
+    let _ = std::fs::remove_file(path);
+    if library_owned && let Some(directory) = path.parent() {
+        // A directory that still holds anything else is left alone.
+        let _ = std::fs::remove_dir(directory);
+    }
 }
 
 /// Link an existing local `sbxenv.yaml` file into the templates library without
@@ -314,7 +346,7 @@ pub fn add_local_template(root: &Path, path: &str) -> Result<SavedTemplate, Stri
         mixins: Vec::new(),
     };
     library.push(record.clone());
-    write_json(&root.join("templates.json"), &library)
+    commit_library(root, &library)
         .map_err(|error| format!("Template library could not be saved: {error}"))?;
     Ok(summary(&record, &environment, content))
 }
@@ -431,17 +463,89 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
 pub(super) fn parse_template(
     record: &TemplateRecord,
 ) -> Result<(SavedTemplate, Environment), String> {
-    let content =
-        std::fs::read_to_string(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
+    let content = read_file(record)?;
+    parse_content(record, content)
+}
+
+fn read_file(record: &TemplateRecord) -> Result<String, String> {
+    std::fs::read_to_string(&record.path).map_err(|e| format!("{}: {e}", record.path))
+}
+
+fn parse_content(
+    record: &TemplateRecord,
+    content: String,
+) -> Result<(SavedTemplate, Environment), String> {
     let environment = Environment::from_yaml(&content)
         .map_err(|e| format!("{}: invalid environment YAML: {e}", record.path))?;
     Ok((summary(record, &environment, content), environment))
 }
 
+/// Reads the body an edit must see: a two-file commit cannot be atomic, so the
+/// record is written before the template file and a body staged next to the file
+/// is the committed one. A crash between the two leaves that staged body behind;
+/// installing it here means the pair a reader observes is the pair the record
+/// describes. A staged body the record does not describe belongs to an edit that
+/// never committed, so it is dropped and the previous file stays authoritative.
+fn resolve_content(record: &TemplateRecord) -> Result<String, String> {
+    let staged = staged_path(Path::new(&record.path), &record.id);
+    // Only a regular file staged by an update is read: a link or directory at
+    // that name was not written by Sandy and is left alone.
+    let staged_is_file =
+        std::fs::symlink_metadata(&staged).is_ok_and(|metadata| metadata.file_type().is_file());
+    if !staged_is_file {
+        return read_file(record);
+    }
+    let Ok(text) = std::fs::read_to_string(&staged) else {
+        return read_file(record);
+    };
+    match (record.source, record.agent.as_ref()) {
+        (TemplateSource::Managed, Some(agent)) => {
+            let Ok(environment) = Environment::from_yaml(&text) else {
+                let _ = std::fs::remove_file(&staged);
+                return read_file(record);
+            };
+            let expected = selected(agent, &record.mixins);
+            if !kits_match(&expected, &environment) {
+                let _ = std::fs::remove_file(&staged);
+                return read_file(record);
+            }
+        }
+        // The YAML editor can stage a body for a managed template whose wizard
+        // metadata was cleared by the same edit, and for a linked local file.
+        // Their records carry no kit selection to compare, so a parseable body
+        // that still passes local validation is the committed one.
+        (TemplateSource::Managed, None) | (TemplateSource::LocalFile, _) => {
+            let Ok(environment) = Environment::from_yaml(&text) else {
+                let _ = std::fs::remove_file(&staged);
+                return read_file(record);
+            };
+            if validate_local_environment(Path::new(&record.path), &environment).is_err() {
+                let _ = std::fs::remove_file(&staged);
+                return read_file(record);
+            }
+        }
+    }
+    // The staged body is the committed one even if installing it fails now
+    // (a directory that became read-only, say), so it is what the caller sees.
+    let _ = std::fs::rename(&staged, &record.path);
+    Ok(text)
+}
+
+/// Whether the file lists exactly the recorded kit sources, in order. The
+/// record's metadata is what validates compatibility, so a file listing
+/// anything else cannot be paired with it.
+fn kits_match(expected: &[&KitOption], environment: &Environment) -> bool {
+    environment
+        .kits
+        .iter()
+        .map(KitEntry::source)
+        .eq(expected.iter().map(|kit| kit.source.as_str()))
+}
+
 pub(super) fn read_template(
     record: &TemplateRecord,
 ) -> Result<(SavedTemplate, Environment), String> {
-    let (template, environment) = parse_template(record)?;
+    let (template, environment) = parse_content(record, resolve_content(record)?)?;
     if record.source == TemplateSource::LocalFile {
         validate_local_environment(Path::new(&record.path), &environment)?;
         return Ok((template, environment));
@@ -459,18 +563,13 @@ pub(super) fn read_template(
         ));
     }
     let expected = selected(agent, &record.mixins);
-    if environment
-        .kits
-        .iter()
-        .map(KitEntry::source)
-        .ne(expected.iter().map(|k| k.source.as_str()))
-    {
+    if !kits_match(&expected, &environment) {
         return Err(format!(
             "{}: kit sources changed on disk; save a new template to validate their metadata and compatibility",
             record.path
         ));
     }
-    for (entry, kit) in environment.kits.iter().zip(expected) {
+    for (entry, kit) in environment.kits.iter().zip(&expected) {
         validate_arguments(kit, &entry.arguments())?;
     }
     Ok((template, environment))
@@ -560,44 +659,98 @@ fn create_private(options: &mut std::fs::OpenOptions) {
     let _ = options;
 }
 
-/// Writes through a same-directory temporary file and renames over `path`. A
-/// rename replaces the directory entry itself, so it can never truncate a
-/// target reached through a link planted after the caller's checks. The
-/// recorded mode is applied through the open handle: a path-based chmod could
-/// follow a symlink planted at the temporary name.
-pub(super) fn write_template(
-    path: &Path,
-    content: &str,
-    permissions: std::fs::Permissions,
-    expected_content: &str,
-) -> Result<(), String> {
-    let temporary = path.with_file_name(format!(".{}.tmp", unique_id()));
-    let result = (|| {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        create_private(&mut options);
-        let mut file = options
-            .open(&temporary)
-            .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
-        file.set_permissions(permissions)
-            .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
-        file.write_all(content.as_bytes())
-            .and_then(|_| file.sync_all())
-            .map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
-        drop(file);
-        // Check after syncing the temporary file to minimize the window for external edits.
-        if std::fs::read(path).map_err(|e| format!("Cannot update {}: {e}", path.display()))?
+/// Where an update stages the body it is about to install. The name is derived
+/// from the record id, so a reader that has only the record can find a body an
+/// interrupted update left behind.
+pub(super) fn staged_path(path: &Path, id: &str) -> PathBuf {
+    path.with_file_name(format!(".{id}.pending"))
+}
+
+fn discard_staged(path: &Path, id: &str) {
+    let _ = std::fs::remove_file(staged_path(path, id));
+}
+
+/// A fully written template body waiting beside its destination. Writing the
+/// library record first makes that commit the point where an edit becomes
+/// visible, so the body has to exist on disk before the record is written and
+/// must not replace the file until it is. A rename replaces the directory entry
+/// itself, so installing the body can never truncate a target reached through a
+/// link planted after the caller's checks. The recorded mode is applied through
+/// the open handle: a path-based chmod could follow a symlink planted at the
+/// staged name.
+pub(super) struct StagedTemplate {
+    path: PathBuf,
+    staged: PathBuf,
+    /// Set once the record names this body. The staged file is then the recovery
+    /// log for an install that failed or was interrupted, so it must survive.
+    recorded: bool,
+}
+
+impl StagedTemplate {
+    pub(super) fn write(
+        path: &Path,
+        id: &str,
+        content: &str,
+        permissions: std::fs::Permissions,
+    ) -> Result<Self, String> {
+        let staged = staged_path(path, id);
+        // A staged body only survives a crash or a failed install; this edit
+        // supersedes it.
+        let _ = std::fs::remove_file(&staged);
+        let result: Result<(), String> = (|| {
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            create_private(&mut options);
+            let mut file = options
+                .open(&staged)
+                .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
+            file.set_permissions(permissions)
+                .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
+            file.write_all(content.as_bytes())
+                .and_then(|_| file.sync_all())
+                .map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+            drop(file);
+            Ok(())
+        })();
+        if let Err(error) = result {
+            let _ = std::fs::remove_file(&staged);
+            return Err(error);
+        }
+        Ok(Self {
+            path: path.to_path_buf(),
+            staged,
+            recorded: false,
+        })
+    }
+
+    /// Compares the destination with the body the caller edited. The check runs
+    /// after the staged body is durable and before the record is written, so a
+    /// concurrent external edit is refused with nothing committed.
+    pub(super) fn verify_unchanged(&self, expected_content: &str) -> Result<(), String> {
+        if std::fs::read(&self.path)
+            .map_err(|e| format!("Cannot update {}: {e}", self.path.display()))?
             != expected_content.as_bytes()
         {
             return Err("The template changed on disk. Copy your draft, then return to Templates and refresh before reapplying your edits.".into());
         }
-        std::fs::rename(&temporary, path)
-            .map_err(|e| format!("Cannot update {}: {e}", path.display()))
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temporary);
+        Ok(())
     }
-    result
+
+    pub(super) fn install(mut self) -> Result<(), String> {
+        // The record already names this body: a failed rename has to leave it in
+        // place for the next read to install.
+        self.recorded = true;
+        std::fs::rename(&self.staged, &self.path)
+            .map_err(|e| format!("Cannot update {}: {e}", self.path.display()))
+    }
+}
+
+impl Drop for StagedTemplate {
+    fn drop(&mut self) {
+        if !self.recorded {
+            let _ = std::fs::remove_file(&self.staged);
+        }
+    }
 }
 
 /// Rewrites the saved file and its library record in place. The file location
@@ -608,8 +761,20 @@ pub fn update_template(
     id: &str,
     request: UpdateTemplateRequest,
 ) -> Result<SavedTemplate, String> {
+    update_template_with(root, id, request, commit_library)
+}
+
+/// The commit is a parameter so tests can fail it deterministically instead of
+/// depending on the test user's file permissions.
+pub(super) fn update_template_with(
+    root: &Path,
+    id: &str,
+    request: UpdateTemplateRequest,
+    mut write_library: impl FnMut(&Path, &[TemplateRecord]) -> Result<(), String>,
+) -> Result<SavedTemplate, String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
     let mut library = records(root)?;
+    let previous_library = library.clone();
     let index = library
         .iter()
         .position(|record| record.id == id)
@@ -655,7 +820,11 @@ pub fn update_template(
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
-    write_template(&path, &content, permissions, &previous.content)?;
+    // The record write is this edit's commit point, so the body is staged beside
+    // the file first and installed only once the record names it. A failure
+    // before that commit leaves the previous file and record paired.
+    let staged = StagedTemplate::write(&path, id, &content, permissions)?;
+    staged.verify_unchanged(&previous.content)?;
     let updated = TemplateRecord {
         id: record.id,
         path: record.path,
@@ -664,8 +833,25 @@ pub fn update_template(
         mixins: save.mixins,
     };
     library.insert(index, updated.clone());
-    write_json(&root.join("templates.json"), &library)
-        .map_err(|error| format!("Template library could not be saved: {error}"))?;
+    if let Err(error) = write_library(root, &library) {
+        // Dropping `staged` discards the body the record never named.
+        return Err(format!(
+            "Template library could not be saved: {error}; the template file {} and its library record were left unchanged",
+            path.display()
+        ));
+    }
+    if let Err(error) = staged.install() {
+        return Err(match write_library(root, &previous_library) {
+            Ok(()) => {
+                // The previous record is back, so nothing names the staged body.
+                discard_staged(&path, id);
+                format!("{error}; the template file and its library record were left unchanged")
+            }
+            Err(restore) => format!(
+                "{error}; the library record holds the new selection and the staged template file completes it the next time the template is read, but restoring the previous record also failed: {restore}"
+            ),
+        });
+    }
     Ok(summary(&updated, &environment, content))
 }
 
@@ -716,8 +902,23 @@ pub fn update_template_yaml(
     content: &str,
     expected_content: &str,
 ) -> Result<SavedTemplate, String> {
+    update_template_yaml_with(root, id, content, expected_content, commit_library)
+}
+
+/// The same commit-point discipline as the wizard update: the edited body is
+/// staged beside the file, the record is written, and only then does the body
+/// replace the template. The commit is a parameter so tests can fail it
+/// deterministically.
+pub(super) fn update_template_yaml_with(
+    root: &Path,
+    id: &str,
+    content: &str,
+    expected_content: &str,
+    mut write_library: impl FnMut(&Path, &[TemplateRecord]) -> Result<(), String>,
+) -> Result<SavedTemplate, String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
     let mut library = records(root)?;
+    let previous_library = library.clone();
     let index = library
         .iter()
         .position(|record| record.id == id)
@@ -742,16 +943,33 @@ pub fn update_template_yaml(
     for host in environment.mount_paths() {
         ensure_outside_existing_workspace(&path, &host)?;
     }
-    write_template(&path, content, permissions, expected_content)?;
+    let staged = StagedTemplate::write(&path, id, content, permissions)?;
+    staged.verify_unchanged(expected_content)?;
     if record.source == TemplateSource::Managed
         && record.agent.is_some()
         && !matches_recorded_kits(&record, &environment)
     {
         record.agent = None;
         record.mixins.clear();
-        library[index] = record.clone();
-        write_json(&root.join("templates.json"), &library)
-            .map_err(|error| format!("Template library could not be saved: {error}"))?;
+    }
+    library[index] = record.clone();
+    if let Err(error) = write_library(root, &library) {
+        return Err(format!(
+            "Template library could not be saved: {error}; the template file {} and its library record were left unchanged",
+            path.display()
+        ));
+    }
+    if let Err(error) = staged.install() {
+        return Err(match write_library(root, &previous_library) {
+            Ok(()) => {
+                // The previous record is back, so nothing names the staged body.
+                discard_staged(&path, id);
+                format!("{error}; the template file and its library record were left unchanged")
+            }
+            Err(restore) => format!(
+                "{error}; the library record holds the edited YAML and the staged template file completes it the next time the template is read, but restoring the previous record also failed: {restore}"
+            ),
+        });
     }
     Ok(summary(&record, &environment, content.to_string()))
 }
@@ -769,6 +987,9 @@ pub fn delete_template(root: &Path, id: &str) -> Result<(), String> {
         .ok_or("Unknown saved template")?;
     let record = library.remove(index);
     if record.source == TemplateSource::Managed {
+        // A staged body left by an interrupted update sits next to the file and
+        // would keep the library-owned folder from being removed.
+        discard_staged(Path::new(&record.path), &record.id);
         // The template file is deleted wherever it lives. A missing file is
         // already gone: deleting the stale record still helps.
         match std::fs::remove_file(&record.path) {
@@ -781,7 +1002,7 @@ pub fn delete_template(root: &Path, id: &str) -> Result<(), String> {
             Err(e) => return Err(format!("Cannot delete {}: {e}", record.path)),
         }
     }
-    write_json(&root.join("templates.json"), &library)
+    commit_library(root, &library)
         .map_err(|error| format!("Template library could not be saved: {error}"))
 }
 

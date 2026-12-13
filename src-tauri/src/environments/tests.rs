@@ -7,9 +7,10 @@ use super::LIBRARY;
 use super::launch::launch_template;
 use super::launch::{SandboxRuntime, launch_with};
 use super::library::{
-    SaveTemplateRequest, TemplateRecord, TemplateSource, UpdateTemplateRequest, WorkspaceMount,
-    add_local_template, delete_template, list_templates, read_template_details, save_template,
-    template_warnings, update_template, update_template_yaml,
+    SaveTemplateRequest, StagedTemplate, TemplateRecord, TemplateSource, UpdateTemplateRequest,
+    WorkspaceMount, add_local_template, delete_template, list_templates, read_template_details,
+    save_template, save_template_with, staged_path, template_warnings, update_template,
+    update_template_with, update_template_yaml, update_template_yaml_with,
 };
 use super::source_policy::{
     ensure_source_trusted_with, prefix_matches, trust_source_with, trusted_sources_with,
@@ -890,23 +891,242 @@ fn update_template_preserves_file_permissions() {
 
 #[cfg(unix)]
 #[test]
-fn failed_template_write_removes_the_temporary_file() {
+fn staged_bodies_are_kept_for_recovery_or_cleaned_up() {
     let fixture = Fixture::new();
-    // A directory at the destination fails the final content check after sync.
+    let permissions = std::fs::metadata(&fixture.root).unwrap().permissions();
+    // Renaming over an existing directory fails after the body was written. The
+    // record already names it at that point, so it stays for the next read.
     let target = fixture.base.join("existing-directory");
     std::fs::create_dir(&target).unwrap();
-    let permissions = std::fs::metadata(&fixture.root).unwrap().permissions();
-    let error = super::library::write_template(&target, "content", permissions, "").unwrap_err();
+    let staged = StagedTemplate::write(&target, "id", "content", permissions.clone()).unwrap();
+    let error = staged.install().unwrap_err();
     assert!(error.contains("Cannot update"), "unexpected error: {error}");
-    let leftovers: Vec<String> = std::fs::read_dir(&fixture.base)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".tmp"))
-        .collect();
+    assert!(staged_path(&target, "id").exists());
+
+    // A failure before any record names the body leaves nothing behind.
+    let missing = fixture.base.join("missing").join("sbxenv.yaml");
+    assert!(StagedTemplate::write(&missing, "other", "content", permissions).is_err());
+    assert!(!staged_path(&missing, "other").exists());
+}
+
+#[test]
+fn failed_library_write_leaves_the_template_file_and_record_usable() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let records_before = std::fs::read(fixture.root.join("templates.json")).unwrap();
+    let update = || UpdateTemplateRequest {
+        name: "changed".into(),
+        workspace: path_string(&fixture.workspace).unwrap(),
+        workspace_clone: false,
+        additional_workspaces: vec![],
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+        mcp_servers: vec![],
+    };
+    // The record write is the edit's commit point: when it fails, the staged
+    // body must be dropped and the saved file must keep its previous content.
+    let error = update_template_with(&fixture.root, &saved.id, update(), |_, _| {
+        Err("disk full".into())
+    })
+    .unwrap_err();
     assert!(
-        leftovers.is_empty(),
-        "temporary files left behind: {leftovers:?}"
+        error.contains("Template library could not be saved: disk full"),
+        "unexpected error: {error}"
     );
+    assert!(
+        error.contains("left unchanged"),
+        "unexpected error: {error}"
+    );
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), saved.content);
+    assert_eq!(
+        std::fs::read(fixture.root.join("templates.json")).unwrap(),
+        records_before
+    );
+    let staged = staged_path(Path::new(&saved.path), &saved.id);
+    assert!(!staged.exists(), "the record never named the staged body");
+    // Both sides still describe the same template, so editing and launching
+    // keep working, and a retry applies the change normally.
+    let details = read_template_details(&fixture.root, &saved.id).unwrap();
+    assert_eq!(details.template.name, "example");
+    assert!(details.mixins.is_empty());
+    update_template(&fixture.root, &saved.id, update()).unwrap();
+    assert_eq!(
+        read_template_details(&fixture.root, &saved.id)
+            .unwrap()
+            .template
+            .name,
+        "changed"
+    );
+}
+
+#[test]
+fn failed_yaml_save_keeps_the_template_file_and_record_usable() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let records_before = std::fs::read(fixture.root.join("templates.json")).unwrap();
+    let edited = saved.content.replace("name: example", "name: edited");
+    // The YAML editor follows the same commit point: a failed record write must
+    // leave the file and the record on their previous contents.
+    let error =
+        update_template_yaml_with(&fixture.root, &saved.id, &edited, &saved.content, |_, _| {
+            Err("disk full".into())
+        })
+        .unwrap_err();
+    assert!(
+        error.contains("Template library could not be saved: disk full"),
+        "unexpected error: {error}"
+    );
+    assert!(
+        error.contains("left unchanged"),
+        "unexpected error: {error}"
+    );
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), saved.content);
+    assert_eq!(
+        std::fs::read(fixture.root.join("templates.json")).unwrap(),
+        records_before
+    );
+    let staged = staged_path(Path::new(&saved.path), &saved.id);
+    assert!(!staged.exists(), "the record never named the staged body");
+
+    let updated = update_template_yaml(&fixture.root, &saved.id, &edited, &saved.content).unwrap();
+    assert_eq!(updated.name, "edited");
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), edited);
+}
+
+#[test]
+fn yaml_save_refuses_a_stale_expected_body_before_committing() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let records_before = std::fs::read(fixture.root.join("templates.json")).unwrap();
+    let edited = saved.content.replace("name: example", "name: edited");
+    let error =
+        update_template_yaml(&fixture.root, &saved.id, &edited, "a different body").unwrap_err();
+    assert!(
+        error.contains("changed on disk"),
+        "unexpected error: {error}"
+    );
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), saved.content);
+    assert_eq!(
+        std::fs::read(fixture.root.join("templates.json")).unwrap(),
+        records_before
+    );
+    assert!(
+        !staged_path(Path::new(&saved.path), &saved.id).exists(),
+        "a refused edit must not leave a staged body"
+    );
+}
+
+#[test]
+fn failed_save_removes_the_empty_template_directory() {
+    let fixture = Fixture::new();
+    let error = save_template_with(&fixture.root, fixture.request(), |_, _| {
+        Err("disk full".into())
+    })
+    .unwrap_err();
+    assert!(
+        error.contains("Template library could not be saved: disk full"),
+        "unexpected error: {error}"
+    );
+    // A library-owned save creates templates/<id>/ before writing the file; a
+    // failed save must not leave that empty directory behind.
+    let templates = fixture.root.join("templates");
+    let entries: Vec<_> = std::fs::read_dir(&templates)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert!(entries.is_empty(), "left behind: {entries:?}");
+    assert!(list_templates(&fixture.root).unwrap().is_empty());
+    assert!(template_warnings(&fixture.root).unwrap().is_empty());
+}
+
+#[test]
+fn interrupted_update_is_completed_when_the_template_is_opened() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let updated = update_template(
+        &fixture.root,
+        &saved.id,
+        interrupted_update(vec![kit("browser", "mixin", 3, "hub")]),
+    )
+    .unwrap();
+    // Rewind to the state a crash between the record commit and the file
+    // replace leaves: the record names the new selection, the file still holds
+    // the previous body, and the new body is staged beside it.
+    std::fs::write(&saved.path, &saved.content).unwrap();
+    let staged = staged_path(Path::new(&saved.path), &saved.id);
+    std::fs::write(&staged, &updated.content).unwrap();
+
+    let details = read_template_details(&fixture.root, &saved.id).unwrap();
+    assert_eq!(details.template.name, "interrupted");
+    assert_eq!(details.mixins.len(), 1);
+    assert_eq!(
+        std::fs::read_to_string(&saved.path).unwrap(),
+        updated.content
+    );
+    assert!(!staged.exists(), "the installed body must not stay staged");
+}
+
+#[test]
+fn interrupted_update_that_never_committed_its_record_is_discarded() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let updated = update_template(
+        &fixture.root,
+        &saved.id,
+        interrupted_update(vec![kit("browser", "mixin", 3, "hub")]),
+    )
+    .unwrap();
+    // The record write never happened, so the record still describes the old
+    // selection while the staged body lists a new one. The file is the truth
+    // and the body the record does not name must not replace it.
+    write_library(
+        &fixture.root,
+        &[TemplateRecord {
+            id: saved.id.clone(),
+            path: saved.path.clone(),
+            source: TemplateSource::Managed,
+            agent: Some(saved_agent()),
+            mixins: vec![],
+        }],
+    );
+    std::fs::write(&saved.path, &saved.content).unwrap();
+    let staged = staged_path(Path::new(&saved.path), &saved.id);
+    std::fs::write(&staged, &updated.content).unwrap();
+
+    let details = read_template_details(&fixture.root, &saved.id).unwrap();
+    assert_eq!(details.template.name, "example");
+    assert!(details.mixins.is_empty());
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), saved.content);
+    assert!(!staged.exists(), "an uncommitted body must not survive");
+}
+
+#[test]
+fn delete_template_removes_a_staged_body_left_by_an_interrupted_update() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let staged = staged_path(Path::new(&saved.path), &saved.id);
+    std::fs::write(&staged, "staged body").unwrap();
+
+    delete_template(&fixture.root, &saved.id).unwrap();
+    assert!(!staged.exists());
+    assert!(!fixture.root.join("templates").join(&saved.id).exists());
+    assert!(list_templates(&fixture.root).unwrap().is_empty());
+}
+
+/// An update that renames the template and adds a mixin: enough to make the
+/// record and the file disagree if only one of them is written.
+fn interrupted_update(mixins: Vec<KitOption>) -> UpdateTemplateRequest {
+    UpdateTemplateRequest {
+        name: "interrupted".into(),
+        workspace: String::new(),
+        workspace_clone: false,
+        additional_workspaces: vec![],
+        agent: saved_agent(),
+        mixins,
+        arguments: BTreeMap::new(),
+        mcp_servers: vec![],
+    }
 }
 
 #[test]
