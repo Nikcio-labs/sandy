@@ -249,7 +249,10 @@ fn descriptor_mapping_applies_defaults_to_malformed_optional_data() {
     .unwrap();
     assert_eq!(kit.name, "fallback");
     assert_eq!(kit.reference.as_deref(), Some("v2.0.0"));
-    assert_eq!(kit.description, "Friendly");
+    // A mixin's displayName labels it in the wizard; the malformed description
+    // stays empty instead of borrowing the label.
+    assert_eq!(kit.display_name.as_deref(), Some("Friendly"));
+    assert_eq!(kit.description, "");
     assert_eq!(kit.required_agent, None);
     assert_eq!(kit.arguments.len(), 2);
     let malformed = &kit.arguments[0];
@@ -264,6 +267,32 @@ fn descriptor_mapping_applies_defaults_to_malformed_optional_data() {
     assert!(valid.required);
     assert_eq!(valid.default.as_deref(), Some("stable"));
     assert_eq!(valid.choices, ["stable", "beta"]);
+}
+
+#[test]
+fn descriptor_mapping_keeps_mixin_labels_and_blank_labels_fall_back() {
+    let mixin = Descriptor::parse(
+        "schemaVersion: '3'\nkind: mixin\ndisplayName: Node.js / PNPM\ndescription: Adds Node.js and PNPM.\n",
+    )
+    .unwrap();
+    let kit = option_from_descriptor(&mixin, "source", "provider", "node", None).unwrap();
+    assert_eq!(kit.display_name.as_deref(), Some("Node.js / PNPM"));
+    assert_eq!(kit.description, "Adds Node.js and PNPM.");
+
+    let blank = Descriptor::parse(
+        "schemaVersion: '3'\nkind: mixin\ndisplayName: '   '\ndescription: Shell tools.\n",
+    )
+    .unwrap();
+    let kit = option_from_descriptor(&blank, "source", "provider", "shell", None).unwrap();
+    assert_eq!(kit.display_name, None);
+    assert_eq!(kit.description, "Shell tools.");
+
+    // Only mixins render a label, so workloads keep the description fallback.
+    let workload =
+        Descriptor::parse("schemaVersion: '3'\nkind: workload\ndisplayName: Friendly\n").unwrap();
+    let kit = option_from_descriptor(&workload, "source", "provider", "workload", None).unwrap();
+    assert_eq!(kit.display_name, None);
+    assert_eq!(kit.description, "Friendly");
 }
 
 #[test]
@@ -446,9 +475,10 @@ fn ad_hoc_version_lookup_does_not_replace_the_configured_catalog_cache() {
 }
 
 #[test]
-fn kit_reference_defaults_to_none_for_legacy_metadata() {
+fn optional_kit_metadata_defaults_for_legacy_records() {
     // Templates saved before kit.reference existed must keep decoding, and
     // their unknown version must stay null rather than becoming an empty tag.
+    // The same holds for display names recorded only after they became labels.
     let kit: KitOption = serde_json::from_value(serde_json::json!({
         "id": "provider:kits/tool",
         "name": "tool",
@@ -462,14 +492,18 @@ fn kit_reference_defaults_to_none_for_legacy_metadata() {
     }))
     .unwrap();
     assert_eq!(kit.reference, None);
+    assert_eq!(kit.display_name, None);
     let encoded = serde_json::to_value(&kit).unwrap();
     assert_eq!(encoded["reference"], serde_json::Value::Null);
 
-    // A resolved tag survives the template library's save/read round-trip.
+    // A resolved tag and a provider label survive the template library's
+    // save/read round-trip.
     let mut resolved = kit;
     resolved.reference = Some("v1.2.3".into());
+    resolved.display_name = Some("Node.js / PNPM".into());
     let encoded = serde_json::to_value(&resolved).unwrap();
     assert_eq!(encoded["reference"], "v1.2.3");
+    assert_eq!(encoded["display_name"], "Node.js / PNPM");
     assert_eq!(
         serde_json::from_value::<KitOption>(encoded).unwrap(),
         resolved

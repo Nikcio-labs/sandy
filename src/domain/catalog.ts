@@ -28,6 +28,11 @@ export interface KitArgument {
 export interface KitOption {
   id: string;
   name: string;
+  /**
+   * The provider's label for a mixin; null when it declares none. Identity and
+   * generated YAML always use `name`.
+   */
+  displayName: string | null;
   description: string;
   source: string;
   schemaVersion: 2 | 3;
@@ -122,6 +127,13 @@ export function toKitOption(dto: KitOptionDto): KitOption | null {
   if (dto.reference !== undefined && dto.reference !== null && typeof dto.reference !== "string") {
     return null;
   }
+  if (
+    dto.display_name !== undefined &&
+    dto.display_name !== null &&
+    typeof dto.display_name !== "string"
+  ) {
+    return null;
+  }
   if (!Array.isArray(dto.arguments)) return null;
 
   const arguments_: KitArgument[] = [];
@@ -134,6 +146,8 @@ export function toKitOption(dto: KitOptionDto): KitOption | null {
   return {
     id: dto.id,
     name: dto.name,
+    // Blank labels would render an empty title, so they are treated as absent.
+    displayName: isNonEmptyString(dto.display_name) ? dto.display_name : null,
     description: dto.description,
     source: dto.source,
     schemaVersion: dto.schema_version,
@@ -149,6 +163,7 @@ export function toKitOptionDto(kit: KitOption): KitOptionDto {
   return {
     id: kit.id,
     name: kit.name,
+    display_name: kit.displayName,
     description: kit.description,
     source: kit.source,
     schema_version: kit.schemaVersion,

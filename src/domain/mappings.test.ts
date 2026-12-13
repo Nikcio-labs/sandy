@@ -22,6 +22,7 @@ import { toLaunchProgress, toSaveTemplateRequestDto, toTemplateDetails } from ".
 const kitDto: KitOptionDto = {
   id: "kit:agent",
   name: "Agent",
+  display_name: null,
   description: "An agent kit.",
   source: "kits/agent",
   schema_version: 2,
@@ -44,6 +45,7 @@ const mixinDto: KitOptionDto = {
   ...kitDto,
   id: "kit:mixin",
   name: "Mixin",
+  display_name: "Friendly Mixin",
   source: "mixins/mixin",
   kind: "mixin",
   arguments: [],
@@ -93,6 +95,11 @@ describe("catalog mappings", () => {
       id: "kit:invalid-reference",
       reference: 3,
     } as unknown as KitOptionDto;
+    const invalidDisplayName = {
+      ...kitDto,
+      id: "kit:invalid-display-name",
+      display_name: 3,
+    } as unknown as KitOptionDto;
     const dto: CatalogDto = {
       kits: [
         kitDto,
@@ -100,6 +107,7 @@ describe("catalog mappings", () => {
         unknownKind,
         missingArguments,
         invalidReference,
+        invalidDisplayName,
         null as unknown as KitOptionDto,
         { ...kitDto },
       ],
@@ -111,7 +119,7 @@ describe("catalog mappings", () => {
     expect(catalog.kits.map((kit) => kit.id)).toEqual(["kit:agent"]);
     expect(catalog.warnings).toEqual([
       "provider note",
-      "6 entries with incomplete, unsupported, or duplicate kit metadata were excluded.",
+      "7 entries with incomplete, unsupported, or duplicate kit metadata were excluded.",
     ]);
   });
 
@@ -123,6 +131,13 @@ describe("catalog mappings", () => {
 
     expect(kit.reference).toBeNull();
     expect(toKitOptionDto(kit).reference).toBeNull();
+  });
+
+  it("maps a provider display name to a label and treats blank labels as absent", () => {
+    expect(toKitOption(mixinDto)!.displayName).toBe("Friendly Mixin");
+    expect(toKitOption({ ...mixinDto, display_name: "   " })!.displayName).toBeNull();
+    expect(toKitOption({ ...mixinDto, display_name: undefined })!.displayName).toBeNull();
+    expect(toKitOptionDto(toKitOption(mixinDto)!).display_name).toBe("Friendly Mixin");
   });
 
   it("round-trips a provider through its DTO", () => {

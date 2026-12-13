@@ -2,7 +2,7 @@ import { useId } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import type { Provider } from "../../../domain/catalog";
 import type { KitArguments, KitOption } from "../kit";
-import { kitArgumentsValid, mixinIdentity } from "../kit";
+import { kitArgumentsValid, kitLabel, mixinIdentity } from "../kit";
 import Icon from "../../../common/components/Icon";
 import { KitInputs, summarizeKitInputs } from "./KitInputs";
 import type { ProviderVersionState } from "./MixinVersionPicker";
@@ -53,6 +53,7 @@ export function SelectedMixinCard({
   const bodyId = `${id}-body`;
   const hasSettings = kit.arguments.length > 0;
   const isExpanded = hasSettings && expanded;
+  const label = kitLabel(kit, configured);
   const version = mixinVersionLabel(kit, compatible);
   const valid = kitArgumentsValid(kit, values);
   const summaries = summarizeKitInputs(kit, values);
@@ -124,7 +125,7 @@ export function SelectedMixinCard({
           <button
             type="button"
             className="mixin-drag-handle"
-            aria-label={`Reorder ${kit.name}. Drag or press up and down arrows.`}
+            aria-label={`Reorder ${label}. Drag or press up and down arrows.`}
             title="Drag to reorder"
             onKeyDown={handleReorderKeyDown}
           >
@@ -145,11 +146,11 @@ export function SelectedMixinCard({
                 aria-controls={bodyId}
                 onClick={onToggleExpand}
               >
-                <strong>{kit.name}</strong>
+                <strong>{label}</strong>
               </button>
             ) : (
               <strong className="mixin-card-name" title={kit.description || undefined}>
-                {kit.name}
+                {label}
               </strong>
             )}
 
@@ -157,7 +158,7 @@ export function SelectedMixinCard({
               <span className="mixin-version-inline">
                 <select
                   className="mixin-version-select"
-                  aria-label={`${kit.name} version`}
+                  aria-label={`${label} version`}
                   title={kit.source}
                   value={versionPicker.selectedValue}
                   disabled={versionPicker.applying}
@@ -203,8 +204,8 @@ export function SelectedMixinCard({
           <button
             type="button"
             className="iconbtn mixin-remove"
-            aria-label={`Remove ${kit.name}`}
-            title={`Remove ${kit.name}`}
+            aria-label={`Remove ${label}`}
+            title={`Remove ${label}`}
             onClick={onRemove}
           >
             <Icon name="trash" size={16} />

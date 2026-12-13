@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import type { Provider } from "../../../domain/catalog";
 import type { KitArguments, KitOption } from "../kit";
-import { kitArgumentsValid, mixinIdentity, sameMixin } from "../kit";
+import { kitArgumentsValid, kitLabel, mixinIdentity, sameMixin } from "../kit";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
 import { KitInputs, summarizeKitInputs } from "./KitInputs";
@@ -144,7 +144,9 @@ export function MixinStep({
     const moved = mixins[fromIndex];
     if (!moved || fromIndex === toIndex || toIndex < 0 || toIndex >= mixins.length) return;
     onMoveMixin(fromIndex, toIndex);
-    setReorderNotice(`Moved ${moved.name} to position ${toIndex + 1} of ${mixins.length}.`);
+    setReorderNotice(
+      `Moved ${kitLabel(moved, configuredVersion(moved))} to position ${toIndex + 1} of ${mixins.length}.`,
+    );
   };
 
   const startRowDrag = (fromIndex: number, event: PointerEvent<HTMLDivElement>) => {
@@ -252,6 +254,7 @@ export function MixinStep({
         (agent.name === current.name || mixins.some((item) => item.name === current.name));
       const missingRequired = selected ? !kitArgumentsValid(selected, values) : false;
       const argCount = current.arguments.length;
+      const label = kitLabel(current, kit);
       return (
         <label
           className={`tool-option ${selected ? "selected" : ""} ${duplicateName ? "disabled" : ""}`}
@@ -268,7 +271,7 @@ export function MixinStep({
           </span>
           <span className="tool-option-body">
             <span className="tool-option-head">
-              <strong>{current.name}</strong>
+              <strong>{label}</strong>
               {argCount > 0 && (
                 <span className="badge">
                   {argCount} {argCount === 1 ? "setting" : "settings"}

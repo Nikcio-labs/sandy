@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { AdditionalWorkspaceDraft, KitOption } from "../kit";
 import {
+  kitLabel,
   previewTemplate,
   validateAdditionalWorkspaceTarget,
   validateTemplateName,
@@ -203,7 +204,7 @@ export function ReviewStep({
           <span className="badge accent">{agent.name}</span>
           {mixins.map((kit) => (
             <span className="badge" key={kit.id}>
-              {kit.name}
+              {kitLabel(kit)}
               {kit.reference ? ` ${kit.reference}` : ""}
             </span>
           ))}

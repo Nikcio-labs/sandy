@@ -103,6 +103,7 @@ pub fn discover_kits(
         catalog.kits.push(KitOption {
             id: format!("builtin:{name}"),
             name: (*name).into(),
+            display_name: None,
             description,
             source: (*name).into(),
             schema_version: 3,
