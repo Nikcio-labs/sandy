@@ -54,14 +54,43 @@ export const Buttons = () => (
 
 export const Avatars: StoryObj<typeof Avatar> = {
   args: { name: "web" },
-  render: ({ name }) => (
-    <div className="actions">
-      <Avatar name={name} />
-      {["dev", "build", "docs"].map((sample) => (
-        <Avatar key={sample} name={sample} />
-      ))}
-    </div>
-  ),
+  render: ({ name }) => {
+    const samples = [
+      "web",
+      "api",
+      "docs",
+      "build",
+      "data",
+      "dev",
+      "staging",
+      "scratch",
+      "playground",
+      "worker",
+      "queue",
+      "search",
+      "auth",
+      "support",
+      "train",
+      "report",
+      "preview",
+      "nightly",
+      "design",
+      "frontend",
+      "ops",
+      "media",
+      "blog",
+      "box",
+      "bucket",
+    ].filter((sample) => sample !== name);
+    return (
+      <div className="avatar-grid">
+        <Avatar name={name} />
+        {samples.map((sample) => (
+          <Avatar key={sample} name={sample} />
+        ))}
+      </div>
+    );
+  },
 };
 export const StatePills: StoryObj<typeof StatePill> = {
   args: { state: "running" },
