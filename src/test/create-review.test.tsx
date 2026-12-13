@@ -5,6 +5,7 @@
  */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { act } from "react";
 import App from "../App";
 import type { SaveTemplateRequestDto } from "../domain/ipc/templates";
@@ -283,5 +284,37 @@ describe("Create wizard review step", () => {
         read_only: true,
       },
     ]);
+    // Once saved, the rail step progression clears from the app rail.
+    expect(document.querySelector(".rail .wizard-rail-steps")).toBeNull();
+  }, 90_000);
+
+  it("places step progression in the rail on desktop and at the top in compact view", async () => {
+    await openReviewStep();
+
+    // Desktop viewport (1280x800): steps sit vertically inside the left rail.
+    expect(document.querySelector(".rail .wizard-rail-steps")).not.toBeNull();
+    expect(document.querySelector(".wizard-steps-bar")).toBeNull();
+    expect(
+      document.querySelector('.rail .wizard-rail-steps button[aria-current="step"]')?.textContent,
+    ).toContain("Review");
+
+    // Compact viewport (600x480): steps move to the horizontal bar at the top.
+    await act(async () => {
+      await page.viewport(600, 480);
+      await settle();
+    });
+    await waitFor(() => document.querySelector(".wizard-steps-bar") !== null);
+    expect(document.querySelector(".rail .wizard-rail-steps")).toBeNull();
+    expect(
+      document.querySelector('.wizard-steps-bar button[aria-current="step"]')?.textContent,
+    ).toContain("Review");
+
+    // Restoring desktop moves steps back into the rail.
+    await act(async () => {
+      await desktopViewport();
+      await settle();
+    });
+    await waitFor(() => document.querySelector(".rail .wizard-rail-steps") !== null);
+    expect(document.querySelector(".wizard-steps-bar")).toBeNull();
   }, 90_000);
 });

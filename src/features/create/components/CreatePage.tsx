@@ -1,8 +1,11 @@
 import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import type { SavedTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { PaneHeader } from "../../../common/components/Pane";
+import { useRailSlot } from "../../../common/components/RailSlot";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { useMediaQuery } from "../../../common/hooks/useMediaQuery";
 import { useCreateFlow } from "../hooks/useCreateFlow";
 import { DiscoveryStep } from "./DiscoveryStep";
 import { AgentStep } from "./AgentStep";
@@ -27,6 +30,7 @@ export interface CreatePageProps {
 }
 
 const STEPS = ["Providers", "Agent", "Tools", "Review"];
+const WIDE_RAIL_QUERY = "(min-width: 980px) and (min-height: 661px)";
 
 export default function CreatePage({
   creatingTemplate,
@@ -39,6 +43,8 @@ export default function CreatePage({
   templateId,
 }: CreatePageProps) {
   const id = useId();
+  const railSlot = useRailSlot();
+  const wideRail = useMediaQuery(WIDE_RAIL_QUERY);
   const flow = useCreateFlow({ onBusyChange, templateId, onSaved });
   const stage = useRef<HTMLDivElement>(null);
   const mountedStep = useRef(false);
@@ -126,6 +132,38 @@ export default function CreatePage({
     body.focus({ preventScroll: true });
   }, [step, saved, error]);
 
+  const stepsInRail = wideRail && railSlot !== null;
+  const showSteps = !saved && (!editing || flow.loaded);
+  const stepsNav = showSteps ? (
+    <nav
+      className={stepsInRail ? "wizard-rail-steps" : "wizard-steps-bar"}
+      aria-label="Sandbox creation steps"
+    >
+      {stepsInRail && <span className="wizard-rail-label">Steps</span>}
+      <ol className="steps">
+        {STEPS.map((label, index) => (
+          <li key={label}>
+            <button
+              type="button"
+              className={
+                `${step === index ? "current" : ""} ${step > index ? "complete" : ""}`.trim() ||
+                undefined
+              }
+              aria-current={step === index ? "step" : undefined}
+              disabled={busy !== null || index > step}
+              onClick={() => moveTo(index)}
+            >
+              <span className="step-number">
+                {step > index ? <Icon name="check" size={14} /> : index + 1}
+              </span>
+              <span>{label}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  ) : null;
+
   return (
     <section
       className="pane catalog-page"
@@ -154,6 +192,8 @@ export default function CreatePage({
         }
       />
 
+      {stepsNav && stepsInRail && createPortal(stepsNav, railSlot)}
+
       {editing && !flow.loaded ? (
         <div className="wizard-stage" ref={stage} tabIndex={-1}>
           {error ? (
@@ -168,31 +208,7 @@ export default function CreatePage({
         </div>
       ) : (
         <>
-          {!saved && (
-            <nav className="wizard-steps-bar" aria-label="Sandbox creation steps">
-              <ol className="steps">
-                {STEPS.map((label, index) => (
-                  <li key={label}>
-                    <button
-                      type="button"
-                      className={
-                        `${step === index ? "current" : ""} ${step > index ? "complete" : ""}`.trim() ||
-                        undefined
-                      }
-                      aria-current={step === index ? "step" : undefined}
-                      disabled={busy !== null || index > step}
-                      onClick={() => moveTo(index)}
-                    >
-                      <span className="step-number">
-                        {step > index ? <Icon name="check" size={14} /> : index + 1}
-                      </span>
-                      <span>{label}</span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-          )}
+          {stepsNav && !stepsInRail && stepsNav}
 
           <div className="wizard-stage" ref={stage} tabIndex={-1} aria-labelledby={`${id}-title`}>
             {error && (

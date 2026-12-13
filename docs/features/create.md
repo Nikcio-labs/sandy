@@ -2,7 +2,7 @@
 
 Create is the guided flow for assembling a sandbox: choose your providers, pick an agent or workload, add optional tools (mixins), then name the project and decide where its files live. The same flow saves reusable templates and edits existing ones.
 
-The wizard opens as a frameless full-height pane inside the main content area, keeping the left app rail visible and placing its back navigation, title, and environment summary in the top title bar alongside the minimal window controls. **Create sandbox** from the dashboard or **Create template** from Templates starts a new template; **Edit** on a saved template starts the same wizard in edit mode. A horizontal step bar spans the top of the pane below the title bar.
+The wizard opens as a frameless full-height pane inside the main content area, keeping the left app rail visible and placing its back navigation, title, and environment summary in the top title bar alongside the minimal window controls. **Create sandbox** from the dashboard or **Create template** from Templates starts a new template; **Edit** on a saved template starts the same wizard in edit mode. On non-compact viewports (`>= 980px` wide and `>= 661px` tall), the vertical step progression sits in the left app rail below primary navigation; on compact or short viewports, it moves to a horizontal step bar across the top of the pane below the title bar.
 
 ## Step 1: Providers
 
@@ -16,7 +16,7 @@ The wizard opens as a frameless full-height pane inside the main content area, k
 
 ## Step 2: Agent or workload
 
-The horizontal step bar spans the top of the pane while the current step scrolls independently above the pinned action bar. At 600 × 480, verify you can move back, review the environment and save without scrolling to find the buttons.
+The current step scrolls independently above the pinned action bar, with step progression in the left rail on desktop and in a horizontal top bar on compact viewports. At 600 × 480, verify you can move back, review the environment and save without scrolling to find the buttons.
 
 - Choose one agent or workload. Sandy uses its kit format to show compatible tools in the next step.
 - The built-in `shell` workload is listed first and marked **Recommended**. It leaves the choice of tools open, which gives the most freedom to pick exactly what the environment should contain. The info icon explains this on hover or keyboard focus. Shell is otherwise an ordinary v3 workload: it combines with v3 mixins and is saved like any other selection.

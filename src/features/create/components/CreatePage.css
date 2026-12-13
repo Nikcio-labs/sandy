@@ -18,8 +18,45 @@
   gap: 6px;
 }
 
-/* Horizontal step bar pinned directly below the pane header so the full pane
-   width stays available for the catalog and details workbench below. */
+/* Vertical step progression portaled into the app rail on non-compact viewports. */
+.wizard-rail-label {
+  display: block;
+  padding: 0 9px 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.wizard-rail-steps .steps {
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin: 0;
+}
+
+.wizard-rail-steps .steps button {
+  padding: 8px 9px;
+  border: 0;
+  border-radius: var(--radius-md);
+}
+
+.wizard-rail-steps .steps button:not(.current):not(.complete) .step-number {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.wizard-rail-steps .steps .current {
+  color: var(--brand-dark);
+  background: var(--brand-soft);
+}
+
+.wizard-rail-steps .steps button:enabled:not(.current):hover {
+  background: var(--surface-soft);
+}
+
+/* Horizontal step bar pinned below the pane header on compact viewports (and
+   standalone wizard mounts without a rail slot). */
 .wizard-steps-bar {
   background: var(--paper);
   border-bottom: 1px solid var(--line);

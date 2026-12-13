@@ -3,21 +3,27 @@ import type { IconName } from "../common/components/Icon";
 import Icon from "../common/components/Icon";
 import logo from "../assets/logo.png";
 import { useAppVersion } from "../common/hooks/useAppVersion";
+import { useRailSlotTarget } from "../common/components/RailSlot";
 import { useTitlebarSlotTarget } from "../common/components/TitlebarSlot";
 import { useUpdateProbe } from "../features/updates";
 import "./AppShell.css";
 
 export type View = "sandboxes" | "templates" | "settings";
 
-const navigation: {
+const primaryNavigation: {
   id: View;
   icon: IconName;
   label: string;
 }[] = [
   { id: "sandboxes", icon: "box", label: "Sandboxes" },
   { id: "templates", icon: "template", label: "Templates" },
-  { id: "settings", icon: "settings", label: "Settings" },
 ];
+
+const settingsNavigation: {
+  id: View;
+  icon: IconName;
+  label: string;
+} = { id: "settings", icon: "settings", label: "Settings" };
 
 /**
  * The window has no OS decorations, so the custom buttons must cover
@@ -106,43 +112,48 @@ export function Rail({
 }) {
   const version = useAppVersion();
   const update = useUpdateProbe();
+  const setRailSlot = useRailSlotTarget();
+
+  const renderNavButton = (item: { id: View; icon: IconName; label: string }) => {
+    const active = view === item.id;
+    // The name must contain the button's rendered text, count badge
+    // included — an accessible name that omits visible text is worse
+    // than none for speech-interaction users.
+    const name =
+      item.id === "sandboxes" && count !== null
+        ? `${item.label}, ${count} sandboxes`
+        : item.label;
+    return (
+      <button
+        key={item.id}
+        className={item.id === "settings" ? "rail-nav-btn navsettings" : "rail-nav-btn"}
+        aria-current={active ? "page" : undefined}
+        title={item.label}
+        aria-label={name}
+        disabled={busy}
+        onClick={() => onNavigate(item.id)}
+      >
+        <Icon name={item.icon} />
+        <span>{item.label}</span>
+        {item.id === "sandboxes" && count !== null && (
+          // Without the separating space the rendered text is
+          // "Sandboxes2", one token the accessible name cannot match.
+          <>
+            {" "}
+            <span className="badge railcount">{count}</span>
+          </>
+        )}
+      </button>
+    );
+  };
 
   return (
     <aside className="rail" aria-label="App navigation">
-      <nav className="railnav">
-        {navigation.map((item) => {
-          const active = view === item.id;
-          // The name must contain the button's rendered text, count badge
-          // included — an accessible name that omits visible text is worse
-          // than none for speech-interaction users.
-          const name =
-            item.id === "sandboxes" && count !== null
-              ? `${item.label}, ${count} sandboxes`
-              : item.label;
-          return (
-            <button
-              key={item.id}
-              className={item.id === "settings" ? "navsettings" : undefined}
-              aria-current={active ? "page" : undefined}
-              title={item.label}
-              aria-label={name}
-              disabled={busy}
-              onClick={() => onNavigate(item.id)}
-            >
-              <Icon name={item.icon} />
-              <span>{item.label}</span>
-              {item.id === "sandboxes" && count !== null && (
-                // Without the separating space the rendered text is
-                // "Sandboxes2", one token the accessible name cannot match.
-                <>
-                  {" "}
-                  <span className="badge railcount">{count}</span>
-                </>
-              )}
-            </button>
-          );
-        })}
+      <nav className="railnav" aria-label="Primary navigation">
+        {primaryNavigation.map(renderNavButton)}
       </nav>
+      <div className="rail-slot" ref={setRailSlot} />
+      {renderNavButton(settingsNavigation)}
       <div className="railfoot">
         {version &&
           (update ? (
