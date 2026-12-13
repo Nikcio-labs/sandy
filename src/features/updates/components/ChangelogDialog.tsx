@@ -62,17 +62,15 @@ export function ChangelogDialog({
       aria-labelledby={`${id}-changelog-title`}
       onClose={onClose}
     >
-      <div className="sectionhead">
-        <h2 id={`${id}-changelog-title`}>Changes in Sandy {version}</h2>
-        <button
-          type="button"
-          className="iconbtn"
-          aria-label="Close changelog"
-          onClick={() => dialog.current?.close()}
-        >
-          <Icon name="close" size={20} />
-        </button>
-      </div>
+      <button
+        type="button"
+        className="iconbtn dialogclose"
+        aria-label="Close changelog"
+        onClick={() => dialog.current?.close()}
+      >
+        <Icon name="close" size={20} />
+      </button>
+      <h2 id={`${id}-changelog-title`}>Changes in Sandy {version}</h2>
       <div
         className="changelog-body"
         onClick={onBodyClick}
