@@ -6,7 +6,9 @@ import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { Combobox } from "../../../common/components/Combobox";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
+import { SecretField } from "../../../common/components/SecretInput";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import { requiredValue, validateWith } from "../../../common/lib/validation";
 import {
   ACTION_TIMEOUT_MS,
   actionErrorMessage,
@@ -427,20 +429,18 @@ function SetSecretDialog({
             : `This value becomes available to ${pending.scope} through the proxy.`}{" "}
           It replaces what is stored and is never shown again.
         </p>
-        <label className="field">
-          New value
-          <input
-            ref={input}
-            type="password"
-            autoComplete="off"
-            disabled={saving}
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && value.trim()) void store();
-            }}
-          />
-        </label>
+        <SecretField
+          inputRef={input}
+          label="New value"
+          autoComplete="off"
+          disabled={saving}
+          value={value}
+          validate={requiredValue}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && value.trim()) void store();
+          }}
+        />
         {failure && (
           <p className="inline-error" role="alert">
             {failure}
@@ -607,9 +607,7 @@ function AddSecretDialog({
   const [customName, setCustomName] = useState("");
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
-  const [scopeError, setScopeError] = useState<string | null>(null);
   const [failure, setFailure] = useState("");
-  const [nameError, setNameError] = useState<string | null>(null);
   const [sandboxes, setSandboxes] = useState<SandboxInfo[] | null>(null);
 
   useEffect(() => {
@@ -638,22 +636,15 @@ function AddSecretDialog({
 
   const scope = scopeChoice === CUSTOM_OPTION ? customScope : scopeChoice;
   const name = nameChoice === CUSTOM_OPTION ? customName : nameChoice;
-  const ready = Boolean(scope.trim() && name.trim() && value.trim());
+  const scopeProblem = validateScope(normalizeScope(scope));
+  const nameProblem = validateName(name.trim());
+  const ready = !scopeProblem && !nameProblem && Boolean(value.trim());
 
   const add = async () => {
     const target = normalizeScope(scope);
     const service = name.trim();
     if (actionLock.current || !target || !service || !value.trim()) return;
-    const scopeProblem = validateScope(target);
-    if (scopeProblem) {
-      setScopeError(scopeProblem);
-      return;
-    }
-    const nameProblem = validateName(service);
-    if (nameProblem) {
-      setNameError(nameProblem);
-      return;
-    }
+    if (scopeProblem || nameProblem) return;
     actionLock.current = true;
     setSaving(true);
     try {
@@ -704,9 +695,10 @@ function AddSecretDialog({
           Choose where to use this credential. Its value won’t be shown again.
         </p>
         <div className="fields secret-fields">
-          <label className="field">
-            Scope
+          <div className="field">
+            <label htmlFor={`${id}-scope`}>Scope</label>
             <Combobox
+              id={`${id}-scope`}
               inputRef={first}
               value={scopeChoice === CUSTOM_OPTION ? customScope : scopeChoice}
               onChange={(next) => {
@@ -716,7 +708,6 @@ function AddSecretDialog({
                   setScopeChoice(CUSTOM_OPTION);
                   setCustomScope(next);
                 }
-                setScopeError(null);
               }}
               options={[GLOBAL_SCOPE, ...scopeOptions]}
               renderOption={(option) =>
@@ -727,21 +718,20 @@ function AddSecretDialog({
               disabled={saving}
               emptyHint="Type a sandbox name — the secret applies once it exists."
               describedBy={`${id}-scope-help`}
+              validate={validateWith((next) => validateScope(normalizeScope(next)))}
             />
             <span className="help" id={`${id}-scope-help`}>
-              {scopeChoice === CUSTOM_OPTION && customScope
-                ? (scopeError ?? "Applies once this sandbox exists.")
-                : "Use “global” for all sandboxes."}
+              Use “global” for all sandboxes, or name a sandbox that exists or will exist.
             </span>
-          </label>
-          <label className="field">
-            Secret name
+          </div>
+          <div className="field">
+            <label htmlFor={`${id}-name`}>Secret name</label>
             <Combobox
+              id={`${id}-name`}
               value={nameChoice === CUSTOM_OPTION ? customName : nameChoice}
               onChange={(next) => {
                 setNameChoice(next === "" ? "" : CUSTOM_OPTION);
                 setCustomName(next);
-                setNameError(null);
               }}
               options={knownNames}
               placeholder="e.g. github"
@@ -749,27 +739,24 @@ function AddSecretDialog({
               disabled={saving}
               emptyHint="Type a name — the CLI decides which services it knows."
               describedBy={`${id}-name-help`}
+              validate={validateWith((next) => validateName(next.trim()))}
             />
             <span className="help" id={`${id}-name-help`}>
-              {nameChoice === CUSTOM_OPTION && customName
-                ? (nameError ?? "Letters, digits, '.', '_' and '-' only.")
-                : "Choose a service or type a name."}
+              Choose a service or type a name. Letters, digits, '.', '_' and '-' only.
             </span>
-          </label>
+          </div>
         </div>
-        <label className="field">
-          New value
-          <input
-            type="password"
-            autoComplete="off"
-            disabled={saving}
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && ready) void add();
-            }}
-          />
-        </label>
+        <SecretField
+          label="New value"
+          autoComplete="off"
+          disabled={saving}
+          value={value}
+          validate={requiredValue}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && ready) void add();
+          }}
+        />
         {failure && (
           <p className="inline-error" role="alert">
             {failure}

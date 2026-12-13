@@ -1,8 +1,20 @@
 import { useRef, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
 import Icon from "../../common/components/Icon";
+import { SelectField } from "../../common/components/SelectField";
+import { TextAreaField } from "../../common/components/TextAreaField";
+import { validateWith } from "../../common/lib/validation";
 import { defaultWindow, parseOverrides, scenarios } from "./overrides";
 import "./Controls.css";
+
+function overridesProblem(value: string): string | null {
+  try {
+    parseOverrides(value);
+    return null;
+  } catch (failure) {
+    return failure instanceof Error ? failure.message : String(failure);
+  }
+}
 
 type ControlsProps = { scenario: string; windowLabel: string; overrides: string };
 
@@ -77,41 +89,38 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
           </div>
 
           <div className="fields">
-            <label className="field">
-              Preset
-              <select value={preset} onChange={(event) => setPreset(event.target.value)}>
-                {scenarios.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              Window
-              <select
-                value={windowChoice}
-                onChange={(event) => setWindowChoice(event.target.value)}
-              >
-                <option value="">Preset default ({defaultWindow(preset)})</option>
-                {windows.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-            </label>
+            <SelectField
+              label="Preset"
+              value={preset}
+              onChange={(event) => setPreset(event.target.value)}
+            >
+              {scenarios.map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </SelectField>
+            <SelectField
+              label="Window"
+              value={windowChoice}
+              onChange={(event) => setWindowChoice(event.target.value)}
+            >
+              <option value="">Preset default ({defaultWindow(preset)})</option>
+              {windows.map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </SelectField>
           </div>
 
-          <label className="field">
-            Command overrides
-            <textarea
-              value={text}
-              aria-invalid={error ? true : undefined}
-              spellCheck={false}
-              placeholder='{"sandboxes": { "result": [] }}'
-              onChange={(event) => {
-                setText(event.target.value);
-                setError(null);
-              }}
-            />
-          </label>
+          <TextAreaField
+            label="Command overrides"
+            value={text}
+            spellCheck={false}
+            placeholder='{"sandboxes": { "result": [] }}'
+            validate={validateWith(overridesProblem)}
+            onChange={(event) => {
+              setText(event.target.value);
+              setError(null);
+            }}
+          />
           <p className="help">
             Use synthetic data only. For each command, set <code>result</code>, an{" "}
             <code>error</code> message, or <code>pending: true</code>. Applying reloads the page and

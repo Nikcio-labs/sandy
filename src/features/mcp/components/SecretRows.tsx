@@ -1,7 +1,17 @@
 import { useId } from "react";
 import type { McpEnvVar } from "../../../domain/mcp";
 import Icon from "../../../common/components/Icon";
+import { FieldFeedback, fieldStateClass } from "../../../common/components/Field";
 import { SecretInput } from "../../../common/components/SecretInput";
+import { TextField } from "../../../common/components/TextField";
+import {
+  envVariableNameCheck,
+  httpHeaderNameCheck,
+  invalid,
+  neutral,
+  valid,
+  type FieldValidation,
+} from "../../../common/lib/validation";
 import { nextRowId, type SecretRow } from "../envSync";
 
 export type { SecretRow };
@@ -24,6 +34,27 @@ export function SecretRows({
   const update = (rowId: number, patch: Partial<McpEnvVar>) =>
     onChange(rows.map((row) => (row.id === rowId ? { ...row, ...patch } : row)));
 
+  const keyValidation = (row: SecretRow, value: string): FieldValidation => {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return row.value ? invalid("Add a name for this value.") : neutral();
+    }
+    const problem = headers ? httpHeaderNameCheck(trimmed) : envVariableNameCheck(trimmed);
+    if (problem) return invalid(problem);
+    const duplicate = rows.some(
+      (other) =>
+        other.id !== row.id &&
+        other.key.trim() &&
+        other.key.trim().toUpperCase() === trimmed.toUpperCase(),
+    );
+    return duplicate ? invalid("This name is already used in another row.") : valid();
+  };
+
+  const valueValidation = (row: SecretRow, value: string): FieldValidation => {
+    if (!row.key.trim()) return neutral();
+    return value.trim() ? valid() : invalid("Enter a value, or remove this row.");
+  };
+
   const helpText = headers
     ? synced
       ? "Tokens configured above stay in sync here. Enter complete values, including Bearer if needed. Docker stores values as host secrets. Authorization overrides OAuth."
@@ -43,41 +74,52 @@ export function SecretRows({
         const secret = headers || isSecret(row.key);
         return (
           <div className="mcp-envrow" key={row.id}>
-            <div className="field">
-              <label className="sr-only" htmlFor={keyId}>
-                {label} name, row {index + 1}
-              </label>
-              <input
-                id={keyId}
-                value={row.key}
-                placeholder={headers ? "Authorization" : "VARIABLE_NAME"}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => update(row.id, { key: event.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label className="sr-only" htmlFor={valueId}>
-                {label} value, row {index + 1}
-              </label>
-              {secret ? (
+            <TextField
+              id={keyId}
+              hideLabel
+              label={`${label} name, row ${index + 1}`}
+              value={row.key}
+              placeholder={headers ? "Authorization" : "VARIABLE_NAME"}
+              autoComplete="off"
+              spellCheck={false}
+              validation={keyValidation(row, row.key)}
+              onChange={(event) => update(row.id, { key: event.target.value })}
+            />
+            {secret ? (
+              <div className={`field${fieldStateClass(valueValidation(row, row.value))}`}>
+                <label className="sr-only" htmlFor={valueId}>
+                  {label} value, row {index + 1}
+                </label>
                 <SecretInput
                   id={valueId}
                   value={row.value}
                   placeholder="Value"
+                  aria-invalid={valueValidation(row, row.value).state === "invalid" || undefined}
+                  aria-describedby={
+                    valueValidation(row, row.value).state === "neutral"
+                      ? undefined
+                      : `${valueId}-feedback`
+                  }
                   onChange={(event) => update(row.id, { value: event.target.value })}
                 />
-              ) : (
-                <input
-                  id={valueId}
-                  type="text"
-                  autoComplete="off"
-                  value={row.value}
-                  placeholder="Value"
-                  onChange={(event) => update(row.id, { value: event.target.value })}
+                <FieldFeedback
+                  id={`${valueId}-feedback`}
+                  validation={valueValidation(row, row.value)}
                 />
-              )}
-            </div>
+              </div>
+            ) : (
+              <TextField
+                id={valueId}
+                label={`${label} value, row ${index + 1}`}
+                hideLabel
+                type="text"
+                autoComplete="off"
+                value={row.value}
+                placeholder="Value"
+                validation={valueValidation(row, row.value)}
+                onChange={(event) => update(row.id, { value: event.target.value })}
+              />
+            )}
             <button
               type="button"
               className="iconbtn mcp-envremove"

@@ -6,13 +6,28 @@ import { listSandboxes } from "../../../domain/sandbox";
 import { pickWorkspace } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { CheckboxField } from "../../../common/components/CheckboxField";
 import { LaunchConsole, launchPhaseLabel } from "../../../common/components/LaunchConsole";
 import { PaneHeader } from "../../../common/components/Pane";
+import { PathField } from "../../../common/components/PathField";
+import { TextField } from "../../../common/components/TextField";
 import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
 import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import { actionErrorMessage } from "../../../common/lib/actionTimeout";
+import { absolutePathCheck, requiredValue, validateWith } from "../../../common/lib/validation";
 import "./LaunchPage.css";
+
+function sandboxNameError(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return "Enter a sandbox name.";
+  if (!/^[a-zA-Z0-9]/.test(trimmed)) return "Start with a letter or number.";
+  if (!/^[a-zA-Z0-9_.-]+$/.test(trimmed)) {
+    return "Use only letters, numbers, dots, underscores, or hyphens.";
+  }
+  if (trimmed.length > 128) return "Use 128 characters or fewer.";
+  return null;
+}
 
 export function LaunchPage({
   template,
@@ -85,10 +100,15 @@ export function LaunchPage({
   }, [name]);
 
   const resume = existing === name.trim();
+  const nameValid = sandboxNameError(name) === null;
+  const workspaceValid =
+    resume ||
+    !hasPrimaryWorkspace ||
+    mountless ||
+    (isLocalFile ? Boolean(workspace.trim()) : absolutePathCheck(workspace, "workspace") === null);
   // A primary workspace is optional: mountless templates and templates with
   // only additional workspaces launch with a name alone.
-  const ready =
-    !!name.trim() && (resume || !hasPrimaryWorkspace || mountless || !!workspace.trim());
+  const ready = nameValid && workspaceValid;
   const mcpServers = template.mcpServers ?? [];
   const sandboxName = name.trim();
   const failed = attempted && busy === null && !launched && launchError !== null;
@@ -125,7 +145,13 @@ export function LaunchPage({
     event.preventDefault();
     if (actionLock.current) return;
     if (!ready) {
-      setLaunchError(name.trim() ? "Enter a workspace folder." : "Enter a sandbox name.");
+      const nameProblem = sandboxNameError(name);
+      setLaunchError(
+        nameProblem ??
+          (isLocalFile
+            ? "Enter a workspace folder."
+            : "Enter an absolute workspace folder."),
+      );
       return;
     }
     actionLock.current = true;
@@ -271,21 +297,18 @@ export function LaunchPage({
           {!fillConsole && !launched && (
             <fieldset className="catalog-unframed launch-form" disabled={busy !== null}>
               <legend className="sr-only">Sandbox launch details</legend>
-              <label className="field" htmlFor={`${id}-launch-name`}>
-                Sandbox name
-                <input
-                  id={`${id}-launch-name`}
-                  required
-                  maxLength={128}
-                  pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]*"
-                  value={name}
-                  placeholder="Sandbox name"
-                  onChange={(event) => setName(event.target.value)}
-                />
-                <span className="help">
-                  Start with a letter or number. Dots, underscores and hyphens are also allowed.
-                </span>
-              </label>
+              <TextField
+                id={`${id}-launch-name`}
+                label="Sandbox name"
+                required
+                maxLength={128}
+                pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]*"
+                value={name}
+                placeholder="Sandbox name"
+                validate={validateWith(sandboxNameError)}
+                onChange={(event) => setName(event.target.value)}
+                help="Start with a letter or number. Dots, underscores and hyphens are also allowed."
+              />
               {mcpServers.length > 0 && !resume && (
                 <dl className="details launch-mcp">
                   <dt>MCP servers</dt>
@@ -307,15 +330,12 @@ export function LaunchPage({
                 </div>
               ) : hasPrimaryWorkspace ? (
                 <>
-                  <label className="check" htmlFor={`${id}-launch-mountless`}>
-                    <input
-                      id={`${id}-launch-mountless`}
-                      type="checkbox"
-                      checked={mountless}
-                      onChange={(event) => setMountless(event.target.checked)}
-                    />
-                    Run without a workspace (mountless)
-                  </label>
+                  <CheckboxField
+                    id={`${id}-launch-mountless`}
+                    checked={mountless}
+                    onChange={(event) => setMountless(event.target.checked)}
+                    label="Run without a workspace (mountless)"
+                  />
                   {mountless ? (
                     <p className="help">
                       {hasAdditionalWorkspaces
@@ -324,25 +344,25 @@ export function LaunchPage({
                     </p>
                   ) : (
                     <>
-                      <label className="field" htmlFor={`${id}-launch-workspace`}>
-                        Workspace folder
-                      </label>
-                      <div className="path-row">
-                        <input
-                          id={`${id}-launch-workspace`}
-                          required
-                          value={workspace}
-                          placeholder={
-                            isLocalFile
-                              ? "Project path (absolute or relative to the file)"
-                              : "Absolute project path"
-                          }
-                          onChange={(event) => setWorkspace(event.target.value)}
-                        />
-                        <button type="button" className="btn" onClick={() => void browse()}>
-                          Browse…
-                        </button>
-                      </div>
+                      <PathField
+                        id={`${id}-launch-workspace`}
+                        label="Workspace folder"
+                        required
+                        value={workspace}
+                        placeholder={
+                          isLocalFile
+                            ? "Project path (absolute or relative to the file)"
+                            : "Absolute project path"
+                        }
+                        validate={
+                          isLocalFile
+                            ? requiredValue
+                            : validateWith((value) => absolutePathCheck(value, "workspace"))
+                        }
+                        onChange={(event) => setWorkspace(event.target.value)}
+                        onBrowse={() => void browse()}
+                        browseDisabled={busy === "workspace"}
+                      />
                       {hasAdditionalWorkspaces && (
                         <div className="launch-extra-workspaces">
                           <p className="help">Also mounts {additionalLabel} from this computer:</p>
@@ -363,15 +383,12 @@ export function LaunchPage({
                       {mountList}
                     </>
                   )}
-                  <label className="check" htmlFor={`${id}-launch-mountless`}>
-                    <input
-                      id={`${id}-launch-mountless`}
-                      type="checkbox"
-                      checked={mountless}
-                      onChange={(event) => setMountless(event.target.checked)}
-                    />
-                    Run with no host workspaces (mountless)
-                  </label>
+                  <CheckboxField
+                    id={`${id}-launch-mountless`}
+                    checked={mountless}
+                    onChange={(event) => setMountless(event.target.checked)}
+                    label="Run with no host workspaces (mountless)"
+                  />
                   {mountless && (
                     <p className="help">No folder from this computer will be shared.</p>
                   )}

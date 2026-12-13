@@ -27,7 +27,7 @@ Endpoint references: [MCP Registry](https://registry.modelcontextprotocol.io/), 
 
 ## Custom server and sign-in
 
-Choose **Custom server** and give it a unique name of up to 125 characters. Start with a letter or digit and use letters, digits, dots, underscores or hyphens. `none` is reserved. Sandy checks for duplicates and locks registration changes across Sandy windows because `sbx mcp add` can replace a registration. Avoid changing the same registration from the CLI at the same time. Remove and re-add to change a definition or rotate local values.
+Choose **Custom server** and give it a unique name of up to 125 characters. Start with a letter or digit and use letters, digits, dots, underscores or hyphens. `none` is reserved. The name, server/package URL, program, arguments and working folder validate as you type, and the form marks a field invalid before you submit. Sandy checks for duplicates and locks registration changes across Sandy windows because `sbx mcp add` can replace a registration. Avoid changing the same registration from the CLI at the same time. Remove and re-add to change a definition or rotate local values.
 
 - **Web server** (default): enter an HTTP(S) endpoint without embedded credentials. The CLI handles browser consent and stores tokens on the host. To finish deferred authorization, open **Saved**, select the server and choose **Sign in**.
 - **Docker package**: use a trusted registry entry, `server.json` or `server.yaml` describing an OCI stdio package. `sbx` resolves the image and runs it with Docker on the host. Docker must be running.
@@ -37,7 +37,7 @@ Local programs run with your host permissions **outside sandbox isolation**. The
 
 ### Web connection settings
 
-**Advanced** offers deferred sign-in, a pre-registered OAuth client ID and optional secret, scopes, a metadata URL or file, resource URI, HTTP/1.1 mode, sandbox identity headers and custom HTTP headers. Leave scopes empty for automatic discovery. A fixed callback port and **Request no scopes at sign-in** only apply to immediate sign-in. Providers may reject unsupported settings.
+**Advanced** offers deferred sign-in, a pre-registered OAuth client ID and optional secret, scopes, a metadata URL or file, resource URI, HTTP/1.1 mode, sandbox identity headers and custom HTTP headers. Leave scopes empty for automatic discovery. A fixed callback port and **Request no scopes at sign-in** only apply to immediate sign-in. The callback port, metadata location and resource URI validate as you type; header and variable names reject duplicates inline. Providers may reject unsupported settings.
 
 Enter complete header values, including any scheme. An optional provider API key stays in sync with the `Authorization` header (`Bearer`, or `Sentry-Bearer` for Sentry) under **Advanced**. Explicit authorization replaces OAuth. Custom headers require a host-connected gateway. Docker receives the values via stdin and stores them as `mcp:<name>:header-<lowercase-header>` or `mcp:<name>:client_secret`. Registration passes only header placeholders. The Docker secret store is separate from Sandy's local launcher credentials. Sandy won't overwrite an existing secret and rolls back newly stored values if registration fails. After removing a server, Docker retains the secrets and endpoint bindings. Manage them with `sbx secret rm` or `sbx secret set` as described in the [gateway guide](https://docs.docker.com/ai/sandboxes/mcp-gateway/).
 

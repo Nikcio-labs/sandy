@@ -7,7 +7,7 @@ Settings is the app's configuration area: kit providers, stored secrets, the gen
 - `settings-navigation` — the home list opens one pane at a time; **Back to …** returns to the list, and leaving Settings closes the pane.
 - `settings-providers` — edit, enable, rename inline, version (combined combobox + refresh), save, and validate GitHub repository and local folder kit providers (**Add GitHub repo** and **Add local folder**); this is the only place they are edited, while Create toggles the saved ones per template. An enabled GitHub provider missing from the sandbox's trusted providers offers **Add to trusted providers**; local folder providers need no remote trust or version fetch.
 - `settings-secrets` — list secrets by scope, add a secret, replace a write-only value, and remove it.
-- `settings-sandbox` — edit every CLI setting by its reported type; booleans apply immediately, other values use **Apply** and **Reset**.
+- `settings-sandbox` — edit every CLI setting by its reported type; booleans apply immediately, other values use **Apply** and **Reset**, and number/JSON drafts show their validation error as you type.
 - `settings-managed` — a setting the CLI could not read shows its error instead of a control.
 - `settings-advanced` — read the diagnostic log, filter errors, clear it, and copy/open its folder.
 - `settings-setup-check` — a failed setup check shows **Try again**; temporarily unavailable checks show **Check again**.

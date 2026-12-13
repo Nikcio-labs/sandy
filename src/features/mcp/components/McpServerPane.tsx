@@ -11,6 +11,7 @@ import { Avatar } from "../../../common/components/Avatar";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { Pane } from "../../../common/components/Pane";
+import { SelectField } from "../../../common/components/SelectField";
 import type { ToastNotice } from "../../../common/components/Toast";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import {
@@ -367,21 +368,19 @@ export function McpServerPane({
         )}
         {available.length > 0 && (
           <div className="mcp-loadrow">
-            <div className="field">
-              <label htmlFor="mcp-sandbox-select">Add to sandbox</label>
-              <select
-                id="mcp-sandbox-select"
-                value={sandboxName}
-                disabled={busy !== null}
-                onChange={(event) => setChosenSandbox(event.target.value)}
-              >
-                {available.map((sandbox) => (
-                  <option key={sandbox.name} value={sandbox.name}>
-                    {sandbox.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SelectField
+              id="mcp-sandbox-select"
+              label="Add to sandbox"
+              value={sandboxName}
+              disabled={busy !== null}
+              onChange={(event) => setChosenSandbox(event.target.value)}
+            >
+              {available.map((sandbox) => (
+                <option key={sandbox.name} value={sandbox.name}>
+                  {sandbox.name}
+                </option>
+              ))}
+            </SelectField>
             <div className="actions">
               <button
                 type="button"

@@ -4,6 +4,11 @@ import { listSettings, setSetting, unsetSetting } from "../../../domain/settings
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
+import { SelectField } from "../../../common/components/SelectField";
+import { SwitchField } from "../../../common/components/SwitchField";
+import { TextAreaField } from "../../../common/components/TextAreaField";
+import { TextField } from "../../../common/components/TextField";
+import { validateWith } from "../../../common/lib/validation";
 import "./SandboxSettings.css";
 
 /**
@@ -164,6 +169,24 @@ function parseNumber(raw: string, kind: "int" | "float"): number {
   return value;
 }
 
+function numberProblem(raw: string, kind: "int" | "float"): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return `Enter a number for this ${kind} setting.`;
+  if (kind === "int") {
+    return /^-?\d+$/.test(trimmed) ? null : "Enter a whole number for this int setting.";
+  }
+  return Number.isFinite(Number(trimmed)) ? null : "Enter a number for this float setting.";
+}
+
+function jsonProblem(raw: string): string | null {
+  try {
+    parseJson(raw);
+    return null;
+  } catch (failure) {
+    return failure instanceof Error ? failure.message : "Enter a JSON object or array.";
+  }
+}
+
 function SettingRow({
   setting,
   busy,
@@ -199,20 +222,15 @@ function SettingRow({
           <p className="help setting-error">{setting.error}</p>
         ) : setting.type === "bool" ? (
           <div className="actions settingbool">
-            <button
-              type="button"
-              className="switch"
-              role="switch"
-              aria-checked={currentValue(setting) === true}
+            <SwitchField
+              checked={currentValue(setting) === true}
               aria-label={setting.key}
               disabled={busy}
-              onClick={() => onApply(false)}
-            >
-              <span />
-            </button>
+              onChange={() => onApply(false)}
+            />
           </div>
         ) : setting.options ? (
-          <select
+          <SelectField
             aria-label={setting.key}
             disabled={busy}
             value={draft}
@@ -223,24 +241,30 @@ function SettingRow({
                 {option || "Not decided"}
               </option>
             ))}
-          </select>
+          </SelectField>
         ) : setting.type === "json" ? (
-          <textarea
+          <TextAreaField
             className="fieldcontrol settingvalue"
             aria-label={setting.key}
             rows={3}
             disabled={busy}
             value={draft}
+            validate={validateWith(jsonProblem)}
             onChange={(event) => onDraft(event.target.value)}
           />
         ) : (
-          <input
+          <TextField
             className="fieldcontrol settingvalue"
             aria-label={setting.key}
             type={setting.type === "int" || setting.type === "float" ? "number" : "text"}
             step={setting.type === "int" ? 1 : "any"}
             disabled={busy}
             value={draft}
+            validate={
+              setting.type === "int" || setting.type === "float"
+                ? validateWith((value) => numberProblem(value, setting.type as "int" | "float"))
+                : undefined
+            }
             onChange={(event) => onDraft(event.target.value)}
           />
         )}

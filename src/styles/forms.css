@@ -82,6 +82,79 @@
   color: var(--muted);
 }
 
+/* Live validation: the border carries the state at a glance, and the message
+   below explains it without requiring a submit. Invalid fields keep the same
+   contrast as a focused control; valid ones stay quiet until the user edits. */
+.field.is-invalid input,
+.field.is-invalid select,
+.field.is-invalid textarea,
+.path-row input.is-invalid,
+input.is-invalid,
+select.is-invalid,
+textarea.is-invalid {
+  border-color: var(--red);
+  background-color: var(--red-soft);
+}
+
+.field.is-invalid input:focus-visible,
+.field.is-invalid select:focus-visible,
+.field.is-invalid textarea:focus-visible,
+input.is-invalid:focus-visible,
+select.is-invalid:focus-visible,
+textarea.is-invalid:focus-visible {
+  outline-color: var(--red);
+}
+
+.field.is-valid input,
+.field.is-valid select,
+.field.is-valid textarea,
+.path-row input.is-valid,
+input.is-valid,
+select.is-valid,
+textarea.is-valid {
+  border-color: var(--green);
+}
+
+.field-feedback {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 1px;
+  font-size: var(--type-meta);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* Bare controls (an input without a visible label) still need room for their
+   validation line without inheriting the labeled field's spacing. */
+.field-bare {
+  margin-bottom: 0;
+  gap: 4px;
+}
+
+.field-feedback.valid {
+  color: var(--green);
+}
+
+.field-feedback.invalid {
+  color: var(--red);
+}
+
+.field-feedback svg {
+  flex-shrink: 0;
+}
+
+.switch-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
 .fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -1,5 +1,14 @@
 import type { McpRemoteSettings } from "../../../domain/mcp";
+import { CheckboxField } from "../../../common/components/CheckboxField";
 import { SecretField } from "../../../common/components/SecretInput";
+import { TextAreaField } from "../../../common/components/TextAreaField";
+import { TextField } from "../../../common/components/TextField";
+import {
+  absoluteUriCheck,
+  portCheck,
+  urlCheck,
+  validateWith,
+} from "../../../common/lib/validation";
 import { SecretRows, type SecretRow } from "./SecretRows";
 
 export const initialRemote = {
@@ -16,6 +25,11 @@ export const initialRemote = {
   headers: [] as SecretRow[],
 };
 type Draft = typeof initialRemote;
+
+function metadataCheck(value: string): string | null {
+  if (!value.includes("://")) return null;
+  return urlCheck(value, "a metadata URL");
+}
 
 export function remoteSettings(draft: Draft): McpRemoteSettings {
   return {
@@ -79,55 +93,41 @@ export function RemoteSettings({
       </summary>
       <div className="mcp-advanced-body">
         <div className="mcp-checks">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={value.skipAuth}
-              onChange={(event) =>
-                update({ skipAuth: event.target.checked, noScope: false, callbackPort: "" })
-              }
-            />
-            Sign in later
-          </label>
+          <CheckboxField
+            label="Sign in later"
+            checked={value.skipAuth}
+            onChange={(event) =>
+              update({ skipAuth: event.target.checked, noScope: false, callbackPort: "" })
+            }
+          />
           {!value.skipAuth && (
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={value.noScope}
-                onChange={(event) => update({ noScope: event.target.checked })}
-              />
-              Request no scopes at sign-in
-            </label>
+            <CheckboxField
+              label="Request no scopes at sign-in"
+              checked={value.noScope}
+              onChange={(event) => update({ noScope: event.target.checked })}
+            />
           )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={value.identityHeaders}
-              onChange={(event) => update({ identityHeaders: event.target.checked })}
-            />
-            Send sandbox name and ID headers
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={value.disableHttp2}
-              onChange={(event) => update({ disableHttp2: event.target.checked })}
-            />
-            Use HTTP/1.1 instead of HTTP/2
-          </label>
+          <CheckboxField
+            label="Send sandbox name and ID headers"
+            checked={value.identityHeaders}
+            onChange={(event) => update({ identityHeaders: event.target.checked })}
+          />
+          <CheckboxField
+            label="Use HTTP/1.1 instead of HTTP/2"
+            checked={value.disableHttp2}
+            onChange={(event) => update({ disableHttp2: event.target.checked })}
+          />
         </div>
         <p className="help">
           With Sign in later checked, save now and authorize from Saved when you’re ready.
         </p>
         <div className="mcp-fields">
-          <label className="field">
-            Client ID (optional)
-            <input
-              value={value.clientId}
-              placeholder="Only for a pre-registered OAuth app"
-              onChange={(event) => update({ clientId: event.target.value })}
-            />
-          </label>
+          <TextField
+            label="Client ID (optional)"
+            value={value.clientId}
+            placeholder="Only for a pre-registered OAuth app"
+            onChange={(event) => update({ clientId: event.target.value })}
+          />
           <SecretField
             label="Client secret (optional)"
             value={value.clientSecret}
@@ -135,42 +135,38 @@ export function RemoteSettings({
             onChange={(event) => update({ clientSecret: event.target.value })}
           />
           {!value.skipAuth && (
-            <label className="field">
-              Callback port
-              <input
-                inputMode="numeric"
-                placeholder="Automatic unless your OAuth app requires a fixed port"
-                value={value.callbackPort}
-                onChange={(event) => update({ callbackPort: event.target.value })}
-              />
-            </label>
+            <TextField
+              label="Callback port"
+              inputMode="numeric"
+              placeholder="Automatic unless your OAuth app requires a fixed port"
+              value={value.callbackPort}
+              validate={validateWith(portCheck, { optional: true })}
+              onChange={(event) => update({ callbackPort: event.target.value })}
+            />
           )}
-          <label className="field">
-            Authorization server metadata
-            <input
-              value={value.metadata}
-              placeholder="Metadata JSON file path or URL if discovery is unavailable"
-              onChange={(event) => update({ metadata: event.target.value })}
-            />
-          </label>
-          <label className="field">
-            Resource URI
-            <input
-              value={value.resource}
-              placeholder="Override the detected OAuth resource identifier"
-              onChange={(event) => update({ resource: event.target.value })}
-            />
-          </label>
-          <label className="field mcp-span-full">
-            OAuth scopes
-            <textarea
-              rows={2}
-              placeholder="One per line, or leave blank for automatic discovery"
-              disabled={value.noScope}
-              value={value.noScope ? "" : value.scopes}
-              onChange={(event) => update({ scopes: event.target.value })}
-            />
-          </label>
+          <TextField
+            label="Authorization server metadata"
+            value={value.metadata}
+            placeholder="Metadata JSON file path or URL if discovery is unavailable"
+            validate={validateWith(metadataCheck, { optional: true })}
+            onChange={(event) => update({ metadata: event.target.value })}
+          />
+          <TextField
+            label="Resource URI"
+            value={value.resource}
+            placeholder="Override the detected OAuth resource identifier"
+            validate={validateWith(absoluteUriCheck, { optional: true })}
+            onChange={(event) => update({ resource: event.target.value })}
+          />
+          <TextAreaField
+            containerClassName="mcp-span-full"
+            label="OAuth scopes"
+            rows={2}
+            placeholder="One per line, or leave blank for automatic discovery"
+            disabled={value.noScope}
+            value={value.noScope ? "" : value.scopes}
+            onChange={(event) => update({ scopes: event.target.value })}
+          />
         </div>
         <SecretRows
           headers

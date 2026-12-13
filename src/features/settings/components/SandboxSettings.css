@@ -96,6 +96,15 @@
   padding: 8px 10px;
 }
 
+.settingcontrols .field-bare {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.settingcontrols .field-feedback {
+  justify-content: flex-end;
+}
+
 textarea.settingvalue {
   min-height: 76px;
   font-family: var(--mono);

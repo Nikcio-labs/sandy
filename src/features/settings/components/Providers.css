@@ -152,6 +152,25 @@
   min-width: 0;
 }
 
+/* Shared fields bring their own bottom margin; provider cards space rows with
+   their own grid gap instead. */
+.provider-field.field {
+  margin-bottom: 0;
+}
+
+.provider-field .path-row {
+  margin-top: 0;
+}
+
+.provider-field .path-row > .btn {
+  min-height: 0;
+  padding-block: 0;
+}
+
+.provider-field .field-feedback {
+  margin-top: 0;
+}
+
 .provider-field-label {
   font-size: 13px;
   font-weight: 600;

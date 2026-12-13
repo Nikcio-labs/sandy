@@ -4,6 +4,7 @@ import type { Provider } from "../../../domain/catalog";
 import type { KitArguments, KitOption } from "../kit";
 import { kitArgumentsValid, kitLabel, mixinIdentity } from "../kit";
 import Icon from "../../../common/components/Icon";
+import { SelectField } from "../../../common/components/SelectField";
 import { KitInputs, summarizeKitInputs } from "./KitInputs";
 import type { ProviderVersionState } from "./MixinVersionPicker";
 import { mixinVersionLabel, useMixinVersionSwitch } from "./MixinVersionPicker";
@@ -156,7 +157,7 @@ export function SelectedMixinCard({
 
             {versionPicker.canChange ? (
               <span className="mixin-version-inline">
-                <select
+                <SelectField
                   className="mixin-version-select"
                   aria-label={`${label} version`}
                   title={kit.source}
@@ -171,7 +172,7 @@ export function SelectedMixinCard({
                       {option}
                     </option>
                   ))}
-                </select>
+                </SelectField>
                 {versionPicker.applying && (
                   <span className="spinner mixin-version-spinner" aria-hidden="true" />
                 )}

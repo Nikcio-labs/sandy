@@ -1,6 +1,8 @@
 import { useId } from "react";
 import type { KitArguments, KitOption } from "../kit";
 import { argumentValue, kitLabel } from "../kit";
+import { SelectField } from "../../../common/components/SelectField";
+import { TextField } from "../../../common/components/TextField";
 
 export interface KitInputSummary {
   name: string;
@@ -48,23 +50,25 @@ export function KitInputs({
         const inputId = `${id}-${argumentIndex}`;
         const value = argumentValue(values, kit, argument);
         const invalid = argument.required && !value.trim();
+        const validation = invalid
+          ? { state: "invalid" as const, message: "Enter a value for this required setting." }
+          : undefined;
         return (
-          <label className="field kit-input-field" key={argument.name} htmlFor={inputId}>
-            <span className="kit-input-label">
+          <div className="field kit-input-field" key={argument.name}>
+            <label htmlFor={inputId} className="kit-input-label">
               <code className="kit-input-name">{argument.name}</code>
               {argument.required ? (
                 <span className="badge danger">Required</span>
               ) : (
                 <span className="help kit-input-optional">Optional</span>
               )}
-            </span>
+            </label>
             {argument.choices.length ? (
-              <select
+              <SelectField
                 id={inputId}
                 value={value}
                 required={argument.required}
-                aria-invalid={invalid || undefined}
-                aria-describedby={`${inputId}-help`}
+                validation={validation}
                 onChange={(event) =>
                   onChange(
                     kit.id,
@@ -73,6 +77,18 @@ export function KitInputs({
                       ? event.target.value
                       : event.target.value || argument.default || "",
                   )
+                }
+                help={
+                  <>
+                    {argument.description}
+                    {argument.default !== null && (
+                      <>
+                        {argument.description ? " · " : ""}
+                        Default:{" "}
+                        <code>{argument.default === "" ? "(empty)" : argument.default}</code>
+                      </>
+                    )}
+                  </>
                 }
               >
                 {!argument.choices.includes("") && (
@@ -85,29 +101,31 @@ export function KitInputs({
                     {choice || "Empty value"}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             ) : (
-              <input
+              <TextField
                 id={inputId}
                 value={value}
                 required={argument.required}
                 pattern={argument.required ? ".*\\S.*" : undefined}
-                aria-invalid={invalid || undefined}
+                validation={validation}
                 placeholder={argument.default ? argument.default : "Enter value"}
-                aria-describedby={`${inputId}-help`}
                 onChange={(event) => onChange(kit.id, argument.name, event.target.value)}
+                help={
+                  <>
+                    {argument.description}
+                    {argument.default !== null && (
+                      <>
+                        {argument.description ? " · " : ""}
+                        Default:{" "}
+                        <code>{argument.default === "" ? "(empty)" : argument.default}</code>
+                      </>
+                    )}
+                  </>
+                }
               />
             )}
-            <span className="help" id={`${inputId}-help`}>
-              {argument.description}
-              {argument.default !== null && (
-                <>
-                  {argument.description ? " · " : ""}
-                  Default: <code>{argument.default === "" ? "(empty)" : argument.default}</code>
-                </>
-              )}
-            </span>
-          </label>
+          </div>
         );
       })}
     </fieldset>

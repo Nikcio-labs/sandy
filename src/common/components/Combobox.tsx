@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Ref } from "react";
 import Icon from "./Icon";
+import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
+import type { FieldValidation, FieldValidator } from "../lib/validation";
 import "./Combobox.css";
 
 /**
@@ -24,6 +26,10 @@ export function Combobox({
   inputRef,
   onOpen,
   className,
+  validation: providedValidation,
+  validate,
+  showValidation,
+  feedbackClassName,
 }: {
   /** Optional id for pairing the input with an external `<label htmlFor>`. */
   id?: string;
@@ -45,6 +51,10 @@ export function Combobox({
   /** Called whenever the popup transitions from closed to open. */
   onOpen?: () => void;
   className?: string;
+  validation?: FieldValidation;
+  validate?: FieldValidator;
+  showValidation?: boolean;
+  feedbackClassName?: string;
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -53,6 +63,11 @@ export function Combobox({
   // prefilled combobox (e.g. a saved version or "global") still shows all options.
   const [filtering, setFiltering] = useState(false);
   const [active, setActive] = useState(0);
+  const { validation, markTouched } = useFieldValidation(value, validate, showValidation);
+  const activeValidation = providedValidation ?? validation;
+  const feedbackId = `${id}-feedback`;
+  const describedByAll =
+    [describedBy, activeValidation ? feedbackId : undefined].filter(Boolean).join(" ") || undefined;
   const show = renderOption ?? ((option: string) => option);
   // The same value can arrive from several sources (a name stored in many
   // scopes, a sandbox that already has secrets); the popup shows it once.
@@ -90,6 +105,7 @@ export function Combobox({
   }, [open]);
 
   const pick = (option: string) => {
+    markTouched();
     onChange(option);
     setOpen(false);
     setFiltering(false);
@@ -124,57 +140,68 @@ export function Combobox({
   };
 
   return (
-    <div className={className ? `combobox ${className}` : "combobox"} ref={root}>
-      <input
-        id={inputId}
-        ref={inputRef}
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={`${id}-list`}
-        aria-activedescendant={
-          open && matches[activeIndex] !== undefined ? `${id}-option-${activeIndex}` : undefined
-        }
-        aria-autocomplete="list"
-        aria-label={label}
-        aria-describedby={describedBy}
-        autoComplete="off"
-        disabled={disabled}
-        placeholder={placeholder}
-        value={value}
-        onChange={(event) => {
-          onChange(event.target.value);
-          if (!open) onOpen?.();
-          setOpen(true);
-          setFiltering(true);
-        }}
-        onFocus={openPopup}
-        onClick={openPopup}
-        onKeyDown={keyDown}
+    <>
+      <div className={className ? `combobox ${className}` : "combobox"} ref={root}>
+        <input
+          id={inputId}
+          ref={inputRef}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={`${id}-list`}
+          aria-activedescendant={
+            open && matches[activeIndex] !== undefined ? `${id}-option-${activeIndex}` : undefined
+          }
+          aria-autocomplete="list"
+          aria-label={label}
+          aria-describedby={describedByAll}
+          aria-invalid={activeValidation?.state === "invalid" || undefined}
+          className={fieldStateClass(activeValidation).trim() || undefined}
+          autoComplete="off"
+          disabled={disabled}
+          placeholder={placeholder}
+          value={value}
+          onChange={(event) => {
+            markTouched();
+            onChange(event.target.value);
+            if (!open) onOpen?.();
+            setOpen(true);
+            setFiltering(true);
+          }}
+          onBlur={() => markTouched()}
+          onFocus={openPopup}
+          onClick={openPopup}
+          onKeyDown={keyDown}
+        />
+        <Icon name="chevron-right" size={14} className="comboboxchevron" />
+        {open && (
+          <ul className="comboboxlist" role="listbox" id={`${id}-list`} aria-label={label}>
+            {matches.map((option, index) => (
+              <li
+                key={option}
+                id={`${id}-option-${index}`}
+                role="option"
+                aria-selected={option === value}
+                className={index === activeIndex ? "active" : undefined}
+                // preventDefault keeps the input focused so the popup's
+                // keyboard model survives a mouse pick.
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  pick(option);
+                }}
+                onPointerEnter={() => setActive(index)}
+              >
+                {show(option)}
+              </li>
+            ))}
+            {matches.length === 0 && <li className="comboboxempty">{emptyHint}</li>}
+          </ul>
+        )}
+      </div>
+      <FieldFeedback
+        id={feedbackId}
+        validation={activeValidation}
+        className={feedbackClassName}
       />
-      <Icon name="chevron-right" size={14} className="comboboxchevron" />
-      {open && (
-        <ul className="comboboxlist" role="listbox" id={`${id}-list`} aria-label={label}>
-          {matches.map((option, index) => (
-            <li
-              key={option}
-              id={`${id}-option-${index}`}
-              role="option"
-              aria-selected={option === value}
-              className={index === activeIndex ? "active" : undefined}
-              // preventDefault keeps the input focused so the popup's
-              // keyboard model survives a mouse pick.
-              onPointerDown={(event) => {
-                event.preventDefault();
-                pick(option);
-              }}
-              onPointerEnter={() => setActive(index)}
-            >
-              {show(option)}
-            </li>
-          ))}
-          {matches.length === 0 && <li className="comboboxempty">{emptyHint}</li>}
-        </ul>
-      )}
-    </div>
+    </>
   );
 }

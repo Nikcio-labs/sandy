@@ -2,17 +2,32 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Avatar } from "../../common/components/Avatar";
 import BootSplash from "../../common/components/BootSplash";
+import { CheckboxField, RadioField } from "../../common/components/CheckboxField";
 import { Combobox } from "../../common/components/Combobox";
 import { Dunes } from "../../common/components/Dunes";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
 import Icon from "../../common/components/Icon";
 import InfoTip from "../../common/components/InfoTip";
 import { LaunchConsole } from "../../common/components/LaunchConsole";
+import { OptionCard } from "../../common/components/OptionCard";
 import { PageHead } from "../../common/components/PageHead";
 import { Pane } from "../../common/components/Pane";
+import { PathField } from "../../common/components/PathField";
 import { SearchField } from "../../common/components/SearchField";
+import { SecretField } from "../../common/components/SecretInput";
+import { SelectField } from "../../common/components/SelectField";
 import { StatePill } from "../../common/components/StatePill";
+import { SwitchField } from "../../common/components/SwitchField";
+import { TextAreaField } from "../../common/components/TextAreaField";
+import { TextField } from "../../common/components/TextField";
 import { Toast, ToastHost } from "../../common/components/Toast";
+import {
+  cliNameCheck,
+  portCheck,
+  requiredValue,
+  urlCheck,
+  validateWith,
+} from "../../common/lib/validation";
 import "./gallery.css";
 
 export default {
@@ -125,26 +140,198 @@ export const Badges = () => (
     <span className="badge pill">v4.0.0</span>
   </div>
 );
-export const Fields = () => (
-  <>
-    <div className="fields">
-      <label className="field">
-        Template
-        <input placeholder="Template name" />
-      </label>
-      <label className="field">
-        Release
-        <select>
-          <option>v4.0.0</option>
-        </select>
-      </label>
+export function Fields() {
+  const [name, setName] = useState("web-app");
+  const [agent, setAgent] = useState("shell");
+  const [note, setNote] = useState("");
+  const [workspace, setWorkspace] = useState("/home/user/projects/web");
+  const [checked, setChecked] = useState(true);
+  const [readOnly, setReadOnly] = useState(false);
+  const [enabled, setEnabled] = useState(true);
+  const [secret, setSecret] = useState("ghp_example");
+  const [scope, setScope] = useState("global");
+
+  return (
+    <div className="input-samples">
+      <TextField
+        label="Sandbox name"
+        value={name}
+        placeholder="Sandbox name"
+        validate={validateWith(cliNameCheck)}
+        onChange={(event) => setName(event.target.value)}
+        help="Start with a letter or number. Dots, underscores, and hyphens are allowed."
+      />
+      <SelectField
+        label="Agent"
+        value={agent}
+        onChange={(event) => setAgent(event.target.value)}
+      >
+        <option value="shell">Shell</option>
+        <option value="claude-code">Claude Code</option>
+        <option value="codex">Codex</option>
+      </SelectField>
+      <TextAreaField
+        label="Notes"
+        rows={3}
+        value={note}
+        placeholder="Optional launch notes"
+        onChange={(event) => setNote(event.target.value)}
+      />
+      <PathField
+        label="Workspace folder"
+        value={workspace}
+        onChange={(event) => setWorkspace(event.target.value)}
+        onBrowse={() => {}}
+      />
+      <CheckboxField
+        label="Clone mode"
+        checked={checked}
+        onChange={(event) => setChecked(event.target.checked)}
+      />
+      <RadioField
+        name="fields-example"
+        label="Read-only"
+        checked={readOnly}
+        onChange={(event) => setReadOnly(event.target.checked)}
+      />
+      <SwitchField
+        label="Enabled"
+        checked={enabled}
+        onChange={setEnabled}
+        className="provider-toggle"
+      />
+      <SecretField
+        label="API key"
+        value={secret}
+        onChange={(event) => setSecret(event.target.value)}
+        help="Stored in your operating system’s credential manager."
+      />
+      <div className="field">
+        <label htmlFor="fields-scope">Scope</label>
+        <Combobox
+          id="fields-scope"
+          value={scope}
+          onChange={setScope}
+          options={["global", "web", "experiments"]}
+          placeholder="global or a sandbox name"
+          label="Scope"
+        />
+      </div>
+      <SearchField
+        value=""
+        onChange={() => {}}
+        placeholder="Search sandboxes…"
+        label="Search sandboxes"
+        wide
+      />
     </div>
-    <label className="check">
-      <input type="checkbox" defaultChecked />
-      Clone mode
-    </label>
-  </>
-);
+  );
+}
+
+export function ValidationStates() {
+  return (
+    <div className="input-samples">
+      <TextField
+        label="Valid name"
+        value="web-app"
+        validate={validateWith(cliNameCheck)}
+        showValidation
+        onChange={() => {}}
+      />
+      <TextField
+        label="Invalid port"
+        value="70000"
+        validate={validateWith(portCheck)}
+        showValidation
+        onChange={() => {}}
+      />
+      <TextField
+        label="Required value"
+        value=""
+        validate={requiredValue}
+        showValidation
+        onChange={() => {}}
+      />
+      <TextField
+        label="Invalid URL"
+        value="mcp.example.com"
+        validate={validateWith((value) => urlCheck(value, "server URL"))}
+        showValidation
+        onChange={() => {}}
+      />
+      <TextAreaField
+        label="Invalid JSON"
+        rows={2}
+        value='{"sandboxes": }'
+        validate={validateWith((value) => {
+          try {
+            JSON.parse(value);
+            return null;
+          } catch {
+            return "Enter valid JSON.";
+          }
+        })}
+        showValidation
+        onChange={() => {}}
+      />
+      <SelectField
+        label="Required choice"
+        value=""
+        validate={() => ({
+          state: "invalid",
+          message: "Choose an agent.",
+        })}
+        showValidation
+        onChange={() => {}}
+      >
+        <option value="">Choose a value</option>
+        <option value="shell">Shell</option>
+      </SelectField>
+    </div>
+  );
+}
+
+export function ChoiceCards() {
+  const [choice, setChoice] = useState("mixin");
+  const [tools, setTools] = useState<string[]>(["playwright"]);
+  const toggle = (name: string) =>
+    setTools((current) =>
+      current.includes(name) ? current.filter((item) => item !== name) : [...current, name],
+    );
+  return (
+    <div className="input-samples">
+      <div className="options" role="radiogroup" aria-label="Kit kind">
+        <OptionCard
+          type="radio"
+          name="choice-card-kind"
+          value="agent"
+          checked={choice === "agent"}
+          onChange={() => setChoice("agent")}
+          title={<strong>Agent</strong>}
+          description="The tools a sandbox starts with."
+        />
+        <OptionCard
+          type="radio"
+          name="choice-card-kind"
+          value="mixin"
+          checked={choice === "mixin"}
+          onChange={() => setChoice("mixin")}
+          title={<strong>Mixin</strong>}
+          description="Extra runtimes, CLIs, or network rules."
+        />
+      </div>
+      <div className="options">
+        <OptionCard
+          type="checkbox"
+          checked={tools.includes("playwright")}
+          onChange={() => toggle("playwright")}
+          title={<strong>Playwright</strong>}
+          description="Browser automation for UI checks."
+        />
+      </div>
+    </div>
+  );
+}
 export function Search() {
   const [value, setValue] = useState("");
   return (

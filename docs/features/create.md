@@ -34,7 +34,7 @@ The current step scrolls independently above the pinned action bar, with step pr
 - Changing a version looks for the same provider, repository, directory and mixin name. If that release is unavailable or incompatible, keep the current selection. The label helps identify a release; the commit in the source is authoritative. An older template without a saved label shows its pinned commit until discovery resolves that same commit, then it shows the release label instead.
 - A version change preserves the mixin’s position, keeps its card open, and transfers compatible answers. Removed inputs and unavailable choices are discarded. Review the new defaults and complete any new required fields before continuing.
 - Each selected kit can declare inputs. Required inputs must have a value, and a value must be one of the declared choices when choices exist. Defaults from kit metadata are shown and used.
-- **Review template** is only reachable when all required inputs are valid. When a required input is missing, the card is marked invalid and **Complete required inputs** expands and focuses the first missing field.
+- **Review template** is only reachable when all required inputs are valid. Required kit settings show their invalid state inline as soon as they are empty, and the card is marked invalid. When a required input is missing, **Complete required inputs** expands and focuses the first missing field.
 - No compatible mixins is a valid state: the environment can use the agent or workload alone.
 
 ## Step 4: Review template

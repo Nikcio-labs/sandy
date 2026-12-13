@@ -4,7 +4,9 @@ import type { Provider } from "../../../domain/catalog";
 import type { KitArguments, KitOption } from "../kit";
 import { kitArgumentsValid, kitLabel, mixinIdentity, sameMixin } from "../kit";
 import Icon from "../../../common/components/Icon";
+import { OptionCard } from "../../../common/components/OptionCard";
 import { SearchField } from "../../../common/components/SearchField";
+import { SelectField } from "../../../common/components/SelectField";
 import { KitInputs, summarizeKitInputs } from "./KitInputs";
 import { useProviderVersions } from "./MixinVersionPicker";
 import { SelectedMixinCard } from "./SelectedMixinCard";
@@ -256,16 +258,15 @@ export function MixinStep({
       const argCount = current.arguments.length;
       const label = kitLabel(current, kit);
       return (
-        <label
-          className={`tool-option ${selected ? "selected" : ""} ${duplicateName ? "disabled" : ""}`}
+        <OptionCard
+          variant="tool"
+          type="checkbox"
           key={kit.id}
+          checked={Boolean(selected)}
+          disabled={duplicateName}
+          className={`${duplicateName ? "disabled" : ""}`}
+          onChange={(next) => handleToggleMixin(current, next)}
         >
-          <input
-            type="checkbox"
-            checked={Boolean(selected)}
-            disabled={duplicateName}
-            onChange={(event) => handleToggleMixin(current, event.target.checked)}
-          />
           <span className="tool-check" aria-hidden="true">
             <Icon name={selected ? "check" : "plus"} size={13} />
           </span>
@@ -286,7 +287,7 @@ export function MixinStep({
               <span className="help">Another tool with this name is already selected.</span>
             )}
           </span>
-        </label>
+        </OptionCard>
       );
     });
 
@@ -314,21 +315,21 @@ export function MixinStep({
             </span>
             <div className="tools-catalog-controls">
               {showProviderFilter && (
-                <label className="tools-provider-filter" htmlFor={`${id}-provider-filter`}>
-                  <span className="sr-only">Filter by provider</span>
-                  <select
-                    id={`${id}-provider-filter`}
-                    value={providerFilter}
-                    onChange={(event) => onProviderFilter(event.target.value)}
-                  >
-                    <option value="">All providers</option>
-                    {sourceProviders.map((providerId) => (
-                      <option key={providerId} value={providerId}>
-                        {providerLabel(providerId)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SelectField
+                  id={`${id}-provider-filter`}
+                  containerClassName="tools-provider-filter"
+                  label="Filter by provider"
+                  hideLabel
+                  value={providerFilter}
+                  onChange={(event) => onProviderFilter(event.target.value)}
+                >
+                  <option value="">All providers</option>
+                  {sourceProviders.map((providerId) => (
+                    <option key={providerId} value={providerId}>
+                      {providerLabel(providerId)}
+                    </option>
+                  ))}
+                </SelectField>
               )}
               <SearchField
                 id={`${id}-mixin-search`}

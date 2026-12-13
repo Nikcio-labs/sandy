@@ -104,6 +104,11 @@
   flex-shrink: 0;
 }
 
+.tools-provider-filter.field {
+  margin-bottom: 0;
+  gap: 0;
+}
+
 .tools-provider-filter select {
   height: 33px;
   max-width: 160px;
