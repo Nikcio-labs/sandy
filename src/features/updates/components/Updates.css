@@ -6,17 +6,19 @@
   padding: 16px 20px;
 }
 
-.update-card .sectionhead {
+/* The changelog dialog is a DOM child of this card even though the native
+   dialog paints in the top layer, so these section styles must not reach it. */
+.update-card > .sectionhead {
   justify-content: flex-start;
   gap: 10px;
 }
 
-.update-card h2 {
+.update-card > .sectionhead h2 {
   font-size: 18px;
   margin: 0;
 }
 
-.update-card .sectionhead .btn {
+.update-card > .sectionhead .btn {
   margin-left: auto;
 }
 
