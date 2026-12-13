@@ -8,12 +8,6 @@ Run `pnpm install --frozen-lockfile` and `pnpm storybook` with Node 26. Open `ht
 
 The desktop shell uses warm off-white surfaces, dark ink, and a clay accent for the main action. Status always has a text label. Use the shared button, panel, field, and type styles. Motion should explain a transition or confirm an action. Verify the same interaction with reduced motion enabled: no information should depend on movement.
 
-## Reviewing a pull request
-
-The **Storybook** workflow builds the PR merge result and its base with their own lockfiles. It captures every indexed story in Chromium on the same runner, using a fixed clock, reduced motion and local fonts. This catches indirect changes such as a token affecting multiple dialogs. No snapshot commits, service tokens or external accounts are needed.
-
-Open the check's workflow summary for the changed story IDs. Download **visual-review**, extract it, and open `index.html` to see the base, PR and highlighted difference side by side. Click an image for full size. Added and removed stories have only one image. The first run against a base without Storybook and manual workflow runs show every story as added. Visual differences are for review; broken builds, failed interactions and browser errors fail the check. The **storybook** artifact contains the interactive PR build; serve its extracted directory with a local HTTP server.
-
 ## Local checks and coverage
 
 ```sh
