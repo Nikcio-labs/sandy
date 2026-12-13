@@ -225,7 +225,7 @@
 .template-advanced-drawer {
   position: relative;
   z-index: 1;
-  width: min(740px, 100%);
+  width: min(960px, calc(100% - 48px));
   height: 100%;
   display: flex;
   flex-direction: column;

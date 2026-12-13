@@ -96,6 +96,10 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     expect(document.querySelector(".yaml-tok-key")).not.toBeNull();
     // Strict `style-src 'self'` CSP: editor markup must never use inline style attributes.
     expect(document.querySelector(".template-advanced-drawer [style]")).toBeNull();
+    // Toolbar and footer stay minimal: no Insert section button, no Suggest button, no schema blurb.
+    expect(button("Insert section")).toBeUndefined();
+    expect(button("Suggest")).toBeUndefined();
+    expect(document.querySelector(".yaml-inspector-doc")).toBeNull();
 
     const drawerViolations = await runAxe("template inspector advanced drawer");
     expect(drawerViolations, formatViolations(drawerViolations)).toEqual([]);
@@ -105,19 +109,10 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     )!;
     expect(editor).not.toBeNull();
 
-    // Insert a Published port section via the Insert section menu.
-    await click(button("Insert section"), "Insert section");
-    await waitFor(() => document.querySelector('[role="menu"]') !== null);
-    const portMenuItem = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
-      (item) => item.textContent?.includes("Published port"),
-    );
-    await click(portMenuItem, "Published port menu item");
-    expect(editor.value).toContain("ports:\n  - sandbox: 3000");
-    expect(document.body.innerText).toContain("Unsaved changes");
-
     // Introduce a typo key + undeclared argument reference, verify diagnostics and quick-fixes.
-    const broken = `${editor.value}\nsandbxOptions:\n  cpus: 4\nenv:\n  APP_ENV: \${{ env.args.stage }}\n`;
+    const broken = `${editor.value}\nports:\n  - sandbox: 3000\n    host: 3000\nsandbxOptions:\n  cpus: 4\nenv:\n  APP_ENV: \${{ env.args.stage }}\n`;
     await setTextareaValue(editor, broken);
+    expect(document.body.innerText).toContain("Unsaved changes");
     await waitFor(() => document.querySelector(".yaml-diagnostics") !== null);
     expect(document.body.innerText).toContain("Did you mean `sandboxOptions`?");
     expect(button("Save YAML")?.disabled).toBe(true);

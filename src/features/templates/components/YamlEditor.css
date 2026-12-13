@@ -2,10 +2,9 @@
  * Specialized CSP-safe YAML editor for `sbxenv.yaml`.
  *
  * Uses a single scroll container (`.yaml-scroll`) holding a sticky gutter and a
- * shared CSS grid cell (`.yaml-code-layer`) where `<pre>` and `<textarea>` both
- * sit at `grid-area: 1 / 1` with `overflow: hidden` on the textarea and exact
- * identical font metrics (uniform weight/style/ligatures). That eliminates
- * scrollbar-height clamping and glyph-width drift across OS webviews.
+ * shared CSS grid cell (`.yaml-code-layer`) where `<pre>`, `<textarea>`, and
+ * the caret-anchored autocomplete mirror all sit at `grid-area: 1 / 1` with
+ * identical font metrics and zero inline `style` attributes.
  */
 
 .yaml-editor-panel {
@@ -50,70 +49,6 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.yaml-insert-wrap {
-  position: relative;
-}
-
-.yaml-insert-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 30;
-  width: 310px;
-  max-height: 360px;
-  overflow-y: auto;
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-floating);
-  padding: 6px;
-}
-
-.yaml-insert-group + .yaml-insert-group {
-  border-top: 1px solid var(--line);
-  margin-top: 6px;
-  padding-top: 6px;
-}
-
-.yaml-insert-group-label {
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-  padding: 4px 10px;
-}
-
-.yaml-insert-item {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  text-align: left;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--ink);
-}
-
-.yaml-insert-item:hover,
-.yaml-insert-item:focus-visible {
-  background: var(--surface-soft);
-}
-
-.yaml-insert-item strong {
-  font-size: 13.5px;
-  font-weight: 580;
-}
-
-.yaml-insert-item small {
-  font-size: 12.5px;
-  color: var(--muted);
-  line-height: 1.35;
 }
 
 .yaml-banner {
@@ -201,13 +136,13 @@
 }
 
 /*
- * Both `<pre>` and `<textarea>` occupy the exact same CSS grid cell with
- * identical font family, size, weight, style, ligatures, kerning, line-height,
- * tab-size, and padding. Keeping weight/style uniform across all tokens
- * guarantees identical glyph advances so the caret never drifts horizontally.
+ * `<pre>`, `<textarea>`, and the caret mirror occupy the exact same CSS grid
+ * cell with identical typography and spacing so caret, selection, and floating
+ * autocomplete coordinates align without inline styles.
  */
 .yaml-highlight,
-.yaml-input {
+.yaml-input,
+.yaml-caret-mirror {
   grid-area: 1 / 1;
   margin: 0;
   padding: var(--yaml-pad-y) var(--yaml-pad-x);
@@ -326,48 +261,65 @@
   border-radius: 3px;
 }
 
-/* Docked autocomplete tray directly below the editor scroll area */
+/* Caret-anchored floating VS Code-style suggest overlay (zero inline styles) */
+.yaml-caret-mirror {
+  pointer-events: none;
+  position: relative;
+  z-index: 30;
+}
+
+.yaml-caret-prefix {
+  visibility: hidden;
+}
+
+.yaml-caret-origin {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: var(--yaml-line-h);
+  vertical-align: top;
+}
+
 .yaml-completions {
-  border-top: 1px solid var(--brand-border);
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  width: 340px;
+  pointer-events: auto;
+  font-family: var(--body);
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: normal;
   background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-floating);
   overflow: hidden;
-  flex-shrink: 0;
 }
 
-.yaml-completions-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 12px;
-  background: var(--surface-soft);
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--muted);
+.yaml-completions.above {
+  top: auto;
+  bottom: calc(100% + 2px);
 }
 
-.yaml-completions-head code {
-  font-size: 11.5px;
-}
-
-.yaml-completions-close {
-  font-size: 12px;
-  padding: 2px 4px;
+.yaml-completions.align-right {
+  left: auto;
+  right: 0;
 }
 
 .yaml-completions-list {
   list-style: none;
   margin: 0;
   padding: 4px;
-  max-height: 180px;
+  max-height: 200px;
   overflow-y: auto;
 }
 
 .yaml-completion-item {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 10px;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
@@ -377,34 +329,37 @@
   background: var(--brand-faint);
 }
 
-.yaml-completion-main {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .yaml-completion-label {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink);
   background: transparent;
   padding: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .yaml-completion-detail {
+  margin-left: auto;
   font-size: 12px;
   color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
-.yaml-completion-desc {
+.yaml-completions-doc {
+  padding: 7px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-soft);
   font-size: 12.5px;
   color: var(--muted);
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
 .yaml-kind {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 650;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -412,6 +367,7 @@
   border-radius: 3px;
   background: var(--surface-sunken);
   color: var(--muted);
+  flex-shrink: 0;
 }
 
 .yaml-kind-key {
@@ -440,59 +396,29 @@
   color: var(--teal);
 }
 
-/* Live schema field inspector footer bar */
+/* Slim footer bar with Schema docs link and cursor position */
 .yaml-inspector-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px 14px;
-  padding: 9px 16px;
+  justify-content: flex-end;
+  padding: 7px 16px;
   border-top: 1px solid var(--line);
   background: var(--surface-soft);
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--muted);
   flex-shrink: 0;
-}
-
-.yaml-inspector-doc {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  min-width: 0;
-  flex: 1 1 240px;
-}
-
-.yaml-inspector-path {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.yaml-inspector-default {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.yaml-inspector-desc {
-  color: var(--muted);
-  line-height: 1.35;
 }
 
 .yaml-inspector-meta {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
-  font-size: 12.5px;
 }
 
 .yaml-inspector-sep {
   color: var(--line-strong);
 }
 
-.yaml-suggest-btn,
 .yaml-docs-btn {
   font-size: 12.5px;
   padding: 2px 0;
@@ -595,13 +521,11 @@
     padding: 10px 12px;
   }
 
-  .yaml-insert-menu {
-    left: 0;
-    right: auto;
-    width: min(310px, calc(100vw - 32px));
-  }
-
   .yaml-canvas {
     grid-template-columns: 42px minmax(0, 1fr);
+  }
+
+  .yaml-completions {
+    width: min(300px, calc(100vw - 72px));
   }
 }

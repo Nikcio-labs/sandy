@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useId,
   useImperativeHandle,
   useMemo,
@@ -14,7 +13,6 @@ import Icon from "../../../common/components/Icon";
 import { openUrl } from "../../../common/platform";
 import type { DiagnosticSeverity, SbxEnvAnalysis, YamlDiagnostic } from "../yaml/analyze";
 import {
-  getCursorFieldInfo,
   getYamlCompletions,
   type CompletionItem,
   type CompletionResult,
@@ -22,15 +20,11 @@ import {
 import { tokenizeYaml } from "../yaml/highlight";
 import { SBXENV_DOCS_URL } from "../yaml/schema";
 import {
-  SBXENV_SNIPPETS,
-  SNIPPET_GROUPS,
   applySmartIndent,
   applyTabIndent,
   formatSbxEnvYaml,
-  insertSbxSnippet,
   offsetForLineCol,
   toggleLineComment,
-  toggleWorkspaceCloneMode,
   type EditTransformResult,
 } from "../yaml/utilities";
 import "./YamlEditor.css";
@@ -56,6 +50,8 @@ export interface YamlEditorProps {
 }
 
 const LINE_HEIGHT_PX = 22;
+const POPUP_MAX_HEIGHT_PX = 260;
+const POPUP_WIDTH_PX = 340;
 
 function lineColAtOffset(text: string, offset: number): { line: number; col: number } {
   const safe = Math.max(0, Math.min(offset, text.length));
@@ -89,18 +85,17 @@ export function YamlEditor({
   const id = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const insertMenuRef = useRef<HTMLDivElement>(null);
 
   const [cursor, setCursor] = useState(0);
   const [completion, setCompletion] = useState<CompletionResult | null>(null);
   const [activeCompletion, setActiveCompletion] = useState(0);
-  const [insertOpen, setInsertOpen] = useState(false);
+  const [popupAbove, setPopupAbove] = useState(false);
+  const [popupAlignRight, setPopupAlignRight] = useState(false);
   const [formatError, setFormatError] = useState<string | null>(null);
   const [showDiagnostics, setShowDiagnostics] = useState(true);
 
   const dirty = value !== savedValue;
   const canSave = dirty && !saving && analysis.errorCount === 0;
-  const hasWorkspace = Boolean(analysis.summary.workspace);
 
   const lines = useMemo(() => value.split("\n"), [value]);
   const tokenizedLines = useMemo(() => tokenizeYaml(value), [value]);
@@ -108,7 +103,6 @@ export function YamlEditor({
     () => lineColAtOffset(value, cursor),
     [value, cursor],
   );
-  const fieldInfo = useMemo(() => getCursorFieldInfo(value, cursor), [value, cursor]);
 
   const lineSeverity = useMemo(() => {
     const map = new Map<number, DiagnosticSeverity>();
@@ -131,6 +125,21 @@ export function YamlEditor({
     } else if (lineBottom > scroller.scrollTop + scroller.clientHeight) {
       scroller.scrollTop = Math.max(0, lineBottom - scroller.clientHeight + LINE_HEIGHT_PX);
     }
+  }, []);
+
+  const updatePopupFlip = useCallback((nextText: string, nextCursor: number) => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const { line, col } = lineColAtOffset(nextText, nextCursor);
+    const caretBottom = 14 + line * LINE_HEIGHT_PX;
+    const spaceBelow = scroller.scrollTop + scroller.clientHeight - caretBottom;
+    const spaceAbove = caretBottom - LINE_HEIGHT_PX - scroller.scrollTop;
+    setPopupAbove(spaceBelow < POPUP_MAX_HEIGHT_PX && spaceAbove > spaceBelow);
+
+    const approxCharWidth = 8.1;
+    const caretLeft = 48 + 16 + (col - 1) * approxCharWidth;
+    const spaceRight = scroller.scrollLeft + scroller.clientWidth - caretLeft;
+    setPopupAlignRight(spaceRight < POPUP_WIDTH_PX && caretLeft > POPUP_WIDTH_PX);
   }, []);
 
   const applyTransform = useCallback(
@@ -179,36 +188,14 @@ export function YamlEditor({
     [jumpToLine],
   );
 
-  // Close the Insert menu on outside pointerdown or Escape (before closing the drawer).
-  useEffect(() => {
-    if (!insertOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!insertMenuRef.current?.contains(event.target as Node)) {
-        setInsertOpen(false);
-      }
-    };
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        setInsertOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [insertOpen]);
-
   const refreshCompletions = useCallback(
     (nextSource: string, nextCursor: number) => {
       const result = getYamlCompletions(nextSource, nextCursor, analysis.declaredArgs);
+      if (result) updatePopupFlip(nextSource, nextCursor);
       setCompletion(result);
       setActiveCompletion(0);
     },
-    [analysis.declaredArgs],
+    [analysis.declaredArgs, updatePopupFlip],
   );
 
   const acceptCompletion = useCallback(
@@ -250,7 +237,7 @@ export function YamlEditor({
       return;
     }
 
-    // Autocomplete popup keyboard controls
+    // Autocomplete overlay keyboard controls
     if (completion && completion.items.length > 0) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -328,18 +315,6 @@ export function YamlEditor({
     }
   };
 
-  const handleInsertSnippet = (snippetId: string) => {
-    const result = insertSbxSnippet(value, snippetId);
-    setInsertOpen(false);
-    if (result) applyTransform(result);
-  };
-
-  const handleToggleClone = () => {
-    const result = toggleWorkspaceCloneMode(value);
-    setInsertOpen(false);
-    if (result) applyTransform(result);
-  };
-
   const handleApplyFix = (diag: YamlDiagnostic) => {
     if (!diag.fix) return;
     const next = diag.fix.apply(value);
@@ -347,9 +322,21 @@ export function YamlEditor({
     applyTransform({ content: next, selectionStart: pos, selectionEnd: pos });
   };
 
-  const activeIdx = completion ? Math.min(activeCompletion, completion.items.length - 1) : 0;
+  const visibleCompletions = completion ? completion.items.slice(0, 8) : [];
+  const activeIdx = visibleCompletions.length
+    ? Math.min(activeCompletion, visibleCompletions.length - 1)
+    : 0;
+  const activeItem = visibleCompletions[activeIdx];
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform);
   const saveKeyHint = isMac ? "⌘S" : "Ctrl+S";
+
+  const popupClasses = [
+    "yaml-completions",
+    popupAbove ? "above" : "",
+    popupAlignRight ? "align-right" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <section className="yaml-editor-panel" aria-label={`Environment YAML for ${templateName}`}>
@@ -380,61 +367,6 @@ export function YamlEditor({
         </div>
 
         <div className="yaml-toolbar-actions">
-          <div className="yaml-insert-wrap" ref={insertMenuRef}>
-            <button
-              type="button"
-              className="btn small"
-              aria-haspopup="menu"
-              aria-expanded={insertOpen}
-              onClick={() => setInsertOpen((open) => !open)}
-            >
-              <Icon name="plus" size={14} /> Insert section
-            </button>
-            {insertOpen && (
-              <div className="yaml-insert-menu" role="menu" aria-label="Insert sbxenv.yaml section">
-                {hasWorkspace && (
-                  <div className="yaml-insert-group">
-                    <div className="yaml-insert-group-label">Quick transform</div>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="yaml-insert-item"
-                      onClick={handleToggleClone}
-                    >
-                      <strong>
-                        {analysis.summary.workspaceClone
-                          ? "Switch workspace to direct mount"
-                          : "Switch workspace to clone mode"}
-                      </strong>
-                      <small>
-                        {analysis.summary.workspaceClone
-                          ? "Simplify workspace back to a path string"
-                          : "Convert workspace to `{ path, clone: true }`"}
-                      </small>
-                    </button>
-                  </div>
-                )}
-                {SNIPPET_GROUPS.map((group) => (
-                  <div className="yaml-insert-group" key={group}>
-                    <div className="yaml-insert-group-label">{group}</div>
-                    {SBXENV_SNIPPETS.filter((item) => item.group === group).map((snippet) => (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        key={snippet.id}
-                        className="yaml-insert-item"
-                        onClick={() => handleInsertSnippet(snippet.id)}
-                      >
-                        <strong>{snippet.label}</strong>
-                        <small>{snippet.detail}</small>
-                      </button>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
           <button
             type="button"
             className="btn small"
@@ -565,7 +497,6 @@ export function YamlEditor({
               ref={textareaRef}
               className="yaml-input"
               aria-label={`Saved YAML for ${templateName}`}
-              aria-describedby={`${id}-inspector`}
               aria-autocomplete="list"
               spellCheck={false}
               autoCapitalize="off"
@@ -589,100 +520,59 @@ export function YamlEditor({
                 setCompletion(null);
               }}
             />
+
+            {visibleCompletions.length > 0 && (
+              <div className="yaml-caret-mirror">
+                <span className="yaml-caret-prefix" aria-hidden="true">
+                  {value.slice(0, cursor)}
+                </span>
+                <div className="yaml-caret-origin">
+                  <div className={popupClasses}>
+                    <ul
+                      id={`${id}-completions`}
+                      role="listbox"
+                      aria-label="YAML autocomplete suggestions"
+                      className="yaml-completions-list"
+                    >
+                      {visibleCompletions.map((item, idx) => (
+                        <li
+                          key={`${item.kind}-${item.label}`}
+                          id={`${id}-opt-${idx}`}
+                          role="option"
+                          aria-selected={idx === activeIdx}
+                          className={
+                            idx === activeIdx
+                              ? "yaml-completion-item active"
+                              : "yaml-completion-item"
+                          }
+                          onPointerDown={(event) => {
+                            event.preventDefault();
+                            acceptCompletion(item);
+                          }}
+                          onPointerEnter={() => setActiveCompletion(idx)}
+                        >
+                          <span className={`yaml-kind yaml-kind-${item.kind}`}>{item.kind}</span>
+                          <code className="yaml-completion-label">{item.label}</code>
+                          {item.required && <span className="badge accent">required</span>}
+                          {item.detail && (
+                            <span className="yaml-completion-detail">{item.detail}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {activeItem?.description && (
+                      <div className="yaml-completions-doc">{activeItem.description}</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {completion && completion.items.length > 0 && (
-        <div className="yaml-completions">
-          <div className="yaml-completions-head">
-            <span>
-              Suggestions{" "}
-              <small>
-                (<code>Tab</code> / <code>Enter</code> to insert · <code>↑↓</code> move ·{" "}
-                <code>Esc</code> close)
-              </small>
-            </span>
-            <button
-              type="button"
-              className="textbtn yaml-completions-close"
-              onMouseDown={(event) => {
-                event.preventDefault();
-                setCompletion(null);
-              }}
-            >
-              Close
-            </button>
-          </div>
-          <ul
-            id={`${id}-completions`}
-            role="listbox"
-            aria-label="YAML autocomplete suggestions"
-            className="yaml-completions-list"
-          >
-            {completion.items.slice(0, 8).map((item, idx) => (
-              <li
-                key={`${item.kind}-${item.label}`}
-                id={`${id}-opt-${idx}`}
-                role="option"
-                aria-selected={idx === activeIdx}
-                className={idx === activeIdx ? "yaml-completion-item active" : "yaml-completion-item"}
-                onPointerDown={(event) => {
-                  event.preventDefault();
-                  acceptCompletion(item);
-                }}
-                onPointerEnter={() => setActiveCompletion(idx)}
-              >
-                <span className="yaml-completion-main">
-                  <span className={`yaml-kind yaml-kind-${item.kind}`}>{item.kind}</span>
-                  <code className="yaml-completion-label">{item.label}</code>
-                  {item.required && <span className="badge accent">required</span>}
-                  {item.detail && <span className="yaml-completion-detail">{item.detail}</span>}
-                </span>
-                {item.description && (
-                  <span className="yaml-completion-desc">{item.description}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="yaml-inspector-bar" id={`${id}-inspector`}>
-        <div className="yaml-inspector-doc">
-          {fieldInfo ? (
-            <>
-              <code className="yaml-inspector-path">{fieldInfo.pathLabel}</code>
-              {fieldInfo.typeLabel && <span className="badge">{fieldInfo.typeLabel}</span>}
-              {fieldInfo.required && <span className="badge accent">required</span>}
-              {fieldInfo.defaultLabel && (
-                <span className="yaml-inspector-default">default: {fieldInfo.defaultLabel}</span>
-              )}
-              {fieldInfo.description && (
-                <span className="yaml-inspector-desc">{fieldInfo.description}</span>
-              )}
-            </>
-          ) : (
-            <span className="yaml-inspector-desc">
-              Schema reference for <code>sbxenv.yaml</code> (schemaVersion 1)
-            </span>
-          )}
-        </div>
+      <div className="yaml-inspector-bar">
         <div className="yaml-inspector-meta">
-          <button
-            type="button"
-            className="textbtn yaml-suggest-btn"
-            onMouseDown={(event) => {
-              event.preventDefault();
-              textareaRef.current?.focus();
-              refreshCompletions(value, cursor);
-            }}
-          >
-            Suggest
-          </button>
-          <span className="yaml-inspector-sep" aria-hidden="true">
-            ·
-          </span>
           <button
             type="button"
             className="textbtn yaml-docs-btn"
