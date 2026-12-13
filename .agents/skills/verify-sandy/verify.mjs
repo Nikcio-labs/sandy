@@ -37,7 +37,7 @@ async function doctor(page, scenario) {
 
 async function stopWeb({ page, capture, report }) {
   const details = page.getByRole("complementary", { name: "Sandbox details" });
-  const row = page.getByRole("button", { name: /\bweb\b.*claude-code/i });
+  const row = page.getByRole("button", { name: /\bweb\b.*\bclaude\b/i });
   await details.getByRole("heading", { name: "web", exact: true }).waitFor();
   await row.getByText("Running", { exact: true }).waitFor();
   await capture("before");
