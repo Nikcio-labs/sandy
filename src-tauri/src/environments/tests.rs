@@ -1355,19 +1355,44 @@ fn mountless_templates_save_launch_and_stay_isolated() {
 }
 
 #[test]
-fn mountless_launch_ignores_workspace_override_and_launch_files() {
+fn mountless_launch_rejects_a_workspace_override() {
     let fixture = Fixture::new();
     let mut request = fixture.request();
     request.workspace = "".into();
     let saved = save_template(&fixture.root, request).unwrap();
+    let override_path = path_string(&fixture.workspace).unwrap();
     let mut runtime = MockRuntime::default();
-    // An override against a mountless template cannot silently add a host
-    // mount: isolation is the recorded configuration.
-    launch_with(
+    // Isolation is the recorded configuration, so there is no mount slot to
+    // fill. Failing keeps the caller from believing its files land in a folder
+    // the sandbox never mounts.
+    let error = launch_with(
         &fixture.root,
         &saved.id,
         Some("second".into()),
-        Some(path_string(&fixture.workspace).unwrap()),
+        Some(override_path.clone()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("mountless"), "{error}");
+    assert!(error.contains(&override_path), "{error}");
+    assert!(
+        !runtime
+            .calls
+            .iter()
+            .any(|call| call.first().map(String::as_str) == Some("env")),
+        "{:?}",
+        runtime.calls
+    );
+
+    // An empty override is how the launch pane asks for a mountless launch, so
+    // it must still work.
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        Some("third".into()),
+        Some(String::new()),
         &mut runtime,
         &mut |_| {},
     )
@@ -1375,7 +1400,36 @@ fn mountless_launch_ignores_workspace_override_and_launch_files() {
     let launch: Environment =
         serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
     assert!(launch.workspace.is_none());
-    assert_eq!(launch.name, "second");
+    assert_eq!(launch.name, "third");
+}
+
+#[test]
+fn mountless_local_file_launch_rejects_a_workspace_override() {
+    let fixture = Fixture::new();
+    let project = fixture.base.join("isolated");
+    std::fs::create_dir_all(&project).unwrap();
+    let env_file = project.join("sbxenv.yaml");
+    std::fs::write(&env_file, "schemaVersion: 1\nagent: shell\n").unwrap();
+    let added = add_local_template(&fixture.root, &path_string(&env_file).unwrap()).unwrap();
+    assert!(added.workspace.is_empty());
+    let override_path = path_string(&fixture.base.join("alt")).unwrap();
+    let mut runtime = MockRuntime::default();
+    // A local file without a workspace can only be mounted by editing it, so an
+    // override must not quietly launch the original file unchanged.
+    let error = launch_with(
+        &fixture.root,
+        &added.id,
+        Some("local-override".into()),
+        Some(override_path),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("mountless"), "{error}");
+    assert_eq!(
+        std::fs::read_to_string(&env_file).unwrap(),
+        "schemaVersion: 1\nagent: shell\n"
+    );
 }
 
 #[test]

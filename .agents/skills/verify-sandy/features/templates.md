@@ -57,5 +57,6 @@ Preconditions:
 - Deleting a template does not delete sandboxes already launched from it. The dialog copy says so; do not assert otherwise.
 - A custom save path is optional; with the fixture library, leave it blank so the mock chooses its managed path.
 - An explicit mountless launch removes the primary workspace and any additional workspaces; omitting the workspace override keeps the template's mounts. The fixture templates have one primary or no mounts, so exercise the additional-workspace cases through the launch pane component tests.
+- `Scratch` is mountless, so its launch pane shows no workspace field and no mountless checkbox and submits no workspace. A workspace override against a mountless template is refused by the backend rather than silently ignored.
 - `list_templates` and `template_warnings` load independently. A failure in one must not hide the other's content or its own retry.
 - A reload restores both seeded templates and discards deletes and edits.

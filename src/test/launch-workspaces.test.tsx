@@ -143,6 +143,10 @@ describe("launching templates with additional workspaces", () => {
     expect(document.body.textContent).toContain(
       "Choose a name. This template has no host workspaces, so the sandbox is mountless.",
     );
+    // A mountless template has no mount slot to redirect, so the pane must not
+    // offer a folder that the backend would refuse.
+    expect(document.querySelector('.launch-panel input[type="checkbox"]')).toBeNull();
+    expect(document.querySelector('.launch-panel input[id$="-launch-workspace"]')).toBeNull();
     await dialog.launch();
     expect(dialog.request()!.workspace).toBe("");
   }, 60_000);

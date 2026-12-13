@@ -108,6 +108,20 @@ pub(super) fn launch_with(
             "Started existing sandbox {name} in the background using its existing agent, kits, and workspace.\n{output}"
         ));
     }
+    // A launch override can only redirect the primary workspace of a template
+    // that records one. A mountless template has no mount slot to fill, so
+    // honouring the override would undo the isolation the template was saved
+    // for, and ignoring it would leave the caller writing into a folder the
+    // sandbox never sees. Refuse the request instead of picking either.
+    if environment.workspace.is_none()
+        && let Some(path) = workspace.as_deref()
+        && !path.is_empty()
+    {
+        return Err(format!(
+            "Template {} is mountless, so it cannot mount {path}. Launch it without a workspace, or edit the template to add a workspace folder.",
+            saved.name
+        ));
+    }
     if record.source == TemplateSource::LocalFile {
         return launch_local_file(
             root,

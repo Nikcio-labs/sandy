@@ -32,7 +32,10 @@ export interface LaunchTemplateRequest {
   /**
    * Primary workspace override. Omitted uses the template's own mounts;
    * empty requests a mountless launch that also drops additional workspaces;
-   * a path replaces the primary workspace and keeps the additional ones.
+   * a path replaces the primary workspace and keeps the additional ones. Only a
+   * template with a primary workspace accepts a path: a mountless template has
+   * no mount to redirect, and the backend refuses the request rather than
+   * launching without the folder.
    */
   workspace?: string;
 }
