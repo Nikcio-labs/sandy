@@ -218,6 +218,12 @@
   color: var(--muted);
 }
 
+/* The footer padding moves onto the update shortcut so the whole strip under
+   the rule is the click target, not just the version label inside it. */
+.rail .railfoot:has(.railversion-link) {
+  padding: 0;
+}
+
 .railversion {
   display: flex;
   align-items: center;
@@ -228,21 +234,21 @@
 }
 
 /* With an update waiting, the version label becomes the shortcut to the
-   Settings card that installs it. */
+   Settings card that installs it. It fills the footer so the whole strip
+   under the rule responds, including the space around the label. */
 .rail button.railversion-link {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  width: auto;
-  max-width: 100%;
-  min-height: 24px;
+  width: 100%;
+  min-height: 36px;
   gap: 7px;
-  margin-left: -4px;
-  padding: 2px 4px;
+  padding: 8px 10px;
   border: 0;
   background: transparent;
   border-radius: 5px;
   font-size: 13px;
   font-weight: 500;
+  text-align: left;
   color: var(--brand-dark);
 }
 
@@ -343,6 +349,11 @@
   .rail .railfoot {
     padding: 10px 0 0;
     text-align: center;
+  }
+
+  .rail button.railversion-link {
+    justify-content: center;
+    padding: 10px 0;
   }
 }
 
