@@ -12,7 +12,7 @@ export const Editor = {
   ...screen("ready", ["Open web", "VS Code"], /Connect with VS Code/),
   name: "VS Code",
 };
-export const CompactEditor = { ...Editor, globals: compact, tags: ["compact"] };
+export const CompactEditor = { ...Editor, globals: compact };
 export const Server = {
   ...screen("ready", ["Open web", "OpenCode Desktop"], /web\.sbx/),
   name: "OpenCode Desktop",

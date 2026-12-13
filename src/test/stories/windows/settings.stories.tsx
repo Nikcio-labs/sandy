@@ -8,7 +8,7 @@ export default {
 } satisfies Meta<typeof App>;
 
 export const Settings = screen("ready", ["Settings"], /Check for updates/);
-export const CompactSettings = { ...Settings, globals: compact, tags: ["compact"] };
+export const CompactSettings = { ...Settings, globals: compact };
 export const Providers = {
   ...screen("ready", ["Settings", /Kit providers/], /Save providers/),
   name: "Kit Providers",
@@ -18,11 +18,11 @@ export const AddSecret = {
   ...screen("ready", ["Settings", /^Secrets/, "Add secret"], /Scope/),
   name: "Add Secret",
 };
-export const CompactSecret = { ...AddSecret, globals: compact, tags: ["compact"] };
+export const CompactSecret = { ...AddSecret, globals: compact };
 export const SandboxSettings = screen(
   "ready",
   ["Settings", /Sandbox settings/],
   /clipboard\.imagePaste/,
 );
-export const CompactSandboxSettings = { ...SandboxSettings, globals: compact, tags: ["compact"] };
+export const CompactSandboxSettings = { ...SandboxSettings, globals: compact };
 export const Diagnostics = screen("ready", ["Settings", /Advanced/], /start_sandbox/);

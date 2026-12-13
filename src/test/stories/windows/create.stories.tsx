@@ -27,7 +27,7 @@ export const Mixins = screen(
   ],
   /nodeVersion: lts/,
 );
-export const CompactMixins = { ...Mixins, globals: compact, tags: ["compact"] };
+export const CompactMixins = { ...Mixins, globals: compact };
 export const MixinVersion = screen(
   "ready",
   [...mixins, { select: { name: /Node\.js \/ PNPM version/i, value: "v3.1.3" } }],
@@ -40,8 +40,8 @@ export const ToolSettings = screen(
 );
 export const ProjectDetails = screen("ready", review, /Save template/);
 export const ProjectReview = screen("ready", [...review, "Advanced"], /Advanced options/);
-export const CompactAgents = { ...Agents, globals: compact, tags: ["compact"] };
-export const CompactReview = { ...ProjectDetails, globals: compact, tags: ["compact"] };
+export const CompactAgents = { ...Agents, globals: compact };
+export const CompactReview = { ...ProjectDetails, globals: compact };
 export const Finished = {
   ...screen("ready", [...review, "Save template"], /Template saved/),
   name: "Template Saved",
@@ -50,4 +50,4 @@ export const Launched = {
   ...screen("ready", [...review, "Save & launch"], /Sandbox launched/),
   name: "Sandbox Launched",
 };
-export const CompactLaunched = { ...Launched, globals: compact, tags: ["compact"] };
+export const CompactLaunched = { ...Launched, globals: compact };
