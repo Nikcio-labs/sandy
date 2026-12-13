@@ -184,10 +184,24 @@
   display: contents;
 }
 
+/* When an active workflow pane portals content into .rail-slot (e.g. the
+   Create wizard on wide viewports), it takes over the full rail height and
+   hides the default app navigation and footer chrome. */
+.rail:has(> .rail-slot:not(:empty)) {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.rail:has(> .rail-slot:not(:empty)) > :not(.rail-slot) {
+  display: none;
+}
+
 .rail-slot {
-  margin-top: 10px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .rail-slot:empty {

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { SavedTemplate } from "../../../domain/templates";
+import { Dunes } from "../../../common/components/Dunes";
 import Icon from "../../../common/components/Icon";
 import { PaneHeader } from "../../../common/components/Pane";
 import { useRailSlot } from "../../../common/components/RailSlot";
@@ -134,35 +135,46 @@ export default function CreatePage({
 
   const stepsInRail = wideRail && railSlot !== null;
   const showSteps = !saved && (!editing || flow.loaded);
-  const stepsNav = showSteps ? (
-    <nav
-      className={stepsInRail ? "wizard-rail-steps" : "wizard-steps-bar"}
-      aria-label="Sandbox creation steps"
-    >
-      {stepsInRail && <span className="wizard-rail-label">Steps</span>}
-      <ol className="steps">
-        {STEPS.map((label, index) => (
-          <li key={label}>
-            <button
-              type="button"
-              className={
-                `${step === index ? "current" : ""} ${step > index ? "complete" : ""}`.trim() ||
-                undefined
-              }
-              aria-current={step === index ? "step" : undefined}
-              disabled={busy !== null || index > step}
-              onClick={() => moveTo(index)}
-            >
-              <span className="step-number">
-                {step > index ? <Icon name="check" size={14} /> : index + 1}
-              </span>
-              <span>{label}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-    </nav>
-  ) : null;
+  const stepsList = (
+    <ol className="steps">
+      {STEPS.map((label, index) => (
+        <li key={label}>
+          <button
+            type="button"
+            className={
+              `${step === index ? "current" : ""} ${step > index ? "complete" : ""}`.trim() ||
+              undefined
+            }
+            aria-current={step === index ? "step" : undefined}
+            disabled={busy !== null || index > step}
+            onClick={() => moveTo(index)}
+          >
+            <span className="step-number">
+              {step > index ? <Icon name="check" size={14} /> : index + 1}
+            </span>
+            <span>{label}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+  const railContent =
+    showSteps && stepsInRail ? (
+      <div className="wizard-rail">
+        <nav className="wizard-rail-steps" aria-label="Sandbox creation steps">
+          {stepsList}
+        </nav>
+        <div className="wizard-rail-dunes">
+          <Dunes awake={Boolean(agent)} />
+        </div>
+      </div>
+    ) : null;
+  const topStepsBar =
+    showSteps && !stepsInRail ? (
+      <nav className="wizard-steps-bar" aria-label="Sandbox creation steps">
+        {stepsList}
+      </nav>
+    ) : null;
 
   return (
     <section
@@ -192,7 +204,7 @@ export default function CreatePage({
         }
       />
 
-      {stepsNav && stepsInRail && createPortal(stepsNav, railSlot)}
+      {railContent && railSlot && createPortal(railContent, railSlot)}
 
       {editing && !flow.loaded ? (
         <div className="wizard-stage" ref={stage} tabIndex={-1}>
@@ -208,7 +220,7 @@ export default function CreatePage({
         </div>
       ) : (
         <>
-          {stepsNav && !stepsInRail && stepsNav}
+          {topStepsBar}
 
           <div className="wizard-stage" ref={stage} tabIndex={-1} aria-labelledby={`${id}-title`}>
             {error && (

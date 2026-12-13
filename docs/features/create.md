@@ -2,7 +2,7 @@
 
 Create is the guided flow for assembling a sandbox: choose your providers, pick an agent or workload, add optional tools (mixins), then name the project and decide where its files live. The same flow saves reusable templates and edits existing ones.
 
-The wizard opens as a frameless full-height pane inside the main content area, keeping the left app rail visible and placing its back navigation, title, and environment summary in the top title bar alongside the minimal window controls. **Create sandbox** from the dashboard or **Create template** from Templates starts a new template; **Edit** on a saved template starts the same wizard in edit mode. On non-compact viewports (`>= 980px` wide and `>= 661px` tall), the vertical step progression sits in the left app rail below primary navigation; on compact or short viewports, it moves to a horizontal step bar across the top of the pane below the title bar.
+The wizard opens as a frameless full-height pane inside the main content area, placing its back navigation, title, and environment summary in the top title bar alongside the minimal window controls. **Create sandbox** from the dashboard or **Create template** from Templates starts a new template; **Edit** on a saved template starts the same wizard in edit mode. On non-compact viewports (`>= 980px` wide and `>= 661px` tall), the wizard takes over the left app rail completely with its vertical step progression at the top and the sunrise dunes graphic anchored at the bottom (returning to the app rail once saved); on compact or short viewports, the app rail stays compact and step progression moves to a horizontal bar across the top of the pane below the title bar.
 
 ## Step 1: Providers
 

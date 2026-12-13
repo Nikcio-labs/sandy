@@ -19,7 +19,7 @@ Create is the guided wizard for assembling a sandbox: choose providers, pick an 
 - Dashboard → **Create sandbox**.
 - Templates → **Create template**.
 - Templates → a template → **Edit**.
-- The wizard opens as a full-height pane inside `<main>`, keeping the left app rail visible, with a **Back to Sandboxes** or **Back to Templates** button in the pane header. On non-compact desktop viewports (`>= 980px × 661px`), the 4-step progression sits vertically in the left app rail; on compact viewports, it sits horizontally at the top of the pane.
+- The wizard opens as a full-height pane inside `<main>`, with a **Back to Sandboxes** or **Back to Templates** button in the pane header. On non-compact desktop viewports (`>= 980px × 661px`), the 4-step progression and bottom sunrise dunes graphic take over the left rail completely (restoring the app rail after saving); on compact viewports, the compact icon rail stays visible and the steps sit horizontally at the top of the pane.
 
 ## Driving it with Playwright
 

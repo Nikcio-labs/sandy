@@ -288,17 +288,24 @@ describe("Create wizard review step", () => {
     expect(document.querySelector(".rail .wizard-rail-steps")).toBeNull();
   }, 90_000);
 
-  it("places step progression in the rail on desktop and at the top in compact view", async () => {
+  it("takes over the rail with steps and dunes on desktop and uses the top bar in compact view", async () => {
     await openReviewStep();
 
-    // Desktop viewport (1280x800): steps sit vertically inside the left rail.
+    // Desktop viewport (1280x800): wizard steps and dunes take over the full rail.
     expect(document.querySelector(".rail .wizard-rail-steps")).not.toBeNull();
+    expect(document.querySelector(".rail .wizard-rail-dunes .dunes")).not.toBeNull();
     expect(document.querySelector(".wizard-steps-bar")).toBeNull();
+    expect(
+      getComputedStyle(document.querySelector(".rail .railnav")!).display,
+    ).toBe("none");
+    expect(
+      getComputedStyle(document.querySelector(".rail .navsettings")!).display,
+    ).toBe("none");
     expect(
       document.querySelector('.rail .wizard-rail-steps button[aria-current="step"]')?.textContent,
     ).toContain("Review");
 
-    // Compact viewport (600x480): steps move to the horizontal bar at the top.
+    // Compact viewport (600x480): steps move to the horizontal bar and the app rail returns.
     await act(async () => {
       await page.viewport(600, 480);
       await settle();
@@ -306,10 +313,13 @@ describe("Create wizard review step", () => {
     await waitFor(() => document.querySelector(".wizard-steps-bar") !== null);
     expect(document.querySelector(".rail .wizard-rail-steps")).toBeNull();
     expect(
+      getComputedStyle(document.querySelector(".rail .navsettings")!).display,
+    ).not.toBe("none");
+    expect(
       document.querySelector('.wizard-steps-bar button[aria-current="step"]')?.textContent,
     ).toContain("Review");
 
-    // Restoring desktop moves steps back into the rail.
+    // Restoring desktop hands the rail back to the wizard.
     await act(async () => {
       await desktopViewport();
       await settle();
