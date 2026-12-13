@@ -12,12 +12,19 @@ import type { SetupStatusDto } from "./ipc/sandbox";
 import type { SecretListDto } from "./ipc/secrets";
 import type { SettingRecordDto } from "./ipc/settings";
 import type { TemplateDetailsDto } from "./ipc/templates";
+import { toMcpServerDetails, toSandboxMcp, toServerSandboxes } from "./mcp";
 import { toPreferences } from "./preferences";
 import { toSandboxInfo, toSetupStatus } from "./sandbox";
 import { toSecretList } from "./secrets";
 import { toSettingRecord } from "./settings";
-import type { SaveTemplateRequest } from "./templates";
-import { toLaunchProgress, toSaveTemplateRequestDto, toTemplateDetails } from "./templates";
+import type { SaveTemplateRequest, UpdateTemplateRequest } from "./templates";
+import {
+  toLaunchProgress,
+  toSaveTemplateRequestDto,
+  toSavedTemplate,
+  toTemplateDetails,
+  toUpdateTemplateRequestDto,
+} from "./templates";
 
 const kitDto: KitOptionDto = {
   id: "kit:agent",
@@ -210,6 +217,18 @@ describe("template mappings", () => {
     expect(details.arguments["kit:agent"]).not.toBe(dto.arguments["kit:agent"]);
   });
 
+  it("maps saved MCP attachments and copies them without sharing the array", () => {
+    const dto = { ...savedTemplateDto, mcp_servers: ["notion", "filesystem"] };
+
+    const template = toSavedTemplate(dto);
+
+    expect(template.mcpServers).toEqual(["notion", "filesystem"]);
+    expect(template.mcpServers).not.toBe(dto.mcp_servers);
+    template.mcpServers?.push("linear");
+    expect(dto.mcp_servers).toEqual(["notion", "filesystem"]);
+    expect(toSavedTemplate(savedTemplateDto).mcpServers).toBeUndefined();
+  });
+
   it("encodes nested requests and leaves absent save paths absent", () => {
     const request: SaveTemplateRequest = {
       name: "Web app",
@@ -234,9 +253,41 @@ describe("template mappings", () => {
       { path: "/projects/shared", target: "/workspace/shared", read_only: true },
     ]);
     expect(withoutPath.save_path).toBeUndefined();
+    expect(withoutPath.mcp_servers).toBeUndefined();
     expect(withPath.save_path).toBe("/templates/web.yaml");
     expect(withPath.agent).not.toBe(request.agent);
     expect(withPath.arguments["kit:agent"]).not.toBe(request.arguments["kit:agent"]);
+  });
+
+  it("encodes MCP attachments for saves and updates without sharing the array", () => {
+    const servers = ["notion", "filesystem"];
+    const request: SaveTemplateRequest = {
+      name: "Web app",
+      workspace: "/projects/web",
+      agent: toKitOption(kitDto)!,
+      mixins: [],
+      arguments: {},
+      mcpServers: servers,
+    };
+    const update: UpdateTemplateRequest = {
+      name: "Web app",
+      workspace: "/projects/web",
+      agent: toKitOption(kitDto)!,
+      mixins: [],
+      arguments: {},
+      mcpServers: servers,
+    };
+
+    const saved = toSaveTemplateRequestDto(request);
+    const updated = toUpdateTemplateRequestDto(update);
+
+    expect(saved.mcp_servers).toEqual(servers);
+    expect(updated.mcp_servers).toEqual(servers);
+    expect(saved.mcp_servers).not.toBe(servers);
+    expect(updated.mcp_servers).not.toBe(servers);
+    expect(
+      toUpdateTemplateRequestDto({ ...update, mcpServers: undefined }).mcp_servers,
+    ).toBeUndefined();
   });
 
   it("maps launch progress by kind", () => {
@@ -245,6 +296,57 @@ describe("template mappings", () => {
       text: "console line",
     });
     expect(toLaunchProgress({ kind: "ready" })).toEqual({ kind: "ready" });
+  });
+});
+
+describe("MCP mappings", () => {
+  it("maps gateway state and copies attached server names", () => {
+    const dto = { mode: "static", servers: ["notion"] };
+
+    const state = toSandboxMcp(dto);
+
+    expect(state).toEqual(dto);
+    expect(state.servers).not.toBe(dto.servers);
+    state.servers?.push("linear");
+    expect(dto.servers).toEqual(["notion"]);
+    expect(toSandboxMcp({ mode: null, servers: null })).toEqual({
+      mode: null,
+      servers: null,
+    });
+  });
+
+  it("maps inspected server metadata and server sandbox attachments", () => {
+    const command = ["npx", "-y", "@playwright/mcp@latest"];
+    const details = toMcpServerDetails({
+      url: "",
+      registryUrl: null,
+      image: null,
+      command,
+    });
+    expect(details).toEqual({
+      url: null,
+      registryUrl: null,
+      image: null,
+      command: ["npx", "-y", "@playwright/mcp@latest"],
+    });
+    expect(details.command).not.toBe(command);
+
+    expect(
+      toServerSandboxes({
+        sandboxes: [{ name: "web", state: "running" }],
+        stopped: 2,
+        unchecked: 1,
+      }),
+    ).toEqual({
+      sandboxes: [{ name: "web", state: "running" }],
+      stopped: 2,
+      unchecked: 1,
+    });
+    expect(toServerSandboxes({ sandboxes: [], unchecked: 0 })).toEqual({
+      sandboxes: [],
+      stopped: 0,
+      unchecked: 0,
+    });
   });
 });
 

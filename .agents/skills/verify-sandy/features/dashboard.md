@@ -4,6 +4,8 @@ The dashboard is the home page: every local sandbox the CLI reports, with its st
 
 ## Sub-features
 
+- `dashboard-mcp` — see attached servers even when stopped; add or stop using them while running.
+
 - `dashboard-list` — rows show name, agent, workspace, and state; the header and rail badge count the list.
 - `dashboard-select` — the first row is selected automatically; selecting another row opens its inspector.
 - `dashboard-lifecycle` — **Start**, **Stop**, and **Restart** change the CLI row state and announce a toast; only the pressed button spins.
@@ -16,6 +18,8 @@ The dashboard is the home page: every local sandbox the CLI reports, with its st
 - `dashboard-setup-banner` — an incomplete setup shows the banner without hiding existing rows.
 
 ## How to get to it (user POV)
+
+- Sandbox details → **MCP servers** → **Add server**, **Refresh servers**, or **Stop using**.
 
 - Open `/?testing=ready` (main window, `web` running and `experiments` stopped).
 - Choose **Sandboxes** in the rail from Templates or Settings.
@@ -31,6 +35,7 @@ Preconditions:
 - At desktop width the inspector shows a sunrise for a running sandbox; stopping it lowers the sun. With reduced motion the sun changes position immediately. Below 980px the inspector stacks under the list without the illustration.
 - Every action starts from a fresh preset reload; a reload discards prior stops and removals.
 
+- **MCP servers.** On `web` click `await page.getByRole("button", { name: "Add server" }).click()`. Escape closes just the picker. Reopen, click `await page.getByRole("button", { name: "Add filesystem to web" }).click()` and wait for **Stop using filesystem**. Click **Stop using notion** and refresh. Only `filesystem` remains. Calls include `load_mcp_server`, `unload_mcp_server` and `inspect_sandbox_mcp`. Stop `web`: `filesystem` remains visible, without add or detach actions.
 - **Stop web (canonical proof).** The inspector is already open for `web`; click its Stop button: `await page.locator(".inspector").getByRole("button", { name: "Stop", exact: true }).click()`. Wait for the success toast `Stopped web.`, the row and inspector state `Stopped`, **Stop** gone, and **Start sandbox** enabled. `window.sandyTesting.calls` contains `stop_sandbox`.
 - **Compact details and filters.** Use `await page.setViewportSize({width:600,height:480})` then `await page.getByRole("button", {name:/^Stopped 1/}).click()`. Only `experiments` remains. Select it with `await page.getByRole("button", {name:/^experiments\b/}).click()`. The details replace the list. `await page.keyboard.press("Escape")` returns focus to that row. Start from the inspector, choose **All sandboxes** and check **Clear filters** restores both rows.
 - **Start experiments.** Select the stopped row: `await page.getByRole("button", { name: /^experiments\b/ }).click()`. The inspector shows `Start sandbox`; click it: `await page.locator(".inspector").getByRole("button", { name: "Start sandbox", exact: true }).click()`. Wait for the toast `Started experiments.` and state `Running`; calls contain `start_sandbox`.

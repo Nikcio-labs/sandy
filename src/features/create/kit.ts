@@ -216,6 +216,22 @@ export function previewTemplate(request: SaveTemplateRequest): string {
       }
     }
   }
+  // Host registrations are attached after creation, never redefined here:
+  // the command only carries the registered names.
+  if (request.mcpServers?.length) {
+    const token =
+      typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)
+        ? "%SBX_SANDBOX_NAME%"
+        : "$SBX_SANDBOX_NAME";
+    lines.push("lifecycle:", "  postCreate:");
+    for (const server of request.mcpServers) {
+      lines.push(
+        '    - name: "Load MCP server tools"',
+        `      command: ${quote(`sbx mcp load ${quote(server)} --sandbox ${quote(token)}`)}`,
+        "      timeout: 3m",
+      );
+    }
+  }
   return `${lines.join("\n")}\n`;
 }
 

@@ -5,9 +5,22 @@ import { mountApp } from "../mount";
 import { waitFor } from "../wait";
 import type { SandboxInfo } from "../../domain/sandbox";
 import { listSandboxes, stopSandbox } from "../../domain/sandbox";
+import {
+  inspectSandboxMcp,
+  loadMcpServer,
+  removeMcpServer,
+  unloadMcpServer,
+} from "../../domain/mcp";
+import {
+  launchTemplate,
+  readTemplateDetails,
+  saveTemplate,
+  updateTemplate,
+} from "../../domain/templates";
 import { installTauriMock } from "../tauri-mock";
 import { applyOverrides, parseOverrides } from "./overrides";
 import { sandboxHandlers } from "./sandboxes";
+import { workflowHandlers } from "./workflows";
 
 it("offers the simulated update after StrictMode replays the startup check", async () => {
   const mock = installTauriMock();
@@ -80,5 +93,81 @@ describe("testing-mode sandbox handlers", () => {
     );
 
     await expect(listSandboxes()).rejects.toThrow("Could not reach the sandbox daemon.");
+  });
+});
+
+function workflowSession() {
+  const mock = installTauriMock();
+  const sandboxes = sandboxHandlers(mock, "ready");
+  workflowHandlers(mock, sandboxes);
+  return mock;
+}
+
+describe("testing-mode MCP attachments", () => {
+  it("tracks load and unload while removal leaves the sandbox attachment", async () => {
+    workflowSession();
+
+    expect(await inspectSandboxMcp("web")).toEqual({
+      mode: "dynamic",
+      servers: ["notion"],
+    });
+
+    await loadMcpServer("linear", "web");
+    expect((await inspectSandboxMcp("web")).servers).toEqual(["notion", "linear"]);
+
+    await unloadMcpServer("notion", "web");
+    expect((await inspectSandboxMcp("web")).servers).toEqual(["linear"]);
+
+    await removeMcpServer("linear");
+    expect((await inspectSandboxMcp("web")).servers).toEqual(["linear"]);
+
+    await unloadMcpServer("linear", "web");
+    expect((await inspectSandboxMcp("web")).servers).toEqual([]);
+  });
+
+  it("round-trips template MCP attachments through save, edit, and details", async () => {
+    workflowSession();
+    const first = await readTemplateDetails("tpl-1");
+
+    expect(first.template.mcpServers).toEqual(["notion"]);
+
+    const saved = await saveTemplate({
+      name: "Notion app",
+      workspace: "",
+      agent: first.agent,
+      mixins: [],
+      arguments: {},
+      mcpServers: ["notion", "filesystem"],
+    });
+    expect(saved.mcpServers).toEqual(["notion", "filesystem"]);
+    expect((await readTemplateDetails(saved.id)).template.mcpServers).toEqual([
+      "notion",
+      "filesystem",
+    ]);
+
+    const updated = await updateTemplate(saved.id, {
+      name: "Notion and linear",
+      workspace: "",
+      agent: first.agent,
+      mixins: [],
+      arguments: {},
+      mcpServers: ["linear"],
+    });
+    expect(updated.mcpServers).toEqual(["linear"]);
+    expect((await readTemplateDetails(saved.id)).template.mcpServers).toEqual(["linear"]);
+  });
+
+  it("attaches a template's servers to new sandboxes but not to a resume", async () => {
+    workflowSession();
+
+    await unloadMcpServer("notion", "web");
+    await launchTemplate({ id: "tpl-1", name: "web" });
+    expect((await inspectSandboxMcp("web")).servers).toEqual([]);
+
+    await launchTemplate({ id: "tpl-1", name: "fresh" });
+    expect(await inspectSandboxMcp("fresh")).toEqual({
+      mode: "dynamic",
+      servers: ["notion"],
+    });
   });
 });

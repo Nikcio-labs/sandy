@@ -40,9 +40,7 @@ export function LaunchDialog({
   const [workspace, setWorkspace] = useState(template.workspace);
   // Only a template with no host mounts starts mountless; additional
   // workspaces stay attached unless the user opts into a mountless launch.
-  const [mountless, setMountless] = useState(
-    !hasPrimaryWorkspace && !hasAdditionalWorkspaces,
-  );
+  const [mountless, setMountless] = useState(!hasPrimaryWorkspace && !hasAdditionalWorkspaces);
   const [busy, setBusy] = useState<"launch" | "workspace" | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const launchProgress = useLaunchProgress();
@@ -92,6 +90,7 @@ export function LaunchDialog({
   useEffect(() => {
     if (launchError || launched) dialog.current?.scrollTo({ top: 0 });
   }, [launchError, launched]);
+  const mcpServers = template.mcpServers ?? [];
 
   const close = () => {
     if (actionLock.current) return;
@@ -118,9 +117,7 @@ export function LaunchDialog({
     event.preventDefault();
     if (actionLock.current) return;
     if (!ready) {
-      setLaunchError(
-        name.trim() ? "Enter a workspace folder." : "Enter a sandbox name.",
-      );
+      setLaunchError(name.trim() ? "Enter a workspace folder." : "Enter a sandbox name.");
       return;
     }
     actionLock.current = true;
@@ -225,6 +222,17 @@ export function LaunchDialog({
               ? "Choose a name. This template's additional workspaces stay attached."
               : "Choose a name. This template has no host workspaces."}
         </p>
+        {mcpServers.length > 0 && !resume && !launched && busy !== "launch" && (
+          <dl className="details launch-mcp">
+            <dt>MCP servers</dt>
+            <dd>
+              {mcpServers.join(", ")}
+              <span className="help">
+                Added when a new sandbox starts. Resuming keeps its current servers.
+              </span>
+            </dd>
+          </dl>
+        )}
         {launchError && (
           <ErrorBanner title="Couldn’t launch this sandbox.">
             <p>{launchError}</p>
@@ -265,8 +273,8 @@ export function LaunchDialog({
               <div className="banner" role="status">
                 <strong>Resume {name.trim()}</strong>
                 <p>
-                  This sandbox keeps its agent, kits and workspace. Choose another name to create a
-                  new sandbox.
+                  This sandbox keeps its agent, kits, workspace and MCP servers. Choose another name
+                  to create a new sandbox.
                 </p>
               </div>
             ) : hasPrimaryWorkspace ? (
@@ -317,8 +325,8 @@ export function LaunchDialog({
                 {!mountless && (
                   <>
                     <p className="help intro">
-                      This template has no primary workspace. It mounts {additionalLabel} from
-                      this computer:
+                      This template has no primary workspace. It mounts {additionalLabel} from this
+                      computer:
                     </p>
                     {mountList}
                   </>
@@ -332,12 +340,12 @@ export function LaunchDialog({
                   />
                   Run with no host workspaces (mountless)
                 </label>
-                {mountless && (
-                  <p className="help">No folder from this computer will be shared.</p>
-                )}
+                {mountless && <p className="help">No folder from this computer will be shared.</p>}
               </>
             ) : (
-              <p className="help">This template has no host workspaces; the sandbox is mountless.</p>
+              <p className="help">
+                This template has no host workspaces; the sandbox is mountless.
+              </p>
             )}
           </fieldset>
         )}

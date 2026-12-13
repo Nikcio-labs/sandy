@@ -52,6 +52,7 @@ export default function SandboxesPage({
     pending,
     notice,
     dismissNotice,
+    notify,
     refresh,
     runAction,
     isActionInFlight,
@@ -260,6 +261,7 @@ export default function SandboxesPage({
             onOpen={() => runPrimaryAction(detail, "inspector")}
             onRemove={() => openRemove(detail)}
             onClose={closeDetails}
+            onNotice={notify}
           />
         )}
       </div>

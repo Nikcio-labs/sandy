@@ -52,6 +52,8 @@ export interface SaveTemplateRequest {
   agent: KitOption;
   mixins: KitOption[];
   arguments: KitArguments;
+  /** Host MCP registrations to attach when a new sandbox launches from this template. */
+  mcpServers?: string[];
   savePath?: string;
 }
 
@@ -66,6 +68,8 @@ export interface SavedTemplate {
   additionalWorkspaces: AdditionalWorkspace[];
   kitVersion: number;
   content: string;
+  /** Host MCP registrations recorded at save time; absent on older libraries. */
+  mcpServers?: string[];
 }
 
 export interface UpdateTemplateRequest {
@@ -77,6 +81,8 @@ export interface UpdateTemplateRequest {
   agent: KitOption;
   mixins: KitOption[];
   arguments: KitArguments;
+  /** Host MCP registrations to attach when a new sandbox launches from this template. */
+  mcpServers?: string[];
 }
 
 /** A template plus the kit metadata and arguments recorded at save time. */
@@ -116,6 +122,7 @@ export function toSavedTemplate(dto: SavedTemplateDto): SavedTemplate {
     additionalWorkspaces: (dto.additional_workspaces ?? []).map(toAdditionalWorkspace),
     kitVersion: dto.kit_version,
     content: dto.content,
+    ...(dto.mcp_servers !== undefined ? { mcpServers: [...dto.mcp_servers] } : {}),
   };
 }
 
@@ -139,6 +146,7 @@ export function toSaveTemplateRequestDto(request: SaveTemplateRequest): SaveTemp
     agent: toKitOptionDto(request.agent),
     mixins: request.mixins.map(toKitOptionDto),
     arguments: toKitArguments(request.arguments),
+    ...(request.mcpServers !== undefined ? { mcp_servers: [...request.mcpServers] } : {}),
     ...(request.savePath !== undefined ? { save_path: request.savePath } : {}),
   };
 }
@@ -156,6 +164,7 @@ export function toUpdateTemplateRequestDto(
     agent: toKitOptionDto(request.agent),
     mixins: request.mixins.map(toKitOptionDto),
     arguments: toKitArguments(request.arguments),
+    ...(request.mcpServers !== undefined ? { mcp_servers: [...request.mcpServers] } : {}),
   };
 }
 

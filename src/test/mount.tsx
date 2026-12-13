@@ -13,6 +13,7 @@ import { page } from "vite-plus/test/browser";
 import { createRoot, type Root } from "react-dom/client";
 import { installTauriMock, type TauriMock } from "./tauri-mock";
 import { defaultHandlers } from "./fixtures";
+import { mcpHandlers } from "./mcp";
 
 // The same global cascade the app windows get, via the shared import list
 // in src/styles/index.css — without it axe judges unstyled fallbacks.
@@ -35,6 +36,7 @@ export const installTauri = (): TauriMock => {
   for (const [command, handler] of Object.entries(defaultHandlers)) {
     mock.handle(command, handler);
   }
+  mcpHandlers(mock);
   return mock;
 };
 

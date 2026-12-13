@@ -88,6 +88,16 @@ const paths = {
     </>
   ),
   code: <path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18" />,
+  // Official Model Context Protocol mark from modelcontextprotocol.io, scaled
+  // onto the 24px grid. Its tight loops need the mark's lighter stroke weight
+  // to stay legible beside the other rail icons.
+  mcp: (
+    <g strokeWidth={1.5}>
+      <path d="M3.42 11.36L11.56 3.22c1.12-1.13 2.94-1.13 4.07 0 1.12 1.12 1.12 2.94 0 4.07l-6.15 6.14" />
+      <path d="m9.56 13.35 6.07-6.06c1.12-1.13 2.94-1.13 4.07 0l.04.04c1.12 1.12 1.12 2.94 0 4.07l-7.36 7.36c-.38.37-.38.98 0 1.35l1.51 1.52" />
+      <path d="m13.59 5.25-6.02 6.02c-1.12 1.12-1.12 2.95 0 4.07 1.13 1.12 2.95 1.12 4.07 0l6.02-6.02" />
+    </g>
+  ),
   bulb: <path d="M8 16a7 7 0 1 1 8 0v3H8Zm1 6h6M12 1V0M3 5 1 3m20 2 2-2" />,
   check: <path d="m5 12 4 4L19 6" />,
   close: <path d="m6 6 12 12M6 18 18 6" />,
@@ -121,6 +131,20 @@ const paths = {
     <>
       <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
       <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  "eye-off": (
+    <>
+      <path d="M10.7 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a18.2 18.2 0 0 1-3.4 4.4" />
+      <path d="M6.6 6.6A18 18 0 0 0 2 12s3.6 7 10 7a10.4 10.4 0 0 0 5.4-1.5" />
+      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+      <path d="m3 3 18 18" />
     </>
   ),
   update: (

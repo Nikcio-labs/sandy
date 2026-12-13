@@ -8,7 +8,7 @@ import { useTitlebarSlotTarget } from "../common/components/TitlebarSlot";
 import { useUpdateProbe } from "../features/updates";
 import "./AppShell.css";
 
-export type View = "sandboxes" | "templates" | "settings";
+export type View = "sandboxes" | "templates" | "mcp" | "settings";
 
 const primaryNavigation: {
   id: View;
@@ -17,6 +17,7 @@ const primaryNavigation: {
 }[] = [
   { id: "sandboxes", icon: "box", label: "Sandboxes" },
   { id: "templates", icon: "template", label: "Templates" },
+  { id: "mcp", icon: "mcp", label: "MCP servers" },
 ];
 
 const settingsNavigation: {

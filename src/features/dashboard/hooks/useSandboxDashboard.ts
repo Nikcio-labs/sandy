@@ -133,6 +133,7 @@ export function useSandboxDashboard({
     pending,
     notice,
     dismissNotice: () => setNotice(null),
+    notify: setNotice,
     refresh,
     runAction,
     isActionInFlight: (name: string) => busySandboxes.current.has(name),

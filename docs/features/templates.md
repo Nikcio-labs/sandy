@@ -15,6 +15,10 @@ The page loads readable templates and warnings independently. A broken template 
 
 ## Launching
 
+Details and the new-sandbox launch form show the [MCP server](mcp.md) names selected in **Review template**. Templates reference host registrations by name; the recipient of a shared file needs matching registrations. Neither server definitions nor credentials travel with the template.
+
+Each selected name produces a three-minute `postCreate` command on the host. It runs `sbx mcp load` with the actual launch name (`$SBX_SANDBOX_NAME` on Unix, `%SBX_SANDBOX_NAME%` on Windows). Sandy normalizes its generated commands to the launch platform, including when overriding a name or dropping mounts. The CLI may ask for host command approval. Resuming skips creation and keeps the existing attachments. If creation fails after the sandbox exists, check the inspector and add missing servers there after fixing registration or sign-in.
+
 The launch dialog suggests a sandbox name from the template name, replacing spaces and unsupported characters with hyphens after the first letter or digit and limiting it to 128 characters. The user can choose a different name and, for a template with a primary workspace, a different folder. **Run without a workspace (mountless)** starts an isolated sandbox with no host mounts; for a template with additional workspaces it drops those mounts too. A template with only additional workspaces shows them and keeps them attached by default, with an opt-in **Run with no host workspaces (mountless)** choice; a template with no mounts says so. Verify the form gives way to console output during launch, returns on error, and stays hidden on success.
 
 If the entered name already exists, the dialog replaces the workspace choices with a summary and offers **Resume sandbox**. Resuming keeps the existing sandbox's agent, kits, and workspace; the template is not applied again and no environment is recreated.
@@ -46,6 +50,8 @@ For a new name, launch runs in the background, reports its phases (preparing, ch
 - The dashboard, which receives a launched sandbox after the dialog closes.
 
 ## Testing notes
+
+- Save with two registrations and launch under another name. Check both attachments in the dashboard. Detach one, resume that name, and verify the removed server stays detached.
 
 - The accessibility suite scans the template list, detail pane, launch dialog, and delete dialog.
 - Fixture tests should cover: an empty library, no search matches, unreadable-file warnings, warnings-check failure, copy success/failure, launch with a new name, resume of an existing name with locked workspace controls, launch failure with retained console output and a retry, success that waits for **View sandbox**, deletion success/failure, and a launch dialog for templates with only additional workspaces (kept by default, dropped by an explicit mountless launch).

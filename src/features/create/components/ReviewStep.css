@@ -116,12 +116,34 @@
 
 /* ---- Workspaces section ---- */
 
-.review-workspaces {
+.review-workspaces,
+.catalog-mcp {
   display: flex;
   flex-direction: column;
   gap: 10px;
   max-width: 760px;
   margin-bottom: 24px;
+}
+
+.catalog-mcp .review-section-head .btn {
+  margin-left: auto;
+}
+
+.review-step .catalog-mcp .options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+
+.catalog-mcp .help {
+  margin: 0;
+}
+
+.catalog-mcp .option-body {
+  gap: 3px;
+}
+
+.catalog-mcp .option {
+  align-items: center;
+  padding: 10px 12px;
 }
 
 .review-section-head {
