@@ -106,7 +106,7 @@ describe("template launch console", () => {
   it("streams startup output when resuming an existing sandbox", async () => {
     const mock = installTauri();
     mock.handle("sandboxes", () => [
-      { name: "web", state: "running", agent: "claude-code", workspace: template.workspace },
+      { name: "web", state: "running", agent: "claude-code", workspaces: [template.workspace] },
     ]);
     let finish: ((output: string) => void) | null = null;
     mock.handle("launch_template", (args) => {

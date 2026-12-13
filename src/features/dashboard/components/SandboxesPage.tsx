@@ -146,7 +146,7 @@ export default function SandboxesPage({
   const visible = all.filter(
     (sandbox) =>
       (filter === "all" || filter === stateKind(sandbox.state)) &&
-      `${sandbox.name} ${sandbox.agent} ${sandbox.workspace}`
+      `${sandbox.name} ${sandbox.agent} ${sandbox.workspaces.join(" ")}`
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );

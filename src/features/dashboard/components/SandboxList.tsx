@@ -140,7 +140,9 @@ export function SandboxList({
                   <span className="rowname">{sandbox.name}</span>
                   <span className="rowmeta">
                     {sandbox.agent && <span className="agent">{sandbox.agent}</span>}
-                    <span className="workspace">{sandbox.workspace || "No host workspace"}</span>
+                    <span className="workspace">
+                      {sandbox.workspaces.join(", ") || "No host workspace"}
+                    </span>
                   </span>
                 </span>
                 <StatePill state={sandbox.state} />

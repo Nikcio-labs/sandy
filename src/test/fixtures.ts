@@ -372,13 +372,13 @@ export const sandboxRows: SandboxInfoDto[] = [
     name: "web",
     state: "running",
     agent: "claude",
-    workspace: "/home/user/projects/web",
+    workspaces: ["/home/user/projects/web"],
   },
   {
     name: "experiments",
     state: "stopped",
     agent: "opencode",
-    workspace: "",
+    workspaces: [],
   },
 ];
 
