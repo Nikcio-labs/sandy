@@ -125,3 +125,18 @@ export function cliNameCheck(value: string, subject = "name"): string | null {
   }
   return null;
 }
+
+/**
+ * Compile a provider-declared pattern for whole-value matching. Kit descriptors
+ * author Go RE2 expressions, so the Unicode-aware flag keeps property classes
+ * like `\p{L}` working. The webview still cannot compile every RE2 form; a
+ * pattern that does not compile here is treated as absent rather than as a
+ * rule no value can satisfy, and the CLI still validates the value at launch.
+ */
+export function wholeValuePattern(pattern: string): RegExp | null {
+  try {
+    return new RegExp(`^(?:${pattern})$`, "u");
+  } catch {
+    return null;
+  }
+}

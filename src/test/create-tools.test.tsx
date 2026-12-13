@@ -30,6 +30,14 @@ const click = async (element: HTMLElement | null | undefined, label: string) => 
   });
 };
 
+const setInput = async (control: HTMLInputElement, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(control, value);
+    control.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle(20);
+  });
+};
+
 const catalogOption = (name: string) =>
   [...document.querySelectorAll<HTMLElement>("label.tool-option")].find(
     (candidate) => candidate.querySelector("strong")?.textContent === name,
@@ -283,5 +291,34 @@ describe("unified tools step", () => {
     expect(
       mixinCard("private-registry")?.querySelector<HTMLInputElement>('input[aria-invalid="true"]'),
     ).not.toBeNull();
+  }, 90_000);
+
+  it("flags a value that misses the kit pattern and blocks review until it matches", async () => {
+    await openToolsStep();
+    await click(catalogOption(NODE_LABEL), "node tool");
+    await waitFor(() => mixinCard(NODE_LABEL) !== undefined);
+    await click(
+      mixinCard(NODE_LABEL)!.querySelector<HTMLButtonElement>(".mixin-card-toggle"),
+      "Expand node",
+    );
+    await waitFor(() => mixinCard(NODE_LABEL)?.classList.contains("expanded") === true);
+
+    const card = mixinCard(NODE_LABEL)!;
+    expect(card.textContent).toContain("Pattern:");
+    const version = card.querySelector<HTMLInputElement>(".kit-input-field input")!;
+    await setInput(version, "banana");
+
+    await waitFor(() => mixinCard(NODE_LABEL)!.classList.contains("invalid"));
+    expect(version.getAttribute("aria-invalid")).toBe("true");
+    expect(mixinCard(NODE_LABEL)!.textContent).toContain(
+      "Use a value that matches this setting’s pattern.",
+    );
+    expect(mixinCard(NODE_LABEL)!.textContent).toContain("Invalid input");
+    expect(button("Review template")).toBeUndefined();
+    expect(button("Fix invalid inputs")).toBeDefined();
+
+    await setInput(version, "lts");
+    await waitFor(() => button("Review template") !== undefined);
+    expect(version.getAttribute("aria-invalid")).toBeNull();
   }, 90_000);
 });

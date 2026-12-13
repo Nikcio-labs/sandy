@@ -1,30 +1,34 @@
 import { useId } from "react";
 import type { KitArguments, KitOption } from "../kit";
-import { argumentValue, kitLabel } from "../kit";
+import { argumentIssue, argumentValidation, argumentValue, kitLabel } from "../kit";
 import { SelectField } from "../../../common/components/SelectField";
 import { TextField } from "../../../common/components/TextField";
+import { invalid } from "../../../common/lib/validation";
 
 export interface KitInputSummary {
   name: string;
   value: string;
   customized: boolean;
   missing: boolean;
+  invalid: boolean;
 }
 
 /**
  * Compact preview of a kit's current inputs for its collapsed card header:
- * flags missing required inputs and distinguishes overridden values from defaults.
+ * flags missing or invalid inputs and distinguishes overridden values from
+ * defaults.
  */
 export function summarizeKitInputs(kit: KitOption, values: KitArguments): KitInputSummary[] {
   return kit.arguments.map((argument) => {
     const value = argumentValue(values, kit, argument);
     const defaultValue = argument.default ?? "";
-    const missing = argument.required && !value.trim();
+    const issue = argumentIssue(argument, value);
     return {
       name: argument.name,
       value,
       customized: value !== defaultValue,
-      missing,
+      missing: issue === "missing",
+      invalid: issue === "invalid",
     };
   });
 }
@@ -35,11 +39,13 @@ export function KitInputs({
   values,
   onChange,
   disabled,
+  showValidation,
 }: {
   kit: KitOption;
   values: KitArguments;
   onChange: (kitId: string, argument: string, value: string) => void;
   disabled: boolean;
+  showValidation?: boolean;
 }) {
   const id = useId();
   if (!kit.arguments.length) return null;
@@ -49,10 +55,32 @@ export function KitInputs({
       {kit.arguments.map((argument, argumentIndex) => {
         const inputId = `${id}-${argumentIndex}`;
         const value = argumentValue(values, kit, argument);
-        const invalid = argument.required && !value.trim();
-        const validation = invalid
-          ? { state: "invalid" as const, message: "Enter a value for this required setting." }
-          : undefined;
+        const issue = argumentIssue(argument, value);
+        // A missing required value is a blocking state before any edit, so it
+        // shows immediately; a value that only fails the kit's pattern waits
+        // for an edit or a submit attempt like other live validation.
+        const validation =
+          issue === "missing"
+            ? invalid("Enter a value for this required setting.")
+            : undefined;
+        const help = (
+          <>
+            {argument.description}
+            {argument.default !== null && (
+              <>
+                {argument.description ? " · " : ""}
+                Default:{" "}
+                <code>{argument.default === "" ? "(empty)" : argument.default}</code>
+              </>
+            )}
+            {argument.pattern && (
+              <>
+                {argument.description || argument.default !== null ? " · " : ""}
+                Pattern: <code>{argument.pattern}</code>
+              </>
+            )}
+          </>
+        );
         return (
           <div className="field kit-input-field" key={argument.name}>
             <label htmlFor={inputId} className="kit-input-label">
@@ -69,6 +97,7 @@ export function KitInputs({
                 value={value}
                 required={argument.required}
                 validation={validation}
+                showValidation={showValidation}
                 onChange={(event) =>
                   onChange(
                     kit.id,
@@ -78,18 +107,7 @@ export function KitInputs({
                       : event.target.value || argument.default || "",
                   )
                 }
-                help={
-                  <>
-                    {argument.description}
-                    {argument.default !== null && (
-                      <>
-                        {argument.description ? " · " : ""}
-                        Default:{" "}
-                        <code>{argument.default === "" ? "(empty)" : argument.default}</code>
-                      </>
-                    )}
-                  </>
-                }
+                help={help}
               >
                 {!argument.choices.includes("") && (
                   <option value="">
@@ -107,22 +125,12 @@ export function KitInputs({
                 id={inputId}
                 value={value}
                 required={argument.required}
-                pattern={argument.required ? ".*\\S.*" : undefined}
                 validation={validation}
+                validate={(next) => argumentValidation(argument, next)}
+                showValidation={showValidation}
                 placeholder={argument.default ? argument.default : "Enter value"}
                 onChange={(event) => onChange(kit.id, argument.name, event.target.value)}
-                help={
-                  <>
-                    {argument.description}
-                    {argument.default !== null && (
-                      <>
-                        {argument.description ? " · " : ""}
-                        Default:{" "}
-                        <code>{argument.default === "" ? "(empty)" : argument.default}</code>
-                      </>
-                    )}
-                  </>
-                }
+                help={help}
               />
             )}
           </div>

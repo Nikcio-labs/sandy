@@ -50,6 +50,7 @@ pub(super) fn option_from_descriptor(
             required: argument.required.unwrap_or(false),
             default: argument.default.clone(),
             choices: argument.choices.clone(),
+            pattern: argument.pattern.clone(),
         })
         .collect();
     let display_name = descriptor

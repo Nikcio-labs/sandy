@@ -15,6 +15,8 @@ export interface KitArgumentDto {
   required: boolean;
   default: string | null;
   choices: string[];
+  /** RE2 expression the whole value must match. Older records omit it. */
+  pattern?: string | null;
 }
 
 export interface KitOptionDto {

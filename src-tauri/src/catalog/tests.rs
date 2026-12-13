@@ -236,7 +236,7 @@ fn discovery_reads_a_kit_comment_block_from_dockerfile() {
 #[test]
 fn descriptor_mapping_applies_defaults_to_malformed_optional_data() {
     let descriptor = Descriptor::parse(
-        "schemaVersion: '3'\nkind: mixin\ndescription: 7\ndisplayName: Friendly\nrequires: []\nargs:\n  channel:\n    description: 7\n    required: 1\n    default: [stable]\n    enum: not-a-list\n  valid:\n    description: Release channel\n    required: true\n    default: stable\n    enum: [stable, beta, 3]\n",
+        "schemaVersion: '3'\nkind: mixin\ndescription: 7\ndisplayName: Friendly\nrequires: []\nargs:\n  channel:\n    description: 7\n    required: 1\n    default: [stable]\n    enum: not-a-list\n  valid:\n    description: Release channel\n    required: true\n    default: stable\n    enum: [stable, beta, 3]\n  version:\n    pattern: '^$|^v[0-9]+$'\n",
     )
     .unwrap();
     let kit = option_from_descriptor(
@@ -254,19 +254,21 @@ fn descriptor_mapping_applies_defaults_to_malformed_optional_data() {
     assert_eq!(kit.display_name.as_deref(), Some("Friendly"));
     assert_eq!(kit.description, "");
     assert_eq!(kit.required_agent, None);
-    assert_eq!(kit.arguments.len(), 2);
+    assert_eq!(kit.arguments.len(), 3);
     let malformed = &kit.arguments[0];
     assert_eq!(malformed.name, "channel");
     assert_eq!(malformed.description, "");
     assert!(!malformed.required);
     assert_eq!(malformed.default, None);
     assert!(malformed.choices.is_empty());
+    assert_eq!(malformed.pattern, None);
     let valid = &kit.arguments[1];
     assert_eq!(valid.name, "valid");
     assert_eq!(valid.description, "Release channel");
     assert!(valid.required);
     assert_eq!(valid.default.as_deref(), Some("stable"));
     assert_eq!(valid.choices, ["stable", "beta"]);
+    assert_eq!(kit.arguments[2].pattern.as_deref(), Some("^$|^v[0-9]+$"));
 }
 
 #[test]

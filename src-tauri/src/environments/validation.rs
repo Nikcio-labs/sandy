@@ -194,10 +194,28 @@ pub(super) fn validate_arguments(
                     arg.choices.join(", ")
                 ));
             }
+            // Providers write Go RE2 patterns. A pattern this engine cannot
+            // compile is ignored rather than failing the save: the provider
+            // owns descriptor validity, and `sbx` still refuses the value.
             if value.contains('\0') {
                 return Err(format!("{}.{} contains a NUL byte", kit.name, arg.name));
+            }
+            if let Some(pattern) = &arg.pattern
+                && let Some(regex) = whole_value_regex(pattern)
+                && !regex.is_match(value)
+            {
+                return Err(format!(
+                    "{}.{} must match the kit's pattern: {pattern}",
+                    kit.name, arg.name
+                ));
             }
         }
     }
     Ok(())
+}
+
+/// Kit patterns match the complete value, so the anchors are added even when
+/// the provider already wrote its own.
+fn whole_value_regex(pattern: &str) -> Option<regex::Regex> {
+    regex::Regex::new(&format!("^(?:{pattern})$")).ok()
 }

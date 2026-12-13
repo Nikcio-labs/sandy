@@ -11,6 +11,7 @@ import {
   requiredValue,
   urlCheck,
   validateWith,
+  wholeValuePattern,
 } from "./validation";
 
 describe("shared field validation", () => {
@@ -53,5 +54,22 @@ describe("shared field validation", () => {
     expect(combined("web-app")).toEqual({ state: "valid" });
     expect(combined("").state).toBe("invalid");
     expect(combined("web app").message).toMatch(/letters/i);
+  });
+
+  it("matches provider patterns against the whole value and ignores uncompilable ones", () => {
+    const version = wholeValuePattern("^$|^v[0-9]+(\\.[0-9]+)*$")!;
+    expect(version.test("")).toBe(true);
+    expect(version.test("v22")).toBe(true);
+    expect(version.test("v22.1.0")).toBe(true);
+    expect(version.test("version v22")).toBe(false);
+    expect(version.test("v22 ")).toBe(false);
+    expect(wholeValuePattern("^[0-9]+$")!.test("12")).toBe(true);
+    expect(wholeValuePattern("^[0-9]+$")!.test("12.1")).toBe(false);
+    // RE2 Unicode classes match the same way here instead of degrading to a
+    // literal "p"; forms this engine cannot compile must not lock the field.
+    expect(wholeValuePattern("\\p{L}+")!.test("héllo")).toBe(true);
+    expect(wholeValuePattern("\\p{L}+")!.test("hello2")).toBe(false);
+    expect(wholeValuePattern("(?P<name>x)")).toBeNull();
+    expect(wholeValuePattern("(?<")).toBeNull();
   });
 });

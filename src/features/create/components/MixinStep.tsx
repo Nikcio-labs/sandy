@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import type { Provider } from "../../../domain/catalog";
 import type { KitArguments, KitOption } from "../kit";
-import { kitArgumentsValid, kitLabel, mixinIdentity, sameMixin } from "../kit";
+import { kitArgumentsValid, kitInputIssue, kitLabel, mixinIdentity, sameMixin } from "../kit";
 import Icon from "../../../common/components/Icon";
 import { OptionCard } from "../../../common/components/OptionCard";
 import { SearchField } from "../../../common/components/SearchField";
@@ -78,6 +78,9 @@ export function MixinStep({
   );
   const [drag, setDrag] = useState<{ fromIndex: number; slot: number } | null>(null);
   const [reorderNotice, setReorderNotice] = useState("");
+  // A failed continue reveals every input error, including pattern mismatches
+  // that otherwise wait for an edit.
+  const [showInputValidation, setShowInputValidation] = useState(false);
   const providerVersionsState = useProviderVersions(providers, mixins);
 
   useEffect(() => () => dragCleanupRef.current?.(), []);
@@ -95,17 +98,27 @@ export function MixinStep({
     compatible.find((candidate) => sameMixin(candidate, kit)) ?? null;
 
   const agentValid = kitArgumentsValid(agent, values);
+  const agentIssue = kitInputIssue(agent, values);
   const agentExpanded = expandedKey === AGENT_CARD_KEY;
   const hasExpandedCard =
     (agentExpanded && agent.arguments.length > 0) ||
     mixins.some((kit) => mixinIdentity(kit) === expandedKey && kit.arguments.length > 0);
   const agentSummaries = summarizeKitInputs(agent, values);
   const agentConfigured = agentSummaries.filter((item) => item.value !== "");
-  const agentSummaryText = !agentValid
-    ? "Complete required settings"
-    : agentConfigured.length > 0
-      ? agentConfigured.map((item) => `${item.name}: ${item.value}`).join(" · ")
-      : `${agent.arguments.length} optional ${agent.arguments.length === 1 ? "setting" : "settings"}`;
+  const agentSummaryText =
+    agentIssue === "missing"
+      ? "Complete required settings"
+      : agentIssue === "invalid"
+        ? `Check ${agentSummaries
+            .filter((item) => item.invalid)
+            .map((item) => item.name)
+            .join(", ")}`
+        : agentConfigured.length > 0
+          ? agentConfigured.map((item) => `${item.name}: ${item.value}`).join(" · ")
+          : `${agent.arguments.length} optional ${agent.arguments.length === 1 ? "setting" : "settings"}`;
+  const missingInputs =
+    !inputValid &&
+    [agent, ...mixins].some((kit) => kitInputIssue(kit, values) === "missing");
 
   const toggleCard = (key: string) => {
     setExpandedKey((previous) => (previous === key ? null : key));
@@ -254,7 +267,7 @@ export function MixinStep({
       const duplicateName =
         !selected &&
         (agent.name === current.name || mixins.some((item) => item.name === current.name));
-      const missingRequired = selected ? !kitArgumentsValid(selected, values) : false;
+      const selectedIssue = selected ? kitInputIssue(selected, values) : null;
       const argCount = current.arguments.length;
       const label = kitLabel(current, kit);
       return (
@@ -278,7 +291,11 @@ export function MixinStep({
                   {argCount} {argCount === 1 ? "setting" : "settings"}
                 </span>
               )}
-              {missingRequired && <span className="badge danger">Required</span>}
+              {selectedIssue && (
+                <span className="badge danger">
+                  {selectedIssue === "missing" ? "Required" : "Invalid"}
+                </span>
+              )}
             </span>
             {current.description && (
               <span className="help tool-option-desc">{current.description}</span>
@@ -298,6 +315,7 @@ export function MixinStep({
       onSubmit={(event) => {
         event.preventDefault();
         if (!inputValid) {
+          setShowInputValidation(true);
           revealInvalidInputs();
         } else {
           onContinue();
@@ -423,7 +441,11 @@ export function MixinStep({
                         <strong>{agent.name}</strong>
                       </button>
                       <span className="badge">Agent</span>
-                      {!agentValid && <span className="badge danger">Required input</span>}
+                      {agentIssue && (
+                        <span className="badge danger">
+                          {agentIssue === "missing" ? "Required input" : "Invalid input"}
+                        </span>
+                      )}
                     </div>
                     {!agentExpanded && (
                       <span className="mixin-card-summary" title={agentSummaryText}>
@@ -445,6 +467,7 @@ export function MixinStep({
                         kit={agent}
                         values={values}
                         disabled={false}
+                        showValidation={showInputValidation}
                         onChange={onArgumentChange}
                       />
                     </div>
@@ -496,6 +519,7 @@ export function MixinStep({
                       onReplace={(next) => handleReplaceMixin(kit, next)}
                       onMove={(direction) => handleMoveMixin(index, index + direction)}
                       onArgumentChange={onArgumentChange}
+                      showValidation={showInputValidation}
                     />
                   );
                 })}
@@ -524,11 +548,13 @@ export function MixinStep({
         </button>
         {!inputValid && (
           <span className="tools-action-hint" role="status">
-            Complete required tool settings to continue.
+            {missingInputs
+              ? "Complete required tool settings to continue."
+              : "Fix the highlighted tool settings to continue."}
           </span>
         )}
         <button type="submit" className="btn primary">
-          {!inputValid ? "Complete required inputs" : "Review template"}{" "}
+          {!inputValid ? (missingInputs ? "Complete required inputs" : "Fix invalid inputs") : "Review template"}{" "}
           <Icon name="arrow" size={16} />
         </button>
       </div>

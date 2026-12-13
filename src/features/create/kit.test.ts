@@ -3,10 +3,13 @@ import type { Catalog, Provider } from "../../domain/catalog";
 import { mixinVersionLabel } from "./components/MixinVersionPicker";
 import {
   applyProviderRefreshes,
+  argumentIssue,
+  argumentValidation,
   argumentsAreValid,
   isCompatibleMixin,
   isRecommendedAgent,
   kitArgumentsValid,
+  kitInputIssue,
   kitLabel,
   mixinIdentity,
   previewTemplate,
@@ -133,7 +136,7 @@ describe("changing one mixin release", () => {
   });
 
   it("keeps compatible answers, applies new defaults and requires new answers before saving", () => {
-    const input = { description: "", required: true, default: null, choices: [] };
+    const input = { description: "", required: true, default: null, choices: [], pattern: null };
     const release = {
       ...newer,
       arguments: [
@@ -159,6 +162,57 @@ describe("changing one mixin release", () => {
       version: "24",
       registry: "local",
     });
+  });
+});
+
+describe("kit argument patterns", () => {
+  const patternKit: KitOption = {
+    ...mixin,
+    arguments: [
+      {
+        name: "version",
+        description: "",
+        required: false,
+        default: "v22",
+        choices: [],
+        pattern: "^$|^v[0-9]+(\\.[0-9]+)*$",
+      },
+      {
+        name: "malformed",
+        description: "",
+        required: false,
+        default: "",
+        choices: [],
+        pattern: "(?<",
+      },
+    ],
+  };
+
+  it("matches the provider pattern against the whole value", () => {
+    const argument = patternKit.arguments[0];
+    expect(argumentIssue(argument, "v22.1")).toBeNull();
+    expect(argumentIssue(argument, "")).toBeNull();
+    expect(argumentIssue(argument, "1.2.3")).toBe("invalid");
+    expect(argumentValidation(argument, "1.2.3")).toEqual({
+      state: "invalid",
+      message: "Use a value that matches this setting’s pattern.",
+    });
+    expect(argumentValidation(argument, "v22")).toEqual({ state: "valid" });
+  });
+
+  it("ignores patterns the browser cannot compile instead of blocking every value", () => {
+    const malformed = patternKit.arguments[1];
+    expect(argumentIssue(malformed, "anything")).toBeNull();
+    expect(argumentValidation(malformed, "anything").state).toBe("valid");
+  });
+
+  it("blocks saving and names the invalid input", () => {
+    const values = { [patternKit.id]: { version: "1.2.3" } };
+    expect(kitArgumentsValid(patternKit, values)).toBe(false);
+    expect(kitInputIssue(patternKit, values)).toBe("invalid");
+    values[patternKit.id].version = "v22.1";
+    expect(kitArgumentsValid(patternKit, values)).toBe(true);
+    expect(kitInputIssue(patternKit, values)).toBeNull();
   });
 });
 

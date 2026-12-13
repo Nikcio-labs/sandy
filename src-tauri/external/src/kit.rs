@@ -311,6 +311,9 @@ pub struct Argument {
     pub default: Option<String>,
     /// String entries of `enum`; other entries and non-array values are ignored.
     pub choices: Vec<String>,
+    /// Go RE2 expression the whole value must match. The schema makes it
+    /// exclusive with `enum`; a non-string value is treated as absent.
+    pub pattern: Option<String>,
 }
 
 impl Argument {
@@ -330,6 +333,7 @@ impl Argument {
                         .collect()
                 })
                 .unwrap_or_default(),
+            pattern: string(value, "pattern"),
         }
     }
 }
@@ -438,7 +442,7 @@ mod tests {
     #[test]
     fn keeps_authored_optional_fields_and_nesting() {
         let descriptor = Descriptor::parse(
-            "schemaVersion: '3'\nkind: workload\ndisplayName: Friendly\nrequires: {agent: claude}\nargs:\n  channel:\n    description: Release channel\n    required: true\n    default: stable\n    enum: [stable, beta, 3]\n",
+            "schemaVersion: '3'\nkind: workload\ndisplayName: Friendly\nrequires: {agent: claude}\nargs:\n  channel:\n    description: Release channel\n    required: true\n    default: stable\n    enum: [stable, beta, 3]\n  toolchain:\n    pattern: '^$|^(stable|nightly)$'\n",
         )
         .unwrap();
         assert_eq!(descriptor.display_name.as_deref(), Some("Friendly"));
@@ -454,12 +458,16 @@ mod tests {
         assert_eq!(argument.required, Some(true));
         assert_eq!(argument.default.as_deref(), Some("stable"));
         assert_eq!(argument.choices, ["stable", "beta"]);
+        assert_eq!(
+            descriptor.args["toolchain"].pattern.as_deref(),
+            Some("^$|^(stable|nightly)$")
+        );
     }
 
     #[test]
     fn malformed_optional_data_degrades_without_failing_the_descriptor() {
         let descriptor = Descriptor::parse(
-            "schemaVersion: '3'\nkind: 7\nname: [not, text]\ndescription: 42\nrequires: []\nargs:\n  first: not-a-map\n  second: {description: 1, required: yes, default: [x], enum: nope}\n",
+            "schemaVersion: '3'\nkind: 7\nname: [not, text]\ndescription: 42\nrequires: []\nargs:\n  first: not-a-map\n  second: {description: 1, required: yes, default: [x], enum: nope, pattern: [x]}\n",
         )
         .unwrap();
         assert_eq!(descriptor.kind, None);
