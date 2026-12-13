@@ -17,6 +17,7 @@ Setup is the dedicated first-run window: it installs the `sbx` CLI, signs the us
 - Open `/?testing=login` with the CLI installed and signed out; the setup window opens at the sign-in step.
 - Add `&window=main` to either preset to see the dashboard and its **Finish setup** banner.
 - Open `/?testing=ready&window=setup` to exercise the completed-setup handoff.
+- Open `/?testing=ready&window=splash` to preview the startup boot splash graphic.
 - Open `/?testing=clipboard` to see the one-time clipboard tip in the main window.
 - In the app, dashboard banner → **Finish setup**.
 
@@ -39,6 +40,7 @@ Preconditions:
 - **Clipboard tip.** Run `withSandy("clipboard", ...)`. The main window shows the status notice `Clipboard image pasting tip` with the text `Paste screenshots into agent chats`. Dismiss it: `await page.getByRole("button", { name: "Dismiss clipboard tip" }).click()`. The tip disappears; calls contain `get_preferences` and `dismiss_clipboard_tip`.
 - **Open Settings from the tip.** From a fresh `clipboard` reload, click **Open Settings** inside the tip: `await page.getByRole("status", { name: "Clipboard image pasting tip" }).getByRole("button", { name: "Open Settings" }).click()`. The Settings heading appears, the tip is gone, and calls contain `dismiss_clipboard_tip`.
 - **Completed setup hands off.** Run `withSandy("ready", ...)`, then `await page.goto(page.url() + "&window=setup")`. The check finds nothing to do and swaps the same tab to the main window: `.rail` and `Your sandboxes` appear, `.setupwindow` is gone, and calls contain `reveal_main`.
+- **Startup boot splash.** Run `withSandy("ready", ...)`, then `await page.goto(page.url() + "&window=splash")`. Assert `page.getByRole("status")` contains `Sandy` and `Getting ready…`, and the root document carries `.splash-window-root` for transparent framing.
 - **Proof.** Use `capture("setup-signed-in")` or `capture("setup-returned")`, set `report.action` and `report.expected`, and attach `report.aria = await page.locator("#root").ariaSnapshot()`. `report.calls` must show `open_installer_terminal`, `check_setup`, `login`, `setup_ssh`, and `reveal_main` as applicable.
 
 ## Gotchas

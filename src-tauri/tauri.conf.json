@@ -15,8 +15,8 @@
       {
         "label": "splash",
         "title": "Sandy",
-        "width": 320,
-        "height": 200,
+        "width": 360,
+        "height": 240,
         "center": true,
         "decorations": false,
         "transparent": true,

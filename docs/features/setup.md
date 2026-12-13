@@ -9,7 +9,7 @@ Setup gets a computer ready to run Docker Sandboxes: it installs the `sbx` CLI, 
 3. If work is outstanding, the setup window closes the splash and shows the wizard. The main window stays hidden underneath.
 4. If the setup check itself fails (for example the CLI crashes), the main window is revealed instead of trapping the user in setup. Settings owns the error and retry path.
 
-The splash is always-on-top, so the setup window must close it before showing the wizard. Closing the setup window with its own close button quits Sandy; the app intentionally does not reveal a main window that the user just tried to dismiss. If the window is destroyed by the OS instead, the app falls back to revealing the main window so it cannot remain invisibly running.
+The splash is a frameless, transparent, always-on-top window that floats a single animated sunrise illustration over the desktop while the initial check runs (under reduced motion it renders the completed static illustration with the status text intact). Because it is always-on-top, the setup window must close it before showing the wizard. Closing the setup window with its own close button quits Sandy; the app intentionally does not reveal a main window that the user just tried to dismiss. If the window is destroyed by the OS instead, the app falls back to revealing the main window so it cannot remain invisibly running.
 
 The window is borderless, so its header is the drag region the user moves it by.
 
@@ -61,7 +61,8 @@ The setup window stays alive after its first pass. The dashboard's setup banner 
 
 - In [browser testing mode](../testing-mode.md), start at `?testing=login&window=main`, select **Finish setup**, sign in, and finish the wizard. The same tab returns to the dashboard with the setup banner gone.
 - Open `?testing=clipboard` to see the one-time tip against a ready dashboard. Dismissing it hides the tip and calls `dismiss_clipboard_tip`; the browser mock keeps the preference for the session only, so a reload shows the tip again by design.
-- The browser-mode accessibility suite mounts the setup window with mocked setup statuses for the install step and a wizard with pending steps, and scans the clipboard tip in the main window.
+- Open `?testing=ready&window=splash` to preview the animated boot splash in a browser tab.
+- The browser-mode accessibility suite mounts the setup window with mocked setup statuses for the install step and a wizard with pending steps, scans both boot splash variants (in-window and transparent), and scans the clipboard tip in the main window.
 - Cover at least: CLI missing, CLI installed but signed out, the tip with image pasting off, the tip hidden while the setting is on or signed out, a failed check, and a check that returns unknown values after a previously successful one. Verify that unknown is not rendered as signed out.
 - Backend preference tests cover a missing file, a persisted dismissal, the exact IPC key, a corrupt file, an unreadable path, and a failed write. Backend mock-CLI tests cover diagnose parsing, daemon startup and the reuse window, the SSH false-alarm downgrade, missing CLI short-circuiting, and platform executable discovery. Run them from `src-tauri` with `cargo test --all-targets`.
 - Smoke-test the installer and the browser sign-in on each platform; neither can run meaningfully in CI.
