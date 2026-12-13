@@ -30,7 +30,8 @@ const paths = {
   help: (
     <>
       <circle cx="12" cy="12" r="9" />
-      <path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 16h.01" />
+      <path d="M9.8 10.2a2.2 2.2 0 0 1 4.4 0c0 1.8-2.2 1.8-2.2 3" />
+      <circle cx="12" cy="16.2" r="1.5" fill="currentColor" stroke="none" />
     </>
   ),
   arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
@@ -76,7 +77,8 @@ const paths = {
   info: (
     <>
       <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v6m0-11v1" />
+      <path d="M12 11.7v4.3" />
+      <circle cx="12" cy="8.2" r="1.5" fill="currentColor" stroke="none" />
     </>
   ),
   refresh: (
@@ -241,6 +243,19 @@ const paths = {
 export type IconName = keyof typeof paths;
 export const iconNames = Object.keys(paths) as IconName[];
 
+/*
+ * Info and help also appear at 15–19px in info tips and notices, where the
+ * shared 1.8 stroke lands under a pixel and the ring and stem blur into gray.
+ * Thicken the stroke as these shrink so the marks stay readable, and keep the
+ * canonical 1.8 at the 22px the rest of the set is drawn for.
+ */
+const OPTICAL_STROKE = new Set<IconName>(["info", "help"]);
+
+function strokeWidth(name: IconName, size: number) {
+  if (!OPTICAL_STROKE.has(name)) return 1.8;
+  return Math.min(2.8, Math.max(1.8, (1.8 * 22) / size));
+}
+
 export default function Icon({
   name,
   size = 22,
@@ -257,7 +272,7 @@ export default function Icon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth={strokeWidth(name, size)}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
