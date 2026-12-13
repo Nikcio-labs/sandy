@@ -13,7 +13,7 @@ use super::library::{
 use super::source_policy::{
     ensure_source_trusted_with, prefix_matches, trust_source_with, trusted_sources_with,
 };
-use super::validation::path_string;
+use super::validation::{path_string, validate_name};
 use crate::catalog::{KitArgument, KitOption};
 use crate::progress::LaunchProgress;
 use crate::storage::unique_id;
@@ -154,6 +154,22 @@ fn kit(name: &str, kind: &str, version: u8, provider: &str) -> KitOption {
         required_agent: None,
         reference: None,
         arguments: vec![],
+    }
+}
+
+#[test]
+fn environment_names_mirror_the_frontend_validation_rules() {
+    // The wizard's live validation must accept exactly what save/launch
+    // accept; widening or narrowing one side without the other blocks edits.
+    for name in [
+        "web-app", "app.v2", "my_app", "a", "my-app-", "a..b", "default",
+    ] {
+        assert!(validate_name(name).is_ok(), "{name} should be accepted");
+    }
+    assert!(validate_name(&"a".repeat(128)).is_ok());
+    let too_long = "a".repeat(129);
+    for name in ["", "my app", "-app", "app/name", too_long.as_str()] {
+        assert!(validate_name(name).is_err(), "{name} should be rejected");
     }
 }
 
@@ -1113,6 +1129,53 @@ fn mountless_launch_of_workspace_template_drops_the_mount_when_requested() {
     assert!(launch.workspace.is_none());
     // The saved template keeps its workspace.
     assert_eq!(std::fs::read_to_string(saved.path).unwrap(), saved.content);
+}
+
+#[test]
+fn extra_only_template_keeps_additional_mounts_unless_launch_is_mountless() {
+    let fixture = Fixture::new();
+    let shared = fixture.base.join("shared");
+    std::fs::create_dir(&shared).unwrap();
+    let mut request = fixture.request();
+    request.workspace = String::new();
+    request.additional_workspaces.push(WorkspaceMount {
+        path: path_string(&shared).unwrap(),
+        target: None,
+        read_only: true,
+    });
+    let saved = save_template(&fixture.root, request).unwrap();
+
+    // Omitting the workspace override keeps the template's additional mounts.
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let launch: Environment =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
+    assert!(launch.workspace.is_none());
+    assert_eq!(launch.additional_workspaces.len(), 1);
+
+    // An explicit mountless override drops them, even without a primary mount.
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        Some(String::new()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let launch: Environment =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
+    assert!(launch.workspace.is_none());
+    assert!(launch.additional_workspaces.is_empty());
 }
 
 #[test]

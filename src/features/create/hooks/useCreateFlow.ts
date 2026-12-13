@@ -344,6 +344,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     setAdditionalWorkspaces((previous) =>
       previous.map((mount) => (mount.id === id ? { ...mount, ...patch } : mount)),
     );
+    setError(null);
   };
 
   const removeAdditionalWorkspace = (id: string) => {
@@ -383,7 +384,9 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
         {
           id: template.id,
           name: template.name,
-          workspace: template.workspace,
+          // Omitting an empty workspace keeps a template that has only
+          // additional mounts attached; an empty override would drop them.
+          ...(template.workspace ? { workspace: template.workspace } : {}),
         },
         onProgress,
       ),

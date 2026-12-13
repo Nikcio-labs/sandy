@@ -92,7 +92,7 @@ export default function TemplatesPage({
       generation.current += 1;
     };
     // `revision` re-runs the initial load: the page stays mounted while the
-    // create wizard's dialog is open, so it cannot reload by remounting.
+    // create wizard pane is open, so it cannot reload by remounting.
   }, [refresh, revision]);
 
   const visible = (templates ?? []).filter((template) =>

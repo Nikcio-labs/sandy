@@ -39,7 +39,17 @@ impl Environment {
 
 /// Patch the document rather than reserializing the known fields: users may
 /// have added other settings, including extra keys on a workspace object.
-pub fn rewrite_yaml(content: &str, name: &str, workspace: Option<&str>) -> Result<String, String> {
+///
+/// `drop_additional_workspaces` is the launch caller's explicit mountless
+/// choice, not a consequence of an absent primary workspace: a launch that
+/// keeps the template's mounts may legitimately have no primary workspace
+/// while still mounting additional host folders.
+pub fn rewrite_yaml(
+    content: &str,
+    name: &str,
+    workspace: Option<&str>,
+    drop_additional_workspaces: bool,
+) -> Result<String, String> {
     use serde_yaml_ng::Value;
     let mut document: Value = serde_yaml_ng::from_str(content).map_err(|e| e.to_string())?;
     let fields = document
@@ -53,9 +63,10 @@ pub fn rewrite_yaml(content: &str, name: &str, workspace: Option<&str>) -> Resul
         } else {
             fields.insert("workspace".into(), value);
         }
-    } else if fields.remove("workspace").is_some() {
-        // Dropping an existing primary workspace for a mountless launch also
-        // removes additional mounts so no host directories stay attached.
+    } else {
+        fields.remove("workspace");
+    }
+    if drop_additional_workspaces {
         fields.remove("additionalWorkspaces");
     }
     serde_yaml_ng::to_string(&document).map_err(|e| e.to_string())
@@ -168,7 +179,7 @@ mod tests {
     #[allow(clippy::expect_used)]
     fn rewrite_preserves_unknown_settings_and_escapes_paths() {
         let original = "name: old\nworkspace: {path: /old, clone: true, extra: 7}\nadditionalWorkspaces:\n  - path: /extra\n    target: /workspace/extra\n    readOnly: true\nother: enabled";
-        let result = rewrite_yaml(original, "new", Some("/${{path}}")).expect("rewrite");
+        let result = rewrite_yaml(original, "new", Some("/${{path}}"), false).expect("rewrite");
         let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&result).expect("valid YAML");
         assert_eq!(yaml["name"], "new");
         assert_eq!(yaml["other"], "enabled");
@@ -177,16 +188,23 @@ mod tests {
         assert_eq!(yaml["workspace"]["path"], "/$${{path}}");
         assert_eq!(yaml["additionalWorkspaces"][0]["path"], "/extra");
 
-        let mountless = rewrite_yaml(original, "isolated", None).expect("rewrite mountless");
+        let mountless = rewrite_yaml(original, "isolated", None, true).expect("rewrite mountless");
         let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&mountless).expect("valid YAML");
         assert!(yaml.get("workspace").is_none());
         assert!(yaml.get("additionalWorkspaces").is_none());
 
+        // A template without a primary workspace keeps its additional mounts
+        // unless the launch explicitly asks to drop every host mount.
         let additional_only =
             "name: extra-only\nadditionalWorkspaces:\n  - path: /extra\n    readOnly: true\n";
-        let preserved = rewrite_yaml(additional_only, "renamed", None).expect("preserve extras");
+        let preserved =
+            rewrite_yaml(additional_only, "renamed", None, false).expect("preserve extras");
         let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&preserved).expect("valid YAML");
         assert!(yaml.get("workspace").is_none());
         assert_eq!(yaml["additionalWorkspaces"][0]["path"], "/extra");
+
+        let dropped = rewrite_yaml(additional_only, "renamed", None, true).expect("drop extras");
+        let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&dropped).expect("valid YAML");
+        assert!(yaml.get("additionalWorkspaces").is_none());
     }
 }

@@ -105,19 +105,24 @@ pub(super) fn launch_with(
             "Started existing sandbox {name} in the background using its existing agent, kits, and workspace.\n{output}"
         ));
     }
-    // An empty workspace (saved or override) launches a mountless sandbox,
-    // isolated from the host file system: no directory checks apply.
-    let workspace = match workspace.as_deref().unwrap_or(&saved.workspace) {
-        "" => None,
-        path => Some(workspace_path(path)?),
+    // An explicit empty workspace override asks for a mountless launch and
+    // drops every host mount, including the template's additional workspaces.
+    // Omitting the override keeps the template's mounts, which may be
+    // additional workspaces without a primary one.
+    let workspace_override = workspace.as_deref();
+    let drop_additional_workspaces = workspace_override == Some("");
+    let workspace = match workspace_override {
+        Some("") => None,
+        Some(path) => Some(workspace_path(path)?),
+        None if saved.workspace.is_empty() => None,
+        None => Some(workspace_path(&saved.workspace)?),
     };
     let original = canonicalize(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
-    let dropping_primary = environment.workspace.is_some() && workspace.is_none();
     let mut mounted_dirs = Vec::new();
     if let Some(workspace) = workspace.as_deref() {
         mounted_dirs.push(workspace.to_path_buf());
     }
-    if !dropping_primary {
+    if !drop_additional_workspaces {
         for extra in &environment.additional_workspaces {
             let host = extra.host_path();
             if Path::new(&host).is_absolute() {
@@ -167,7 +172,12 @@ pub(super) fn launch_with(
         .and(workspace.as_deref())
         .map(path_string)
         .transpose()?;
-    let content = rewrite_yaml(&saved.content, &name, mount.as_deref())?;
+    let content = rewrite_yaml(
+        &saved.content,
+        &name,
+        mount.as_deref(),
+        drop_additional_workspaces,
+    )?;
     let mut file = std::fs::OpenOptions::new()
         .create_new(true)
         .write(true)
