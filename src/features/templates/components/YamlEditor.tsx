@@ -3,7 +3,6 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -56,6 +55,8 @@ export interface YamlEditorProps {
   onDismissError: () => void;
 }
 
+const LINE_HEIGHT_PX = 22;
+
 function lineColAtOffset(text: string, offset: number): { line: number; col: number } {
   const safe = Math.max(0, Math.min(offset, text.length));
   const before = text.slice(0, safe);
@@ -87,8 +88,7 @@ export function YamlEditor({
 }: YamlEditorProps) {
   const id = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const highlightRef = useRef<HTMLPreElement>(null);
-  const gutterRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const insertMenuRef = useRef<HTMLDivElement>(null);
 
   const [cursor, setCursor] = useState(0);
@@ -121,21 +121,17 @@ export function YamlEditor({
     return map;
   }, [analysis.diagnostics]);
 
-  const syncScroll = useCallback(() => {
-    const area = textareaRef.current;
-    if (!area) return;
-    if (highlightRef.current) {
-      highlightRef.current.scrollTop = area.scrollTop;
-      highlightRef.current.scrollLeft = area.scrollLeft;
-    }
-    if (gutterRef.current) {
-      gutterRef.current.scrollTop = area.scrollTop;
+  const scrollLineIntoView = useCallback((line: number) => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const lineTop = (line - 1) * LINE_HEIGHT_PX;
+    const lineBottom = lineTop + LINE_HEIGHT_PX + 28;
+    if (lineTop < scroller.scrollTop) {
+      scroller.scrollTop = Math.max(0, lineTop - LINE_HEIGHT_PX * 2);
+    } else if (lineBottom > scroller.scrollTop + scroller.clientHeight) {
+      scroller.scrollTop = Math.max(0, lineBottom - scroller.clientHeight + LINE_HEIGHT_PX);
     }
   }, []);
-
-  useLayoutEffect(() => {
-    syncScroll();
-  }, [value, cursor, syncScroll]);
 
   const applyTransform = useCallback(
     (result: EditTransformResult, openSuggestions = false) => {
@@ -143,15 +139,16 @@ export function YamlEditor({
       setCursor(result.selectionStart);
       setFormatError(null);
       if (!openSuggestions) setCompletion(null);
+      const { line } = lineColAtOffset(result.content, result.selectionStart);
       requestAnimationFrame(() => {
         const area = textareaRef.current;
         if (!area) return;
-        area.focus();
+        area.focus({ preventScroll: true });
         area.setSelectionRange(result.selectionStart, result.selectionEnd);
-        syncScroll();
+        scrollLineIntoView(line);
       });
     },
-    [onChange, syncScroll],
+    [onChange, scrollLineIntoView],
   );
 
   const jumpToLine = useCallback(
@@ -161,16 +158,16 @@ export function YamlEditor({
       setCompletion(null);
       requestAnimationFrame(() => {
         const area = textareaRef.current;
-        if (!area) return;
-        area.focus();
-        area.setSelectionRange(offset, offset);
-        // Estimate vertical scroll position (~22px line height) so the target line is centered.
-        const approxTop = Math.max(0, (line - 4) * 22);
-        area.scrollTop = approxTop;
-        syncScroll();
+        if (area) {
+          area.focus({ preventScroll: true });
+          area.setSelectionRange(offset, offset);
+        }
+        if (scrollRef.current) {
+          scrollRef.current.scrollTop = Math.max(0, (line - 4) * LINE_HEIGHT_PX);
+        }
       });
     },
-    [value, syncScroll],
+    [value],
   );
 
   useImperativeHandle(
@@ -182,7 +179,7 @@ export function YamlEditor({
     [jumpToLine],
   );
 
-  // Close the Insert menu on outside pointerdown or Escape.
+  // Close the Insert menu on outside pointerdown or Escape (before closing the drawer).
   useEffect(() => {
     if (!insertOpen) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -191,13 +188,17 @@ export function YamlEditor({
       }
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setInsertOpen(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setInsertOpen(false);
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown, true);
     };
   }, [insertOpen]);
 
@@ -271,6 +272,7 @@ export function YamlEditor({
       }
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopPropagation();
         setCompletion(null);
         return;
       }
@@ -294,7 +296,6 @@ export function YamlEditor({
     onChange(nextValue);
     setCursor(nextCursor);
     setFormatError(null);
-    // Open autocomplete automatically when typing keys, after `: `, or inside `${{`.
     const lineStart = nextValue.lastIndexOf("\n", nextCursor - 1) + 1;
     const before = nextValue.slice(lineStart, nextCursor);
     const shouldSuggest =
@@ -319,10 +320,9 @@ export function YamlEditor({
     if (result.content !== value) {
       applyTransform({ content: result.content, selectionStart: 0, selectionEnd: 0 });
       requestAnimationFrame(() => {
-        if (textareaRef.current) {
-          textareaRef.current.scrollTop = 0;
-          textareaRef.current.scrollLeft = 0;
-          syncScroll();
+        if (scrollRef.current) {
+          scrollRef.current.scrollTop = 0;
+          scrollRef.current.scrollLeft = 0;
         }
       });
     }
@@ -352,10 +352,9 @@ export function YamlEditor({
   const saveKeyHint = isMac ? "⌘S" : "Ctrl+S";
 
   return (
-    <section className="panel yaml-editor-panel" aria-label={`Environment YAML for ${templateName}`}>
+    <section className="yaml-editor-panel" aria-label={`Environment YAML for ${templateName}`}>
       <div className="yaml-toolbar">
         <div className="yaml-toolbar-title">
-          <h3>Environment YAML</h3>
           {analysis.errorCount === 0 && analysis.warningCount === 0 ? (
             <span className="badge green">
               <Icon name="check" size={12} /> Valid schema
@@ -507,88 +506,90 @@ export function YamlEditor({
         </div>
       )}
 
-      <div className="yaml-stage">
-        <div className="yaml-gutter" ref={gutterRef} aria-hidden="true">
-          {lines.map((_, index) => {
-            const lineNum = index + 1;
-            const sev = lineSeverity.get(lineNum);
-            const classes = [
-              "yaml-gutter-line",
-              lineNum === activeLine ? "active" : "",
-              sev ? `sev-${sev}` : "",
-            ]
-              .filter(Boolean)
-              .join(" ");
-            return (
-              <div
-                key={lineNum}
-                className={classes}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  jumpToLine(lineNum, 1);
-                }}
-              >
-                <span className="yaml-gutter-dot" />
-                <span>{lineNum}</span>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="yaml-surface">
-          <pre className="yaml-highlight" ref={highlightRef} aria-hidden="true">
-            {tokenizedLines.map((tokens, index) => {
+      <div className="yaml-scroll" ref={scrollRef}>
+        <div className="yaml-canvas">
+          <div className="yaml-gutter" aria-hidden="true">
+            {lines.map((_, index) => {
               const lineNum = index + 1;
               const sev = lineSeverity.get(lineNum);
-              const lineClass = [
-                "yaml-line",
+              const classes = [
+                "yaml-gutter-line",
                 lineNum === activeLine ? "active" : "",
                 sev ? `sev-${sev}` : "",
               ]
                 .filter(Boolean)
                 .join(" ");
               return (
-                <div className={lineClass} key={lineNum}>
-                  {tokens.length === 0
-                    ? " "
-                    : tokens.map((token, tIdx) => (
-                        <span className={`yaml-tok-${token.kind}`} key={tIdx}>
-                          {token.text}
-                        </span>
-                      ))}
+                <div
+                  key={lineNum}
+                  className={classes}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    jumpToLine(lineNum, 1);
+                  }}
+                >
+                  <span className="yaml-gutter-dot" />
+                  <span>{lineNum}</span>
                 </div>
               );
             })}
-          </pre>
+          </div>
 
-          <textarea
-            ref={textareaRef}
-            className="yaml-input"
-            aria-label={`Saved YAML for ${templateName}`}
-            aria-describedby={`${id}-inspector`}
-            aria-autocomplete="list"
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            autoComplete="off"
-            value={value}
-            onChange={(event) => handleChange(event.target.value, event.target.selectionStart)}
-            onKeyDown={handleKeyDown}
-            onScroll={syncScroll}
-            onClick={(event) => {
-              setCursor(event.currentTarget.selectionStart);
-              setCompletion(null);
-            }}
-            onKeyUp={(event) => {
-              setCursor(event.currentTarget.selectionStart);
-            }}
-            onSelect={(event) => {
-              setCursor(event.currentTarget.selectionStart);
-            }}
-            onBlur={() => {
-              setCompletion(null);
-            }}
-          />
+          <div className="yaml-code-layer">
+            <pre className="yaml-highlight" aria-hidden="true">
+              {tokenizedLines.map((tokens, index) => {
+                const lineNum = index + 1;
+                const sev = lineSeverity.get(lineNum);
+                const lineClass = [
+                  "yaml-line",
+                  lineNum === activeLine ? "active" : "",
+                  sev ? `sev-${sev}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+                return (
+                  <div className={lineClass} key={lineNum}>
+                    {tokens.length === 0
+                      ? " "
+                      : tokens.map((token, tIdx) => (
+                          <span className={`yaml-tok-${token.kind}`} key={tIdx}>
+                            {token.text}
+                          </span>
+                        ))}
+                  </div>
+                );
+              })}
+            </pre>
+
+            <textarea
+              ref={textareaRef}
+              className="yaml-input"
+              aria-label={`Saved YAML for ${templateName}`}
+              aria-describedby={`${id}-inspector`}
+              aria-autocomplete="list"
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              autoComplete="off"
+              wrap="off"
+              value={value}
+              onChange={(event) => handleChange(event.target.value, event.target.selectionStart)}
+              onKeyDown={handleKeyDown}
+              onClick={(event) => {
+                setCursor(event.currentTarget.selectionStart);
+                setCompletion(null);
+              }}
+              onKeyUp={(event) => {
+                setCursor(event.currentTarget.selectionStart);
+              }}
+              onSelect={(event) => {
+                setCursor(event.currentTarget.selectionStart);
+              }}
+              onBlur={() => {
+                setCompletion(null);
+              }}
+            />
+          </div>
         </div>
       </div>
 

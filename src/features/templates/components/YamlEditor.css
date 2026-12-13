@@ -1,14 +1,20 @@
 /*
  * Specialized CSP-safe YAML editor for `sbxenv.yaml`.
- * All syntax highlighting, diagnostics, active-line tinting, and autocomplete
- * popovers use static CSS classes with zero inline `style` attributes so they
- * work identically under the packaged app's `style-src 'self'` CSP.
+ *
+ * Uses a single scroll container (`.yaml-scroll`) holding a sticky gutter and a
+ * shared CSS grid cell (`.yaml-code-layer`) where `<pre>` and `<textarea>` both
+ * sit at `grid-area: 1 / 1` with `overflow: hidden` on the textarea and exact
+ * identical font metrics (uniform weight/style/ligatures). That eliminates
+ * scrollbar-height clamping and glyph-width drift across OS webviews.
  */
 
 .yaml-editor-panel {
   display: flex;
   flex-direction: column;
-  overflow: visible;
+  flex: 1;
+  min-height: 0;
+  background: var(--surface);
+  overflow: hidden;
 }
 
 .yaml-toolbar {
@@ -16,11 +22,11 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
-  padding: 12px 16px;
+  gap: 8px 12px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--surface-soft);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  flex-shrink: 0;
 }
 
 .yaml-toolbar-title {
@@ -28,12 +34,6 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.yaml-toolbar-title h3 {
-  font-size: 16px;
-  font-weight: 600;
-  margin: 0;
 }
 
 .yaml-status-btn {
@@ -49,7 +49,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .yaml-insert-wrap {
@@ -62,7 +62,7 @@
   right: 0;
   z-index: 30;
   width: 310px;
-  max-height: 380px;
+  max-height: 360px;
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--line-strong);
@@ -117,29 +117,34 @@
 }
 
 .yaml-banner {
-  padding: 12px 16px 0;
+  padding: 10px 16px 0;
+  flex-shrink: 0;
 }
 
-/*
- * Editor stage: line-number gutter beside a layered syntax-highlight <pre> and
- * transparent <textarea>. Exact integer line-height (22px) and identical font,
- * padding, and tab-size keep caret, selection, and syntax tokens aligned.
- */
-.yaml-stage {
+/* Single scroll container: gutter + code overlay scroll together in hardware lockstep. */
+.yaml-scroll {
   --yaml-line-h: 22px;
   --yaml-pad-y: 14px;
   --yaml-pad-x: 16px;
-  display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
-  height: clamp(280px, 44vh, 460px);
-  overflow: hidden;
+  flex: 1;
+  min-height: 220px;
+  overflow: auto;
   background: var(--surface);
   position: relative;
 }
 
+.yaml-canvas {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  min-width: 100%;
+  width: max-content;
+  min-height: 100%;
+}
+
 .yaml-gutter {
-  height: 100%;
-  overflow: hidden;
+  position: sticky;
+  left: 0;
+  z-index: 2;
   padding: var(--yaml-pad-y) 0;
   box-sizing: border-box;
   background: var(--surface-soft);
@@ -149,11 +154,12 @@
   font-size: 12.5px;
   line-height: var(--yaml-line-h);
   font-variant-numeric: tabular-nums;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .yaml-gutter-line {
   height: var(--yaml-line-h);
+  line-height: var(--yaml-line-h);
   padding: 0 10px 0 6px;
   display: flex;
   align-items: center;
@@ -187,27 +193,36 @@
   background: var(--blue);
 }
 
-.yaml-surface {
+.yaml-code-layer {
+  display: grid;
+  grid-template: 1fr / 1fr;
   position: relative;
-  min-width: 0;
-  height: 100%;
-  overflow: hidden;
+  min-width: 100%;
 }
 
+/*
+ * Both `<pre>` and `<textarea>` occupy the exact same CSS grid cell with
+ * identical font family, size, weight, style, ligatures, kerning, line-height,
+ * tab-size, and padding. Keeping weight/style uniform across all tokens
+ * guarantees identical glyph advances so the caret never drifts horizontally.
+ */
 .yaml-highlight,
 .yaml-input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  grid-area: 1 / 1;
   margin: 0;
   padding: var(--yaml-pad-y) var(--yaml-pad-x);
   border: 0;
   border-radius: 0;
   font-family: var(--mono);
   font-size: 13.5px;
+  font-weight: 400;
+  font-style: normal;
+  font-variant-ligatures: none;
+  font-kerning: none;
+  text-rendering: auto;
   line-height: var(--yaml-line-h);
   letter-spacing: 0;
+  word-spacing: 0;
   tab-size: 2;
   white-space: pre;
   overflow-wrap: normal;
@@ -216,7 +231,7 @@
 }
 
 .yaml-highlight {
-  overflow: hidden;
+  overflow: visible;
   pointer-events: none;
   background: var(--surface);
   color: var(--ink);
@@ -224,7 +239,8 @@
 }
 
 .yaml-line {
-  min-height: var(--yaml-line-h);
+  height: var(--yaml-line-h);
+  line-height: var(--yaml-line-h);
   margin-inline: calc(var(--yaml-pad-x) * -1);
   padding-inline: var(--yaml-pad-x);
 }
@@ -242,7 +258,9 @@
 }
 
 .yaml-input {
-  overflow: auto;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
   resize: none;
   background: transparent;
   color: transparent;
@@ -259,14 +277,13 @@
   outline-offset: -2px;
 }
 
-/* Syntax highlight tokens — WCAG AA contrast on --surface (#fff) */
+/* Syntax highlight tokens — uniform weight/style for zero horizontal caret drift */
 .yaml-tok-plain {
   color: var(--ink);
 }
 
 .yaml-tok-key {
   color: var(--brand-dark);
-  font-weight: 600;
 }
 
 .yaml-tok-punct {
@@ -283,24 +300,20 @@
 
 .yaml-tok-bool {
   color: var(--violet);
-  font-weight: 600;
 }
 
 .yaml-tok-null {
   color: var(--rose);
-  font-style: italic;
 }
 
 .yaml-tok-comment {
   color: var(--faint);
-  font-style: italic;
 }
 
 .yaml-tok-expr {
   color: var(--brand-dark);
   background: var(--sand-soft);
   border-radius: 3px;
-  font-weight: 600;
 }
 
 .yaml-tok-expr-escaped {
@@ -311,14 +324,14 @@
   color: var(--violet);
   background: var(--violet-soft);
   border-radius: 3px;
-  font-weight: 600;
 }
 
-/* Docked autocomplete tray directly below the editor stage so it never obscures code */
+/* Docked autocomplete tray directly below the editor scroll area */
 .yaml-completions {
   border-top: 1px solid var(--brand-border);
   background: var(--surface);
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .yaml-completions-head {
@@ -346,7 +359,7 @@
   list-style: none;
   margin: 0;
   padding: 4px;
-  max-height: 200px;
+  max-height: 180px;
   overflow-y: auto;
 }
 
@@ -433,16 +446,13 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
+  gap: 6px 14px;
   padding: 9px 16px;
   border-top: 1px solid var(--line);
   background: var(--surface-soft);
   font-size: 13px;
   color: var(--muted);
-}
-
-.yaml-inspector-bar:last-child {
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  flex-shrink: 0;
 }
 
 .yaml-inspector-doc {
@@ -451,7 +461,7 @@
   flex-wrap: wrap;
   gap: 6px 8px;
   min-width: 0;
-  flex: 1 1 280px;
+  flex: 1 1 240px;
 }
 
 .yaml-inspector-path {
@@ -499,7 +509,7 @@
 .yaml-diagnostics {
   border-top: 1px solid var(--line);
   background: var(--surface);
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  flex-shrink: 0;
 }
 
 .yaml-diagnostics-list {
@@ -509,7 +519,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 180px;
+  max-height: 160px;
   overflow-y: auto;
 }
 
@@ -591,8 +601,7 @@
     width: min(310px, calc(100vw - 32px));
   }
 
-  .yaml-stage {
+  .yaml-canvas {
     grid-template-columns: 42px minmax(0, 1fr);
-    height: 260px;
   }
 }

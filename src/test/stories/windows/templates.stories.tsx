@@ -9,10 +9,10 @@ export default {
 
 const templates = ["Templates", /^Web app/];
 export const Templates = screen("ready", ["Templates"], /Scratch/);
-export const TemplateInspector = screen("ready", templates, /Environment YAML/);
+export const TemplateInspector = screen("ready", templates, /^Launch$/);
 export const TemplateSource = {
-  ...screen("ready", [...templates, "Insert section"], /Published port/),
-  name: "YAML Insert Menu",
+  ...screen("ready", [...templates, "Advanced"], /Valid schema/),
+  name: "Advanced YAML Sidebar",
 };
 export const Launch = screen("ready", [...templates, "Launch"], /Launch sandbox/);
 export const CompactLaunch = {

@@ -1,5 +1,13 @@
+.template-inspector-host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 .templatepanebody {
-  max-width: 1080px;
+  max-width: 960px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -11,6 +19,18 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.template-advanced-btn {
+  position: relative;
+}
+
+.template-advanced-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand);
+  flex-shrink: 0;
 }
 
 .template-unsaved-banner {
@@ -181,6 +201,105 @@
   color: var(--muted);
 }
 
+/* ---- Right-hand Advanced YAML editor slide-over sidebar ---- */
+
+.template-advanced-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+
+.template-advanced-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(31, 27, 22, 0.22);
+  cursor: default;
+  animation: template-fade-in var(--hover) var(--out);
+}
+
+.template-advanced-drawer {
+  position: relative;
+  z-index: 1;
+  width: min(740px, 100%);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-left: 1px solid var(--line-strong);
+  box-shadow: -12px 0 32px rgba(24, 21, 18, 0.14);
+  animation: template-drawer-in var(--panel) var(--enter);
+}
+
+@keyframes template-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes template-drawer-in {
+  from {
+    transform: translateX(28px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .template-advanced-backdrop,
+  .template-advanced-drawer {
+    animation: none;
+  }
+}
+
+.template-advanced-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  flex-shrink: 0;
+}
+
+.template-advanced-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.template-advanced-heading h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.15px;
+}
+
+.template-advanced-file {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.template-advanced-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 @media (max-width: 720px) {
   .template-overview-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -194,5 +313,10 @@
 
   .template-danger {
     padding: 12px 14px;
+  }
+
+  .template-advanced-drawer {
+    width: 100%;
+    border-left: 0;
   }
 }

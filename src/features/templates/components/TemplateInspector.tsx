@@ -1,10 +1,13 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
 import { Pane } from "../../../common/components/Pane";
 import Icon from "../../../common/components/Icon";
 import { analyzeSbxEnvYaml } from "../yaml/analyze";
 import { YamlEditor, type YamlEditorHandle } from "./YamlEditor";
 import "./TemplateInspector.css";
+
+const FOCUSABLE_SELECTOR =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 function shortKitLabel(source: string): string {
   const dirMatch = /[?&]dir=([^&]+)/.exec(source);
@@ -43,9 +46,18 @@ export function TemplateInspector({
   onCopyPath?: (path: string) => void;
   onSaveYaml?: (content: string) => Promise<void>;
 }) {
+  const id = useId();
+  const drawerId = `${id}-advanced-drawer`;
   const isLocalFile = template.source === "local_file";
-  const editorRef = useRef<YamlEditorHandle>(null);
 
+  const editorRef = useRef<YamlEditorHandle>(null);
+  const advancedButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const wasAdvancedOpen = useRef(false);
+  const pendingJumpLine = useRef<number | null>(null);
+
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [draft, setDraft] = useState(template.content);
   const [lastSyncedContent, setLastSyncedContent] = useState(template.content);
   const [saving, setSaving] = useState(false);
@@ -74,6 +86,53 @@ export function TemplateInspector({
   const displayMcp = live.validSyntax ? live.mcpServers : (template.mcpServers ?? []);
   const displayKits = live.validSyntax ? live.kits : [];
 
+  useEffect(() => {
+    if (advancedOpen) {
+      const targetLine = pendingJumpLine.current;
+      pendingJumpLine.current = null;
+      if (targetLine !== null) {
+        requestAnimationFrame(() => editorRef.current?.jumpToLine(targetLine, 1));
+      } else {
+        drawerCloseRef.current?.focus();
+      }
+    } else if (wasAdvancedOpen.current) {
+      advancedButtonRef.current?.focus();
+    }
+    wasAdvancedOpen.current = advancedOpen;
+  }, [advancedOpen]);
+
+  useEffect(() => {
+    if (!advancedOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setAdvancedOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const drawer = drawerRef.current;
+      if (!drawer) return;
+      const items = [...drawer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
+        (item) => item.offsetParent !== null,
+      );
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const activeEl = document.activeElement;
+      const inside = activeEl instanceof HTMLElement && drawer.contains(activeEl);
+      if (event.shiftKey && (!inside || activeEl === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || activeEl === last)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [advancedOpen]);
+
   const handleSave = async (): Promise<boolean> => {
     if (!onSaveYaml || saving || !dirty || analysis.errorCount > 0) return false;
     setSaving(true);
@@ -92,15 +151,21 @@ export function TemplateInspector({
 
   const handleBack = () => {
     if (dirty) {
+      setAdvancedOpen(false);
       setConfirmLeave(true);
       return;
     }
     onBack();
   };
 
-  const jumpToSection = (section: string) => {
-    const line = analysis.sectionLines[section];
-    if (line) editorRef.current?.jumpToLine(line, 1);
+  const openYamlAtSection = (section: string) => {
+    const line = analysis.sectionLines[section] ?? 1;
+    if (advancedOpen) {
+      editorRef.current?.jumpToLine(line, 1);
+      return;
+    }
+    pendingJumpLine.current = line;
+    setAdvancedOpen(true);
   };
 
   const sectionChips: Array<{ section: string; label: string }> = [];
@@ -164,233 +229,293 @@ export function TemplateInspector({
   }
 
   return (
-    <Pane
-      active={active}
-      label={displayName}
-      backLabel="Templates"
-      onBack={handleBack}
-      subtitle={
-        <span className="template-subtitle-badges">
-          <span className="badge">{displayAgent}</span>
-          {isLocalFile ? (
-            <span className="badge accent">Local file</span>
-          ) : template.kitVersion !== null ? (
-            <span className="badge accent">Kit v{template.kitVersion}</span>
-          ) : (
-            <span className="badge accent">Custom YAML</span>
-          )}
-          {!displayWorkspace && displayExtraWorkspaces.length === 0 && (
-            <span className="badge">Mountless</span>
-          )}
-          {displayWorkspaceClone && <span className="badge">Clone mode</span>}
-        </span>
-      }
-      actions={
-        <>
-          {onEdit && !isLocalFile && template.kitVersion !== null && (
-            <button type="button" className="btn" onClick={() => onEdit(template.id)}>
-              <Icon name="edit" size={16} /> Edit
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn primary"
-            disabled={saving}
-            onClick={() => onLaunch(template)}
-          >
-            <Icon name="play" size={16} /> Launch
-          </button>
-        </>
-      }
-    >
-      <div className="templatepanebody">
-        {confirmLeave && dirty && (
-          <div className="template-unsaved-banner" role="alert">
-            <div className="template-unsaved-copy">
-              <strong>You have unsaved YAML changes.</strong>
-              <span>Save your edits before returning to Templates, or discard them.</span>
-            </div>
-            <div className="template-unsaved-actions">
-              <button
-                type="button"
-                className="btn small"
-                onClick={() => setConfirmLeave(false)}
-              >
-                Keep editing
-              </button>
-              <button
-                type="button"
-                className="btn small danger"
-                onClick={() => {
-                  setDraft(template.content);
-                  setConfirmLeave(false);
-                  onBack();
-                }}
-              >
-                Discard &amp; leave
-              </button>
-              <button
-                type="button"
-                className="btn small primary"
-                disabled={saving || analysis.errorCount > 0}
-                onClick={() => {
-                  void handleSave().then((saved) => {
-                    if (saved) onBack();
-                  });
-                }}
-              >
-                Save &amp; leave
-              </button>
-            </div>
-          </div>
-        )}
-
-        <section className="panel template-overview" aria-label="Template overview">
-          <div className="template-overview-grid">
-            <div className="template-overview-item">
-              <span className="template-overview-label">Workspace</span>
-              <div className="template-overview-value">
-                {displayWorkspace ? (
-                  <>
-                    <code>{displayWorkspace}</code>
-                    {displayWorkspaceClone && <span className="badge">Clone mode</span>}
-                  </>
-                ) : displayExtraWorkspaces.length ? (
-                  <span className="template-overview-muted">None</span>
-                ) : (
-                  <span className="template-overview-muted">None (mountless)</span>
-                )}
-              </div>
-              {displayExtraWorkspaces.length > 0 && (
-                <ul className="template-extra-workspaces">
-                  {displayExtraWorkspaces.map((mount, index) => (
-                    <li key={`${mount.path}-${index}`}>
-                      <code>{mount.path}</code>
-                      {mount.target && (
-                        <span>
-                          {" → "}
-                          <code>{mount.target}</code>
-                        </span>
-                      )}
-                      {mount.readOnly && <span className="badge">Read-only</span>}
-                    </li>
-                  ))}
-                </ul>
+    <div className="template-inspector-host">
+      <Pane
+        active={active}
+        label={displayName}
+        backLabel="Templates"
+        onBack={handleBack}
+        subtitle={
+          <span className="template-subtitle-badges">
+            <span className="badge">{displayAgent}</span>
+            {isLocalFile ? (
+              <span className="badge accent">Local file</span>
+            ) : template.kitVersion !== null ? (
+              <span className="badge accent">Kit v{template.kitVersion}</span>
+            ) : (
+              <span className="badge accent">Custom YAML</span>
+            )}
+            {!displayWorkspace && displayExtraWorkspaces.length === 0 && (
+              <span className="badge">Mountless</span>
+            )}
+            {displayWorkspaceClone && <span className="badge">Clone mode</span>}
+          </span>
+        }
+        actions={
+          <>
+            <button
+              ref={advancedButtonRef}
+              type="button"
+              className="btn template-advanced-btn"
+              aria-expanded={advancedOpen}
+              aria-controls={drawerId}
+              onClick={() => setAdvancedOpen((open) => !open)}
+            >
+              <Icon name="settings" size={16} />
+              <span>Advanced</span>
+              {dirty && (
+                <span
+                  className="template-advanced-dot"
+                  role="img"
+                  aria-label="Unsaved YAML changes"
+                />
               )}
-            </div>
-
-            <div className="template-overview-item">
-              <span className="template-overview-label">MCP servers</span>
-              <div className="template-overview-value">
-                {displayMcp.length > 0 ? (
-                  displayMcp.map((server) => (
-                    <span className="badge" key={server}>
-                      {server}
-                    </span>
-                  ))
-                ) : (
-                  <span className="template-overview-muted">None</span>
-                )}
+            </button>
+            {onEdit && !isLocalFile && template.kitVersion !== null && (
+              <button type="button" className="btn" onClick={() => onEdit(template.id)}>
+                <Icon name="edit" size={16} /> Edit
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn primary"
+              disabled={saving}
+              onClick={() => onLaunch(template)}
+            >
+              <Icon name="play" size={16} /> Launch
+            </button>
+          </>
+        }
+      >
+        <div className="templatepanebody">
+          {confirmLeave && dirty && (
+            <div className="template-unsaved-banner" role="alert">
+              <div className="template-unsaved-copy">
+                <strong>You have unsaved YAML changes.</strong>
+                <span>Save your edits before returning to Templates, or discard them.</span>
               </div>
-            </div>
-
-            <div className="template-overview-item">
-              <span className="template-overview-label">Kits</span>
-              <div className="template-overview-value">
-                {displayKits.length > 0 ? (
-                  displayKits.map((kit, index) => (
-                    <button
-                      type="button"
-                      key={`${kit}-${index}`}
-                      className="badge template-chip-btn"
-                      title={kit}
-                      onClick={() => jumpToSection("kits")}
-                    >
-                      {shortKitLabel(kit)}
-                    </button>
-                  ))
-                ) : (
-                  <span className="template-overview-muted">Built-in defaults</span>
-                )}
-              </div>
-            </div>
-
-            <div className="template-overview-item">
-              <span className="template-overview-label">Template file</span>
-              <div className="template-overview-value template-file-row">
-                <code className="template-file-path">{template.path}</code>
-                {onCopyPath && (
-                  <button
-                    type="button"
-                    className="iconbtn template-copy-path"
-                    aria-label="Copy template file path"
-                    title="Copy template file path"
-                    onClick={() => onCopyPath(template.path)}
-                  >
-                    <Icon name="clipboard" size={14} />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {sectionChips.length > 0 && (
-            <div className="template-section-chips" aria-label="Configured environment sections">
-              {sectionChips.map((chip) => (
+              <div className="template-unsaved-actions">
                 <button
                   type="button"
-                  key={chip.section}
-                  className="badge pill template-chip-btn"
-                  onClick={() => jumpToSection(chip.section)}
+                  className="btn small"
+                  onClick={() => {
+                    setConfirmLeave(false);
+                    setAdvancedOpen(true);
+                  }}
                 >
-                  {chip.label}
+                  Keep editing
                 </button>
-              ))}
+                <button
+                  type="button"
+                  className="btn small danger"
+                  onClick={() => {
+                    setDraft(template.content);
+                    setConfirmLeave(false);
+                    onBack();
+                  }}
+                >
+                  Discard &amp; leave
+                </button>
+                <button
+                  type="button"
+                  className="btn small primary"
+                  disabled={saving || analysis.errorCount > 0}
+                  onClick={() => {
+                    void handleSave().then((saved) => {
+                      if (saved) onBack();
+                    });
+                  }}
+                >
+                  Save &amp; leave
+                </button>
+              </div>
             </div>
           )}
-        </section>
 
-        <YamlEditor
-          ref={editorRef}
-          templateName={template.name}
-          value={draft}
-          savedValue={template.content}
-          analysis={analysis}
-          saving={saving}
-          saveError={saveError}
-          onChange={(next) => {
-            setDraft(next);
-            if (saveError) setSaveError(null);
-            if (next === template.content) setConfirmLeave(false);
-          }}
-          onSave={() => void handleSave()}
-          onRevert={() => {
-            setDraft(template.content);
-            setSaveError(null);
-            setConfirmLeave(false);
-          }}
-          onCopy={() => onCopyYaml(draft)}
-          onDismissError={() => setSaveError(null)}
-        />
+          <section className="panel template-overview" aria-label="Template overview">
+            <div className="template-overview-grid">
+              <div className="template-overview-item">
+                <span className="template-overview-label">Workspace</span>
+                <div className="template-overview-value">
+                  {displayWorkspace ? (
+                    <>
+                      <code>{displayWorkspace}</code>
+                      {displayWorkspaceClone && <span className="badge">Clone mode</span>}
+                    </>
+                  ) : displayExtraWorkspaces.length ? (
+                    <span className="template-overview-muted">None</span>
+                  ) : (
+                    <span className="template-overview-muted">None (mountless)</span>
+                  )}
+                </div>
+                {displayExtraWorkspaces.length > 0 && (
+                  <ul className="template-extra-workspaces">
+                    {displayExtraWorkspaces.map((mount, index) => (
+                      <li key={`${mount.path}-${index}`}>
+                        <code>{mount.path}</code>
+                        {mount.target && (
+                          <span>
+                            {" → "}
+                            <code>{mount.target}</code>
+                          </span>
+                        )}
+                        {mount.readOnly && <span className="badge">Read-only</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
 
-        <div className="template-danger">
-          <div className="template-danger-copy">
-            <strong>{isLocalFile ? "Remove from library" : "Delete template"}</strong>
-            <span>
-              {isLocalFile
-                ? "Removes this link from Sandy. Your local file and existing sandboxes stay untouched."
-                : "Permanently deletes this saved template file. Existing sandboxes keep running."}
-            </span>
+              <div className="template-overview-item">
+                <span className="template-overview-label">MCP servers</span>
+                <div className="template-overview-value">
+                  {displayMcp.length > 0 ? (
+                    displayMcp.map((server) => (
+                      <span className="badge" key={server}>
+                        {server}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="template-overview-muted">None</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="template-overview-item">
+                <span className="template-overview-label">Kits</span>
+                <div className="template-overview-value">
+                  {displayKits.length > 0 ? (
+                    displayKits.map((kit, index) => (
+                      <button
+                        type="button"
+                        key={`${kit}-${index}`}
+                        className="badge template-chip-btn"
+                        title={kit}
+                        onClick={() => openYamlAtSection("kits")}
+                      >
+                        {shortKitLabel(kit)}
+                      </button>
+                    ))
+                  ) : (
+                    <span className="template-overview-muted">Built-in defaults</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="template-overview-item">
+                <span className="template-overview-label">Template file</span>
+                <div className="template-overview-value template-file-row">
+                  <code className="template-file-path">{template.path}</code>
+                  {onCopyPath && (
+                    <button
+                      type="button"
+                      className="iconbtn template-copy-path"
+                      aria-label="Copy template file path"
+                      title="Copy template file path"
+                      onClick={() => onCopyPath(template.path)}
+                    >
+                      <Icon name="clipboard" size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {sectionChips.length > 0 && (
+              <div className="template-section-chips" aria-label="Configured environment sections">
+                {sectionChips.map((chip) => (
+                  <button
+                    type="button"
+                    key={chip.section}
+                    className="badge pill template-chip-btn"
+                    onClick={() => openYamlAtSection(chip.section)}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <div className="template-danger">
+            <div className="template-danger-copy">
+              <strong>{isLocalFile ? "Remove from library" : "Delete template"}</strong>
+              <span>
+                {isLocalFile
+                  ? "Removes this link from Sandy. Your local file and existing sandboxes stay untouched."
+                  : "Permanently deletes this saved template file. Existing sandboxes keep running."}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn small danger"
+              onClick={(event) => onDelete(template, event.currentTarget)}
+            >
+              <Icon name="trash" size={14} /> {isLocalFile ? "Remove" : "Delete"}
+            </button>
           </div>
+        </div>
+      </Pane>
+
+      {advancedOpen && (
+        <div className="template-advanced-layer">
           <button
             type="button"
-            className="btn small danger"
-            onClick={(event) => onDelete(template, event.currentTarget)}
+            className="template-advanced-backdrop"
+            aria-hidden="true"
+            tabIndex={-1}
+            onClick={() => setAdvancedOpen(false)}
+          />
+          <aside
+            ref={drawerRef}
+            id={drawerId}
+            className="template-advanced-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`${id}-advanced-title`}
           >
-            <Icon name="trash" size={14} /> {isLocalFile ? "Remove" : "Delete"}
-          </button>
+            <div className="template-advanced-head">
+              <div className="template-advanced-heading">
+                <h2 id={`${id}-advanced-title`}>Environment YAML</h2>
+                <code className="template-advanced-file">{template.path}</code>
+              </div>
+              <button
+                ref={drawerCloseRef}
+                type="button"
+                className="iconbtn"
+                aria-label="Close advanced YAML editor"
+                onClick={() => setAdvancedOpen(false)}
+              >
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+            <div className="template-advanced-body">
+              <YamlEditor
+                ref={editorRef}
+                templateName={template.name}
+                value={draft}
+                savedValue={template.content}
+                analysis={analysis}
+                saving={saving}
+                saveError={saveError}
+                onChange={(next) => {
+                  setDraft(next);
+                  if (saveError) setSaveError(null);
+                  if (next === template.content) setConfirmLeave(false);
+                }}
+                onSave={() => void handleSave()}
+                onRevert={() => {
+                  setDraft(template.content);
+                  setSaveError(null);
+                  setConfirmLeave(false);
+                }}
+                onCopy={() => onCopyYaml(draft)}
+                onDismissError={() => setSaveError(null)}
+              />
+            </div>
+          </aside>
         </div>
-      </div>
-    </Pane>
+      )}
+    </div>
   );
 }
