@@ -186,6 +186,15 @@ export function McpServerPane({
       label={server.name}
       backLabel="MCP servers"
       onBack={onBack}
+      leading={
+        matchedPreset ? (
+          <span className="avatar mcp-logo-tile" data-mcp-logo={matchedPreset.id}>
+            <img src={logo(matchedPreset.id)} width={24} height={24} alt="" />
+          </span>
+        ) : (
+          <Avatar name={server.name} />
+        )
+      }
       actions={
         <>
           {needsSignIn && (
@@ -207,20 +216,12 @@ export function McpServerPane({
             </button>
           )}
           <button type="button" className="btn danger" disabled={busy !== null} onClick={onRemove}>
-            <Icon name="trash" size={14} /> Remove server
+            <Icon name="trash" size={16} /> Remove server
           </button>
         </>
       }
     >
       <div className="mcp-meta">
-        {matchedPreset ? (
-          <span className="avatar mcp-logo-tile" data-mcp-logo={matchedPreset.id}>
-            <img src={logo(matchedPreset.id)} width={24} height={24} alt="" />
-          </span>
-        ) : (
-          <Avatar name={server.name} />
-        )}
-        <strong>{server.name}</strong>
         <span className={`mcp-status ${statusTone(server.status)}`}>
           <span className="dot" aria-hidden="true" />
           {statusLabel(server.status)}

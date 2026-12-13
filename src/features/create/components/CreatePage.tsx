@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { SavedTemplate } from "../../../domain/templates";
 import { Dunes } from "../../../common/components/Dunes";
@@ -50,6 +50,7 @@ export default function CreatePage({
   const flow = useCreateFlow({ onBusyChange, templateId, onSaved });
   const stage = useRef<HTMLDivElement>(null);
   const mountedStep = useRef(false);
+  const [stageScrolled, setStageScrolled] = useState(false);
   const {
     editing,
     step,
@@ -131,6 +132,7 @@ export default function CreatePage({
     const body = stage.current;
     if (!body) return;
     body.scrollTop = 0;
+    setStageScrolled(false);
     body.focus({ preventScroll: true });
   }, [step, saved, error]);
 
@@ -190,6 +192,7 @@ export default function CreatePage({
         headingLevel={1}
         backDisabled={busy !== null}
         onBack={onClose}
+        scrolled={stageScrolled && !topStepsBar}
         className="catalog-pane-head"
         actions={
           !saved && agent ? (
@@ -223,7 +226,16 @@ export default function CreatePage({
         <>
           {topStepsBar}
 
-          <div className="wizard-stage" ref={stage} tabIndex={-1} aria-labelledby={`${id}-title`}>
+          <div
+            className="wizard-stage"
+            ref={stage}
+            tabIndex={-1}
+            aria-labelledby={`${id}-title`}
+            onScroll={(event) => {
+              const next = event.currentTarget.scrollTop > 0;
+              setStageScrolled((previous) => (previous === next ? previous : next));
+            }}
+          >
             {error && (
               <ErrorBanner
                 title={saved ? "Launch needs attention." : "We couldn’t complete that step."}

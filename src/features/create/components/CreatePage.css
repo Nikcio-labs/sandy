@@ -1,12 +1,13 @@
 /*
  * The create wizard full-pane view: frameless edge-to-edge layout with
- * title-bar pane header, horizontal step bar, scrollable stage, and pinned
- * action bar. Shared stylesheets cover .pane, .panehead, .steps, fields,
- * option cards, and action bars.
+ * pinned pane header, rail or horizontal step bar, scrollable stage, and
+ * pinned action bar. Shared stylesheets cover .pane, .panehead, .steps,
+ * fields, option cards, and action bars.
  */
 
 .catalog-page {
-  --wizard-pad: clamp(18px, 2.2vw, 28px);
+  --wizard-pad: var(--pane-pad-x);
+  --wizard-pad-y: 16px;
   position: relative;
   width: 100%;
   min-width: 0;
@@ -111,10 +112,10 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: var(--wizard-pad) var(--wizard-pad) 0;
+  padding: var(--wizard-pad-y) var(--wizard-pad) 0;
   overflow-y: auto;
   overflow-x: hidden;
-  scroll-padding-block: var(--wizard-pad) 92px;
+  scroll-padding-block: var(--wizard-pad-y) 92px;
 }
 
 .wizard-stage:focus {
@@ -372,11 +373,11 @@ pre.catalog-yaml {
 
 @media (max-width: 899px), (max-height: 660px) {
   .catalog-page {
-    --wizard-pad: 16px;
+    --wizard-pad-y: 12px;
   }
 
   .wizard-steps-bar {
-    padding: 4px 12px;
+    padding: 4px var(--wizard-pad) 8px;
   }
 
   .wizard-steps-bar .steps button {

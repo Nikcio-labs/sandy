@@ -31,7 +31,7 @@ export function TemplateInspector({
         <>
           {onEdit && (
             <button type="button" className="btn" onClick={() => onEdit(template.id)}>
-              <Icon name="edit" size={14} /> Edit
+              <Icon name="edit" size={16} /> Edit
             </button>
           )}
           <button type="button" className="btn primary" onClick={() => onLaunch(template)}>

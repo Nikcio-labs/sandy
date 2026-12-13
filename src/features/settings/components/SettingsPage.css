@@ -18,6 +18,10 @@
   padding: 16px 20px;
 }
 
+.settingshome .pane {
+  --pane-max-width: 1000px;
+}
+
 .settingshome .panecontent > .group-body {
   padding: 0;
 }

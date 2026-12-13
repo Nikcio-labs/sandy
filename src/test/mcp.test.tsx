@@ -525,7 +525,7 @@ describe("MCP servers", () => {
     await openServer("filesystem");
     await waitFor(() => document.body.innerText.includes("Not used in any sandbox."));
     expect(document.querySelector("[data-mcp-logo]")).toBeNull();
-    expect(document.querySelector(".mcp-meta .avatar")).not.toBeNull();
+    expect(document.querySelector(".panehead .avatar")).not.toBeNull();
 
     // Renamed catalog server still matches by inspected URL, not by name.
     mock.handle("inspect_mcp_server", () => ({

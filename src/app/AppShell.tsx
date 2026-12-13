@@ -4,7 +4,6 @@ import Icon from "../common/components/Icon";
 import logo from "../assets/logo.png";
 import { useAppVersion } from "../common/hooks/useAppVersion";
 import { useRailSlotTarget } from "../common/components/RailSlot";
-import { useTitlebarSlotTarget } from "../common/components/TitlebarSlot";
 import { useUpdateProbe } from "../features/updates";
 import "./AppShell.css";
 
@@ -78,7 +77,6 @@ function WindowControls() {
 }
 
 export function Titlebar() {
-  const setSlot = useTitlebarSlotTarget();
   return (
     // Draggable title bar. The "deep" value makes every non-interactive part
     // of the subtree draggable; interactive children (buttons) stay clickable
@@ -90,10 +88,7 @@ export function Titlebar() {
         <img src={logo} alt="" />
         <span>Sandy</span>
       </div>
-      <div className="titlebar-main">
-        <div className="titlebar-slot" ref={setSlot} />
-        <WindowControls />
-      </div>
+      <WindowControls />
     </header>
   );
 }

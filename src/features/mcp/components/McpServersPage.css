@@ -54,11 +54,6 @@
   gap: 8px;
 }
 
-.mcp-meta strong {
-  font-size: var(--type-heading);
-  overflow-wrap: anywhere;
-}
-
 .avatar.mcp-logo-tile {
   background: var(--surface);
   border: 1px solid var(--line);
