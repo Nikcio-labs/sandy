@@ -52,9 +52,8 @@ export default function CreateDialog({
       className="appdialog appdialog-wide"
       aria-labelledby={`${id}-create-title`}
       onCancel={(event) => {
-        // The wizard's own discard flow decides whether closing is allowed.
         event.preventDefault();
-        dialog.current?.querySelector<HTMLButtonElement>("[data-wizard-cancel]")?.click();
+        close();
       }}
       onClose={close}
       onClick={(event) => {

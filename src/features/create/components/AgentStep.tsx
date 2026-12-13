@@ -31,10 +31,6 @@ export function AgentStep({
   return (
     <div className="panel catalog-panel">
       <h2>Choose an agent or workload</h2>
-      <p className="help intro">
-        Pick the assistant or project environment you want to start from. You can add optional
-        extras next.
-      </p>
       <SearchField
         id={`${id}-agent-search`}
         value={search}
@@ -60,7 +56,7 @@ export function AgentStep({
                   <span className="option-title">
                     <strong>{kit.name}</strong>
                     {isRecommendedAgent(kit) && <span className="badge green">Recommended</span>}
-                    <span className="badge violet">
+                    <span className="badge accent">
                       {kit.kind === "workload" ? "Workload" : "Agent"}
                       {kit.reference && ` · ${kit.reference}`}
                     </span>
@@ -97,11 +93,11 @@ export function AgentStep({
         </div>
       )}
       <div className="actionbar">
-        <button type="button" className="btn" onClick={onBack}>
+        <button type="button" className="btn wizard-back" onClick={onBack}>
           Back
         </button>
         <button type="button" className="btn primary" disabled={!agent} onClick={onContinue}>
-          Choose mixins <Icon name="arrow" size={16} />
+          Choose tools <Icon name="arrow" size={16} />
         </button>
       </div>
     </div>

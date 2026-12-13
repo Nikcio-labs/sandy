@@ -16,12 +16,11 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  height: 49px;
-  padding-left: 15px;
+  height: 56px;
+  padding-left: 22px;
   flex-shrink: 0;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-  font: 600 18px var(--display);
+  font: 650 22px var(--display);
+  letter-spacing: -0.7px;
 }
 
 .setupwindow-bar img {
@@ -49,5 +48,35 @@
 @media (max-width: 720px) {
   .setupwindow-body {
     padding: 20px 16px;
+  }
+}
+
+@media (max-height: 580px) {
+  .setupwindow-bar {
+    height: 44px;
+  }
+
+  .setupwindow-body {
+    padding-block: 8px;
+  }
+
+  .setupwindow-body .setup-flow h2 {
+    font-size: 23px;
+    margin-bottom: 4px;
+  }
+
+  .setupwindow-body .steps,
+  .setupwindow-body .step-description,
+  .setupwindow-body .step-guide {
+    margin-bottom: 10px;
+  }
+
+  .setupwindow-body .step-card {
+    padding: 16px;
+  }
+
+  .setupwindow-body .actionbar,
+  .setupwindow-body .setup-footer {
+    margin-top: 10px;
   }
 }

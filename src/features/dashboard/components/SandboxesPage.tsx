@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SandboxInfo, SetupStatus } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
@@ -32,9 +32,12 @@ export default function SandboxesPage({
   onCreate,
   onCount,
 }: SandboxesPageProps) {
-  // undefined means no choice has been made yet; null is a deliberate
-  // deselect and must survive polling refreshes.
+  // Only an explicit selection should replace the list on a small screen.
+  const [media] = useState(() => window.matchMedia("(max-width: 979px)"));
+  const [compact, setCompact] = useState(media.matches);
+  const list = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<string | null | undefined>(undefined);
+  const [filter, setFilter] = useState<ReturnType<typeof stateKind> | "all">("all");
   const [connecting, setConnecting] = useState<SandboxInfo | null>(null);
   const [removing, setRemoving] = useState<SandboxInfo | null>(null);
   const [search, setSearch] = useState("");
@@ -55,24 +58,24 @@ export default function SandboxesPage({
   } = useSandboxDashboard({ installed, onCount });
 
   useEffect(() => {
-    // Keep the selection on a sandbox that still exists after a refresh, but
-    // only while no explicit user choice (or a deliberate deselect) is in
-    // force; polling must not reopen the inspector after "Close".
-    if (sandboxes === null) return;
-    setSelected((current) => {
-      if (current === null) return null;
-      if (current !== undefined && sandboxes.some((item) => item.name === current)) {
-        return current;
-      }
-      return sandboxes[0]?.name ?? null;
-    });
-  }, [sandboxes]);
+    const resize = () => setCompact(media.matches);
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, [media]);
+
+  useEffect(() => {
+    if (selected && sandboxes && !sandboxes.some((item) => item.name === selected)) {
+      setSelected(null);
+    }
+  }, [sandboxes, selected]);
 
   // A launch handed off from another page selects the new sandbox as soon as
   // the list confirms it exists — never assume state the CLI has not reported.
   useEffect(() => {
     if (!pendingSelection) return;
     if ((sandboxes ?? []).some((item) => item.name === pendingSelection)) {
+      setFilter("all");
+      setSearch("");
       setSelected(pendingSelection);
       onPendingSelectionHandled?.();
     }
@@ -86,11 +89,15 @@ export default function SandboxesPage({
       await restartDaemon();
       const next = await onCheckSetup();
       if (next === null) {
-        setRestartError("Docker Sandboxes restarted, but Sandy could not confirm the new version. Try again.");
+        setRestartError(
+          "Docker Sandboxes restarted, but Sandy could not confirm the new version. Try again.",
+        );
         return;
       }
       if (next.daemonRestartRequired) {
-        setRestartError("Docker Sandboxes is still running the previous version. Restart it again.");
+        setRestartError(
+          "Docker Sandboxes is still running the previous version. Restart it again.",
+        );
         return;
       }
       // The list request that failed during the mismatch is stale; load it
@@ -103,19 +110,26 @@ export default function SandboxesPage({
     }
   };
 
-  const selectSandbox = (name: string | null) => {
-    setSelected(name);
+  const closeDetails = () => {
+    const row = list.current?.querySelector<HTMLButtonElement>(".rowselect[aria-pressed=true]");
+    setSelected(null);
+    requestAnimationFrame(() => {
+      const target = row?.isConnected
+        ? row
+        : list.current?.querySelector<HTMLInputElement>("input");
+      target?.focus();
+    });
   };
 
   const openConnection = (sandbox: SandboxInfo) => {
     if (isActionInFlight(sandbox.name)) return;
-    selectSandbox(sandbox.name);
+    if (!compact) setSelected(sandbox.name);
     setConnecting(sandbox);
   };
 
   const openRemove = (sandbox: SandboxInfo) => {
     if (isActionInFlight(sandbox.name)) return;
-    selectSandbox(sandbox.name);
+    setSelected(sandbox.name);
     setRemoving(sandbox);
   };
 
@@ -128,40 +142,49 @@ export default function SandboxesPage({
   };
 
   const all = sandboxes ?? [];
-  const visible = all.filter((sandbox) =>
-    `${sandbox.name} ${sandbox.agent} ${sandbox.workspace}`
-      .toLowerCase()
-      .includes(search.trim().toLowerCase()),
+  const visible = all.filter(
+    (sandbox) =>
+      (filter === "all" || filter === stateKind(sandbox.state)) &&
+      `${sandbox.name} ${sandbox.agent} ${sandbox.workspace}`
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
   );
-  const detail = all.find((sandbox) => sandbox.name === selected) ?? null;
+  // An action can move the selected sandbox out of the active filter. Keep
+  // its detail visible until the user returns to the filtered list.
+  const detail =
+    selected === undefined && !compact
+      ? visible[0]
+      : all.find((sandbox) => sandbox.name === selected);
+  const focused = compact && !!detail;
   const detailPending = detail ? pending.get(detail.name) : undefined;
-  const detailRunning = detail !== null && stateKind(detail.state) === "running";
+  const detailRunning = !!detail && stateKind(detail.state) === "running";
   const needsSetup =
     status !== null && [status.sbxInstalled, status.signedIn].some((value) => value === false);
 
-  const running = all.filter((sandbox) => stateKind(sandbox.state) === "running").length;
-  const stopped = all.filter((sandbox) => stateKind(sandbox.state) === "stopped").length;
-  const inactive = all.length - running - stopped;
   const subtitle = !installed
     ? "Install the CLI to see your sandboxes"
     : error && sandboxes === null
       ? "Unable to load sandboxes"
       : sandboxes === null
         ? "Reading local sandboxes…"
-        : `${running} running · ${stopped} stopped${inactive ? ` · ${inactive} inactive` : ""} · on this computer`;
+        : undefined;
 
   return (
-    <div>
-      <PageHead
-        title="Your sandboxes"
-        subtitle={subtitle}
-        action={
-          <button className="btn primary" onClick={onCreate}>
-            <Icon name="create" size={16} />
-            <span>Create sandbox</span>
-          </button>
-        }
-      />
+    <div className="dashboard">
+      {!focused && (
+        <PageHead
+          title="Your sandboxes"
+          subtitle={subtitle}
+          action={
+            (all.length > 0 || !sandboxes || daemonRestartRequired) && (
+              <button className="btn primary" onClick={onCreate}>
+                <Icon name="plus" size={18} />
+                <span>Create sandbox</span>
+              </button>
+            )
+          }
+        />
+      )}
       {daemonRestartRequired && (
         <ErrorBanner
           title="Docker Sandboxes needs to restart."
@@ -190,21 +213,38 @@ export default function SandboxesPage({
           </button>
         </div>
       )}
+      {error && !daemonRestartRequired && (
+        <ErrorBanner
+          title="Couldn’t refresh your sandboxes."
+          actionLabel="Try again"
+          disabled={refreshing}
+          onAction={() => void refresh()}
+        >
+          <p>{error}</p>
+        </ErrorBanner>
+      )}
       <div className={`board ${detail ? "" : "no-detail"}`}>
-        <div>
+        <div ref={list} hidden={focused}>
           <SandboxList
             sandboxes={sandboxes}
             visible={visible}
-            error={daemonRestartRequired ? null : error}
-            blocked={daemonRestartRequired}
+            blocked={daemonRestartRequired || (!!error && !sandboxes)}
             refreshing={refreshing}
             installed={installed}
-            selected={selected ?? null}
+            selected={detail?.name ?? null}
             pending={pending}
             search={search}
-            onSearch={setSearch}
+            onSearch={(value) => {
+              setSearch(value);
+              setSelected(undefined);
+            }}
+            filter={filter}
+            onFilter={(value) => {
+              setFilter(value);
+              setSelected(undefined);
+            }}
             onRefresh={() => void refresh()}
-            onSelect={selectSandbox}
+            onSelect={setSelected}
             onOpen={(sandbox) => runPrimaryAction(sandbox, "list")}
             onCreate={onCreate}
           />
@@ -212,13 +252,14 @@ export default function SandboxesPage({
         {detail && (
           <SandboxInspector
             detail={detail}
+            compact={compact}
             pending={detailPending}
             running={detailRunning}
             installed={installed}
             onAction={(action) => void runAction(detail.name, action, "inspector").catch(() => {})}
             onOpen={() => runPrimaryAction(detail, "inspector")}
             onRemove={() => openRemove(detail)}
-            onClose={() => selectSandbox(null)}
+            onClose={closeDetails}
           />
         )}
       </div>
@@ -235,7 +276,7 @@ export default function SandboxesPage({
         <RemoveSandboxDialog
           key={removing.name}
           sandbox={all.find((sandbox) => sandbox.name === removing.name) ?? removing}
-          onRemoved={() => selectSandbox(null)}
+          onRemoved={closeDetails}
           onClose={() => setRemoving(null)}
         />
       )}

@@ -3,7 +3,6 @@ import { login, openInstallerTerminal } from "../../domain/sandbox";
 
 export interface SetupStep {
   id: string;
-  /** Circle label in the step dots; also the screen-reader name. */
   label: string;
   title: string;
   description: string;

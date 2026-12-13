@@ -1,0 +1,49 @@
+.specimens {
+  padding: 32px;
+  display: grid;
+  gap: 24px;
+}
+
+.token-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  gap: 24px;
+}
+
+.token {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.token code {
+  color: var(--muted);
+}
+
+.swatch {
+  height: 48px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.measure {
+  height: 16px;
+  background: var(--brand);
+}
+
+.sample {
+  margin: 48px auto;
+  padding: 24px;
+  max-width: 680px;
+  background: var(--surface);
+}
+
+.sunrise-sample {
+  max-width: 320px;
+  margin: auto;
+}
+
+.sunrise-sample .actions {
+  margin-top: var(--space-md);
+  justify-content: space-between;
+}

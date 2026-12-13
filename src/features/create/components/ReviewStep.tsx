@@ -53,12 +53,11 @@ export function ReviewStep({
         onSubmit(submitter?.getAttribute("value") === "launch");
       }}
     >
-      <h2>Bring your project</h2>
+      <h2>Project details</h2>
       <p className="help intro">
-        Name this environment and choose the project folder it works in.{" "}
         {editing
-          ? "Saving updates this template where it is saved today."
-          : "Sandy saves it as a reusable template."}
+          ? "Changes update the existing template file."
+          : "Sandy saves this setup as a reusable template."}
       </p>
       <fieldset className="catalog-unframed" disabled={busy}>
         <legend className="sr-only">Project details</legend>
@@ -74,8 +73,7 @@ export function ReviewStep({
             onChange={(event) => onName(event.target.value)}
           />
           <span className="help">
-            Used for the sandbox and its saved template. Start with a letter or number; use letters,
-            numbers, dots, underscores, or hyphens.
+            Start with a letter or number. Dots, underscores and hyphens are also allowed.
           </span>
         </label>
         <label className="check" htmlFor={`${id}-mountless`}>
@@ -87,10 +85,9 @@ export function ReviewStep({
           />
           Start without a project folder
         </label>
-        <p className="help" id={`${id}-mountless-help`}>
-          No folder from this computer is shared with the sandbox. Files stay inside it and are
-          removed with it.
-        </p>
+        {mountless && (
+          <p className="help">Files stay inside the sandbox and are deleted when you remove it.</p>
+        )}
         {!mountless && (
           <>
             <label className="field" htmlFor={`${id}-workspace`}>
@@ -110,7 +107,7 @@ export function ReviewStep({
               </button>
             </div>
             <p className="help" id={`${id}-workspace-help`}>
-              Choose an existing folder on this computer. The template remembers it for reuse.
+              Edits in the sandbox also change files in this folder.
             </p>
           </>
         )}
@@ -143,29 +140,16 @@ export function ReviewStep({
           </details>
         )}
         <div className="catalog-review">
-          <h3>What you’ll get</h3>
-          <dl className="details catalog-review-grid">
-            <dt>Name</dt>
-            <dd>{name.trim() || "Not set"}</dd>
-            <dt>Agent or workload</dt>
-            <dd>{agent.name}</dd>
-            <dt>Add-ons</dt>
-            <dd>
-              {mixins.length
-                ? mixins
-                    .map((kit) => [kit.name, kit.reference].filter(Boolean).join(" "))
-                    .join(", ")
-                : "None"}
-            </dd>
-            <dt>Project folder</dt>
-            <dd>{mountless ? "None (isolated)" : workspace.trim() || "Not set"}</dd>
-            {!editing && (
-              <>
-                <dt>Saves to</dt>
-                <dd>{savePath.trim() || "Sandy’s template storage"}</dd>
-              </>
-            )}
-          </dl>
+          <div className="actions">
+            <strong>Environment</strong>
+            <span className="badge accent">{agent.name}</span>
+            {mixins.map((kit) => (
+              <span className="badge" key={kit.id}>
+                {kit.name} {kit.reference}
+              </span>
+            ))}
+          </div>
+          {savePath && !editing && <p className="help">Saves to {savePath}</p>}
           <details className="catalog-technical">
             <summary>Technical details</summary>
             <p className="help">Kit format v{agent.schemaVersion} · environment schema v1</p>
@@ -186,7 +170,7 @@ export function ReviewStep({
           </details>
         </div>
         <div className="actionbar">
-          <button type="button" className="btn" onClick={onBack}>
+          <button type="button" className="btn wizard-back" onClick={onBack}>
             Back
           </button>
           <button

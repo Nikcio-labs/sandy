@@ -1,9 +1,32 @@
-/*
- * The templates list: link rows (icon, label, description, chevron) in
- * the shared .linkrow style, plus the list group's top hairline.
- * Owned by TemplatesPage.
- */
+.template-row {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-md);
+  gap: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+}
 
-.templatelinks {
-  border-top: 1px solid var(--line);
+.template-row:last-child,
+.template-row .linkrow {
+  border-bottom: 0;
+}
+
+.template-row .linkrow {
+  min-width: 0;
+}
+
+.template-row small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.template-row .btn {
+  flex-shrink: 0;
+}
+
+.templatelinks .linkrow > svg:first-child {
+  color: var(--blue);
+  background: var(--blue-soft);
 }

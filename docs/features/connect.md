@@ -18,7 +18,7 @@ The dialog also offers guided setup for **OpenCode Desktop** and **VS Code**. Bo
 - The SSH host is `<sandbox-name>.sbx` with user `_default_user_`. The user placeholder lets the image choose its own user rather than the host account.
 - The command is `ssh <sandbox-name>.sbx`. SSH is proxied through the Docker Sandboxes daemon's local socket or named pipe, not TCP port 22.
 - The alias depends on SSH client configuration produced by `sbx setup ssh`. Setup runs this automatically after sign-in; if it failed there, the user can run that command later.
-- The dialog shows the exact host in the editor instructions and offers a copy button for the SSH command.
+- **SSH connection details** starts collapsed for Terminal and expanded for editors or a read failure. Switch methods to see only the relevant steps. Verify **Open Terminal** stays in the footer for Terminal, and **Copy SSH command** is available when the details are open.
 - Connection information is read when the dialog opens. A read failure shows an error with a retry, and the instructions fall back to the same `<name>.sbx` host.
 
 Editor instructions are intentionally static and short:

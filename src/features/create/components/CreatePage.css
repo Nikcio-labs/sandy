@@ -22,8 +22,28 @@
 }
 
 .catalog-panel {
-  padding: 20px;
+  padding: var(--space-lg);
   min-width: 0;
+}
+
+.catalog-page-dialog .catalog-page-heading {
+  margin: 0;
+  padding: 16px 56px 16px var(--wizard-pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.pagehead .catalog-dialog-title {
+  font-size: 21px;
+  letter-spacing: -0.5px;
+}
+
+.wizard-stage h2 {
+  font-size: 23px;
+}
+
+.wizard-stage .help.intro {
+  line-height: 1.5;
+  margin-bottom: 14px;
 }
 
 /* The create page's pagehead lets its title block wrap on narrow windows
@@ -129,7 +149,7 @@
 }
 
 .catalog-choice-group {
-  margin-top: 24px;
+  margin-top: 14px;
 }
 
 .catalog-choice-group > legend {
@@ -160,24 +180,56 @@
 
 .wizardgrid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 192px;
-  gap: 24px;
-  align-items: start;
+  grid-template-columns: 196px minmax(0, 1fr);
+}
+
+.wizard-stage {
+  min-width: 0;
+  min-height: 0;
+}
+
+.wizard-stage:only-child {
+  grid-column: 1 / -1;
+}
+
+.wizard-guide {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--surface-soft);
+  border-right: 1px solid var(--line);
+}
+
+.wizard-guide .steps {
+  grid-template-columns: 1fr;
+  gap: 4px;
+  padding: 16px;
+  margin: 0;
+}
+
+.wizard-guide .steps button {
+  padding: 9px;
+  border: 0;
+  border-radius: var(--radius-md);
+}
+
+.wizard-guide .steps .current {
+  color: var(--brand-dark);
+  background: var(--brand-soft);
+}
+
+.wizard-guide .steps button:enabled:not(.current):hover {
+  background: var(--surface-sunken);
 }
 
 .recipe {
-  border-left: 1px solid var(--line);
-  padding-left: 20px;
+  margin-top: auto;
+  overflow-wrap: anywhere;
   font-size: 14px;
 }
 
-.recipe h3 {
-  font-size: 17px;
-  margin-bottom: 14px;
-}
-
 .recipe p {
-  margin-bottom: 9px;
+  margin: 4px 20px;
   font-size: 14px;
   color: var(--muted);
 }
@@ -197,29 +249,47 @@
   height: 12px;
 }
 
-.recipemark {
-  height: 76px;
-  display: grid;
-  place-items: center;
-  border: 1px dashed #b8b0ef;
-  border-radius: 11px;
-  background: var(--brand-faint);
-  color: var(--brand-dark);
-  margin-bottom: 17px;
+.recipe .dunes {
+  margin-top: 16px;
+  height: 72px;
 }
 
-.recipemark svg {
-  width: 35px;
-  height: 35px;
-}
-
-@media (max-width: 720px) {
+@media (max-width: 899px), (max-height: 660px) {
   .wizardgrid {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .wizard-stage:only-child {
+    grid-row: 1 / -1;
+  }
+
+  .wizard-guide {
+    overflow: visible;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .wizard-guide .steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 6px 12px;
+  }
+
+  .wizard-guide .steps button {
+    padding: 6px;
+    font-size: 14px;
   }
 
   .recipe {
     display: none;
+  }
+}
+
+@media (max-width: 530px) {
+  .wizard-guide .steps button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
   }
 }
 
@@ -229,8 +299,8 @@
 .catalog-kit-inputs,
 .catalog-review {
   border-top: 1px solid var(--line);
-  padding-top: 24px;
-  margin-top: 27px;
+  padding-top: 16px;
+  margin-top: 16px;
 }
 
 .catalog-finished > .help.intro {
@@ -279,12 +349,6 @@
 
 .mixin-selected-head > .textbtn {
   margin-left: auto;
-}
-
-/* The selected tools come before search and options so edit mode opens on
-   the saved choices instead of the catalog. */
-.catalog-selected + .search.wide {
-  margin-top: 24px;
 }
 
 .mixin-update {
@@ -376,9 +440,9 @@
 /* The exact references and file preview stay available without dominating
    the review; the summary above carries the user-facing choices. */
 .catalog-technical {
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--muted);
 }
 
 .catalog-technical summary {
@@ -414,7 +478,7 @@
   padding: 11px 13px;
   margin-top: 7px;
   background: var(--surface-soft);
-  border: 1px solid #e6eafa;
+  border: 1px solid var(--line);
   border-radius: 8px;
   font-size: 14px;
   overflow-wrap: anywhere;

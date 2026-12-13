@@ -14,7 +14,7 @@ Updates lets Sandy check GitHub releases, review sanitized release notes, downlo
 
 ## How to get to it (user POV)
 
-- Open `/?testing=update`; the rail shows an update marker on a clickable version label, and the Settings card offers Sandy 0.2.0.
+- Open `/?testing=update`; the rail shows an update marker on a clickable version label, and the Settings card offers Sandy 0.2.0. Below 980px only the icon is visible; the accessible name still includes the version.
 - Click the marked version label, or choose **Settings** in the rail; the Updates card is the first card.
 - Open `/?testing=ready` for the no-update state.
 

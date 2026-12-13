@@ -16,16 +16,17 @@ The wizard opens as a wide modal over the page the user came from. **Create sand
 
 ## Step 2: Agent or workload
 
+In wide windows, the step rail shows the selected agent or workload and tools. Its sun rises when a choice is made. Below 900px wide or at most 660px tall, steps move above the form. The current step scrolls independently of the actions. At 600 × 480, verify you can move back, review the environment and save without scrolling to find the buttons.
+
 - Choose one agent or workload. Sandy uses its kit format to show compatible tools in the next step.
 - The built-in `shell` workload is listed first and marked **Recommended**. It leaves the choice of tools open, which gives the most freedom to pick exactly what the environment should contain. The info icon explains this on hover or keyboard focus. Shell is otherwise an ordinary v3 workload: it combines with v3 mixins and is saved like any other selection.
 - Search matches name, description, and source.
 - Empty results offer **Clear search** or **Review providers**.
-- The review sidebar updates as the environment is assembled.
 
 ## Step 3: Mixins and inputs
 
 - Only compatible mixins are offered: same kit schema version, kind `mixin`, and either no required agent or one matching the selected agent. Kit names must be unique, so a mixin with the same name as the selected agent or another mixin is disabled.
-- Mixins are optional and are applied in the order they were selected; the selected-mixins list allows removing one. A duplicate name is prevented rather than silently overwriting.
+- Mixins are optional and apply in selection order. Choose **Configure tools** to review that order, remove a tool, change versions or enter inputs. **Browse tools** returns to the catalog with selections and answers intact. With only agent inputs, use **Configure agent**. If required inputs are missing, **Complete required inputs** opens configuration before **Project details**.
 - Each mixin can use a different release from the same provider. For example, choose Node from v1.1.0 and GitHub access from v1.2.0. These release labels are independent of the kit format (v2 or v3), which must match the agent.
 - Changing a version looks for the same provider, repository, directory and mixin name. If that release is unavailable or incompatible, keep the current selection. The label helps identify a release; the commit in the source is authoritative. An older template without a saved label shows its pinned commit until discovery resolves that same commit, then it shows the release label instead.
 - A version change preserves the mixin’s position and compatible answers. Removed inputs and unavailable choices are discarded. Review the new defaults and complete any new required fields before continuing.
@@ -38,8 +39,8 @@ The wizard opens as a wide modal over the page the user came from. **Create sand
 - The name becomes the sandbox/template name and defaults to the launch name. It must start with a letter or number and use only letters, numbers, dots, underscores, and hyphens, up to 128 characters.
 - A workspace is required unless **Start without a project folder** is checked. A mountless sandbox has no host folder at all; files stay inside the sandbox and are removed with it.
 - A normal workspace must be an existing absolute folder. The folder picker is a convenience; the value is validated again by the backend.
-- The save file location is optional and only offered for new templates. Blank means Sandy's managed template storage, outside the workspace. A custom path must be absolute, its directory must exist, and it must be outside the selected workspace. Existing files are never overwritten.
-- The YAML preview reflects the current form and kit arguments, but the saved file's actual content and final path are authoritative and appear after saving.
+- **Choose a custom save location** is optional and only offered for new templates. Blank means Sandy's managed template storage, outside the workspace. A custom path must be absolute, its directory must exist, and it must be outside the selected workspace. Existing files are never overwritten.
+- Expand **Technical details** for exact references and the YAML preview. The saved file's actual content and final path are authoritative and appear after saving.
 - **Save template** persists the template and shows a finished panel with the real file, collapsed YAML, and a **Launch sandbox** action. **Save & launch** persists first, then launches and keeps the panel open with the live CLI console and a **View sandbox** handoff.
 - Editing shows **Update template** and **Update & launch** instead and rewrites the existing file in place; the file location never moves. The YAML preview still cannot be saved to a different location while editing.
 - The launch console sits above the saved YAML and stays visible while launching, after a failure, and after success. A retry keeps the failed attempt's output above the new attempt. The YAML is collapsed under **Show saved YAML** to keep the launch result readable.
@@ -48,7 +49,7 @@ The wizard opens as a wide modal over the page the user came from. **Create sand
 
 ## Edit mode
 
-- Opening an existing template prefills its saved agent, mixins, kit arguments, name, workspace, and mountless choice. Templates with mixins open directly on the mixins step. Go back to change the agent.
+- Opening an existing template prefills its saved agent, mixins, kit arguments, name, workspace, and mountless choice. Templates with mixins open directly on **Configure tools**. Go back to change the agent.
 - Each selected tool shows its saved release. A template saved without a release label shows the short pinned commit; discovery replaces that with the release label when the configured source resolves to the same commit.
 - The saved kit metadata is immediately usable while a background discovery refreshes the catalog. If discovery fails, the saved kits remain editable and the failure is shown as a discovery warning.
 - Discovery, including a manual refresh, never upgrades or drops a selection. To update a single tool, change its release and choose **Project details → Update template**. The other tools and agent keep their exact sources. Existing sandboxes keep their original tools; launch with a new name to use the update.

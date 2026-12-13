@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { Provider } from "../../../domain/catalog";
 import type { KitArguments, KitOption } from "../kit";
 import { sameMixin } from "../kit";
@@ -10,6 +10,8 @@ import { MixinVersionPicker, mixinVersionLabel } from "./MixinVersionPicker";
 
 export function MixinStep({
   agent,
+  editing,
+  inputValid,
   providers,
   compatible,
   matchingMixins,
@@ -29,6 +31,8 @@ export function MixinStep({
   onContinue,
 }: {
   agent: KitOption;
+  editing: boolean;
+  inputValid: boolean;
   providers: Provider[];
   compatible: KitOption[];
   matchingMixins: KitOption[];
@@ -49,6 +53,17 @@ export function MixinStep({
 }) {
   const id = useId();
   const selectedKits = [agent, ...mixins];
+  const [configure, setConfigure] = useState(editing && mixins.length > 0);
+  const canConfigure = mixins.length > 0 || agent.arguments.length > 0;
+  const configuring = configure && canConfigure;
+  const title = useRef<HTMLHeadingElement>(null);
+  const previousMode = useRef(configuring);
+  useLayoutEffect(() => {
+    if (previousMode.current === configuring) return;
+    previousMode.current = configuring;
+    title.current?.focus({ preventScroll: true });
+    title.current?.scrollIntoView({ block: "start" });
+  }, [configuring]);
   // An older saved pin and the configured release share a single option card.
   const groups = matchingMixins.filter(
     (kit, index) => matchingMixins.findIndex((other) => sameMixin(kit, other)) === index,
@@ -88,20 +103,24 @@ export function MixinStep({
       className="panel catalog-panel"
       onSubmit={(event) => {
         event.preventDefault();
-        onContinue();
+        if (!inputValid && !configuring) {
+          setConfigure(true);
+        } else onContinue();
       }}
     >
       <div className="sectionhead">
         <div>
-          <h2>Add optional tools</h2>
+          <h2 ref={title} tabIndex={-1}>
+            {configuring ? "Configure tools" : "Add optional tools"}
+          </h2>
           <p className="help intro">
-            Mixins are optional add-ons for {agent.name}. Choose any that help your project, or
-            continue without them.
+            {configuring
+              ? "Check versions and inputs before continuing."
+              : `Choose tools for ${agent.name}, or continue without extras.`}
           </p>
         </div>
-        <span className="badge pill">{mixins.length} selected</span>
       </div>
-      {mixins.length > 0 && (
+      {configuring && mixins.length > 0 && (
         <div className="catalog-selected">
           <h3>Selected tools · applied in this order</h3>
           <ol className="mixin-selected">
@@ -118,7 +137,10 @@ export function MixinStep({
                       <button
                         type="button"
                         className="textbtn"
-                        onClick={() => onRemoveMixin(kit)}
+                        onClick={() => {
+                          onRemoveMixin(kit);
+                          if (mixins.length === 1 && !agent.arguments.length) setConfigure(false);
+                        }}
                         aria-label={`Remove ${kit.name}`}
                       >
                         Remove
@@ -139,74 +161,95 @@ export function MixinStep({
           </ol>
         </div>
       )}
-      <SearchField
-        id={`${id}-mixin-search`}
-        value={search}
-        onChange={onSearch}
-        placeholder="Search optional tools…"
-        label="Search optional tools"
-        wide
-      />
-      {showProviderFilter && (
-        <label className="field" htmlFor={`${id}-provider-filter`}>
-          Provider
-          <select
-            id={`${id}-provider-filter`}
-            value={providerFilter}
-            onChange={(event) => onProviderFilter(event.target.value)}
-          >
-            <option value="">All providers</option>
-            {sourceProviders.map((providerId) => (
-              <option key={providerId} value={providerId}>
-                {providerLabel(providerId)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {!showProviderFilter ? (
-        <div className="options">{cards(groups)}</div>
-      ) : (
-        mixinGroups.map((providerId) => {
-          const items = groups.filter((group) => group.providerId === providerId);
-          return (
-            items.length > 0 && (
-              <fieldset className="catalog-unframed catalog-choice-group" key={providerId}>
-                <legend>{providerLabel(providerId)}</legend>
-                <div className="options">{cards(items)}</div>
-              </fieldset>
-            )
-          );
-        })
-      )}
-      {!groups.length && (
-        <div className="note">
-          <p>
-            {compatible.length
-              ? "No optional tools match these filters."
-              : `No optional tools are available for ${agent.name}. You can continue without them.`}
-          </p>
-          {(search || (showProviderFilter && providerFilter)) && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                onSearch("");
-                onProviderFilter("");
-              }}
-            >
-              Clear filters
-            </button>
+      {!configuring && (
+        <>
+          <SearchField
+            id={`${id}-mixin-search`}
+            value={search}
+            onChange={onSearch}
+            placeholder="Search optional tools…"
+            label="Search optional tools"
+            wide
+          />
+          {showProviderFilter && (
+            <label className="field" htmlFor={`${id}-provider-filter`}>
+              Provider
+              <select
+                id={`${id}-provider-filter`}
+                value={providerFilter}
+                onChange={(event) => onProviderFilter(event.target.value)}
+              >
+                <option value="">All providers</option>
+                {sourceProviders.map((providerId) => (
+                  <option key={providerId} value={providerId}>
+                    {providerLabel(providerId)}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
-        </div>
+          {!showProviderFilter ? (
+            <div className="options">{cards(groups)}</div>
+          ) : (
+            mixinGroups.map((providerId) => {
+              const items = groups.filter((group) => group.providerId === providerId);
+              return (
+                items.length > 0 && (
+                  <fieldset className="catalog-unframed catalog-choice-group" key={providerId}>
+                    <legend>{providerLabel(providerId)}</legend>
+                    <div className="options">{cards(items)}</div>
+                  </fieldset>
+                )
+              );
+            })
+          )}
+          {!groups.length && (
+            <div className="note">
+              <p>
+                {compatible.length
+                  ? "No optional tools match these filters."
+                  : `No optional tools are available for ${agent.name}. You can continue without them.`}
+              </p>
+              {(search || (showProviderFilter && providerFilter)) && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    onSearch("");
+                    onProviderFilter("");
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          )}
+        </>
       )}
-      <KitInputs kits={selectedKits} values={values} disabled={false} onChange={onArgumentChange} />
+      {configuring && (
+        <KitInputs
+          kits={selectedKits}
+          values={values}
+          disabled={false}
+          onChange={onArgumentChange}
+        />
+      )}
       <div className="actionbar">
-        <button type="button" className="btn" onClick={onBack}>
+        <button type="button" className="btn wizard-back" onClick={onBack}>
           Back
         </button>
+        {canConfigure && (inputValid || configuring) && (
+          <button type="button" className="btn" onClick={() => setConfigure(!configuring)}>
+            {configuring
+              ? "Browse tools"
+              : mixins.length
+                ? `Configure tools (${mixins.length})`
+                : "Configure agent"}
+          </button>
+        )}
         <button type="submit" className="btn primary">
-          Project details <Icon name="arrow" size={16} />
+          {!inputValid && !configuring ? "Complete required inputs" : "Project details"}{" "}
+          <Icon name="arrow" size={16} />
         </button>
       </div>
     </form>

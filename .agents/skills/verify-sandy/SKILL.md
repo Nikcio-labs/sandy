@@ -32,7 +32,7 @@ The doctor checks `window.sandyTesting`, the Testing mode button, the expected f
 
 ## Drive
 
-The full proof stops `web`: open its inspector, click **Stop**, then wait for row/inspector **Stopped**, toast `Stopped web.`, Stop disabled, Start available, and `stop_sandbox` in the report calls.
+The full proof stops `web`: open its inspector, click **Stop**, then wait for row/inspector **Stopped**, toast `Stopped web.`, Stop replaced by Start, and `stop_sandbox` in the report calls.
 
 For another journey, `withSandy(scenario, drive)`; doctor, report, and teardown are automatic:
 

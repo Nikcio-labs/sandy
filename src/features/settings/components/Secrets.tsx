@@ -146,8 +146,6 @@ export default function Secrets() {
         () => action(),
       );
       await refresh();
-    } catch (failure) {
-      setError(actionErrorMessage(failure));
     } finally {
       setBusyKey(null);
     }
@@ -158,8 +156,7 @@ export default function Secrets() {
   return (
     <section className="pane-section" aria-busy={loading}>
       <p className="paneintro">
-        Every secret the installed <code>sbx</code> CLI stores, grouped by where it applies. Values
-        are write-only: set a new value to replace what is stored — existing values are never shown.
+        Secrets are grouped by scope. You can replace a value, but never reveal it.
       </p>
       <div className="split pane-toolbar">
         <SearchField
@@ -173,7 +170,7 @@ export default function Secrets() {
         <div className="actions">
           <button
             type="button"
-            className="btn small"
+            className="btn small primary"
             onClick={() => setDialog({ kind: "add" })}
             disabled={loading}
           >
@@ -191,9 +188,9 @@ export default function Secrets() {
       </div>
       {error && (
         <ErrorBanner
-          title="The secret change could not be applied."
-          actionLabel={list === null ? "Try again" : undefined}
-          onAction={list === null ? () => void refresh() : undefined}
+          title="Couldn’t read stored secrets."
+          actionLabel="Try again"
+          onAction={() => void refresh()}
         >
           <p>{error}</p>
         </ErrorBanner>
@@ -214,7 +211,7 @@ export default function Secrets() {
           <h3 className="secretscopehead">
             <Icon name={group.sandbox ? "box" : "globe"} size={15} />
             {scopeTitle(group)}
-            <span className="badge violet secretscopecount">{group.secrets.length}</span>
+            <span className="badge accent">{group.secrets.length}</span>
           </h3>
           <div className="secretlist">
             {group.secrets.map((secret) => {
@@ -363,6 +360,7 @@ function SetSecretDialog({
   const mounted = useMountedRef();
   const actionLock = useRef(false);
   const input = useRef<HTMLInputElement>(null);
+  const [failure, setFailure] = useState("");
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -384,12 +382,13 @@ function SetSecretDialog({
     actionLock.current = true;
     setSaving(true);
     try {
+      setFailure("");
       await onSet(trimmed);
       if (!mounted.current) return;
       dialog.current?.close();
-    } catch {
-      // The pane's banner shows the failure; let the user retry or cancel.
+    } catch (error) {
       if (mounted.current) {
+        setFailure(actionErrorMessage(error));
         actionLock.current = false;
         setSaving(false);
       }
@@ -442,6 +441,11 @@ function SetSecretDialog({
             }}
           />
         </label>
+        {failure && (
+          <p className="inline-error" role="alert">
+            {failure}
+          </p>
+        )}
         <div className="actionbar end">
           <button type="button" className="btn" onClick={close} disabled={saving}>
             Cancel
@@ -482,6 +486,7 @@ function RemoveSecretDialog({
   const mounted = useMountedRef();
   const actionLock = useRef(false);
   const [removing, setRemoving] = useState(false);
+  const [failure, setFailure] = useState("");
 
   useEffect(() => {
     if (!dialog.current?.open) {
@@ -500,12 +505,13 @@ function RemoveSecretDialog({
     actionLock.current = true;
     setRemoving(true);
     try {
+      setFailure("");
       await onRemove();
       if (!mounted.current) return;
       dialog.current?.close();
-    } catch {
-      // The pane's banner shows the failure; let the user retry or cancel.
+    } catch (error) {
       if (mounted.current) {
+        setFailure(actionErrorMessage(error));
         actionLock.current = false;
         setRemoving(false);
       }
@@ -541,11 +547,21 @@ function RemoveSecretDialog({
             ? "Sandboxes will no longer authenticate through this service until a new value is stored."
             : `${pending.scope} will no longer authenticate through this service until a new value is stored.`}
         </p>
+        {failure && (
+          <p className="inline-error" role="alert">
+            {failure}
+          </p>
+        )}
         <div className="actionbar end">
           <button type="button" className="btn" onClick={close} disabled={removing}>
             Cancel
           </button>
-          <button type="button" className="btn danger" onClick={() => void remove()} disabled={removing}>
+          <button
+            type="button"
+            className="btn danger"
+            onClick={() => void remove()}
+            disabled={removing}
+          >
             {removing ? (
               <>
                 <span className="spinner" /> Removing…
@@ -592,6 +608,7 @@ function AddSecretDialog({
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [scopeError, setScopeError] = useState<string | null>(null);
+  const [failure, setFailure] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [sandboxes, setSandboxes] = useState<SandboxInfo[] | null>(null);
 
@@ -640,12 +657,13 @@ function AddSecretDialog({
     actionLock.current = true;
     setSaving(true);
     try {
+      setFailure("");
       await onAdd(target, service, value.trim());
       if (!mounted.current) return;
       dialog.current?.close();
-    } catch {
-      // The pane's banner shows the failure; let the user retry or cancel.
+    } catch (error) {
       if (mounted.current) {
+        setFailure(actionErrorMessage(error));
         actionLock.current = false;
         setSaving(false);
       }
@@ -683,59 +701,62 @@ function AddSecretDialog({
           </button>
         </div>
         <p className="help intro">
-          Store a credential globally, for a running sandbox, or for a sandbox you plan to create.
-          The value is piped to the <code>sbx</code> CLI and never shown again.
+          Choose where to use this credential. Its value won’t be shown again.
         </p>
-        <label className="field">
-          Scope
-          <Combobox
-            inputRef={first}
-            value={scopeChoice === CUSTOM_OPTION ? customScope : scopeChoice}
-            onChange={(next) => {
-              if (next === GLOBAL_SCOPE) {
-                setScopeChoice(GLOBAL_SCOPE);
-              } else {
-                setScopeChoice(CUSTOM_OPTION);
-                setCustomScope(next);
+        <div className="fields secret-fields">
+          <label className="field">
+            Scope
+            <Combobox
+              inputRef={first}
+              value={scopeChoice === CUSTOM_OPTION ? customScope : scopeChoice}
+              onChange={(next) => {
+                if (next === GLOBAL_SCOPE) {
+                  setScopeChoice(GLOBAL_SCOPE);
+                } else {
+                  setScopeChoice(CUSTOM_OPTION);
+                  setCustomScope(next);
+                }
+                setScopeError(null);
+              }}
+              options={[GLOBAL_SCOPE, ...scopeOptions]}
+              renderOption={(option) =>
+                option === GLOBAL_SCOPE ? "Global — every sandbox" : option
               }
-              setScopeError(null);
-            }}
-            options={[GLOBAL_SCOPE, ...scopeOptions]}
-            renderOption={(option) => (option === GLOBAL_SCOPE ? "Global — every sandbox" : option)}
-            placeholder="global or a sandbox name"
-            label="Scope"
-            disabled={saving}
-            emptyHint="Type a sandbox name — the secret applies once it exists."
-            describedBy={`${id}-scope-help`}
-          />
-          <span className="help" id={`${id}-scope-help`}>
-            {scopeChoice === CUSTOM_OPTION && customScope
-              ? (scopeError ?? "This secret applies to that sandbox once it exists.")
-              : "Pick “global” for every sandbox, or type one sandbox’s name."}
-          </span>
-        </label>
-        <label className="field">
-          Secret name
-          <Combobox
-            value={nameChoice === CUSTOM_OPTION ? customName : nameChoice}
-            onChange={(next) => {
-              setNameChoice(next === "" ? "" : CUSTOM_OPTION);
-              setCustomName(next);
-              setNameError(null);
-            }}
-            options={knownNames}
-            placeholder="e.g. github"
-            label="Secret name"
-            disabled={saving}
-            emptyHint="Type a name — the CLI decides which services it knows."
-            describedBy={`${id}-name-help`}
-          />
-          <span className="help" id={`${id}-name-help`}>
-            {nameChoice === CUSTOM_OPTION && customName
-              ? (nameError ?? "Letters, digits, '.', '_' and '-' only.")
-              : "Pick a known service or type a name."}
-          </span>
-        </label>
+              placeholder="global or a sandbox name"
+              label="Scope"
+              disabled={saving}
+              emptyHint="Type a sandbox name — the secret applies once it exists."
+              describedBy={`${id}-scope-help`}
+            />
+            <span className="help" id={`${id}-scope-help`}>
+              {scopeChoice === CUSTOM_OPTION && customScope
+                ? (scopeError ?? "Applies once this sandbox exists.")
+                : "Use “global” for all sandboxes."}
+            </span>
+          </label>
+          <label className="field">
+            Secret name
+            <Combobox
+              value={nameChoice === CUSTOM_OPTION ? customName : nameChoice}
+              onChange={(next) => {
+                setNameChoice(next === "" ? "" : CUSTOM_OPTION);
+                setCustomName(next);
+                setNameError(null);
+              }}
+              options={knownNames}
+              placeholder="e.g. github"
+              label="Secret name"
+              disabled={saving}
+              emptyHint="Type a name — the CLI decides which services it knows."
+              describedBy={`${id}-name-help`}
+            />
+            <span className="help" id={`${id}-name-help`}>
+              {nameChoice === CUSTOM_OPTION && customName
+                ? (nameError ?? "Letters, digits, '.', '_' and '-' only.")
+                : "Choose a service or type a name."}
+            </span>
+          </label>
+        </div>
         <label className="field">
           New value
           <input
@@ -749,6 +770,11 @@ function AddSecretDialog({
             }}
           />
         </label>
+        {failure && (
+          <p className="inline-error" role="alert">
+            {failure}
+          </p>
+        )}
         <div className="actionbar end">
           <button type="button" className="btn" onClick={close} disabled={saving}>
             Cancel
@@ -781,7 +807,7 @@ function CustomSecretRow({ entry }: { entry: CustomSecret }) {
         <strong>{targets.join(", ") || placeholder || "Custom secret"}</strong>
         <p>{environmentVariable && `Sandbox env var: ${environmentVariable}`}</p>
         <div className="actions settingbadges">
-          <span className="badge violet">
+          <span className="badge accent">
             {scope === "global" ? "global scope" : `sandbox: ${scope}`}
           </span>
         </div>

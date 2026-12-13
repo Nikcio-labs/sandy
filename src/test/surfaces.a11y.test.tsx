@@ -83,7 +83,7 @@ describe("Create wizard steps", () => {
   it("mixin step has no violations", async () => {
     await openAgentStep();
     await chooseAgent("Claude Code");
-    await clickButton("Choose mixins");
+    await clickButton("Choose tools");
     await waitFor(() => document.querySelector('.option input[type="checkbox"]') !== null);
     await expectNoViolations("create wizard mixin step");
   }, 90_000);
@@ -91,7 +91,7 @@ describe("Create wizard steps", () => {
   it("review step has no violations", async () => {
     await openAgentStep();
     await chooseAgent("Claude Code");
-    await clickButton("Choose mixins");
+    await clickButton("Choose tools");
     await clickButton("Project details");
     await waitFor(() => document.querySelector(".catalog-review") !== null);
     await expectNoViolations("create wizard review step");

@@ -47,7 +47,7 @@ async function stopWeb({ page, capture, report }) {
   await page.getByText("Stopped web.", { exact: true }).waitFor();
   await row.getByText("Stopped", { exact: true }).waitFor();
   await details.getByText("Stopped", { exact: true }).waitFor();
-  assert(await stop.isDisabled());
+  assert.equal(await stop.count(), 0);
   assert(await details.getByRole("button", { name: "Start sandbox" }).isEnabled());
   const calls = await page.evaluate(() => window.sandyTesting.calls);
   assert(

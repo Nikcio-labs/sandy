@@ -1,14 +1,16 @@
+import { useLayoutEffect, useRef } from "react";
 import type { SandboxInfo } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { Avatar } from "../../../common/components/Avatar";
+import { Dunes } from "../../../common/components/Dunes";
 import { StatePill } from "../../../common/components/StatePill";
-import { stateLabel } from "../../../common/lib/sandboxState";
 import { SandboxActionLabels } from "../sandboxActions";
 import type { PendingAction, SandboxAction } from "../sandboxActions";
 import "./SandboxInspector.css";
 
 export function SandboxInspector({
   detail,
+  compact,
   pending,
   running,
   installed,
@@ -18,6 +20,7 @@ export function SandboxInspector({
   onClose,
 }: {
   detail: SandboxInfo;
+  compact: boolean;
   pending: PendingAction | undefined;
   running: boolean;
   installed: boolean;
@@ -27,62 +30,84 @@ export function SandboxInspector({
   onClose: () => void;
 }) {
   const busy = !!pending;
+  const back = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!compact) return;
+    back.current?.focus({ preventScroll: true });
+    back.current?.scrollIntoView({ block: "start" });
+  }, [compact, detail.name]);
   // The spinner lives only in the button the user pressed; other controls keep
   // their labels and stay disabled until the action settles.
   const starting = pending?.action === "start" && pending.source === "inspector";
   const stopping = pending?.action === "stop";
   const restarting = pending?.action === "restart";
   return (
-    <aside className="panel inspector" aria-label="Sandbox details">
-      <div className="inshead">
-        <button
-          className="iconbtn insclose"
-          aria-label="Close sandbox details"
-          title="Close sandbox details"
-          onClick={onClose}
-        >
-          <Icon name="close" size={16} />
+    <aside
+      className="panel inspector"
+      aria-label="Sandbox details"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose();
+      }}
+    >
+      {compact && (
+        <button ref={back} className="textbtn inspector-back" onClick={onClose}>
+          <Icon name="back" size={16} /> All sandboxes
         </button>
-        <Avatar name={detail.name} />
+      )}
+      <Dunes awake={running} />
+      <div className="inshead">
+        {!compact && (
+          <button
+            className="iconbtn insclose"
+            aria-label="Close sandbox details"
+            title="Close sandbox details"
+            onClick={onClose}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        )}
+        <Avatar key={detail.name} name={detail.name} />
         <h2>{detail.name}</h2>
         <StatePill state={detail.state} />
-        <p className="help">Local sandbox · {detail.agent || "No agent reported"}</p>
       </div>
       <div className="insbody" aria-busy={busy}>
-        <button className="btn primary" disabled={busy || !installed} onClick={onOpen}>
+        <button className="btn ink" disabled={busy || !installed} onClick={onOpen}>
           {starting ? (
             <span className="spinner" aria-hidden="true" />
           ) : (
-            <Icon name={running ? "terminal" : "create"} size={16} />
+            <Icon name={running ? "terminal" : "play"} size={16} />
           )}
           {starting ? SandboxActionLabels.start : running ? "Open sandbox" : "Start sandbox"}
         </button>
         <div className="actions">
-          <button
-            className="btn"
-            disabled={busy || !running || !installed}
-            onClick={() => onAction("stop")}
-          >
-            {stopping ? (
-              <span className="spinner" aria-hidden="true" />
-            ) : (
-              <Icon name="stop" size={14} />
-            )}
-            {stopping ? SandboxActionLabels.stop : "Stop"}
-          </button>
-          <button
-            className="btn"
-            disabled={busy || !running || !installed}
-            onClick={() => onAction("restart")}
-          >
-            {restarting ? (
-              <span className="spinner" aria-hidden="true" />
-            ) : (
-              <Icon name="refresh" size={14} />
-            )}
-            {restarting ? SandboxActionLabels.restart : "Restart"}
-          </button>
-          {!running && (
+          {running ? (
+            <>
+              <button
+                className="btn"
+                disabled={busy || !installed}
+                onClick={() => onAction("stop")}
+              >
+                {stopping ? (
+                  <span className="spinner" aria-hidden="true" />
+                ) : (
+                  <Icon name="stop" size={14} />
+                )}
+                {stopping ? SandboxActionLabels.stop : "Stop"}
+              </button>
+              <button
+                className="btn"
+                disabled={busy || !installed}
+                onClick={() => onAction("restart")}
+              >
+                {restarting ? (
+                  <span className="spinner" aria-hidden="true" />
+                ) : (
+                  <Icon name="refresh" size={14} />
+                )}
+                {restarting ? SandboxActionLabels.restart : "Restart"}
+              </button>
+            </>
+          ) : (
             <button className="btn danger" disabled={busy || !installed} onClick={onRemove}>
               <Icon name="trash" size={14} />
               Remove
@@ -96,11 +121,10 @@ export function SandboxInspector({
           <dd>
             <code>{detail.workspace || "None (mountless)"}</code>
           </dd>
-          <dt>CLI state</dt>
-          <dd>{stateLabel(detail.state)}</dd>
         </dl>
       </div>
       <div className="boundary-note">
+        <Icon name={detail.workspace ? "folder" : "box"} size={17} />
         <strong>
           {detail.workspace ? "This folder is shared with your host" : "Files stay in this sandbox"}
         </strong>

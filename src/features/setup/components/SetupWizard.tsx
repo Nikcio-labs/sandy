@@ -12,11 +12,7 @@ interface Props {
   onDone: () => void;
 }
 
-export default function SetupWizard({
-  status,
-  onCheckSetup,
-  onDone,
-}: Props) {
+export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
   const [current, setCurrent] = useState(() =>
     Math.max(
       0,
@@ -128,7 +124,8 @@ export default function SetupWizard({
             >
               <span className="step-number">
                 {isDone(item) ? <Icon name="check" size={16} /> : index + 1}
-              </span>
+              </span>{" "}
+              {item.label}
             </button>
           </li>
         ))}
@@ -160,7 +157,7 @@ export default function SetupWizard({
         <div className="panel step-card" aria-busy={busy || checking}>
           <h3>{step.title}</h3>
           <p className="step-description">{step.description}</p>
-          {step.guide && (
+          {!done && step.guide && (
             <ul className="step-guide">
               {step.guide.map((line) => (
                 <li key={line}>{line}</li>
@@ -220,7 +217,7 @@ export default function SetupWizard({
                 Back
               </button>
             )}
-            {runsInTerminal ? (
+            {runsInTerminal && !done ? (
               <>
                 <button
                   className={`btn ${terminalOpened ? "" : "primary"}`}
@@ -229,7 +226,11 @@ export default function SetupWizard({
                   {terminalOpened ? "Reopen install" : step.action}
                   <Icon name="terminal" size={16} />
                 </button>
-                <button className="btn" disabled={checking} onClick={() => void checkNow()}>
+                <button
+                  className={`btn ${terminalOpened ? "primary" : ""}`}
+                  disabled={checking}
+                  onClick={() => void checkNow()}
+                >
                   {checking ? <span className="spinner" /> : <Icon name="refresh" size={16} />}
                   {checking ? "Checking…" : "Check install"}
                 </button>
@@ -240,9 +241,15 @@ export default function SetupWizard({
                   {current === SETUP_STEPS.length - 1 ? "Finish setup" : "Continue"}
                   <Icon name="arrow" size={17} />
                 </button>
-                <button className="textbtn" disabled={busy || checking} onClick={() => void run()}>
-                  Run again
-                </button>
+                {!runsInTerminal && (
+                  <button
+                    className="textbtn"
+                    disabled={busy || checking}
+                    onClick={() => void run()}
+                  >
+                    Run again
+                  </button>
+                )}
               </>
             ) : (
               <>

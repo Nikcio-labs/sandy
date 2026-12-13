@@ -132,12 +132,7 @@ export default function Advanced() {
     <section className="group group-body" aria-labelledby="advanced-title" aria-busy={loading}>
       <div className="sectionhead">
         <div>
-          <h2 id="advanced-title">Advanced</h2>
-          <p className="help intro">
-            A running record of what Sandy does on your behalf: every sandbox CLI call, kit
-            discovery request, and error, with timestamps. Sandy keeps the newest entries when the
-            log reaches its 10 MB limit.
-          </p>
+          <h3 id="advanced-title">Diagnostic log</h3>
         </div>
         {entries.length > 0 && (
           <span className="badge pill">
@@ -190,7 +185,7 @@ export default function Advanced() {
                 {rendered.map((entry, index) => (
                   <details key={`${entry.timestamp}-${index}`} className="debug-log-entry">
                     <summary>
-                      <span className={`badge violet debug-log-kind debug-log-kind-${entry.kind}`}>
+                      <span className={`badge accent debug-log-kind debug-log-kind-${entry.kind}`}>
                         {KIND_LABELS[entry.kind] ?? entry.kind}
                       </span>
                       <span className={entry.outcome === "error" ? "debug-log-failed" : undefined}>
@@ -217,7 +212,7 @@ export default function Advanced() {
               {notice}
             </p>
           )}
-          <div className="actionbar">
+          <div className="actionbar log-actions">
             <button type="button" className="btn" onClick={() => void refresh()} disabled={loading}>
               <Icon name="refresh" size={16} />
               Refresh
@@ -230,33 +225,38 @@ export default function Advanced() {
             >
               {copied ? "Copied" : "Copy log"}
             </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void copyLogDir()}
-              disabled={loading}
-            >
-              <Icon name="clipboard" size={16} />
-              {copiedDir ? "Copied" : "Copy log folder"}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void openLogDir()}
-              disabled={loading}
-            >
-              <Icon name="folder" size={16} />
-              Open log folder
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void clear()}
-              disabled={loading || !entries.length}
-            >
-              <Icon name="trash" size={16} />
-              Clear log
-            </button>
+            <details>
+              <summary>More actions</summary>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void copyLogDir()}
+                  disabled={loading}
+                >
+                  <Icon name="clipboard" size={16} />
+                  {copiedDir ? "Copied" : "Copy log folder"}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void openLogDir()}
+                  disabled={loading}
+                >
+                  <Icon name="folder" size={16} />
+                  Open log folder
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void clear()}
+                  disabled={loading || !entries.length}
+                >
+                  <Icon name="trash" size={16} />
+                  Clear log
+                </button>
+              </div>
+            </details>
           </div>
         </>
       )}

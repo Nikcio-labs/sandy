@@ -49,7 +49,7 @@ After that navigation the doctor has already passed on the default fixture; asse
 - For a temporary failure on a live page, use `page.evaluate(() => window.sandyTesting.setOverrides({ sandboxes: { error: "offline" } }))`; restore with `setOverrides({})`. A pending reply can only be cleared by reload.
 - Prefer ARIA roles and accessible names over CSS or DOM position. Quoted names below are literal; curly apostrophes come from the app.
 - `window.sandyTesting.calls` is the ordered list of invoked command names, including `plugin:*` internals. Assert that the expected command is present; never require an exact array.
-- The first dashboard row is selected automatically. Clicking an already-selected row toggles its inspector closed.
+- At 980px and wider the dashboard previews the first match. Clicking the selected row closes its inspector. Below 980px, select a row to enter details and choose **All sandboxes** to return.
 - Clipboard actions use the browser clipboard. Grant `clipboard-read` and `clipboard-write` on the context or treat a denied copy as the app's error path.
 - Do not start a second server from inside the callback. `withSandy` owns the instance it opened and cleans it up in `finally`.
 

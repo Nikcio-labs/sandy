@@ -10,7 +10,8 @@
 .panel {
   border: 1px solid var(--line);
   background: var(--surface);
-  border-radius: 11px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
   overflow: hidden;
 }
 
@@ -36,8 +37,8 @@
   opacity: 1;
   transform: none;
   transition:
-    opacity 180ms var(--out),
-    transform 180ms var(--out);
+    opacity var(--panel) var(--out),
+    transform var(--panel) var(--enter);
 
   @starting-style {
     opacity: 0;
@@ -47,6 +48,7 @@
 
 .panehead {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   padding: 15px 18px;
@@ -54,13 +56,25 @@
   flex-shrink: 0;
 }
 
+.panehead .pane-back {
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  padding-right: var(--space-md);
+}
+
+.panehead .panehead-actions:empty {
+  display: none;
+}
+
 /* The heading absorbs the header's free width, so a long name wraps
    instead of pushing the header actions out of the card. */
 .panehead h2 {
   font-size: 20px;
-  flex: 1;
+  flex: 1 1 130px;
   min-width: 0;
   overflow-wrap: anywhere;
+  max-height: 3.5em;
+  overflow: auto;
 }
 
 .panehead h2:focus {
@@ -84,6 +98,17 @@
   min-height: 0;
   padding: 20px;
   overflow-y: auto;
+  scroll-padding-block: 74px;
+}
+
+@media (max-width: 979px), (max-height: 660px) {
+  .panehead {
+    padding: 10px 14px;
+  }
+
+  .panecontent {
+    padding: 14px 18px;
+  }
 }
 
 /* Link rows for home lists (Settings sections, saved templates): a
@@ -109,6 +134,21 @@
   background: var(--surface-soft);
 }
 
+.linkrow:focus-visible {
+  outline-offset: -3px;
+}
+
+.linkrow > svg:last-child {
+  color: var(--muted);
+  transition: transform var(--hover) var(--out);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .linkrow:hover > svg:last-child {
+    transform: translateX(3px);
+  }
+}
+
 .linkrow > span {
   flex: 1;
   min-width: 0;
@@ -116,18 +156,23 @@
 
 .linkrow strong {
   display: block;
-  font: 600 17px var(--display);
-  margin-bottom: 5px;
+  font: 580 18px var(--display);
+  margin-bottom: var(--space-xs);
   overflow-wrap: anywhere;
 }
 
 .linkrow small {
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--type-label);
 }
 
 .linkrow > svg:first-child {
   color: var(--brand-dark);
+  background: var(--brand-faint);
+  width: 40px;
+  height: 40px;
+  padding: 10px;
+  border-radius: var(--radius-lg);
 }
 
 @media (max-width: 720px) {
@@ -141,12 +186,12 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  padding: 14px 15px;
+  padding: var(--space-md) 20px;
   border-bottom: 1px solid var(--line);
 }
 
 .listhead h2 {
-  font-size: 15px;
+  font-size: 17px;
   letter-spacing: -0.2px;
 }
 
@@ -156,10 +201,10 @@
   align-items: center;
   margin-left: auto;
   color: var(--muted);
-  padding: 6px 9px;
+  padding: 7px 10px;
   border: 1px solid var(--line);
-  background: var(--surface);
-  border-radius: 7px;
+  background: var(--surface-soft);
+  border-radius: var(--radius-md);
 }
 
 .search svg {
@@ -194,7 +239,8 @@
 }
 
 .search:focus-within {
-  outline: 2px solid var(--brand);
+  background: var(--surface);
+  outline: var(--focus-ring);
   outline-offset: 2px;
 }
 

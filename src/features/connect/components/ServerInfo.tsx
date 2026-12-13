@@ -20,15 +20,26 @@ export function ServerInfo({
   onCopy: (text: string, label: string) => void;
 }) {
   return (
-    <section className="connection-server" aria-labelledby="connection-server-title" aria-busy={loading}>
-      <h3 id="connection-server-title">SSH server information</h3>
+    <section
+      className="connection-server"
+      aria-labelledby="connection-server-title"
+      aria-busy={loading}
+    >
+      <h3 className="sr-only" id="connection-server-title">
+        SSH server information
+      </h3>
       {loading && (
         <p className="connection-loading" role="status">
           <span className="spinner" /> Reading connection information…
         </p>
       )}
       {error && (
-        <ErrorBanner title="Couldn’t read SSH connection information." onAction={onReload} disabled={loading || busy}>
+        <ErrorBanner
+          title="Couldn’t read SSH connection information."
+          actionLabel="Try again"
+          onAction={onReload}
+          disabled={loading || busy}
+        >
           <p>{error}</p>
         </ErrorBanner>
       )}

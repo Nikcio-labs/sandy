@@ -114,7 +114,14 @@ export default function TemplatesPage({
         <TemplateInspector
           key={detail.id}
           template={detail}
-          onBack={() => setInspected(null)}
+          onBack={() => {
+            setInspected(null);
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLButtonElement>(`[data-template-row="${CSS.escape(detail.id)}"]`)
+                ?.focus(),
+            );
+          }}
           onEdit={onEdit}
           onDelete={(template, trigger) => {
             returnFocus.current = trigger;
@@ -127,11 +134,13 @@ export default function TemplatesPage({
         <>
           <PageHead
             title="Templates"
-            subtitle="Saved environments. New sandbox, same starting point."
+            subtitle="Reuse a saved environment to start a sandbox."
             action={
-              <button type="button" className="btn primary" onClick={onCreate}>
-                <Icon name="create" size={16} /> <span>Create template</span>
-              </button>
+              templates?.length !== 0 && (
+                <button type="button" className="btn primary" onClick={onCreate}>
+                  <Icon name="plus" size={18} /> <span>Create template</span>
+                </button>
+              )
             }
           />
           <section className="panel" aria-busy={loading}>
@@ -229,23 +238,31 @@ export default function TemplatesPage({
                     </div>
                   )}
                   {visible.map((template) => (
-                    <button
-                      type="button"
-                      className="linkrow"
-                      key={template.id}
-                      data-template-row={template.id}
-                      onClick={() => setInspected(template.id)}
-                    >
-                      <Icon name="template" size={20} />
-                      <span>
-                        <strong>{template.name}</strong>
-                        <small>
-                          {template.agent} · Kit v{template.kitVersion} ·{" "}
-                          {template.workspace || "mountless"}
-                        </small>
-                      </span>
-                      <Icon name="chevron-right" size={16} />
-                    </button>
+                    <div className="template-row" key={template.id}>
+                      <button
+                        type="button"
+                        className="linkrow"
+                        data-template-row={template.id}
+                        onClick={() => setInspected(template.id)}
+                      >
+                        <Icon name="template" size={20} />
+                        <span>
+                          <strong>{template.name}</strong>
+                          <small>
+                            {template.agent} · Kit v{template.kitVersion} ·{" "}
+                            {template.workspace || "mountless"}
+                          </small>
+                        </span>
+                        <Icon name="chevron-right" size={16} />
+                      </button>
+                      <button
+                        className="btn small"
+                        aria-label={`Launch ${template.name}`}
+                        onClick={() => setSelected(template)}
+                      >
+                        <Icon name="play" size={15} /> Launch
+                      </button>
+                    </div>
                   ))}
                   {search && (
                     <p className="resultcount" role="status">

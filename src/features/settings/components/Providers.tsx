@@ -30,9 +30,8 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   const shownError = error ?? trusted.error;
   // An empty reference is valid: discovery resolves it to the latest tag.
   const incomplete =
-    providers?.some(
-      (provider) => provider.enabled && !repositoryIsValid(provider.repository),
-    ) ?? false;
+    providers?.some((provider) => provider.enabled && !repositoryIsValid(provider.repository)) ??
+    false;
 
   useEffect(() => {
     callbacks.current = { onChange, onDirtyChange };
@@ -123,13 +122,18 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   };
 
   return (
-    <section className="group group-body" aria-labelledby={`${id}-title`} aria-busy={loading || saving}>
+    <section
+      className="group group-body"
+      aria-labelledby={`${id}-title`}
+      aria-busy={loading || saving}
+    >
       <div className="sectionhead">
         <div>
-          <h2 id={`${id}-title`}>Kit providers</h2>
+          <h2 id={`${id}-title`} className="sr-only">
+            Provider configuration
+          </h2>
           <p className="help intro">
-            Choose where Sandy finds agents, workloads, and mixins. Save your references before
-            discovering kits.
+            Enable a repository to find its kits in Create. Trust it separately to allow launches.
           </p>
         </div>
         {providers !== null && (
@@ -138,12 +142,6 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
           </span>
         )}
       </div>
-      <p className="help">
-        Enabling a provider adds it to discovery. Launching a kit also requires its repository in
-        the sandbox&rsquo;s trusted providers (<code>kit.allowedSources</code>); Sandy offers to add
-        a missing repository and never removes a trusted entry when a provider is disabled. Managed
-        policy restrictions are reported rather than overridden.
-      </p>
       {loading && (
         <p className="statusline" role="status">
           <span className="spinner" /> Loading saved providers…
@@ -230,10 +228,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                 </button>
               )}
             </div>
-            <div className="actionbar">
-              <button type="submit" className="btn primary" disabled={!dirty || saving}>
-                {saving ? "Saving providers…" : "Save providers"}
-              </button>
+            <div className="actionbar provider-save">
               <span className="help" role="status">
                 {notice ||
                   (incomplete
@@ -242,6 +237,9 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                       ? "Unsaved provider changes"
                       : "Using the saved provider configuration")}
               </span>
+              <button type="submit" className="btn primary" disabled={!dirty || saving}>
+                {saving ? "Saving providers…" : "Save providers"}
+              </button>
             </div>
           </fieldset>
         </form>

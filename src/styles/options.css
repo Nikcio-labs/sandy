@@ -11,27 +11,45 @@
   gap: 9px;
 }
 
+@media (max-width: 580px) {
+  .options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .option {
   /* Anchor for the card's hidden input below: without it the input's
      containing block is the nearest positioned ancestor (e.g. the dialog),
      where focus scrolls that ancestor instead of the option list. */
   position: relative;
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
   text-align: left;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   background: var(--surface);
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   padding: 13px;
   cursor: pointer;
   transition:
-    background 120ms ease,
-    border-color 120ms ease;
+    transform var(--hover) var(--out),
+    background-color var(--hover) var(--out),
+    border-color var(--hover) var(--out);
 }
 
 .option:hover {
   border-color: var(--brand-border);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .option:hover:not(:has(input:disabled)) {
+    transform: translateY(-2px);
+  }
+}
+
+.option .option-body .help.intro {
+  margin-bottom: 0;
+  line-height: 1.5;
 }
 
 .option.selected,
@@ -72,12 +90,16 @@
     center / contain no-repeat;
   mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></svg>')
     center / contain no-repeat;
-  transition: opacity 120ms ease;
+  transform: scale(0.7);
+  transition:
+    opacity var(--hover) var(--out),
+    transform var(--hover) var(--out);
 }
 
 .option.selected::after,
 .option:has(input:checked)::after {
   opacity: 1;
+  transform: scale(1);
 }
 
 .option-title {
@@ -104,7 +126,7 @@
 }
 
 .option-source {
-  font-size: 12px;
+  font-size: var(--type-meta);
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
