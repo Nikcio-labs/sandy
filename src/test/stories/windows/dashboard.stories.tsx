@@ -8,11 +8,10 @@ export default {
 } satisfies Meta<typeof App>;
 
 export const Dashboard = screen("ready", [], /^experiments$/);
-export const CompactDashboard = { ...Dashboard, globals: compact, tags: ["compact"] };
+export const CompactDashboard = { ...Dashboard, globals: compact };
 export const CompactInspector = {
   ...screen("ready", [/^web\b/], /Open sandbox/),
   globals: compact,
-  tags: ["compact"],
 };
 export const Filtered = screen("ready", [/^Stopped 1/], /Showing 1 of 2 sandboxes/);
 export const Stopped = screen("ready", [/^experiments\b/], /Start sandbox/);

@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.9.0](https://github.com/Nikcio-labs/sandy/compare/v0.8.0...v0.9.0) (2026-12-13)
+
+
+### Features
+
+* animate startup boot splash as a single seamless graphic ([#188](https://github.com/Nikcio-labs/sandy/issues/188)) ([62b159c](https://github.com/Nikcio-labs/sandy/commit/62b159cd3c2411f4852b765d0f9d6ee82b3dde96))
+* **create:** label mixins with provider display names ([#190](https://github.com/Nikcio-labs/sandy/issues/190)) ([9c4a6a7](https://github.com/Nikcio-labs/sandy/commit/9c4a6a7ff0e8fe7ff361fd4781a97bb3ac920da6))
+* **create:** move wizard step progression into app rail on wide viewports ([#186](https://github.com/Nikcio-labs/sandy/issues/186)) ([169d03a](https://github.com/Nikcio-labs/sandy/commit/169d03a05548f3db683c9fec2e09df09daa8c9d2))
+* **create:** redesign template management wizard, panes, and launch screen ([#185](https://github.com/Nikcio-labs/sandy/issues/185)) ([2f67ce3](https://github.com/Nikcio-labs/sandy/commit/2f67ce3e08daa94eb9b2afe98dc11aadf130681e))
+* **dashboard:** expand sandbox avatar glyphs and tints ([#198](https://github.com/Nikcio-labs/sandy/issues/198)) ([6c68128](https://github.com/Nikcio-labs/sandy/commit/6c6812811747b6f343d838ae5ac8e1a295be3551))
+* **mcp:** add a server catalog and connect sandbox templates ([#199](https://github.com/Nikcio-labs/sandy/issues/199)) ([26fc886](https://github.com/Nikcio-labs/sandy/commit/26fc88685a939c0a557b8026c823a5e98a8de3a2))
+* **rail:** make the whole update footer clickable ([#194](https://github.com/Nikcio-labs/sandy/issues/194)) ([7f6c455](https://github.com/Nikcio-labs/sandy/commit/7f6c455ac92f7ad60c9821f8cf8ca1bb1a82dd63))
+* redesign Sandy for focused workflows and smaller windows ([#182](https://github.com/Nikcio-labs/sandy/issues/182)) ([0724de0](https://github.com/Nikcio-labs/sandy/commit/0724de0c2955f9e2d1e97e983c39ca1418458126))
+* support local template files and local kit folder providers ([#202](https://github.com/Nikcio-labs/sandy/issues/202)) ([2e62b09](https://github.com/Nikcio-labs/sandy/commit/2e62b09aaf6416536779460b9fa76ff1d5aebe6d))
+* **templates:** launch saved templates in the create-style pane ([#201](https://github.com/Nikcio-labs/sandy/issues/201)) ([4463366](https://github.com/Nikcio-labs/sandy/commit/4463366447b7045c6ae7d52aaeb68d37f145902d))
+* **ui:** align pane headers with page headers ([#200](https://github.com/Nikcio-labs/sandy/issues/200)) ([75d24ec](https://github.com/Nikcio-labs/sandy/commit/75d24ec2a0795af5a9c5bb1f6e4ec8d28a70309b))
+
+
+### Bug Fixes
+
+* **acl:** scope window capabilities to the commands each window invokes ([#164](https://github.com/Nikcio-labs/sandy/issues/164)) ([5f90cec](https://github.com/Nikcio-labs/sandy/commit/5f90cec7ec532a09b7aae21ebb10ed17179c068b))
+* **catalog:** bound flow-collection openers in kit descriptors ([#158](https://github.com/Nikcio-labs/sandy/issues/158)) ([d3d69da](https://github.com/Nikcio-labs/sandy/commit/d3d69da422df06187eddd651a31a32d529aac801))
+* **dashboard:** give the inspector state pill room below the banner ([#191](https://github.com/Nikcio-labs/sandy/issues/191)) ([babd666](https://github.com/Nikcio-labs/sandy/commit/babd6666c9f93dee6334f08945d40cdaf7d701d2))
+* **dashboard:** list inspector workspaces on separate lines ([#205](https://github.com/Nikcio-labs/sandy/issues/205)) ([be86003](https://github.com/Nikcio-labs/sandy/commit/be86003560e0e4e445565a0618f1fdeaa1577213))
+* **dashboard:** report a stale sbx daemon as an app error ([#152](https://github.com/Nikcio-labs/sandy/issues/152)) ([ca0512c](https://github.com/Nikcio-labs/sandy/commit/ca0512c258fbffa3cfa383a7c622de3fca6817f6))
+* **settings:** align the settings page with the shared page layout ([#203](https://github.com/Nikcio-labs/sandy/issues/203)) ([10ffc85](https://github.com/Nikcio-labs/sandy/commit/10ffc85469e8b00e8fe6d838220e245807265f97))
+* **settings:** correct the secrets key icon ([#195](https://github.com/Nikcio-labs/sandy/issues/195)) ([8d07752](https://github.com/Nikcio-labs/sandy/commit/8d077529906d082e67c52095b991ce5a1c9648a5))
+* **settings:** withhold protected CLI stdout on failure ([#160](https://github.com/Nikcio-labs/sandy/issues/160)) ([785410f](https://github.com/Nikcio-labs/sandy/commit/785410f277604a7616595f599be225cee4deb2b5))
+* **ui:** align the focus ring with control borders ([#189](https://github.com/Nikcio-labs/sandy/issues/189)) ([f1c5597](https://github.com/Nikcio-labs/sandy/commit/f1c5597ac52f3938a4637751c8475f2e2db02a3f))
+* **ui:** keep info tips above surrounding content ([#192](https://github.com/Nikcio-labs/sandy/issues/192)) ([592626b](https://github.com/Nikcio-labs/sandy/commit/592626b7fd77012a64f43ff4f5092bce3af7d491))
+* **ui:** keep the info and help icons in the line style at small sizes ([#196](https://github.com/Nikcio-labs/sandy/issues/196)) ([b893211](https://github.com/Nikcio-labs/sandy/commit/b893211a5ec555a119a4ace8cadf4fcaf42f18ef))
+* **updates:** drop data and aria attributes from release notes ([#155](https://github.com/Nikcio-labs/sandy/issues/155)) ([ea0eac9](https://github.com/Nikcio-labs/sandy/commit/ea0eac9fccffb6e3d0be1fde0e86e6282d1f7aad))
+* **updates:** keep the changelog close button in the top-right corner ([#197](https://github.com/Nikcio-labs/sandy/issues/197)) ([498e184](https://github.com/Nikcio-labs/sandy/commit/498e18469700cd6ef44be375daf3dbaeb39f63e6))
+* **updates:** show the installed version as plain text ([#193](https://github.com/Nikcio-labs/sandy/issues/193)) ([e7745a1](https://github.com/Nikcio-labs/sandy/commit/e7745a13415e0b3ece39d853184425d427c955f4))
+
 ## [0.8.0](https://github.com/Nikcio-labs/sandy/compare/v0.7.2...v0.8.0) (2026-12-12)
 
 

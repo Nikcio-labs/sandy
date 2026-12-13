@@ -44,6 +44,7 @@ const kitDto: KitOptionDto = {
       required: true,
       default: "fast",
       choices: ["fast", "deep"],
+      pattern: null,
     },
   ],
 };
@@ -82,6 +83,14 @@ describe("catalog mappings", () => {
       reference: "v1.2.3",
     });
     expect(catalog.kits[0].arguments[0]).toEqual(kitDto.arguments[0]);
+    expect(catalog.kits[0].arguments[0].pattern).toBeNull();
+
+    const patterned = toKitOption({
+      ...kitDto,
+      arguments: [{ ...kitDto.arguments[0], pattern: "^[a-z]+$" }],
+    })!;
+    expect(patterned.arguments[0].pattern).toBe("^[a-z]+$");
+    expect(toKitOptionDto(patterned).arguments[0].pattern).toBe("^[a-z]+$");
 
     catalog.kits[0].arguments[0].choices.push("changed");
     catalog.warnings.push("two");
@@ -107,6 +116,11 @@ describe("catalog mappings", () => {
       id: "kit:invalid-display-name",
       display_name: 3,
     } as unknown as KitOptionDto;
+    const invalidPattern = {
+      ...kitDto,
+      id: "kit:invalid-pattern",
+      arguments: [{ ...kitDto.arguments[0], pattern: 3 }],
+    } as unknown as KitOptionDto;
     const dto: CatalogDto = {
       kits: [
         kitDto,
@@ -115,6 +129,7 @@ describe("catalog mappings", () => {
         missingArguments,
         invalidReference,
         invalidDisplayName,
+        invalidPattern,
         null as unknown as KitOptionDto,
         { ...kitDto },
       ],
@@ -126,7 +141,7 @@ describe("catalog mappings", () => {
     expect(catalog.kits.map((kit) => kit.id)).toEqual(["kit:agent"]);
     expect(catalog.warnings).toEqual([
       "provider note",
-      "7 entries with incomplete, unsupported, or duplicate kit metadata were excluded.",
+      "8 entries with incomplete, unsupported, or duplicate kit metadata were excluded.",
     ]);
   });
 
@@ -370,14 +385,14 @@ describe("setup and secret mappings", () => {
       name: "future",
       state: "paused by policy",
       agent: "future-agent",
-      workspace: "",
+      workspaces: ["/home/me/first"],
     });
 
     expect(sandbox).toEqual({
       name: "future",
       state: "paused by policy",
       agent: "future-agent",
-      workspace: "",
+      workspaces: ["/home/me/first"],
     });
   });
 

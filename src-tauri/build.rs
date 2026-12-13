@@ -41,6 +41,7 @@ const COMMANDS: &[&str] = &[
     "pick_workspace",
     "pick_template_path",
     "pick_kit_folder",
+    "check_kit_patterns",
     "save_template",
     "pick_local_template_file",
     "add_local_template",

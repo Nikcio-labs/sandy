@@ -29,11 +29,12 @@ fn versions_path(root: &Path) -> PathBuf {
 }
 
 /// Bumped whenever the shape or post-processing of a cached catalog changes,
-/// so entries written by older builds are never served. v4 adds the resolved
-/// kit reference; v3 reflected sbx v0.51.0 resolving built-in agent names to
-/// published v3 kits, because catalogs cached by older builds still describe
-/// the built-ins as v2 agents.
-const CATALOG_CACHE_VERSION: u32 = 4;
+/// so entries written by older builds are never served. v5 adds kit argument
+/// patterns, which older entries decode as absent and would silently stop
+/// enforcing; v4 adds the resolved kit reference; v3 reflected sbx v0.51.0
+/// resolving built-in agent names to published v3 kits, because catalogs
+/// cached by older builds still describe the built-ins as v2 agents.
+const CATALOG_CACHE_VERSION: u32 = 5;
 
 /// A stable fingerprint of the provider configuration: the cache must only
 /// serve results that were produced by exactly this configuration.

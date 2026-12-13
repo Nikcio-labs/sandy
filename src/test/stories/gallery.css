@@ -38,6 +38,16 @@
   background: var(--surface);
 }
 
+.input-samples {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.input-samples .field {
+  margin-bottom: 0;
+}
+
 .sunrise-sample {
   max-width: 320px;
   margin: auto;

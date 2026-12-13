@@ -216,7 +216,12 @@ export function workflowHandlers(
     sandboxes.add(
       existing
         ? { ...existing, state: "running" }
-        : { name, state: "running", agent: saved.template.agent, workspace },
+        : {
+            name,
+            state: "running",
+            agent: saved.template.agent,
+            workspaces: workspace ? [workspace] : [],
+          },
     );
     // A resume keeps the sandbox's existing gateway attachments. Only a new
     // sandbox starts with the registrations recorded on its template.

@@ -7,6 +7,14 @@ use crate::progress::LaunchProgress;
 use super::helpers::{blocking, data_dir, logged};
 
 #[tauri::command]
+pub(super) async fn check_kit_patterns(checks: Vec<(String, String)>) -> Result<Vec<bool>, String> {
+    logged("check_kit_patterns", async move {
+        blocking(move || Ok(environments::check_kit_patterns(&checks))).await
+    })
+    .await
+}
+
+#[tauri::command]
 pub(super) async fn save_template(
     app: tauri::AppHandle,
     request: environments::SaveTemplateRequest,

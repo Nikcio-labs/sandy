@@ -3477,6 +3477,7 @@ name = "sandy"
 version = "0.1.0"
 dependencies = [
  "dunce",
+ "regex",
  "sandy-external",
  "serde",
  "serde_json",

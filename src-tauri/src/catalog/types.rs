@@ -21,6 +21,10 @@ pub struct KitArgument {
     pub required: bool,
     pub default: Option<String>,
     pub choices: Vec<String>,
+    /// Provider-declared RE2 expression the resolved value must match. Older
+    /// template records predate the field.
+    #[serde(default)]
+    pub pattern: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

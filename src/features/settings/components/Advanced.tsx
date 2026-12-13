@@ -3,6 +3,7 @@ import { openPath } from "../../../common/platform";
 import { clearDebugLog, readDebugLog, debugLogDir, parseLog } from "../../../domain/diagnostics";
 import { copyText } from "../../../common/lib/clipboard";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { SelectField } from "../../../common/components/SelectField";
 import Icon from "../../../common/components/Icon";
 import "./Advanced.css";
 
@@ -165,16 +166,15 @@ export default function Advanced() {
           ) : (
             <>
               <div className="debug-log-toolbar">
-                <label className="debug-log-filter">
-                  Show
-                  <select
-                    value={filter}
-                    onChange={(event) => setFilter(event.target.value as LevelFilter)}
-                  >
-                    <option value="all">All entries</option>
-                    <option value="errors">Errors only</option>
-                  </select>
-                </label>
+                <SelectField
+                  containerClassName="debug-log-filter"
+                  label="Show"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value as LevelFilter)}
+                >
+                  <option value="all">All entries</option>
+                  <option value="errors">Errors only</option>
+                </SelectField>
                 <span className="help">
                   {visible.length === entries.length
                     ? `${entries.length} entries, ${sizeLabel}`

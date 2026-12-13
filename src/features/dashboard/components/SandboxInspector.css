@@ -95,6 +95,22 @@
   font-size: var(--type-label);
 }
 
+.inspector-workspaces {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.inspector-workspaces code {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .boundary-note {
   position: relative;
   padding: var(--space-md) 20px var(--space-md) 46px;

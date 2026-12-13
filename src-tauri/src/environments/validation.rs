@@ -197,7 +197,58 @@ pub(super) fn validate_arguments(
             if value.contains('\0') {
                 return Err(format!("{}.{} contains a NUL byte", kit.name, arg.name));
             }
+            if let Some(pattern) = &arg.pattern
+                && !pattern_allows(pattern, value)
+            {
+                return Err(format!(
+                    "{}.{} must match the kit's pattern: {pattern}",
+                    kit.name, arg.name
+                ));
+            }
         }
     }
     Ok(())
+}
+
+/// Unsupported or oversized provider expressions are left to `sbx` at launch.
+fn pattern_allows(pattern: &str, value: &str) -> bool {
+    if pattern.len() > 4096 {
+        return true;
+    }
+    regex::Regex::new(&format!(r"\A(?:{pattern})\z")).map_or(true, |regex| regex.is_match(value))
+}
+
+pub fn check_kit_patterns(checks: &[(String, String)]) -> Vec<bool> {
+    checks
+        .iter()
+        .map(|(pattern, value)| pattern_allows(pattern, value))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_kit_patterns;
+
+    #[test]
+    fn live_checks_match_whole_values_in_order_and_skip_unsupported_patterns() {
+        let release = "(?i)(?P<tag>stable|v[[:digit:]]+)";
+        let checks = [
+            (release.into(), "STABLE".into()),
+            (release.into(), "v12".into()),
+            (release.into(), "prefix-v12".into()),
+            (release.into(), "v12\n".into()),
+            (r"\p{L}+".into(), "héllo".into()),
+            (r"\p{L}+".into(), "hello2".into()),
+            ("(?=stable)stable".into(), "other".into()),
+            ("(?<".into(), "other".into()),
+            ("é".repeat(2048), "".into()),
+            ("é".repeat(2049), "".into()),
+        ];
+        assert_eq!(
+            check_kit_patterns(&checks),
+            [
+                true, true, false, false, true, false, true, true, false, true
+            ]
+        );
+    }
 }

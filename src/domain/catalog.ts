@@ -23,6 +23,8 @@ export interface KitArgument {
   required: boolean;
   default: string | null;
   choices: string[];
+  /** The provider's RE2 expression for the whole value, or null when absent. */
+  pattern: string | null;
 }
 
 export interface KitOption {
@@ -88,12 +90,16 @@ const toKitArgument = (value: KitArgumentDto): KitArgument | null => {
   ) {
     return null;
   }
+  if (value.pattern !== undefined && value.pattern !== null && typeof value.pattern !== "string") {
+    return null;
+  }
   return {
     name: value.name,
     description: value.description,
     required: value.required,
     default: value.default,
     choices: [...value.choices],
+    pattern: value.pattern ?? null,
   };
 };
 
@@ -103,6 +109,7 @@ const toKitArgumentDto = (argument: KitArgument): KitArgumentDto => ({
   required: argument.required,
   default: argument.default,
   choices: [...argument.choices],
+  pattern: argument.pattern,
 });
 
 /**

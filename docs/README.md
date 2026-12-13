@@ -39,7 +39,7 @@ Sandy is organized into feature slices. Each feature owns its components, hooks,
 
 To preview the app and reproduce states in a browser against synthetic fixtures, see [Testing mode](testing-mode.md).
 
-Use [Storybook and visual review](storybook.md) to browse the live design tokens, components, and window states, or to compare screenshots locally.
+Use [Storybook](storybook.md) to browse the live design tokens, components, and window states.
 
 ```bash
 pnpm test

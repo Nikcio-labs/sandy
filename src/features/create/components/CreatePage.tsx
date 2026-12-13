@@ -91,7 +91,7 @@ export default function CreatePage({
     removeMixin,
     moveMixin,
     changeArgument,
-    inputValid,
+    validation,
     request,
     name,
     setName,
@@ -437,7 +437,7 @@ export default function CreatePage({
                     {step === 2 && agent && (
                       <MixinStep
                         agent={agent}
-                        inputValid={inputValid}
+                        validation={validation}
                         providers={(providers ?? []).map((provider) => ({
                           ...provider,
                           enabled: providerSelection[provider.id] ?? provider.enabled,
@@ -447,7 +447,6 @@ export default function CreatePage({
                         matchingMixins={matchingMixins}
                         mixinGroups={mixinGroups}
                         mixins={mixins}
-                        values={flow.values}
                         search={mixinSearch}
                         onSearch={setMixinSearch}
                         providerFilter={providerFilter}
@@ -458,7 +457,7 @@ export default function CreatePage({
                         onMoveMixin={moveMixin}
                         onArgumentChange={changeArgument}
                         onBack={() => moveTo(1)}
-                        onContinue={() => inputValid && moveTo(3)}
+                        onContinue={() => validation.inputValid && moveTo(3)}
                       />
                     )}
                     {step === 3 && request && agent && (

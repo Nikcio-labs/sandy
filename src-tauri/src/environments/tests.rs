@@ -202,6 +202,51 @@ fn rejects_version_mixing_required_agent_and_duplicate_names() {
 }
 
 #[test]
+fn argument_patterns_match_whole_values_and_ignore_uncompilable_regexes() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    request.agent = kit("custom", "agent", 2, "hub");
+    request.agent.arguments.push(KitArgument {
+        name: "version".into(),
+        description: String::new(),
+        required: false,
+        default: None,
+        choices: vec![],
+        pattern: Some("^$|^v[0-9]+$".into()),
+    });
+    request.agent.arguments.push(KitArgument {
+        name: "uncompilable".into(),
+        description: String::new(),
+        required: false,
+        default: None,
+        choices: vec![],
+        pattern: Some("(?<".into()),
+    });
+    request.arguments.insert(
+        "custom".into(),
+        BTreeMap::from([
+            ("version".into(), "v12".into()),
+            ("uncompilable".into(), "anything".into()),
+        ]),
+    );
+    request
+        .arguments
+        .get_mut("custom")
+        .unwrap()
+        .insert("version".into(), "version/v12".into());
+    let error = save_template(&fixture.root, request.clone()).unwrap_err();
+    assert!(error.contains("version"), "{error}");
+    assert!(error.contains("pattern"), "{error}");
+
+    request
+        .arguments
+        .get_mut("custom")
+        .unwrap()
+        .insert("version".into(), "v12".into());
+    assert!(save_template(&fixture.root, request).is_ok());
+}
+
+#[test]
 fn structural_yaml_arguments_and_custom_agent_sources_round_trip() {
     let fixture = Fixture::new();
     let mut request = fixture.request();
@@ -212,6 +257,7 @@ fn structural_yaml_arguments_and_custom_agent_sources_round_trip() {
         required: true,
         default: None,
         choices: vec![],
+        pattern: None,
     });
     let value = "true: 'quoted'\nnew: [items]\\\"${{ env.args.not_an_expression }}";
     request.arguments.insert(
@@ -488,6 +534,7 @@ fn update_template_rewrites_file_and_record_in_place() {
         required: false,
         default: None,
         choices: vec![],
+        pattern: None,
     });
     let update = UpdateTemplateRequest {
         name: "renamed".into(),
@@ -1006,6 +1053,7 @@ fn template_details_expose_kit_metadata_and_pinned_arguments() {
         required: false,
         default: None,
         choices: vec![],
+        pattern: None,
     });
     let mut browser = kit("browser", "mixin", 2, "hub");
     browser.arguments.push(KitArgument {
@@ -1014,6 +1062,7 @@ fn template_details_expose_kit_metadata_and_pinned_arguments() {
         required: false,
         default: None,
         choices: vec![],
+        pattern: None,
     });
     request.mixins.push(browser);
     request.arguments.insert(

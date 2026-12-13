@@ -21,7 +21,7 @@ const review: Action[] = [
 ];
 
 export const Catalog = screen("ready", catalog, /Azure DevOps/);
-export const CompactCatalog = { ...Catalog, globals: compact, tags: ["compact"] };
+export const CompactCatalog = { ...Catalog, globals: compact };
 export const NoMatches = screen(
   "ready",
   [...catalog, { fill: /Search catalog/, value: "missing" }],
@@ -139,7 +139,7 @@ export const Connected = screen("ready", [...saved, /^notion/], /Stop using/);
 export const Remove = screen("ready", [...saved, /^notion/, "Remove server"], /Remove notion\?/);
 export const SandboxPicker = screen("ready", ["Add server"], /filesystem/);
 export const TemplateCatalog = screen("ready", [...review, "Browse catalog"], /MCP catalog/);
-export const CompactTemplateCatalog = { ...TemplateCatalog, globals: compact, tags: ["compact"] };
+export const CompactTemplateCatalog = { ...TemplateCatalog, globals: compact };
 export const TemplateSelection = screen(
   "ready",
   [...review, "Browse catalog", /^Sentry/, "Add & select", { scrollTo: "sentry" }],

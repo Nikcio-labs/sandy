@@ -2,6 +2,7 @@ import { useId } from "react";
 import type { KitOption } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import InfoTip from "../../../common/components/InfoTip";
+import { OptionCard } from "../../../common/components/OptionCard";
 import { SearchField } from "../../../common/components/SearchField";
 import { isRecommendedAgent } from "../kit";
 
@@ -43,14 +44,19 @@ export function AgentStep({
           <legend className="sr-only">Choose an agent or workload</legend>
           <div className="options">
             {agents.map((kit) => (
-              <label className={`option ${agent?.id === kit.id ? "selected" : ""}`} key={kit.id}>
-                <input
-                  type="radio"
-                  name={`${id}-agent`}
-                  value={kit.id}
-                  checked={agent?.id === kit.id}
-                  onChange={() => onSelect(kit)}
-                />
+              <OptionCard
+                key={kit.id}
+                type="radio"
+                name={`${id}-agent`}
+                value={kit.id}
+                checked={agent?.id === kit.id}
+                onChange={() => onSelect(kit)}
+                trailing={
+                  isRecommendedAgent(kit) ? (
+                    <InfoTip className="option-infotip" label={SHELL_RECOMMENDATION} />
+                  ) : undefined
+                }
+              >
                 <span className="option-body">
                   <span className="option-title">
                     <strong>{kit.name}</strong>
@@ -64,10 +70,7 @@ export function AgentStep({
                     {kit.description || "No description provided."}
                   </span>
                 </span>
-                {isRecommendedAgent(kit) && (
-                  <InfoTip className="option-infotip" label={SHELL_RECOMMENDATION} />
-                )}
-              </label>
+              </OptionCard>
             ))}
           </div>
         </fieldset>

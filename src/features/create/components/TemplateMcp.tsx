@@ -4,6 +4,7 @@ import type { McpServer } from "../../../domain/mcp";
 import { McpCatalogDialog, serverMeta, statusLabel } from "../../mcp";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { OptionCard } from "../../../common/components/OptionCard";
 
 export function TemplateMcp({
   servers,
@@ -66,12 +67,12 @@ export function TemplateMcp({
         {names.map((name) => {
           const server = saved.get(name);
           return (
-            <label key={name} className="option">
-              <input
-                type="checkbox"
-                checked={selected.includes(name)}
-                onChange={(event) => onToggle(name, event.target.checked)}
-              />
+            <OptionCard
+              key={name}
+              type="checkbox"
+              checked={selected.includes(name)}
+              onChange={(checked) => onToggle(name, checked)}
+            >
               <span className="option-body">
                 <strong className="option-title">{name}</strong>
                 <span className="help">
@@ -84,7 +85,7 @@ export function TemplateMcp({
                         : "Not saved here. Add before launching."}
                 </span>
               </span>
-            </label>
+            </OptionCard>
           );
         })}
       </div>

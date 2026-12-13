@@ -1,5 +1,7 @@
-import { useId, useState, type InputHTMLAttributes, type Ref } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
 import Icon from "./Icon";
+import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
+import type { FieldValidation, FieldValidator } from "../lib/validation";
 
 export function SecretInput({
   inputRef,
@@ -42,26 +44,61 @@ export function SecretField({
   label,
   help,
   id: providedId,
+  validation: providedValidation,
+  validate,
+  showValidation,
+  containerClassName,
+  feedbackClassName,
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
   label: string;
-  help?: string;
+  help?: ReactNode;
   inputRef?: Ref<HTMLInputElement>;
+  validation?: FieldValidation;
+  validate?: FieldValidator;
+  showValidation?: boolean;
+  containerClassName?: string;
+  feedbackClassName?: string;
 }) {
   const generatedId = useId();
   const inputId = providedId ?? generatedId;
   const helpId = help ? `${inputId}-help` : undefined;
-  const describedBy = [props["aria-describedby"], helpId].filter(Boolean).join(" ") || undefined;
+  const feedbackId = `${inputId}-feedback`;
+  const { validation, markTouched } = useFieldValidation(
+    String(props.value ?? ""),
+    validate,
+    showValidation,
+  );
+  const active = providedValidation ?? validation;
+  const stateClass = fieldStateClass(active);
+  const describedBy =
+    [props["aria-describedby"], helpId, active ? feedbackId : undefined]
+      .filter(Boolean)
+      .join(" ") || undefined;
 
   return (
-    <div className="field">
+    <div className={["field", containerClassName, stateClass.trim()].filter(Boolean).join(" ")}>
       <label htmlFor={inputId}>{label}</label>
-      <SecretInput {...props} id={inputId} aria-describedby={describedBy} />
+      <SecretInput
+        {...props}
+        id={inputId}
+        aria-invalid={active?.state === "invalid" || undefined}
+        aria-describedby={describedBy}
+        onChange={(event) => {
+          markTouched();
+          props.onChange?.(event);
+        }}
+        onBlur={(event) => {
+          markTouched();
+          props.onBlur?.(event);
+        }}
+      />
       {help && (
         <span className="help" id={helpId}>
           {help}
         </span>
       )}
+      <FieldFeedback id={feedbackId} validation={active} className={feedbackClassName} />
     </div>
   );
 }

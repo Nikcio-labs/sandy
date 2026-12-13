@@ -18,8 +18,7 @@ export const Launch = screen("ready", [...templates, "Launch"], /Launch sandbox/
 export const CompactLaunch = {
   ...screen("ready", ["Templates", "Launch Web app"], /Launch sandbox/),
   globals: compact,
-  tags: ["compact"],
 };
-export const CompactTemplate = { ...TemplateInspector, globals: compact, tags: ["compact"] };
+export const CompactTemplate = { ...TemplateInspector, globals: compact };
 export const DeleteTemplate = screen("ready", [...templates, "Delete"], /Delete template/);
 export const EditTemplate = screen("ready", [...templates, "Edit"], /Update to v4\.0\.0/);
