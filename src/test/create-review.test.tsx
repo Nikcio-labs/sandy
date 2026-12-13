@@ -5,6 +5,7 @@
  */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { act } from "react";
 import App from "../App";
 import type { SaveTemplateRequestDto } from "../domain/ipc/templates";
@@ -283,5 +284,47 @@ describe("Create wizard review step", () => {
         read_only: true,
       },
     ]);
+    // Once saved, the rail step progression clears from the app rail.
+    expect(document.querySelector(".rail .wizard-rail-steps")).toBeNull();
+  }, 90_000);
+
+  it("takes over the rail with steps and dunes on desktop and uses the top bar in compact view", async () => {
+    await openReviewStep();
+
+    // Desktop viewport (1280x800): wizard steps and dunes take over the full rail.
+    expect(document.querySelector(".rail .wizard-rail-steps")).not.toBeNull();
+    expect(document.querySelector(".rail .wizard-rail-dunes .dunes")).not.toBeNull();
+    expect(document.querySelector(".wizard-steps-bar")).toBeNull();
+    expect(
+      getComputedStyle(document.querySelector(".rail .railnav")!).display,
+    ).toBe("none");
+    expect(
+      getComputedStyle(document.querySelector(".rail .navsettings")!).display,
+    ).toBe("none");
+    expect(
+      document.querySelector('.rail .wizard-rail-steps button[aria-current="step"]')?.textContent,
+    ).toContain("Review");
+
+    // Compact viewport (600x480): steps move to the horizontal bar and the app rail returns.
+    await act(async () => {
+      await page.viewport(600, 480);
+      await settle();
+    });
+    await waitFor(() => document.querySelector(".wizard-steps-bar") !== null);
+    expect(document.querySelector(".rail .wizard-rail-steps")).toBeNull();
+    expect(
+      getComputedStyle(document.querySelector(".rail .navsettings")!).display,
+    ).not.toBe("none");
+    expect(
+      document.querySelector('.wizard-steps-bar button[aria-current="step"]')?.textContent,
+    ).toContain("Review");
+
+    // Restoring desktop hands the rail back to the wizard.
+    await act(async () => {
+      await desktopViewport();
+      await settle();
+    });
+    await waitFor(() => document.querySelector(".rail .wizard-rail-steps") !== null);
+    expect(document.querySelector(".wizard-steps-bar")).toBeNull();
   }, 90_000);
 });

@@ -138,7 +138,7 @@
   overflow-y: auto;
 }
 
-.rail button {
+.rail .rail-nav-btn {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -153,22 +153,23 @@
   font-weight: 550;
 }
 
-.railnav svg {
+.rail .rail-nav-btn svg {
   width: 19px;
   height: 19px;
+  flex-shrink: 0;
 }
 
-.rail button[aria-current="page"] {
+.rail .rail-nav-btn[aria-current="page"] {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-panel);
 }
 
-.rail button[aria-current="page"] svg {
+.rail .rail-nav-btn[aria-current="page"] svg {
   color: var(--brand);
 }
 
-.rail button:hover:not(:disabled, [aria-current]) {
+.rail .rail-nav-btn:hover:not(:disabled, [aria-current]) {
   background: var(--surface-soft);
   color: var(--ink);
 }
@@ -177,10 +178,34 @@
   margin-top: auto;
 }
 
-/* The nav is a <nav> wrapper around the page buttons; display: contents
+/* The nav is a <nav> wrapper around the primary page buttons; display: contents
    keeps the rail's flex column layout authoritative. */
 .railnav {
   display: contents;
+}
+
+/* When an active workflow pane portals content into .rail-slot (e.g. the
+   Create wizard on wide viewports), it takes over the full rail height and
+   hides the default app navigation and footer chrome. */
+.rail:has(> .rail-slot:not(:empty)) {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.rail:has(> .rail-slot:not(:empty)) > :not(.rail-slot) {
+  display: none;
+}
+
+.rail-slot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rail-slot:empty {
+  display: none;
 }
 
 .railcount {
@@ -207,16 +232,18 @@
 }
 
 /* With an update waiting, the version label becomes the shortcut to the
-   Settings card that installs it. The rail's nav-button rules must not turn
-   it into a full-width row, so its geometry and type are reset here. */
+   Settings card that installs it. */
 .rail button.railversion-link {
   display: inline-flex;
+  align-items: center;
   width: auto;
   max-width: 100%;
   min-height: 24px;
   gap: 7px;
   margin-left: -4px;
   padding: 2px 4px;
+  border: 0;
+  background: transparent;
   border-radius: 5px;
   font-size: 13px;
   font-weight: 500;
@@ -284,7 +311,7 @@
     --gutter: 20px;
   }
 
-  .rail button {
+  .rail .rail-nav-btn {
     gap: 8px;
     padding-inline: 9px;
   }
@@ -304,13 +331,14 @@
     padding: 17px 5px;
   }
 
-  .rail button {
+  .rail .rail-nav-btn {
     padding: 11px;
     justify-content: center;
   }
 
-  .railnav button span,
+  .rail .rail-nav-btn span,
   .titlebrand span,
+  .rail-slot,
   .railfoot:not(:has(.railversion-link)),
   .railversion-link span {
     display: none;

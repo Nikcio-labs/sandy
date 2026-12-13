@@ -18,8 +18,64 @@
   gap: 6px;
 }
 
-/* Horizontal step bar pinned directly below the pane header so the full pane
-   width stays available for the catalog and details workbench below. */
+/* Full-rail step progression portaled into the app rail on non-compact
+   viewports, with the decorative dunes anchored flush to the bottom edge. */
+.wizard-rail {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.wizard-rail-steps {
+  padding: 20px 12px 16px;
+  overflow-y: auto;
+}
+
+.wizard-rail-steps .steps {
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin: 0;
+}
+
+.wizard-rail-steps .steps button {
+  padding: 9px;
+  border: 0;
+  border-radius: var(--radius-md);
+}
+
+.wizard-rail-steps .steps button:not(.current):not(.complete) .step-number {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.wizard-rail-steps .steps .current {
+  color: var(--brand-dark);
+  background: var(--brand-soft);
+}
+
+.wizard-rail-steps .steps button:enabled:not(.current):hover {
+  background: var(--surface-soft);
+}
+
+.wizard-rail-dunes {
+  margin-top: auto;
+  flex-shrink: 0;
+  border-top: 1px solid var(--line);
+}
+
+.wizard-rail-dunes .dunes {
+  height: 64px;
+}
+
+.wizard-rail-dunes .dunes-sun {
+  top: 10px;
+  width: 34px;
+  height: 34px;
+}
+
+/* Horizontal step bar pinned below the pane header on compact viewports (and
+   standalone wizard mounts without a rail slot). */
 .wizard-steps-bar {
   background: var(--paper);
   border-bottom: 1px solid var(--line);
@@ -116,11 +172,12 @@
   position: sticky;
   z-index: 2;
   bottom: 0;
+  min-height: 65px;
   margin-top: auto;
   margin-inline: calc(-1 * var(--wizard-pad));
   justify-content: flex-end;
   gap: 10px;
-  padding: 12px var(--wizard-pad);
+  padding: 11px var(--wizard-pad);
   background: var(--paper);
   border-top: 1px solid var(--line);
 }
