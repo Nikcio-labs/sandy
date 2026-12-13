@@ -520,7 +520,9 @@ export function applyTemplateYaml(existing: SavedTemplateDto, content: string): 
   if (!agent) {
     throw new Error(`${existing.path}: environment file must declare an agent`);
   }
-  const name = typeof doc.name === "string" && doc.name.trim() ? doc.name.trim() : existing.name;
+  const parts = existing.path.split(/[\\/]/);
+  const directory = parts[parts.length - 2] ?? "environment";
+  const name = typeof doc.name === "string" && doc.name.trim() ? doc.name.trim() : `${agent}-${directory}`;
   let workspace = "";
   let workspace_clone = false;
   if (typeof doc.workspace === "string") {
@@ -550,8 +552,18 @@ export function applyTemplateYaml(existing: SavedTemplateDto, content: string): 
     const match = /^sbx mcp load "([^"]+)" --sandbox "/.exec(cmd.command);
     if (match) mcp_servers.push(match[1]);
   }
+  const kitMounts = doc.mounts && typeof doc.mounts === "object"
+    ? Object.values(doc.mounts).filter((value): value is string => typeof value === "string")
+    : [];
+  const wizardKeys = ["schemaVersion", "name", "agent", "workspace", "additionalWorkspaces", "kits", "lifecycle"];
+  const original = parseYaml(existing.content) as Record<string, unknown>;
+  const matchesKits = agent === existing.agent && JSON.stringify(doc.kits) === JSON.stringify(original.kits);
   return {
     ...existing,
+    kit_version: matchesKits ? existing.kit_version : null,
+    kit_mounts: kitMounts,
+    wizard_editable: matchesKits && !!doc.name && Object.keys(doc).every((key) => wizardKeys.includes(key))
+      && postCreate.length === mcp_servers.length && (!workspace || /^(\/|[A-Za-z]:[\\/])/.test(workspace)),
     name,
     agent,
     workspace,

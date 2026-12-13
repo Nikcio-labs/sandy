@@ -98,10 +98,14 @@ pub(super) async fn update_template_yaml(
     app: tauri::AppHandle,
     id: String,
     content: String,
+    expected_content: String,
 ) -> Result<environments::SavedTemplate, String> {
     logged("update_template_yaml", async move {
         let root = data_dir(&app)?;
-        blocking(move || environments::update_template_yaml(&root, &id, &content)).await
+        blocking(move || {
+            environments::update_template_yaml(&root, &id, &content, &expected_content)
+        })
+        .await
     })
     .await
 }

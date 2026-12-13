@@ -12,6 +12,7 @@
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
+import App from "../App";
 import type { SavedTemplateDto } from "../domain/ipc/templates";
 import TemplatesPage from "../features/templates/components/TemplatesPage";
 import { runAxe, formatViolations } from "./axe";
@@ -60,6 +61,7 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     mock.handle("list_templates", () => structuredClone(templates));
     mock.handle("template_warnings", () => []);
     mock.handle("update_template_yaml", (args) => {
+      expect(args.expectedContent).toBe(templates[0].content);
       const id = typeof args.id === "string" ? args.id : "";
       const content = typeof args.content === "string" ? args.content : "";
       savedPayloads.push({ id, content });
@@ -155,7 +157,43 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     expect(savedPayloads[0].content).toContain("stage:");
     await waitFor(() => document.body.innerText.includes("Environment YAML saved."));
     expect(document.body.innerText).not.toContain("Unsaved changes");
+    await click(button("Close advanced YAML editor"), "Close advanced");
+    expect(document.body.innerText).toContain("Custom YAML");
+    expect(button("Edit")).toBeUndefined();
   }, 60_000);
+
+  it("keeps the active suggestion in sync and guards navigation through the rail", async () => {
+    void desktopViewport();
+    mounted = mountApp(<App />, installTauri());
+    await waitFor(() => button("Templates") !== undefined);
+    await click(button("Templates"), "Templates");
+    await waitFor(() => button("Scratch") !== undefined);
+    await click(button("Scratch"), "Scratch");
+    await click(button("Advanced"), "Advanced");
+    const area = document.querySelector<HTMLTextAreaElement>("textarea.yaml-input")!;
+    const prefix = 'schemaVersion: "1"\nname: draft\nagent: ';
+    await setTextareaValue(area, prefix);
+    const press = async (key: string) => {
+      await act(async () => {
+        area.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        await settle();
+      });
+    };
+    await press("ArrowUp");
+    const label = document.querySelector('[role="option"][aria-selected="true"] .yaml-completion-label');
+    expect(label?.textContent).toBe("shell");
+    await press("Enter");
+    expect(area.value).toBe(prefix + label!.textContent);
+    await click(button("Close advanced YAML editor"), "Close advanced");
+    const settings = () => document.querySelector<HTMLButtonElement>('.rail [aria-label="Settings"]')!;
+    await click(settings(), "Settings");
+    await click(button("Keep editing"), "Keep editing");
+    expect(document.querySelector<HTMLTextAreaElement>("textarea.yaml-input")?.value).toBe(area.value);
+    await click(button("Close advanced YAML editor"), "Close advanced");
+    await click(settings(), "Settings");
+    await click(button("Discard & leave"), "Discard & leave");
+    expect(settings().getAttribute("aria-current")).toBe("page");
+  });
 
   it("keeps textarea and syntax highlight overlay pixel-aligned on long scrolled files", async () => {
     void desktopViewport();

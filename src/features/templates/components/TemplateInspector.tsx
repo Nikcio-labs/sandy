@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
 import { Pane } from "../../../common/components/Pane";
 import Icon from "../../../common/components/Icon";
@@ -25,6 +25,7 @@ function shortKitLabel(source: string): string {
 }
 
 export function TemplateInspector({
+  leaveGuard,
   active = true,
   template,
   onBack,
@@ -35,6 +36,7 @@ export function TemplateInspector({
   onCopyPath,
   onSaveYaml,
 }: {
+  leaveGuard?: Ref<(leave: () => void) => void>;
   active?: boolean;
   template: SavedTemplate;
   onBack: () => void;
@@ -49,6 +51,7 @@ export function TemplateInspector({
   const id = useId();
   const drawerId = `${id}-advanced-drawer`;
   const isLocalFile = template.source === "local_file";
+  const wizardEditable = !isLocalFile && template.kitVersion !== null && template.wizardEditable !== false;
 
   const editorRef = useRef<YamlEditorHandle>(null);
   const advancedButtonRef = useRef<HTMLButtonElement>(null);
@@ -62,7 +65,7 @@ export function TemplateInspector({
   const [lastSyncedContent, setLastSyncedContent] = useState(template.content);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
 
   // Sync draft when the saved template reloads from an external edit (e.g. wizard).
   if (template.content !== lastSyncedContent) {
@@ -85,6 +88,7 @@ export function TemplateInspector({
     : template.additionalWorkspaces;
   const displayMcp = live.validSyntax ? live.mcpServers : (template.mcpServers ?? []);
   const displayKits = live.validSyntax ? live.kits : [];
+  const hasKitMounts = Boolean(live.validSyntax ? live.mountsCount : template.kitMounts?.length);
 
   useEffect(() => {
     if (advancedOpen) {
@@ -139,24 +143,27 @@ export function TemplateInspector({
     setSaveError(null);
     try {
       await onSaveYaml(draft);
-      setConfirmLeave(false);
+      setPendingLeave(null);
       return true;
     } catch (error) {
       setSaveError(String(error));
+      setAdvancedOpen(true);
       return false;
     } finally {
       setSaving(false);
     }
   };
 
-  const handleBack = () => {
+  const requestLeave = (leave: () => void) => {
+    if (saving) return;
     if (dirty) {
       setAdvancedOpen(false);
-      setConfirmLeave(true);
+      setPendingLeave(() => leave);
       return;
     }
-    onBack();
+    leave();
   };
+  useImperativeHandle(leaveGuard, () => requestLeave);
 
   const openYamlAtSection = (section: string) => {
     const line = analysis.sectionLines[section] ?? 1;
@@ -234,18 +241,18 @@ export function TemplateInspector({
         active={active}
         label={displayName}
         backLabel="Templates"
-        onBack={handleBack}
+        onBack={() => requestLeave(onBack)}
         subtitle={
           <span className="template-subtitle-badges">
             <span className="badge">{displayAgent}</span>
             {isLocalFile ? (
               <span className="badge accent">Local file</span>
-            ) : template.kitVersion !== null ? (
+            ) : wizardEditable ? (
               <span className="badge accent">Kit v{template.kitVersion}</span>
             ) : (
               <span className="badge accent">Custom YAML</span>
             )}
-            {!displayWorkspace && displayExtraWorkspaces.length === 0 && (
+            {!displayWorkspace && displayExtraWorkspaces.length === 0 && !hasKitMounts && (
               <span className="badge">Mountless</span>
             )}
             {displayWorkspaceClone && <span className="badge">Clone mode</span>}
@@ -271,15 +278,15 @@ export function TemplateInspector({
                 />
               )}
             </button>
-            {onEdit && !isLocalFile && template.kitVersion !== null && (
-              <button type="button" className="btn" onClick={() => onEdit(template.id)}>
+            {onEdit && wizardEditable && (
+              <button type="button" className="btn" disabled={dirty || saving} onClick={() => onEdit(template.id)}>
                 <Icon name="edit" size={16} /> Edit
               </button>
             )}
             <button
               type="button"
               className="btn primary"
-              disabled={saving}
+              disabled={dirty || saving}
               onClick={() => onLaunch(template)}
             >
               <Icon name="play" size={16} /> Launch
@@ -288,18 +295,19 @@ export function TemplateInspector({
         }
       >
         <div className="templatepanebody">
-          {confirmLeave && dirty && (
+          {pendingLeave && dirty && (
             <div className="template-unsaved-banner" role="alert">
               <div className="template-unsaved-copy">
                 <strong>You have unsaved YAML changes.</strong>
-                <span>Save your edits before returning to Templates, or discard them.</span>
+                <span>Save your edits before leaving, or discard them.</span>
               </div>
               <div className="template-unsaved-actions">
                 <button
                   type="button"
                   className="btn small"
+                  disabled={saving}
                   onClick={() => {
-                    setConfirmLeave(false);
+                    setPendingLeave(null);
                     setAdvancedOpen(true);
                   }}
                 >
@@ -308,10 +316,11 @@ export function TemplateInspector({
                 <button
                   type="button"
                   className="btn small danger"
+                  disabled={saving}
                   onClick={() => {
                     setDraft(template.content);
-                    setConfirmLeave(false);
-                    onBack();
+                    setPendingLeave(null);
+                    pendingLeave();
                   }}
                 >
                   Discard &amp; leave
@@ -322,7 +331,7 @@ export function TemplateInspector({
                   disabled={saving || analysis.errorCount > 0}
                   onClick={() => {
                     void handleSave().then((saved) => {
-                      if (saved) onBack();
+                      if (saved) pendingLeave();
                     });
                   }}
                 >
@@ -342,7 +351,7 @@ export function TemplateInspector({
                       <code>{displayWorkspace}</code>
                       {displayWorkspaceClone && <span className="badge">Clone mode</span>}
                     </>
-                  ) : displayExtraWorkspaces.length ? (
+                  ) : displayExtraWorkspaces.length || hasKitMounts ? (
                     <span className="template-overview-muted">None</span>
                   ) : (
                     <span className="template-overview-muted">None (mountless)</span>
@@ -501,13 +510,13 @@ export function TemplateInspector({
                 onChange={(next) => {
                   setDraft(next);
                   if (saveError) setSaveError(null);
-                  if (next === template.content) setConfirmLeave(false);
+                  if (next === template.content) setPendingLeave(null);
                 }}
                 onSave={() => void handleSave()}
                 onRevert={() => {
                   setDraft(template.content);
                   setSaveError(null);
-                  setConfirmLeave(false);
+                  setPendingLeave(null);
                 }}
                 onCopy={() => onCopyYaml(draft)}
                 onDismissError={() => setSaveError(null)}

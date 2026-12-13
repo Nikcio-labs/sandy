@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
 import {
   addLocalTemplate,
@@ -19,6 +19,7 @@ import { PageHead } from "../../../common/components/PageHead";
 import "./TemplatesPage.css";
 
 export interface TemplatesPageProps {
+  leaveGuard?: Ref<(leave: () => void) => void>;
   /** Whether Templates is the visible page (false while hidden behind the edit/create or launch pane). */
   active?: boolean;
   onCreate: () => void;
@@ -32,6 +33,7 @@ export interface TemplatesPageProps {
 }
 
 export default function TemplatesPage({
+  leaveGuard,
   active = true,
   onCreate,
   onEdit,
@@ -122,8 +124,8 @@ export default function TemplatesPage({
     }
   };
 
-  const saveYaml = async (id: string, content: string) => {
-    const updated = await updateTemplateYaml(id, content);
+  const saveYaml = async (template: SavedTemplate, content: string) => {
+    const updated = await updateTemplateYaml(template, content);
     if (!mounted.current) return;
     setTemplates((previous) =>
       previous ? previous.map((item) => (item.id === updated.id ? updated : item)) : [updated],
@@ -156,6 +158,7 @@ export default function TemplatesPage({
       {detail ? (
         <TemplateInspector
           key={detail.id}
+          leaveGuard={leaveGuard}
           active={active}
           template={detail}
           onBack={() => {
@@ -174,7 +177,7 @@ export default function TemplatesPage({
           onLaunch={onLaunch}
           onCopyYaml={(content) => void copyYaml(content)}
           onCopyPath={(path) => void copyPath(path)}
-          onSaveYaml={(content) => saveYaml(detail.id, content)}
+          onSaveYaml={(content) => saveYaml(detail, content)}
         />
       ) : (
         <>
@@ -332,7 +335,9 @@ export default function TemplatesPage({
                             {template.agent} ·{" "}
                             {template.source === "local_file"
                               ? "Local file"
-                              : `Kit v${template.kitVersion ?? 3}`}{" "}
+                              : template.wizardEditable === false || template.kitVersion === null
+                                ? "Custom YAML"
+                                : `Kit v${template.kitVersion}`}{" "}
                             ·{" "}
                             {template.workspace ||
                               (template.additionalWorkspaces.length
@@ -341,7 +346,7 @@ export default function TemplatesPage({
                                       ? "workspace"
                                       : "workspaces"
                                   }`
-                                : "mountless")}
+                                : template.kitMounts?.length ? "Kit mounts" : "mountless")}
                           </small>
                         </span>
                         <Icon name="chevron-right" size={16} />

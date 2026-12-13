@@ -64,6 +64,8 @@ pub struct Environment {
     pub workspace: Option<Workspace>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub additional_workspaces: Vec<AdditionalWorkspace>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mounts: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kits: Vec<KitEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,11 +81,23 @@ impl Environment {
         serde_yaml_ng::to_string(self)
     }
 
+    /// Unknown fields, including nested fields, disappear during typed deserialization.
+    pub fn round_trips(&self, content: &str) -> bool {
+        let Ok(original) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(content) else {
+            return false;
+        };
+        serde_yaml_ng::to_value(self).is_ok_and(|generated| generated == original)
+    }
+
     /// The `agent:` field with the interpolation escape removed; every field
     /// sbx re-parses round-trips through `escape`/`unescape` (see
     /// `Workspace::path` and `KitEntry::arguments`).
     pub fn agent_name(&self) -> String {
         unescape(&self.agent)
+    }
+
+    pub fn mount_paths(&self) -> impl Iterator<Item = String> + '_ {
+        self.mounts.values().map(|path| unescape(path))
     }
 
     /// Registered MCP servers loaded by the `postCreate` hooks Sandy writes.
@@ -183,6 +197,7 @@ pub fn rewrite_yaml(
     }
     if drop_additional_workspaces {
         fields.remove("additionalWorkspaces");
+        fields.remove("mounts");
     }
     rewrite_mcp_hooks(&mut document);
     serde_yaml_ng::to_string(&document).map_err(|e| e.to_string())
@@ -297,8 +312,7 @@ impl KitEntry {
     }
 }
 
-/// `sbx` recognizes relative local kit references only when they begin with an
-/// explicit `.` or `..` path segment (e.g. `./my-kit`, `../kit.zip`).
+/// Bare registry references are not paths, but a relative ZIP can omit `./`.
 pub fn is_relative_local_path(value: &str) -> bool {
     value == "."
         || value == ".."
@@ -306,6 +320,7 @@ pub fn is_relative_local_path(value: &str) -> bool {
         || value.starts_with("../")
         || value.starts_with(".\\")
         || value.starts_with("..\\")
+        || (!Path::new(value).is_absolute() && !value.contains("://") && value.ends_with(".zip"))
 }
 
 /// Build a minimal `sbxenv.yaml` overlay that overrides only `workspace`.
@@ -342,14 +357,62 @@ pub fn rewrite_local_mountless_yaml(
     name: &str,
     base_dir: &Path,
 ) -> Result<String, String> {
+    let stripped = rewrite_yaml(content, name, None, true)?;
+    resolve_snapshot_paths(&stripped, base_dir)
+}
+
+/// A snapshot lives in a different directory. Resolve paths before validation
+/// so Sandy checks the same directories that sbx will actually receive.
+pub fn resolve_snapshot_paths(content: &str, base_dir: &Path) -> Result<String, String> {
     use serde_yaml_ng::Value;
     let mut document: Value = serde_yaml_ng::from_str(content).map_err(|e| e.to_string())?;
+    let base_text = base_dir
+        .to_str()
+        .ok_or("Environment directory is not Unicode")?;
+    replace_env_dir_in_value(&mut document, base_text);
     let fields = document
         .as_mapping_mut()
         .ok_or("Environment file is not a mapping")?;
-    fields.insert("name".into(), name.into());
-    fields.remove("workspace");
-    fields.remove("additionalWorkspaces");
+    let resolve = |value: &mut Value| -> Result<(), String> {
+        if let Value::String(path) = value
+            && !path.is_empty()
+            && !Path::new(path).is_absolute()
+            && !path.contains("${{")
+        {
+            *path = resolve_relative_path(path, base_dir)?;
+        }
+        Ok(())
+    };
+    if let Some(workspace) = fields.get_mut("workspace") {
+        if workspace.is_mapping() {
+            resolve(&mut workspace["path"])?;
+        } else {
+            resolve(workspace)?;
+        }
+    }
+    if let Some(Value::Sequence(extras)) = fields.get_mut("additionalWorkspaces") {
+        for extra in extras {
+            if let Some(path) = extra.get_mut("path") {
+                resolve(path)?;
+            }
+        }
+    }
+    if let Some(Value::Mapping(mounts)) = fields.get_mut("mounts") {
+        for (_, host) in mounts {
+            resolve(host)?;
+        }
+    }
+    if let Some(Value::Mapping(lifecycle)) = fields.get_mut("lifecycle") {
+        for (_, phase) in lifecycle {
+            if let Value::Sequence(commands) = phase {
+                for command in commands {
+                    if let Some(dir) = command.get_mut("workdir") {
+                        resolve(dir)?;
+                    }
+                }
+            }
+        }
+    }
     if let Some(Value::Sequence(kits)) = fields.get_mut("kits") {
         for entry in kits {
             match entry {
@@ -365,11 +428,6 @@ pub fn rewrite_local_mountless_yaml(
             }
         }
     }
-    let base_text = base_dir
-        .to_str()
-        .ok_or_else(|| format!("Path is not valid Unicode: {}", base_dir.display()))?;
-    replace_env_dir_in_value(&mut document, base_text);
-    rewrite_mcp_hooks(&mut document);
     serde_yaml_ng::to_string(&document).map_err(|e| e.to_string())
 }
 
@@ -378,7 +436,11 @@ fn resolve_kit_source_for_snapshot(source: &str, base_dir: &Path) -> Result<Stri
     if !is_relative_local_path(&raw) {
         return Ok(source.to_string());
     }
-    let joined = normalize_joined_path(base_dir, Path::new(&raw));
+    resolve_relative_path(source, base_dir)
+}
+
+fn resolve_relative_path(source: &str, base_dir: &Path) -> Result<String, String> {
+    let joined = normalize_joined_path(base_dir, Path::new(&unescape(source)));
     let text = joined
         .to_str()
         .ok_or_else(|| format!("Path is not valid Unicode: {}", joined.display()))?;
@@ -527,6 +589,7 @@ mod tests {
             agent: "claude".into(),
             workspace: None,
             additional_workspaces: vec![],
+            mounts: BTreeMap::new(),
             kits: Vec::new(),
             lifecycle: mcp_lifecycle(&servers),
         };
@@ -547,6 +610,7 @@ mod tests {
             agent: "claude".into(),
             workspace: None,
             additional_workspaces: vec![],
+            mounts: BTreeMap::new(),
             kits: Vec::new(),
             lifecycle: Some(Lifecycle {
                 post_create: vec![

@@ -182,6 +182,9 @@ export function workflowHandlers(
     const id = args.id as string;
     const existing = templates.get(id);
     if (!existing) throw new Error(`Unknown saved template: ${id}`);
+    if (args.expectedContent !== existing.template.content) {
+      throw new Error("The template changed on disk. Reload before saving.");
+    }
     const content = typeof args.content === "string" ? args.content : "";
     const updatedTemplate = applyTemplateYaml(existing.template, content);
     templates.set(id, { ...existing, template: updatedTemplate });

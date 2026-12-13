@@ -85,6 +85,7 @@ export function YamlEditor({
 }: YamlEditorProps) {
   const id = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const activeOptionRef = useRef<HTMLLIElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const diagnosticsRef = useRef<HTMLDivElement>(null);
   const statusBtnRef = useRef<HTMLButtonElement>(null);
@@ -92,6 +93,10 @@ export function YamlEditor({
   const [cursor, setCursor] = useState(0);
   const [completion, setCompletion] = useState<CompletionResult | null>(null);
   const [activeCompletion, setActiveCompletion] = useState(0);
+  const activeItem = completion?.items[activeCompletion];
+  useEffect(() => {
+    activeOptionRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeItem]);
   const [popupAbove, setPopupAbove] = useState(false);
   const [popupAlignRight, setPopupAlignRight] = useState(false);
   const [formatError, setFormatError] = useState<string | null>(null);
@@ -284,8 +289,7 @@ export function YamlEditor({
       }
       if (event.key === "Enter" || event.key === "Tab") {
         event.preventDefault();
-        const chosen = completion.items[Math.min(activeCompletion, completion.items.length - 1)];
-        if (chosen) acceptCompletion(chosen);
+        if (activeItem) acceptCompletion(activeItem);
         return;
       }
       if (event.key === "Escape") {
@@ -353,11 +357,6 @@ export function YamlEditor({
     applyTransform({ content: next, selectionStart: pos, selectionEnd: pos });
   };
 
-  const visibleCompletions = completion ? completion.items.slice(0, 8) : [];
-  const activeIdx = visibleCompletions.length
-    ? Math.min(activeCompletion, visibleCompletions.length - 1)
-    : 0;
-  const activeItem = visibleCompletions[activeIdx];
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform);
   const saveKeyHint = isMac ? "⌘S" : "Ctrl+S";
 
@@ -616,7 +615,7 @@ export function YamlEditor({
                 }}
               />
 
-              {visibleCompletions.length > 0 && (
+              {completion && activeItem && (
                 <div className="yaml-caret-mirror">
                   <span className="yaml-caret-prefix" aria-hidden="true">
                     {value.slice(0, cursor)}
@@ -629,14 +628,15 @@ export function YamlEditor({
                         aria-label="YAML autocomplete suggestions"
                         className="yaml-completions-list"
                       >
-                        {visibleCompletions.map((item, idx) => (
+                        {completion.items.map((item, idx) => (
                           <li
                             key={`${item.kind}-${item.label}`}
                             id={`${id}-opt-${idx}`}
                             role="option"
-                            aria-selected={idx === activeIdx}
+                            ref={idx === activeCompletion ? activeOptionRef : undefined}
+                            aria-selected={idx === activeCompletion}
                             className={
-                              idx === activeIdx
+                              idx === activeCompletion
                                 ? "yaml-completion-item active"
                                 : "yaml-completion-item"
                             }
@@ -644,7 +644,7 @@ export function YamlEditor({
                               event.preventDefault();
                               acceptCompletion(item);
                             }}
-                            onPointerEnter={() => setActiveCompletion(idx)}
+                            onPointerMove={() => setActiveCompletion(idx)}
                           >
                             <span className={`yaml-kind yaml-kind-${item.kind}`}>{item.kind}</span>
                             <code className="yaml-completion-label">{item.label}</code>

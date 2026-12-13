@@ -892,12 +892,11 @@ fn update_template_preserves_file_permissions() {
 #[test]
 fn failed_template_write_removes_the_temporary_file() {
     let fixture = Fixture::new();
-    // Renaming a file over an existing directory fails after the temporary
-    // file has been written, exercising the failure cleanup path.
+    // A directory at the destination fails the final content check after sync.
     let target = fixture.base.join("existing-directory");
     std::fs::create_dir(&target).unwrap();
     let permissions = std::fs::metadata(&fixture.root).unwrap().permissions();
-    let error = super::library::write_template(&target, "content", permissions).unwrap_err();
+    let error = super::library::write_template(&target, "content", permissions, "").unwrap_err();
     assert!(error.contains("Cannot update"), "unexpected error: {error}");
     let leftovers: Vec<String> = std::fs::read_dir(&fixture.base)
         .unwrap()
@@ -1756,14 +1755,26 @@ fn update_template_yaml_preserves_wizard_metadata_when_kits_match_and_allows_cus
         saved.content.trim_end()
     );
 
-    let updated = update_template_yaml(&fixture.root, &saved.id, &edited).unwrap();
+    let updated = update_template_yaml(&fixture.root, &saved.id, &edited, &saved.content).unwrap();
     assert_eq!(updated.id, saved.id);
     assert_eq!(updated.path, saved.path);
     assert_eq!(updated.kit_version, Some(3));
     assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), edited);
 
-    // Wizard metadata stays intact when agent & kits still match.
-    assert!(read_template_details(&fixture.root, &saved.id).is_ok());
+    assert!(!updated.wizard_editable);
+    assert!(read_template_details(&fixture.root, &saved.id).is_err());
+    let rename = UpdateTemplateRequest {
+        name: "renamed".into(),
+        workspace: saved.workspace.clone(),
+        workspace_clone: false,
+        additional_workspaces: vec![],
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+        mcp_servers: vec![],
+    };
+    assert!(update_template(&fixture.root, &saved.id, rename).is_err());
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), edited);
 
     // Changing kits directly in YAML clears stale wizard metadata while keeping
     // the managed template launchable.
@@ -1771,7 +1782,8 @@ fn update_template_yaml_preserves_wizard_metadata_when_kits_match_and_allows_cus
         "schemaVersion: \"1\"\nname: custom-env\nagent: codex\nworkspace: {}\nkits:\n  - docker.io/sbx/playwright:1.61.1\n",
         saved.workspace
     );
-    let updated_custom = update_template_yaml(&fixture.root, &saved.id, &customized).unwrap();
+    let updated_custom =
+        update_template_yaml(&fixture.root, &saved.id, &customized, &edited).unwrap();
     assert_eq!(updated_custom.name, "custom-env");
     assert_eq!(updated_custom.agent, "codex");
     assert_eq!(updated_custom.kit_version, None);
@@ -1801,23 +1813,39 @@ fn update_template_yaml_edits_local_file_and_rejects_invalid_or_symlinked_files(
     let added = add_local_template(&fixture.root, &path_string(&env_file).unwrap()).unwrap();
     let updated_yaml =
         "schemaVersion: \"1\"\nname: local-edited\nagent: claude\nenv:\n  FOO: bar\n";
-    let updated = update_template_yaml(&fixture.root, &added.id, updated_yaml).unwrap();
+    let updated =
+        update_template_yaml(&fixture.root, &added.id, updated_yaml, &added.content).unwrap();
     assert_eq!(updated.source, TemplateSource::LocalFile);
     assert_eq!(updated.name, "local-edited");
     assert_eq!(updated.agent, "claude");
     assert_eq!(std::fs::read_to_string(&env_file).unwrap(), updated_yaml);
 
-    // Rejects invalid YAML syntax, wrong schemaVersion, and missing agent.
-    assert!(update_template_yaml(&fixture.root, &added.id, "invalid: [yaml").is_err());
+    std::fs::write(&env_file, &added.content).unwrap();
+    let conflict =
+        update_template_yaml(&fixture.root, &added.id, updated_yaml, updated_yaml).unwrap_err();
+    assert!(conflict.contains("changed on disk"));
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), added.content);
+    assert!(
+        update_template_yaml(&fixture.root, &added.id, "invalid: [yaml", &added.content).is_err()
+    );
     assert!(
         update_template_yaml(
             &fixture.root,
             &added.id,
-            "schemaVersion: \"2\"\nagent: claude\n"
+            "schemaVersion: \"2\"\nagent: claude\n",
+            &added.content
         )
         .is_err()
     );
-    assert!(update_template_yaml(&fixture.root, &added.id, "schemaVersion: \"1\"\n").is_err());
+    assert!(
+        update_template_yaml(
+            &fixture.root,
+            &added.id,
+            "schemaVersion: \"1\"\n",
+            &added.content
+        )
+        .is_err()
+    );
 
     // Rejects a symlinked template file without following it.
     #[cfg(unix)]
@@ -1826,11 +1854,102 @@ fn update_template_yaml_edits_local_file_and_rejects_invalid_or_symlinked_files(
         std::fs::write(&target, "schemaVersion: \"1\"\nagent: shell\n").unwrap();
         std::fs::remove_file(&env_file).unwrap();
         std::os::unix::fs::symlink(&target, &env_file).unwrap();
-        let err = update_template_yaml(&fixture.root, &added.id, updated_yaml).unwrap_err();
+        let err = update_template_yaml(&fixture.root, &added.id, updated_yaml, &added.content)
+            .unwrap_err();
         assert!(err.contains("symlink"), "{err}");
         assert_eq!(
             std::fs::read_to_string(&target).unwrap(),
             "schemaVersion: \"1\"\nagent: shell\n"
         );
     }
+}
+
+#[test]
+fn managed_snapshots_resolve_template_paths_and_drop_all_mounts_on_request() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    request.save_path = Some(path_string(&fixture.base.join("env.yaml")).unwrap());
+    let saved = save_template(&fixture.root, request).unwrap();
+    let unnamed = "schemaVersion: '1'\nagent: claude\nworkspace: ./workspace\n";
+    let updated = update_template_yaml(&fixture.root, &saved.id, unnamed, &saved.content).unwrap();
+    assert_eq!(updated.kit_version, Some(3));
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(runtime.calls[1][4], updated.name);
+    for folder in ["shared", "cache", "kit"] {
+        std::fs::create_dir(fixture.base.join(folder)).unwrap();
+    }
+    let custom = [unnamed, "kits: [./kit]\nadditionalWorkspaces:\n  - path: ${{ env.fileDir }}/shared\nmounts:\n  /cache: ./cache\nenv:\n  PROJECT: ${{ env.projectDir }}\n"].concat();
+    let updated = update_template_yaml(&fixture.root, &saved.id, &custom, unnamed).unwrap();
+    assert_eq!(updated.kit_mounts, ["./cache"]);
+    for mountless in [false, true] {
+        let mut runtime = MockRuntime::default();
+        launch_with(
+            &fixture.root,
+            &saved.id,
+            None,
+            mountless.then(String::new),
+            &mut runtime,
+            &mut |_| {},
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(&runtime.calls[1][5]).unwrap();
+        let snapshot = Environment::from_yaml(&text).unwrap();
+        let base = super::validation::canonicalize(&fixture.base).unwrap();
+        assert_eq!(Path::new(&snapshot.kits[0].source()), base.join("kit"));
+        let doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&text).unwrap();
+        assert_eq!(doc["env"]["PROJECT"], path_string(&base).unwrap());
+        if mountless {
+            assert!(
+                snapshot.workspace.is_none()
+                    && snapshot.additional_workspaces.is_empty()
+                    && snapshot.mounts.is_empty()
+            );
+        } else {
+            assert_eq!(
+                Path::new(&snapshot.workspace.unwrap().path()),
+                base.join("workspace")
+            );
+            assert_eq!(
+                Path::new(&snapshot.additional_workspaces[0].host_path()),
+                base.join("shared")
+            );
+            assert_eq!(Path::new(&snapshot.mounts["/cache"]), base.join("cache"));
+        }
+    }
+}
+
+#[test]
+fn local_kit_mount_only_uses_original_until_explicit_mountless_launch() {
+    let fixture = Fixture::new();
+    let path = fixture.base.join("env.yaml");
+    let content = "schemaVersion: '1'\nagent: shell\nmounts:\n  /code: ./workspace\n";
+    std::fs::write(&path, content).unwrap();
+    let saved = add_local_template(&fixture.root, &path_string(&path).unwrap()).unwrap();
+    for mountless in [false, true] {
+        let mut runtime = MockRuntime::default();
+        launch_with(
+            &fixture.root,
+            &saved.id,
+            None,
+            mountless.then(String::new),
+            &mut runtime,
+            &mut |_| {},
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(&runtime.calls[1][5]).unwrap();
+        assert_eq!(
+            Environment::from_yaml(&text).unwrap().mounts.is_empty(),
+            mountless
+        );
+    }
+    assert_eq!(std::fs::read_to_string(path).unwrap(), content);
 }
