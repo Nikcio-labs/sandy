@@ -15,6 +15,8 @@ pub struct Environment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<Workspace>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_workspaces: Vec<AdditionalWorkspace>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kits: Vec<KitEntry>,
 }
 
@@ -51,8 +53,10 @@ pub fn rewrite_yaml(content: &str, name: &str, workspace: Option<&str>) -> Resul
         } else {
             fields.insert("workspace".into(), value);
         }
-    } else {
-        fields.remove("workspace");
+    } else if fields.remove("workspace").is_some() {
+        // Dropping an existing primary workspace for a mountless launch also
+        // removes additional mounts so no host directories stay attached.
+        fields.remove("additionalWorkspaces");
     }
     serde_yaml_ng::to_string(&document).map_err(|e| e.to_string())
 }
@@ -73,6 +77,34 @@ impl Workspace {
         unescape(match self {
             Self::Path(path) | Self::Object { path, .. } => path,
         })
+    }
+
+    pub fn is_clone(&self) -> bool {
+        matches!(self, Self::Object { clone: true, .. })
+    }
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdditionalWorkspace {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub read_only: bool,
+}
+
+impl AdditionalWorkspace {
+    pub fn host_path(&self) -> String {
+        unescape(&self.path)
+    }
+
+    pub fn target_path(&self) -> Option<String> {
+        self.target.as_deref().map(unescape)
     }
 }
 
@@ -135,7 +167,7 @@ mod tests {
     #[test]
     #[allow(clippy::expect_used)]
     fn rewrite_preserves_unknown_settings_and_escapes_paths() {
-        let original = "name: old\nworkspace: {path: /old, clone: true, extra: 7}\nother: enabled";
+        let original = "name: old\nworkspace: {path: /old, clone: true, extra: 7}\nadditionalWorkspaces:\n  - path: /extra\n    target: /workspace/extra\n    readOnly: true\nother: enabled";
         let result = rewrite_yaml(original, "new", Some("/${{path}}")).expect("rewrite");
         let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&result).expect("valid YAML");
         assert_eq!(yaml["name"], "new");
@@ -143,5 +175,18 @@ mod tests {
         assert_eq!(yaml["workspace"]["extra"], 7);
         assert_eq!(yaml["workspace"]["clone"], true);
         assert_eq!(yaml["workspace"]["path"], "/$${{path}}");
+        assert_eq!(yaml["additionalWorkspaces"][0]["path"], "/extra");
+
+        let mountless = rewrite_yaml(original, "isolated", None).expect("rewrite mountless");
+        let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&mountless).expect("valid YAML");
+        assert!(yaml.get("workspace").is_none());
+        assert!(yaml.get("additionalWorkspaces").is_none());
+
+        let additional_only =
+            "name: extra-only\nadditionalWorkspaces:\n  - path: /extra\n    readOnly: true\n";
+        let preserved = rewrite_yaml(additional_only, "renamed", None).expect("preserve extras");
+        let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&preserved).expect("valid YAML");
+        assert!(yaml.get("workspace").is_none());
+        assert_eq!(yaml["additionalWorkspaces"][0]["path"], "/extra");
     }
 }

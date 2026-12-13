@@ -25,6 +25,5 @@ export default {
         splash: viewport("Splash window", windows.splash),
       },
     },
-    options: { storySort: { order: ["Foundations", "Components", "Windows"] } },
   },
 } satisfies Preview;

@@ -22,6 +22,8 @@ const template: SavedTemplate = {
   path: "/home/user/.local/share/sandy/templates/web-app.yaml",
   agent: "claude-code",
   workspace: "/home/user/projects/web",
+  workspaceClone: false,
+  additionalWorkspaces: [],
   kitVersion: 2,
   content: 'schemaVersion: "1"\nname: web-app\nagent: claude-code',
 };
@@ -187,7 +189,7 @@ describe("template launch console", () => {
 
     await waitFor(() => document.body.innerText.includes("Choose an agent or workload"));
     await clickButton("Choose tools");
-    await clickButton("Project details");
+    await clickButton("Review template");
     await clickButton("Update & launch");
     await waitFor(() => pending.length === 1);
 
@@ -200,6 +202,13 @@ describe("template launch console", () => {
       () =>
         launchConsole()?.textContent?.includes("pulling image for the updated template") ?? false,
     );
+    // Progress status sits beside the icon, not duplicated above the console.
+    expect(document.querySelector(".finished-header")?.textContent).toContain("Launching sandbox");
+    expect(document.querySelector(".finished-header")?.textContent).toContain(
+      "Creating the sandbox image and container…",
+    );
+    expect(document.querySelector(".launch-console .statusline")).toBeNull();
+    expect(document.querySelector(".catalog-yaml-details")).toBeNull();
 
     await act(async () => {
       pending[0].reject(
@@ -210,6 +219,7 @@ describe("template launch console", () => {
     await waitFor(() =>
       document.body.innerText.includes("Template saved, but the sandbox could not be launched."),
     );
+    expect(document.querySelector(".finished-header")?.textContent).toContain("Launch failed");
     expect(launchConsole()?.textContent).toContain("pulling image for the updated template");
 
     await clickButton("Retry launch");
@@ -226,15 +236,15 @@ describe("template launch console", () => {
       await settle(50);
     });
     await waitFor(() => document.body.innerText.includes("Sandbox launched"));
+    expect(document.querySelector(".finished-header")?.textContent).toContain(
+      "web-app is ready in your sandboxes.",
+    );
+    expect(document.querySelector(".launch-console .statusline")).toBeNull();
+    expect(document.querySelector(".catalog-yaml-details")).toBeNull();
+    expect(document.body.innerText).not.toContain(template.path);
     expect(launchConsole()?.textContent).toContain("pulling image on retry");
     // Success does not hand off by itself: the panel stays until View sandbox.
     expect(handedOff).toBeNull();
-    const yaml = document.querySelector<HTMLDetailsElement>(".catalog-yaml-details");
-    expect(yaml?.open).toBe(false);
-    expect(yaml?.textContent).toContain("Show saved YAML");
-    expect(
-      Boolean(launchConsole()!.compareDocumentPosition(yaml!) & Node.DOCUMENT_POSITION_FOLLOWING),
-    ).toBe(true);
     await clickButton("View sandbox");
     expect(handedOff).toBe("web-app");
   }, 90_000);

@@ -3,8 +3,8 @@
  * .listhead (panel header with title, count, search, and actions),
  * .search (bordered search input pill), and .resultcount (list footer).
  * Empty states share the list scaffolding vocabulary. Full-window panes
- * (.pane-open host, .pane card with .panehead and .panecontent) replace
- * a page's list with a back-navigated detail card.
+ * (.pane-open host, frameless .pane with .panehead hosted in the window
+ * title bar and .panecontent below) replace a page's list edge-to-edge.
  */
 
 .panel {
@@ -15,9 +15,8 @@
   overflow: hidden;
 }
 
-/* A pane page fills the main area: the host stretches below .main's
-   padding and the .pane card scrolls its content internally so its
-   header stays pinned like an app-level surface. */
+/* A pane page fills the main area edge-to-edge without a surrounding card;
+   its header sits in the top title bar while .panecontent scrolls internally. */
 .pane-open {
   display: flex;
   flex-direction: column;
@@ -26,11 +25,14 @@
 }
 
 .pane {
+  --pane-pad-y: 20px;
+  --pane-pad-x: clamp(20px, 2.5vw, 32px);
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  background: var(--paper);
   /* Entrance via transition + starting style (not keyframes): a quick
      back-navigation retargets the running transition instead of restarting
      it from zero. The base stylesheet's reduced-motion rule strips this. */
@@ -48,35 +50,58 @@
 
 .panehead {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+  flex-wrap: nowrap;
+  gap: 10px;
   align-items: center;
-  padding: 15px 18px;
-  border-bottom: 1px solid var(--line);
+  min-width: 0;
   flex-shrink: 0;
 }
 
+/* Inline fallback when rendered outside the app shell title bar. */
+.pane > .panehead {
+  padding: 12px var(--pane-pad-x);
+  border-bottom: 1px solid var(--line);
+}
+
+/* Inside the app shell title bar, the header shares the top row with the
+   minimal window controls. */
+.titlebar-slot .panehead {
+  flex: 1;
+  height: 100%;
+  padding: 0 10px 0 clamp(16px, 2vw, 24px);
+}
+
 .panehead .pane-back {
+  flex-shrink: 0;
+  gap: 5px;
+  padding: 4px 12px 4px 0;
   border-right: 1px solid var(--line);
   border-radius: 0;
-  padding-right: var(--space-md);
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 .panehead .panehead-actions:empty {
   display: none;
 }
 
-/* The heading absorbs the header's free width, so a long name wraps
-   instead of pushing the header actions out of the card. */
+/* Keeping the heading content-sized (flex: 0 1 auto) leaves free space
+   between the title and trailing actions directly on .panehead so the Tauri
+   drag region stays responsive, while still ellipsizing long names cleanly. */
+.panehead .pane-title,
 .panehead h2 {
-  font-size: 20px;
-  flex: 1 1 130px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+  line-height: 1.25;
+  flex: 0 1 auto;
   min-width: 0;
-  overflow-wrap: anywhere;
-  max-height: 3.5em;
-  overflow: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
+.panehead .pane-title:focus,
 .panehead h2:focus {
   outline: none;
 }
@@ -84,30 +109,79 @@
 .panehead-actions {
   margin-left: auto;
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
   justify-content: flex-end;
 }
 
-/* The content area fills the pane below the pinned header so pane bodies
-   can stretch their own content (e.g. a growing code block); its own
-   overflow keeps the internal scroll here. */
+/* Keep title-bar pane actions compact so they sit on the same optical axis
+   as the minimal window controls without crowding the 40px bar, separated
+   from window controls by a subtle hairline only when actions are present. */
+.titlebar-slot .panehead-actions {
+  position: relative;
+  padding-right: 10px;
+}
+
+.titlebar-slot .panehead-actions::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+}
+
+.titlebar-slot .panehead-actions .btn {
+  min-height: 26px;
+  padding: 3px 10px;
+  font-size: 13px;
+  gap: 5px;
+}
+
+/* The content area fills the pane below the title bar so pane bodies can
+   stretch their own content (e.g. a growing code block); its own overflow
+   keeps the internal scroll here. */
 .panecontent {
   flex: 1;
   min-height: 0;
-  padding: 20px;
+  padding: var(--pane-pad-y) var(--pane-pad-x);
   overflow-y: auto;
   scroll-padding-block: 74px;
 }
 
 @media (max-width: 979px), (max-height: 660px) {
-  .panehead {
-    padding: 10px 14px;
+  .pane {
+    --pane-pad-y: 14px;
+    --pane-pad-x: 16px;
   }
 
-  .panecontent {
-    padding: 14px 18px;
+  .pane > .panehead {
+    padding: 9px var(--pane-pad-x);
+  }
+
+  .titlebar-slot .panehead {
+    padding: 0 8px 0 12px;
+    gap: 8px;
+  }
+
+  .panehead .pane-back {
+    padding-right: 10px;
+    font-size: 13px;
+  }
+
+  .panehead .pane-title,
+  .panehead h2 {
+    font-size: 15px;
+  }
+
+  .titlebar-slot .panehead-actions .btn {
+    min-height: 26px;
+    padding: 3px 8px;
+    font-size: 12px;
   }
 }
 
@@ -244,6 +318,13 @@
   outline-offset: 2px;
 }
 
+/* Search pills sitting directly on the warm --paper pane canvas use crisp
+   --surface fill to stay distinguishable from the background. */
+.pane .search {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
 .resultcount {
   padding: 9px 15px;
   border-top: 1px solid var(--line);
@@ -278,10 +359,6 @@
 
   .listhead > .iconbtn {
     margin-left: auto;
-  }
-
-  .panecontent {
-    padding: 15px;
   }
 }
 

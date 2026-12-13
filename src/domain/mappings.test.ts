@@ -183,6 +183,8 @@ describe("template mappings", () => {
       path: "/templates/web-app.yaml",
       agent: "agent",
       workspace: "/projects/web",
+      workspaceClone: false,
+      additionalWorkspaces: [],
       kitVersion: 2,
       content: 'schemaVersion: "1"\n',
     });
@@ -197,6 +199,10 @@ describe("template mappings", () => {
     const request: SaveTemplateRequest = {
       name: "Web app",
       workspace: "/projects/web",
+      workspaceClone: true,
+      additionalWorkspaces: [
+        { path: "/projects/shared", target: "/workspace/shared", readOnly: true },
+      ],
       agent: toKitOption(kitDto)!,
       mixins: [toKitOption(mixinDto)!],
       arguments: { "kit:agent": { MODEL: "deep" } },
@@ -208,6 +214,10 @@ describe("template mappings", () => {
     expect(withoutPath.agent).toEqual(kitDto);
     expect(withoutPath.mixins).toEqual([mixinDto]);
     expect(withoutPath.arguments).toEqual({ "kit:agent": { MODEL: "deep" } });
+    expect(withoutPath.workspace_clone).toBe(true);
+    expect(withoutPath.additional_workspaces).toEqual([
+      { path: "/projects/shared", target: "/workspace/shared", read_only: true },
+    ]);
     expect(withoutPath.save_path).toBeUndefined();
     expect(withPath.save_path).toBe("/templates/web.yaml");
     expect(withPath.agent).not.toBe(request.agent);

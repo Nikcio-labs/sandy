@@ -40,8 +40,9 @@
 
 .debug-log-view {
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
   padding: 6px 0;
 }
 

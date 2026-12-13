@@ -15,6 +15,8 @@ import { PageHead } from "../../../common/components/PageHead";
 import "./TemplatesPage.css";
 
 export interface TemplatesPageProps {
+  /** Whether Templates is the visible page (false while hidden behind the edit/create pane). */
+  active?: boolean;
   onCreate: () => void;
   /** Opens the edit wizard for the template with this id. */
   onEdit?: (templateId: string) => void;
@@ -27,6 +29,7 @@ export interface TemplatesPageProps {
 }
 
 export default function TemplatesPage({
+  active = true,
   onCreate,
   onEdit,
   onBusyChange,
@@ -93,7 +96,7 @@ export default function TemplatesPage({
   }, [refresh, revision]);
 
   const visible = (templates ?? []).filter((template) =>
-    `${template.name} ${template.agent} ${template.workspace} ${template.path}`
+    `${template.name} ${template.agent} ${template.workspace} ${template.additionalWorkspaces.map((mount) => mount.path).join(" ")} ${template.path}`
       .toLowerCase()
       .includes(search.trim().toLowerCase()),
   );
@@ -113,6 +116,7 @@ export default function TemplatesPage({
       {detail ? (
         <TemplateInspector
           key={detail.id}
+          active={active}
           template={detail}
           onBack={() => {
             setInspected(null);
@@ -250,7 +254,14 @@ export default function TemplatesPage({
                           <strong>{template.name}</strong>
                           <small>
                             {template.agent} · Kit v{template.kitVersion} ·{" "}
-                            {template.workspace || "mountless"}
+                            {template.workspace ||
+                              (template.additionalWorkspaces.length
+                                ? `${template.additionalWorkspaces.length} additional ${
+                                    template.additionalWorkspaces.length === 1
+                                      ? "workspace"
+                                      : "workspaces"
+                                  }`
+                                : "mountless")}
                           </small>
                         </span>
                         <Icon name="chevron-right" size={16} />

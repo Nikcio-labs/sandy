@@ -31,16 +31,16 @@
 .settingshome .debug-log-toolbar,
 .provider-save {
   position: sticky;
-  top: -20px;
+  top: calc(-1 * var(--pane-pad-y, 20px));
   z-index: 1;
-  background: var(--surface);
+  background: var(--paper);
   padding-block: 10px;
   margin-bottom: 0;
 }
 
 .settingshome .provider-save {
   top: auto;
-  bottom: -20px;
+  bottom: calc(-1 * var(--pane-pad-y, 20px));
   border-top: 1px solid var(--line);
   gap: var(--space-sm);
 }
@@ -54,15 +54,6 @@
 }
 
 @media (max-width: 979px), (max-height: 660px) {
-  .settingshome .pane-toolbar,
-  .settingshome .debug-log-toolbar {
-    top: -14px;
-  }
-
-  .settingshome .provider-save {
-    bottom: -14px;
-  }
-
   .settingslinks .linkrow {
     padding: 10px 16px;
   }

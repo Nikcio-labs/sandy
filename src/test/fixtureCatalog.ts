@@ -1,0 +1,755 @@
+/**
+ * Real catalog definitions captured from `nikcio/docker-sandboxing` (v4.0.0)
+ * and the built-in agents in `src-tauri/src/catalog/mod.rs`.
+ */
+
+import type { KitOptionDto } from "../domain/ipc/catalog";
+
+export type ProviderKitDefinition = Omit<
+  KitOptionDto,
+  "id" | "provider_id" | "reference" | "source"
+> & {
+  directory: string;
+};
+
+/** Built-in v3 agents emitted by `src-tauri/src/catalog/mod.rs` (`BUILTIN_AGENTS`). */
+export const BUILTIN_AGENT_NAMES = [
+  "claude",
+  "codex",
+  "copilot",
+  "cursor",
+  "devin",
+  "docker-agent",
+  "droid",
+  "gemini",
+  "kiro",
+  "opencode",
+  "shell"
+] as const;
+
+/** All kit descriptors discovered in `nikcio/docker-sandboxing` v4.0.0. */
+export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
+  {
+    "name": "docker-hub",
+    "description": "Network rules so the in-sandbox Docker engine can pull base images and build containers.",
+    "directory": "mixins-v3/docker-hub",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "docker-hub",
+    "description": "Network rules so the in-sandbox Docker engine can pull base images and build containers.",
+    "directory": "mixins/docker-hub",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "dotnet",
+    "description": "Installs the .NET SDK as an image layer (from the official multi-arch SDK image), with the NuGet and Microsoft egress restores need.",
+    "directory": "mixins-v3/dotnet",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "dotnetVersion",
+        "description": ".NET SDK version \u2014 an official sdk image tag (`10.0` = current LTS channel, `latest`, or a full SDK version)",
+        "required": false,
+        "default": "10.0",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "dotnet",
+    "description": "Install .NET and allow network access to needed domains.",
+    "directory": "mixins/dotnet",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "dotnetVersion",
+        "description": ".NET SDK version to install (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "env-guard",
+    "description": "Enforces the no-.env policy in the workspace: clone mode removes .env files (including .env.local-style variants and symlinked .env files) from the sandbox-local copy (warning + short pause), direct mode refuses to start when one exists. No network rules; capability egress comes from the other mixins.",
+    "directory": "mixins-v3/env-guard",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "env-guard",
+    "description": "Enforces the no-.env policy in the workspace: clone mode removes .env files (including .env.local-style variants and symlinked .env files) from the sandbox-local copy (warning + short pause), direct mode refuses to start when one exists. No network rules; capability egress comes from the other mixins.",
+    "directory": "mixins/env-guard",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "gcr",
+    "description": "Network rules so the in-sandbox Docker engine can pull base images and build containers.",
+    "directory": "mixins-v3/gcr",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "gcr",
+    "description": "Network rules so the in-sandbox Docker engine can pull base images and build containers.",
+    "directory": "mixins/gcr",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "ghcr",
+    "description": "Network rules so the in-sandbox Docker engine can pull base images and build containers.",
+    "directory": "mixins-v3/ghcr",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "ghcr",
+    "description": "Network rules so the in-sandbox Docker engine can pull base images and build containers.",
+    "directory": "mixins/ghcr",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "github-cli",
+    "description": "The egress gh and git-over-HTTPS need, plus a startup hook that locks the git committer identity to the owner of the github credential. gh itself ships with the base image; this mixin does not install it.",
+    "directory": "mixins-v3/github-cli",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "github-cli",
+    "description": "Installs Github CLI",
+    "directory": "mixins/github-cli",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "ghVersion",
+        "description": "GitHub CLI version to install (empty = latest apt package)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "go",
+    "description": "Adds the Go toolchain as an image layer, with the module-proxy egress Go needs at runtime.",
+    "directory": "mixins-v3/go",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "goVersion",
+        "description": "Go version \u2014 an official golang image tag (`1` = newest stable 1.x, or `1.25`, `1.25.4`)",
+        "required": false,
+        "default": "1",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "go",
+    "description": "Add Go toolchain support.",
+    "directory": "mixins/go",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "goVersion",
+        "description": "Go version to install (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "herdr",
+    "description": "Installs the Herdr CLI (agent runtime, keeps coding agents running and resume them from any machine) as an image layer.",
+    "directory": "mixins-v3/herdr",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "herdrVersion",
+        "description": "Herdr release to install (`latest`, or a version with or without the leading `v`)",
+        "required": false,
+        "default": "latest",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "herdr",
+    "description": "Installs the Herdr CLI (agent runtime, keeps coding agents running and resume them from any machine) for the agent user.",
+    "directory": "mixins/herdr",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "herdrVersion",
+        "description": "Herdr version to install (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "mcr",
+    "description": "Network rules so the in-sandbox Docker engine can pull base images and build containers.",
+    "directory": "mixins-v3/mcr",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "mcr",
+    "description": "Network rules so the in-sandbox Docker engine can pull base images and build containers.",
+    "directory": "mixins/mcr",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "nikcio-openapi-codegen",
+    "description": "Installs the openapi-code-generator .NET global tool Nikcio.OpenApiCodeGen (on the .NET SDK it also carries) as an image layer.",
+    "directory": "mixins-v3/nikcio-openapi-codegen",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "codegenVersion",
+        "description": "Nikcio.OpenApiCodeGen version to install",
+        "required": false,
+        "default": "latest",
+        "choices": []
+      },
+      {
+        "name": "dotnetVersion",
+        "description": ".NET SDK version \u2014 an official sdk image tag (`10.0` = current LTS channel, `latest`, or a full SDK version)",
+        "required": false,
+        "default": "10.0",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "nikcio-openapi-codegen",
+    "description": "Installs the openapi-code-generator .NET global tool Nikcio.OpenApiCodeGen.",
+    "directory": "mixins/nikcio-openapi-codegen",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "codegenVersion",
+        "description": "Nikcio.OpenApiCodeGen version to install (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      },
+      {
+        "name": "dotnetVersion",
+        "description": ".NET SDK version to install when missing (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "node",
+    "description": "Adds Node.js and PNPM (from the official multi-arch Node image) as an image layer, with the egress the npm ecosystem needs at runtime.",
+    "directory": "mixins-v3/node",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "nodeVersion",
+        "description": "Node.js version \u2014 an official image tag (`lts`, `current`, a major, or a full version)",
+        "required": false,
+        "default": "lts",
+        "choices": []
+      },
+      {
+        "name": "pnpmVersion",
+        "description": "PNPM version to install",
+        "required": false,
+        "default": "latest",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "node",
+    "description": "Adds Node.js with nvm and PNPM.",
+    "directory": "mixins/node",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "nodeVersion",
+        "description": "Node.js version to install (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      },
+      {
+        "name": "nvmVersion",
+        "description": "NVM version to clone (empty = latest release)",
+        "required": false,
+        "default": "",
+        "choices": []
+      },
+      {
+        "name": "pnpmVersion",
+        "description": "PNPM version to install (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "omnium",
+    "description": "Adds support for calling the Omnium API.",
+    "directory": "mixins-v3/omnium",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "omnium",
+    "description": "Adds support for calling the Omnium API.",
+    "directory": "mixins/omnium",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "open-egress",
+    "description": "Adds an allow all network policy.",
+    "directory": "mixins-v3/open-egress",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "open-egress",
+    "description": "Adds an allow all network policy.",
+    "directory": "mixins/open-egress",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "openapi-ts",
+    "description": "Adds access to the openapi-ts docs site.",
+    "directory": "mixins-v3/openapi-ts",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "openapi-ts",
+    "description": "Adds access to the openapi-ts docs site.",
+    "directory": "mixins/openapi-ts",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "opencode",
+    "description": "Installs OpenCode 2 as an image layer (official curl installer), ships the permissive opencode config, and merges configs from other mixins using fragments (enabled_*/disabled_* lists union).",
+    "directory": "mixins-v3/opencode",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "opencodeVersion",
+        "description": "OpenCode version to install (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "opencode",
+    "description": "Installs OpenCode 2 (official curl installer) when the sandbox lacks it, adds the permissive opencode config, and merges configs from other mixins using fragments (enabled_*/disabled_* lists union).",
+    "directory": "mixins/opencode",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "opencodeVersion",
+        "description": "OpenCode version to install (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "opencode-copilot",
+    "description": "GitHub Copilot model provider for OpenCode: merges the provider config into the global opencode config (opencode.json(c)) at startup and allows the network egress the OAuth device-flow sign-in needs.",
+    "directory": "mixins-v3/opencode-copilot",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "opencode-copilot",
+    "description": "GitHub Copilot model provider for OpenCode: merges the provider config into the global opencode config (opencode.json(c)) at startup and allows the network egress the OAuth device-flow sign-in needs.",
+    "directory": "mixins/opencode-copilot",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "opencode-zeldoc",
+    "description": "Zeldoc.ai model provider for OpenCode: proxy-managed API key, merges the provider + plugin config into the global opencode config (opencode.json(c)) at startup, a default \"high\" model variant (seeded into the opencode state file), and network rules for the Zeldoc hosts.",
+    "directory": "mixins-v3/opencode-zeldoc",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "opencode-zeldoc",
+    "description": "Zeldoc.ai model provider for OpenCode: proxy-managed API key, merges the provider + plugin config into the global opencode config (opencode.json(c)) at startup, a default \"high\" model variant (seeded into the opencode state file), and network rules for the Zeldoc hosts.",
+    "directory": "mixins/opencode-zeldoc",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "playwright",
+    "description": "Installs Playwright and the Chromium headless shell for browser automation and testing, as an image layer.",
+    "directory": "mixins-v3/playwright",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "nodeVersion",
+        "description": "Node.js version \u2014 an official Node image tag (`lts`, `current`, a major, or a full version)",
+        "required": false,
+        "default": "lts",
+        "choices": []
+      },
+      {
+        "name": "playwrightVersion",
+        "description": "Playwright version to install",
+        "required": false,
+        "default": "latest",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "playwright",
+    "description": "Installs Playwright and the Chromium headless shell for browser automation and testing.",
+    "directory": "mixins/playwright",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "nodeVersion",
+        "description": "Node.js version installed via nvm when the base image lacks node (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      },
+      {
+        "name": "nvmVersion",
+        "description": "NVM version to clone (empty = latest release)",
+        "required": false,
+        "default": "",
+        "choices": []
+      },
+      {
+        "name": "playwrightVersion",
+        "description": "Playwright version to install (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "python",
+    "description": "The PyPI and python.org egress that uv/pip installs and Python development need. Python, pip, and uv ship with the base image; this mixin installs nothing.",
+    "directory": "mixins-v3/python",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "python",
+    "description": "Adds a uv-managed Python interpreter to the sandbox, with the uv tool for package and venv management.",
+    "directory": "mixins/python",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "pythonVersion",
+        "description": "CPython version for uv to install (empty = latest stable)",
+        "required": false,
+        "default": "",
+        "choices": []
+      },
+      {
+        "name": "uvVersion",
+        "description": "uv version to install (empty = latest)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "repo-clone",
+    "description": "Clones extra GitHub repositories (owner/repo list from the `repositories` kit argument) into the workspace at sandbox creation. Auth goes through the proxy-managed github credential the built-in agent kit declares; repositories the token cannot access are skipped with a warning.",
+    "directory": "mixins-v3/repo-clone",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "repositories",
+        "description": "Repositories to clone, one owner/repo per line (whitespace separated also works), e.g. \"owner/api owner/docs\". Empty = clone nothing.",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "repo-clone",
+    "description": "Clones extra GitHub repositories (owner/repo list from the `repositories` kit argument) into the workspace at sandbox creation. Auth goes through the proxy-managed github credential the built-in agent kit declares; repositories the token cannot access are skipped with a warning.",
+    "directory": "mixins/repo-clone",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "repositories",
+        "description": "Repositories to clone, one owner/repo per line (whitespace separated also works), e.g. \"owner/api owner/docs\". Empty = clone nothing.",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "rust",
+    "description": "Adds a Rust toolchain (rustup-managed, with rust-analyzer) as an image layer, with cargo for building and managing Rust packages and the crates.io egress builds need.",
+    "directory": "mixins-v3/rust",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "profile",
+        "description": "rustup profile (minimal, default, or complete)",
+        "required": false,
+        "default": "default",
+        "choices": [
+          "minimal",
+          "default",
+          "complete"
+        ]
+      },
+      {
+        "name": "rustVersion",
+        "description": "Rust toolchain for rustup to install",
+        "required": false,
+        "default": "stable",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "rust",
+    "description": "Adds a Rust toolchain to the sandbox, with cargo for building and managing Rust packages.",
+    "directory": "mixins/rust",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "profile",
+        "description": "rustup profile (minimal, default, or complete)",
+        "required": false,
+        "default": "default",
+        "choices": [
+          "minimal",
+          "default",
+          "complete"
+        ]
+      },
+      {
+        "name": "rustVersion",
+        "description": "Rust toolchain for rustup to install (empty = stable)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "sbx",
+    "description": "Installs the Docker Sandboxes CLI (docker-sbx) as an image layer.",
+    "directory": "mixins-v3/sbx",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "sbxVersion",
+        "description": "Docker Sandboxes CLI (docker-sbx) apt package version to install (empty = latest apt candidate)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "sbx",
+    "description": "Installs the Docker Sandboxes CLI (docker-sbx).",
+    "directory": "mixins/sbx",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "sbxVersion",
+        "description": "Docker Sandboxes CLI (docker-sbx) apt package version to install (empty = latest apt candidate)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "uniform",
+    "description": "Adds Uniform API key injection and network rules for the Uniform dashboard, Management API, and Edge Delivery API.",
+    "directory": "mixins-v3/uniform",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "uniform",
+    "description": "Adds Uniform API key injection and network rules for the Uniform dashboard, Management API, and Edge Delivery API.",
+    "directory": "mixins/uniform",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": []
+  },
+  {
+    "name": "zsh",
+    "description": "Installs zsh with Oh My Zsh and makes it the agent's login shell.",
+    "directory": "mixins-v3/zsh",
+    "schema_version": 3,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "ohMyZshRef",
+        "description": "Oh My Zsh git ref to clone (empty = master HEAD)",
+        "required": false,
+        "default": "",
+        "choices": []
+      },
+      {
+        "name": "zshVersion",
+        "description": "zsh apt package version to install (empty = latest apt candidate)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  },
+  {
+    "name": "zsh",
+    "description": "Installs zsh with Oh My Zsh for the agent user and makes it the login shell.",
+    "directory": "mixins/zsh",
+    "schema_version": 2,
+    "kind": "mixin",
+    "required_agent": null,
+    "arguments": [
+      {
+        "name": "ohMyZshRef",
+        "description": "Oh My Zsh git ref to clone (empty = master HEAD)",
+        "required": false,
+        "default": "",
+        "choices": []
+      },
+      {
+        "name": "zshVersion",
+        "description": "zsh apt package version to install (empty = latest apt candidate)",
+        "required": false,
+        "default": "",
+        "choices": []
+      }
+    ]
+  }
+];

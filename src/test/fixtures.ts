@@ -7,8 +7,15 @@
 import type { DebugLogEntry } from "../domain/diagnostics";
 import type { CatalogDto, KitArgumentsDto, KitOptionDto, ProviderDto } from "../domain/ipc/catalog";
 import type { ConnectionInfoDto, SandboxInfoDto, SetupStatusDto } from "../domain/ipc/sandbox";
-import type { SavedTemplateDto, TemplateDetailsDto } from "../domain/ipc/templates";
+import type { SecretListDto } from "../domain/ipc/secrets";
+import type {
+  SavedTemplateDto,
+  TemplateDetailsDto,
+  WorkspaceMountDto,
+} from "../domain/ipc/templates";
 import type { SettingRecordDto } from "../domain/ipc/settings";
+import { BUILTIN_AGENT_NAMES, NIKCIO_PROVIDER_KITS } from "./fixtureCatalog";
+import { realSettingsResponse } from "./fixtureSettings";
 
 export const setupCompleteResponse: SetupStatusDto = {
   sbx_installed: true,
@@ -59,18 +66,33 @@ export const setupCliMissingResponse: SetupStatusDto = {
 const FIXTURE_REPOSITORY = "nikcio/docker-sandboxing";
 const FIXTURE_PROVIDER_ID = "nikcio-docker-sandboxing";
 
-/** Newest first, matching GitHub's tag order as the provider editor sees it. */
-export const providerTags = ["v1.2.0", "v1.1.0", "v1.0.0"] as const;
+/** Newest first, matching GitHub's tag order for `nikcio/docker-sandboxing`. */
+export const providerTags = [
+  "v4.0.0",
+  "v3.1.3",
+  "v3.1.2",
+  "v3.1.1",
+  "v3.1.0",
+  "v3.0.0",
+  "v2.3.0",
+  "v1.1.0",
+  "v1.0.0",
+] as const;
 export const latestProviderReference = providerTags[0];
 export const previousProviderReference = providerTags[1];
 
 /**
  * Discovery resolves a provider reference to a commit and pins every kit
- * source to it. v1.1.0 and v1.0.0 use the repository's real tag commits;
- * v1.2.0 is the fixture's synthetic next release.
+ * source to it. Commits match the real tags on `nikcio/docker-sandboxing`.
  */
 export const providerCommits: Record<(typeof providerTags)[number], string> = {
-  "v1.2.0": "9e6d1a4f0c2b7d538a41e6c9f0b7d2a8c3e5f124",
+  "v4.0.0": "0bdc64f6485b5d4aa492e34519f3bce5585443bc",
+  "v3.1.3": "36fd09d430297d7d1da3a4130c3ee958eabae8c4",
+  "v3.1.2": "ab95cfb4db5ceead2249f26bdf1a3bb55fac6016",
+  "v3.1.1": "f95a8312651a9d51302e6e6a7cdf3f55a5627cb5",
+  "v3.1.0": "1e8f121a930a6fca8deaa9a2f95a3f9542a26164",
+  "v3.0.0": "0ed6b4533e82324e92d02c025946b7830eb452e2",
+  "v2.3.0": "ee3edc28fc2a5bed3803819cee7e4f21d8d0b5c0",
   "v1.1.0": "48ec5a1dfdf4d7d086f92dca6a15c6b1eca4d4a2",
   "v1.0.0": "a21fe7967dd2f45cddd9d8205e38d5a92a2d6409",
 };
@@ -132,102 +154,30 @@ const kitOption = (
   };
 };
 
-const githubAccessArguments = [
-  {
-    name: "GITHUB_ORG",
-    description: "Organization or user whose repositories the sandbox may access.",
-    required: false,
-    default: "nikcio",
-    choices: [],
-  },
-];
-
-const nodeToolchainArguments = [
-  {
-    name: "NODE_VERSION",
-    description: "Node.js major version installed in the sandbox.",
-    required: true,
-    default: "22",
-    choices: ["20", "22", "24"],
-  },
-];
-
 /**
- * Discovery output for one provider reference. Both mixins move together
- * because their sources embed the same resolved commit, which also changes
- * their ids.
+ * Discovery output for one provider reference: all mixins discovered in
+ * `nikcio/docker-sandboxing` (both v2 and v3 schemas) followed by every
+ * built-in v3 agent from `src-tauri/src/catalog/mod.rs`.
  */
 export function providerCatalog(reference?: string | null): CatalogDto {
   const resolved = resolveProviderReference(reference);
   return {
     kits: [
-      kitOption(resolved, {
-        name: "Claude Code",
-        description: "Anthropic's Claude Code agent with the Docker sandbox toolchain.",
-        directory: "agents/claude-code",
-        schema_version: 2,
-        kind: "agent",
-        required_agent: null,
-        arguments: [],
-      }),
-      kitOption(resolved, {
-        name: "Codex",
-        description: "OpenAI Codex CLI tuned for sandboxed repositories.",
-        directory: "agents/codex",
-        schema_version: 2,
-        kind: "agent",
-        required_agent: null,
-        arguments: [],
-      }),
-      kitOption(resolved, {
-        name: "GitHub access",
-        description: "Mounts GitHub credentials and configures the gh CLI.",
-        directory: "mixins/github-access",
-        schema_version: 2,
-        kind: "mixin",
-        required_agent: null,
-        arguments: githubAccessArguments,
-      }),
-      kitOption(resolved, {
-        name: "Node toolchain",
-        description: "Preinstalls Node.js and pnpm for JavaScript projects.",
-        directory: "mixins/node-toolchain",
-        schema_version: 2,
-        kind: "mixin",
-        required_agent: null,
-        arguments: nodeToolchainArguments,
-      }),
-      kitOption(resolved, {
-        name: "Fullstack workload",
-        description: "A v3 workload with a dev server and database sidecar.",
-        directory: "workloads/fullstack",
-        schema_version: 3,
-        kind: "workload",
-        required_agent: null,
-        arguments: [
-          {
-            name: "PORT",
-            description: "Port the dev server listens on.",
-            required: true,
-            default: "3000",
-            choices: [],
-          },
-        ],
-      }),
-      // Discovery always appends the built-in workloads, even when the
-      // provider itself returns no kits.
-      {
-        id: "builtin:shell",
-        name: "shell",
-        description: "Built-in shell agent (v3)",
-        source: "shell",
-        schema_version: 3,
-        kind: "workload",
-        provider_id: "builtin",
-        required_agent: null,
-        reference: null,
-        arguments: [],
-      },
+      ...NIKCIO_PROVIDER_KITS.map((definition) => kitOption(resolved, definition)),
+      ...BUILTIN_AGENT_NAMES.map(
+        (name): KitOptionDto => ({
+          id: `builtin:${name}`,
+          name,
+          description: `Built-in ${name} agent (v3)`,
+          source: name,
+          schema_version: 3,
+          kind: "workload",
+          provider_id: "builtin",
+          required_agent: null,
+          reference: null,
+          arguments: [],
+        }),
+      ),
     ],
     warnings: [],
   };
@@ -235,25 +185,34 @@ export function providerCatalog(reference?: string | null): CatalogDto {
 
 export const catalogResponse: CatalogDto = providerCatalog(latestProviderReference);
 
-const mixinNamed = (catalog: CatalogDto, name: string): KitOptionDto => {
-  const mixin = catalog.kits.find((kit) => kit.kind === "mixin" && kit.name === name);
-  if (!mixin) throw new Error(`Fixture catalog has no ${name} mixin.`);
+const builtinAgent = (catalog: CatalogDto, name: string): KitOptionDto => {
+  const agent = catalog.kits.find((kit) => kit.provider_id === "builtin" && kit.name === name);
+  if (!agent) throw new Error(`Fixture catalog has no built-in ${name} agent.`);
+  return agent;
+};
+
+const mixinNamed = (catalog: CatalogDto, name: string, schemaVersion = 3): KitOptionDto => {
+  const mixin = catalog.kits.find(
+    (kit) => kit.kind === "mixin" && kit.name === name && kit.schema_version === schemaVersion,
+  );
+  if (!mixin) throw new Error(`Fixture catalog has no v${schemaVersion} ${name} mixin.`);
   return mixin;
 };
 
 const latestCatalog = providerCatalog(latestProviderReference);
 const previousCatalog = providerCatalog(previousProviderReference);
 
-/** Web app was saved before the provider moved to v1.2.0. */
-const webAppAgent = latestCatalog.kits.find((kit) => kit.name === "Claude Code");
-if (!webAppAgent) throw new Error("Fixture catalog has no Claude Code agent.");
+/** Web app was saved before the provider moved to v4.0.0. */
+const webAppAgent = builtinAgent(latestCatalog, "claude");
+const scratchAgent = builtinAgent(latestCatalog, "shell");
 const webAppMixins = [
-  mixinNamed(previousCatalog, "GitHub access"),
-  mixinNamed(previousCatalog, "Node toolchain"),
+  mixinNamed(previousCatalog, "github-cli", 3),
+  mixinNamed(previousCatalog, "node", 3),
+  mixinNamed(previousCatalog, "rust", 3),
 ];
 const webAppArguments: KitArgumentsDto = {
-  [webAppMixins[0].id]: { GITHUB_ORG: "sandy-labs" },
-  [webAppMixins[1].id]: { NODE_VERSION: "20" },
+  [webAppMixins[1].id]: { nodeVersion: "22", pnpmVersion: "10" },
+  [webAppMixins[2].id]: { profile: "default", rustVersion: "1.85.0" },
 };
 
 const plainScalar = (value: string) =>
@@ -279,6 +238,8 @@ export function templateYaml({
   agent,
   agentKit,
   workspace,
+  workspaceClone = false,
+  additionalWorkspaces = [],
   mixins = [],
   arguments: values = {},
 }: {
@@ -286,11 +247,27 @@ export function templateYaml({
   agent: string;
   agentKit?: KitOptionDto;
   workspace: string;
+  workspaceClone?: boolean;
+  additionalWorkspaces?: WorkspaceMountDto[];
   mixins?: KitOptionDto[];
   arguments?: KitArgumentsDto;
 }): string {
   const lines = ['schemaVersion: "1"', `name: ${quote(name)}`, `agent: ${quote(escape(agent))}`];
-  if (workspace) lines.push(`workspace: ${quote(escape(workspace))}`);
+  if (workspace) {
+    if (workspaceClone) {
+      lines.push("workspace:", `  path: ${quote(escape(workspace))}`, "  clone: true");
+    } else {
+      lines.push(`workspace: ${quote(escape(workspace))}`);
+    }
+  }
+  if (additionalWorkspaces.length) {
+    lines.push("additionalWorkspaces:");
+    for (const mount of additionalWorkspaces) {
+      lines.push(`  - path: ${quote(escape(mount.path))}`);
+      if (mount.target) lines.push(`    target: ${quote(escape(mount.target))}`);
+      if (mount.read_only) lines.push("    readOnly: true");
+    }
+  }
   const kits = [...(agentKit ? [agentKit] : []), ...mixins];
   if (kits.length) {
     lines.push("kits:");
@@ -325,13 +302,12 @@ export const templatesResponse: SavedTemplateDto[] = [
     id: "tpl-1",
     name: "Web app",
     path: "/home/user/.local/share/sandy/templates/web-app.yaml",
-    agent: "claude-code",
+    agent: webAppAgent.name,
     workspace: "/home/user/projects/web",
-    kit_version: 2,
+    kit_version: 3,
     content: templateYaml({
       name: "Web app",
       agent: webAppAgent.name,
-      agentKit: webAppAgent,
       workspace: "/home/user/projects/web",
       mixins: webAppMixins,
       arguments: webAppArguments,
@@ -341,10 +317,10 @@ export const templatesResponse: SavedTemplateDto[] = [
     id: "tpl-2",
     name: "Scratch",
     path: "/home/user/.local/share/sandy/templates/scratch.yaml",
-    agent: "shell",
+    agent: scratchAgent.name,
     workspace: "",
-    kit_version: 2,
-    content: yamlFor("Scratch", "shell", ""),
+    kit_version: 3,
+    content: yamlFor("Scratch", scratchAgent.name, ""),
   },
 ];
 
@@ -354,10 +330,8 @@ const templateDetails: Record<string, Omit<TemplateDetailsDto, "template">> = {
     mixins: webAppMixins,
     arguments: webAppArguments,
   },
-  // The Scratch summary is an older built-in slug; its editable metadata still
-  // comes from the discovered catalog, matching the fixture's documented gap.
   "tpl-2": {
-    agent: catalogResponse.kits[0],
+    agent: scratchAgent,
     mixins: [],
     arguments: {},
   },
@@ -365,7 +339,7 @@ const templateDetails: Record<string, Omit<TemplateDetailsDto, "template">> = {
 
 export const templateDetailsResponse = (template: SavedTemplateDto): TemplateDetailsDto => {
   const details = templateDetails[template.id] ?? {
-    agent: catalogResponse.kits[0],
+    agent: scratchAgent,
     mixins: [],
     arguments: {},
   };
@@ -376,7 +350,7 @@ export const sandboxRows: SandboxInfoDto[] = [
   {
     name: "web",
     state: "running",
-    agent: "claude-code",
+    agent: "claude",
     workspace: "/home/user/projects/web",
   },
   {
@@ -393,39 +367,14 @@ export const connectionInfoResponse = (name: string): ConnectionInfoDto => ({
   command: `ssh ${name}.sbx`,
 });
 
-export const settingsResponse: SettingRecordDto[] = [
-  {
-    key: "clipboard.imagePaste",
-    type: "bool",
-    description: "Allow pasting images from the clipboard into agent chats.",
-    default: false,
-    value: true,
-    source: "override",
-  },
-  {
-    key: "sandbox.cpuCount",
-    type: "int",
-    description: "CPU cores assigned to each sandbox microVM.",
-    default: 4,
-    source: "default",
-  },
-  {
-    key: "agent.default",
-    type: "string",
-    description: "Agent selected when a template names none.",
-    default: "claude-code",
-    value: "claude-code",
-    source: "default",
-  },
-  {
-    key: "daemon.endpoint",
-    type: "string",
-    description: "Daemon socket the CLI talks to.",
-    default: "",
-    source: "managed",
-    error: "Managed by your organization",
-  },
-];
+export const settingsResponse: SettingRecordDto[] = realSettingsResponse;
+
+export const emptySecretsResponse: SecretListDto = {
+  secrets: [],
+  customSecrets: [],
+  shadowedServices: [],
+  envOnlyCount: 0,
+};
 
 export const debugLog: string = (
   [
@@ -488,6 +437,7 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
   provider_versions: () => [...providerTags],
   discover_kits: (args) => providerCatalog(providerReference(args.providers)),
   list_settings: () => settingsResponse,
+  list_secrets: () => structuredClone(emptySecretsResponse),
   get_preferences: () => ({ clipboard_tip_dismissed: false }),
   dismiss_clipboard_tip: () => ({ clipboard_tip_dismissed: true }),
   read_debug_log: () => debugLog,

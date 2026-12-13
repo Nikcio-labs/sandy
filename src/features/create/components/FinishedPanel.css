@@ -1,0 +1,76 @@
+/*
+ * The create wizard's finished and launch screen. The status icon and copy
+ * sit side by side; once a launch starts, template metadata is omitted and
+ * the CLI console stretches to fill the remaining pane space.
+ */
+
+.finished-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  flex-shrink: 0;
+}
+
+.finished-header .empty-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+
+.finished-spinner {
+  width: 22px;
+  height: 22px;
+  border-width: 2.5px;
+}
+
+.finished-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.finished-copy h2 {
+  margin: 0;
+}
+
+.finished-copy .help.intro {
+  margin: 0;
+}
+
+.catalog-page .catalog-finished-launch > .launch-console {
+  flex: 1 1 0;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 var(--wizard-pad);
+}
+
+.catalog-page .catalog-finished-launch > .launch-console .console {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+}
+
+.catalog-page .catalog-finished-launch > .actionbar {
+  margin-top: 0;
+}
+
+@media (min-height: 421px) {
+  .catalog-page .wizard-stage:has(> .catalog-finished-launch) {
+    overflow: hidden;
+  }
+
+  .catalog-page .wizard-stage:has(> .catalog-finished-launch) > :not(.catalog-finished-launch) {
+    flex-shrink: 0;
+  }
+
+  .catalog-page .wizard-stage > .catalog-finished-launch {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+}

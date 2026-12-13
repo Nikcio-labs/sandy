@@ -56,6 +56,11 @@ export default defineConfig({
     ],
     options: { typeAware: true, typeCheck: true },
   },
+  optimizeDeps: {
+    // Pre-bundle react-dom up front so Vitest browser tests never trigger a
+    // mid-run re-optimization reload when panes portal headers via createPortal.
+    include: ["react-dom"],
+  },
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
     // Accessibility checks need real layout and computed styles: axe runs in

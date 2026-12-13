@@ -112,8 +112,21 @@ pub(super) fn launch_with(
         path => Some(workspace_path(path)?),
     };
     let original = canonicalize(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
+    let dropping_primary = environment.workspace.is_some() && workspace.is_none();
+    let mut mounted_dirs = Vec::new();
     if let Some(workspace) = workspace.as_deref() {
-        ensure_outside(&original, workspace)?;
+        mounted_dirs.push(workspace.to_path_buf());
+    }
+    if !dropping_primary {
+        for extra in &environment.additional_workspaces {
+            let host = extra.host_path();
+            if Path::new(&host).is_absolute() {
+                mounted_dirs.push(workspace_path(&host)?);
+            }
+        }
+    }
+    for dir in &mounted_dirs {
+        ensure_outside(&original, dir)?;
     }
     let mut checked = HashSet::new();
     let mut checked_any = false;
@@ -140,13 +153,13 @@ pub(super) fn launch_with(
             .parent()
             .ok_or("Launch directory has no existing parent")?;
     }
-    if let Some(workspace) = workspace.as_deref() {
-        ensure_outside(&canonicalize(ancestor)?, workspace)?;
+    for dir in &mounted_dirs {
+        ensure_outside(&canonicalize(ancestor)?, dir)?;
     }
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let path = canonicalize(directory)?.join("sbxenv.yaml");
-    if let Some(workspace) = workspace.as_deref() {
-        ensure_outside(&path, workspace)?;
+    for dir in &mounted_dirs {
+        ensure_outside(&path, dir)?;
     }
     // A launch override cannot add a host mount to a mountless template.
     let mount = environment

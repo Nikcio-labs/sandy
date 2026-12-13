@@ -29,6 +29,15 @@ pub(super) fn workspace_path(path: &str) -> Result<PathBuf, String> {
     Ok(canonical)
 }
 
+pub(super) fn validate_additional_target(target: &str) -> Result<(), String> {
+    if !target.starts_with('/') || target.contains(':') || target.contains('\0') {
+        return Err(format!(
+            "Additional workspace target {target} must be an absolute container path starting with / and without ':'"
+        ));
+    }
+    Ok(())
+}
+
 /// `std::fs::canonicalize` returns Windows verbatim paths (`\\?\C:\...`).
 /// The `sbx` CLI and ordinary users cannot use those, so simplify them back to
 /// regular paths (a no-op on other platforms).

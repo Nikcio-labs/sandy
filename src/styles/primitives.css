@@ -101,6 +101,12 @@
   border-color: var(--green-soft);
 }
 
+.empty-icon.red {
+  color: var(--red);
+  background: var(--red-soft);
+  border-color: var(--red-border);
+}
+
 .details {
   display: grid;
   grid-template-columns: 75px minmax(0, 1fr);

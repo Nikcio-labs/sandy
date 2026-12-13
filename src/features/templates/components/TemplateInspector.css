@@ -1,10 +1,33 @@
-.templatehome .pane {
-  flex: 0 1 auto;
+.templatepanebody {
+  max-width: 920px;
 }
 
 .templatepanebody .details {
   margin: 20px 0;
   grid-template-columns: minmax(75px, auto) minmax(0, 1fr);
+}
+
+.templatepanebody .details dd {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.template-extra-workspaces {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.template-extra-workspaces li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .template-source {
@@ -22,4 +45,5 @@
 pre.templatepane-yaml {
   max-height: none;
   tab-size: 2;
+  background: var(--surface);
 }

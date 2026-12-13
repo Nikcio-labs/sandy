@@ -50,7 +50,7 @@ const openAgentStep = async () => {
   mounted = mountApp(<App />, tauri);
   await waitFor(() => document.querySelector(".rail button") !== null);
   await clickButton("Create sandbox");
-  await waitFor(() => document.querySelector("dialog[open]") !== null);
+  await waitFor(() => document.querySelector(".catalog-page") !== null);
   // The providers step loads the saved toggles; no editor save is involved.
   await waitFor(() => document.querySelector(".provider-list") !== null);
   const next = [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
@@ -61,10 +61,10 @@ const openAgentStep = async () => {
   await waitFor(() => document.querySelector('.option input[type="radio"]') !== null);
 };
 
-/** The wizard leads with shell, so later-step scans pick a v2 agent by name. */
+/** Choose a built-in v3 agent so the mixin step exercises the real v3 mixins. */
 const chooseAgent = async (name: string) => {
   const option = [...document.querySelectorAll<HTMLElement>("label.option")].find((candidate) =>
-    candidate.textContent?.includes(name),
+    candidate.querySelector(".option-title")?.textContent?.includes(name),
   );
   const input = option?.querySelector<HTMLInputElement>('input[type="radio"]');
   expect(input, `no agent option labelled ${name}`).toBeDefined();
@@ -82,19 +82,46 @@ describe("Create wizard steps", () => {
 
   it("mixin step has no violations", async () => {
     await openAgentStep();
-    await chooseAgent("Claude Code");
+    await chooseAgent("claude");
     await clickButton("Choose tools");
-    await waitFor(() => document.querySelector('.option input[type="checkbox"]') !== null);
+    await waitFor(() => document.querySelector('.tool-option input[type="checkbox"]') !== null);
+    const node = [...document.querySelectorAll<HTMLElement>("label.tool-option")].find(
+      (candidate) => candidate.querySelector("strong")?.textContent === "node",
+    );
+    const rust = [...document.querySelectorAll<HTMLElement>("label.tool-option")].find(
+      (candidate) => candidate.querySelector("strong")?.textContent === "rust",
+    );
+    expect(node, "no node mixin in catalog").toBeDefined();
+    expect(rust, "no rust mixin in catalog").toBeDefined();
+    await act(async () => {
+      node!.click();
+      rust!.click();
+      await settle();
+    });
+    const rustToggle = [...document.querySelectorAll<HTMLElement>("li.mixin-card")]
+      .find((card) => card.querySelector(".mixin-card-title-row strong")?.textContent === "rust")
+      ?.querySelector<HTMLButtonElement>(".mixin-card-toggle");
+    expect(rustToggle, "no rust expand button").toBeDefined();
+    await act(async () => {
+      rustToggle!.click();
+      await settle();
+    });
+    await waitFor(() => document.querySelector(".mixin-card.expanded") !== null);
     await expectNoViolations("create wizard mixin step");
   }, 90_000);
 
   it("review step has no violations", async () => {
     await openAgentStep();
-    await chooseAgent("Claude Code");
+    await chooseAgent("claude");
     await clickButton("Choose tools");
-    await clickButton("Project details");
-    await waitFor(() => document.querySelector(".catalog-review") !== null);
+    await clickButton("Review template");
+    await waitFor(() => document.querySelector(".review-step") !== null);
     await expectNoViolations("create wizard review step");
+    await clickButton("Add main workspace");
+    await clickButton("Add additional workspace");
+    await clickButton("Advanced");
+    await waitFor(() => document.querySelector(".review-advanced-drawer") !== null);
+    await expectNoViolations("create wizard review step with workspaces and advanced sidebar");
   }, 90_000);
 });
 

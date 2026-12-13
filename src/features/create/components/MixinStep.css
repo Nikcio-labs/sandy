@@ -1,0 +1,704 @@
+/*
+ * Unified tool choosing workbench: a frameless multi-column catalog on the
+ * warm --paper canvas (matching Agent selection) paired with an elevated
+ * right-hand Selected tools card that starts compact and widens smoothly
+ * whenever a tool is expanded for configuration.
+ */
+
+.tools-step {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tools-step-head {
+  flex-shrink: 0;
+}
+
+.tools-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(284px, 28%, 324px);
+  gap: var(--space-md);
+  flex: 1;
+  min-height: 0;
+  margin-bottom: var(--space-md);
+  transition: grid-template-columns var(--panel) var(--out);
+}
+
+.tools-workbench.details-wide {
+  grid-template-columns: minmax(0, 1fr) clamp(388px, 41%, 468px);
+}
+
+.tools-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tools-catalog-pane {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.tools-selected-pane {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.tools-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.tools-catalog-head {
+  flex-wrap: wrap;
+  padding: 2px 4px 10px 2px;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.tools-pane-head h3 {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.1px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.tools-pane-hint {
+  margin-left: auto;
+  font-size: var(--type-meta);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tools-catalog-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.tools-catalog-controls .search {
+  margin-left: 0;
+  padding: 5px 10px;
+  flex: 0 1 220px;
+  min-width: 140px;
+}
+
+.tools-catalog-controls .search input {
+  width: 100%;
+}
+
+.tools-provider-filter {
+  flex-shrink: 0;
+}
+
+.tools-provider-filter select {
+  height: 33px;
+  max-width: 160px;
+}
+
+.tools-pane-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 4px 10px 2px;
+}
+
+.tools-selected-pane .tools-pane-scroll {
+  padding: 10px;
+  background: var(--surface-soft);
+}
+
+/* ---- Multi-column catalog grid ---- */
+
+.tool-catalog {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 9px;
+  align-items: stretch;
+}
+
+.tools-provider-group + .tools-provider-group {
+  margin-top: 14px;
+}
+
+.tools-provider-group > legend {
+  font-size: var(--type-meta);
+  font-weight: 650;
+  color: var(--muted);
+  padding: 0 2px;
+  margin-bottom: 6px;
+}
+
+.tool-option {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+  cursor: pointer;
+  transition:
+    transform var(--hover) var(--out),
+    background-color var(--hover) var(--out),
+    border-color var(--hover) var(--out);
+}
+
+.tool-option > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tool-option:hover:not(.disabled) {
+  border-color: var(--brand-border);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .tool-option:hover:not(.disabled) {
+    transform: translateY(-1px);
+  }
+}
+
+.tool-option.selected {
+  border-color: var(--brand);
+  background: var(--brand-faint);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+
+.tool-option.disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tool-option:has(:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.tool-check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-soft);
+  color: var(--muted);
+  transition:
+    background-color var(--hover) var(--out),
+    border-color var(--hover) var(--out),
+    color var(--hover) var(--out);
+}
+
+.tool-option.selected .tool-check {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--surface);
+}
+
+.tool-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tool-option-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tool-option-head strong {
+  font: 600 15px var(--display);
+  overflow-wrap: anywhere;
+}
+
+.tool-option-desc {
+  margin: 0;
+  font-size: var(--type-meta);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tools-catalog-empty {
+  margin: 4px;
+}
+
+/* ---- Selected tools details pane ---- */
+
+.mixin-stack {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mixin-stack.is-dragging {
+  user-select: none;
+  cursor: grabbing;
+}
+
+.mixin-stack.is-dragging * {
+  cursor: grabbing !important;
+}
+
+.agent-settings-card {
+  margin-bottom: 7px;
+}
+
+.mixin-card {
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+  transition:
+    border-color var(--hover) var(--out),
+    opacity var(--hover) var(--out),
+    box-shadow var(--hover) var(--out);
+}
+
+.mixin-card.expanded {
+  border-color: var(--brand-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
+}
+
+.mixin-card.invalid {
+  border-color: var(--red-border);
+}
+
+.mixin-card.dragging {
+  opacity: 0.52;
+  border-style: dashed;
+  border-color: var(--brand);
+}
+
+.mixin-card.drop-before {
+  border-top-color: var(--brand);
+  box-shadow: 0 -3px 0 0 var(--brand);
+}
+
+.mixin-card.drop-after {
+  border-bottom-color: var(--brand);
+  box-shadow: 0 3px 0 0 var(--brand);
+}
+
+.mixin-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 6px 8px 6px;
+  transition: background-color var(--hover) var(--out);
+}
+
+.tools-selected-pane.is-wide .mixin-card-head {
+  gap: 8px;
+  padding: 10px 10px 10px 8px;
+}
+
+.mixin-card.draggable > .mixin-card-head {
+  cursor: grab;
+  touch-action: none;
+}
+
+.mixin-card-head.expandable {
+  cursor: pointer;
+}
+
+.mixin-card.draggable > .mixin-card-head.expandable {
+  cursor: grab;
+}
+
+.mixin-card-head.expandable:hover {
+  background: var(--surface-soft);
+}
+
+.mixin-drag-handle {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 22px;
+  padding: 0;
+  margin-top: 1px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--faint);
+  cursor: grab;
+}
+
+.mixin-drag-handle:hover {
+  color: var(--ink);
+  background: var(--surface-sunken);
+}
+
+.mixin-drag-handle:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.mixin-order {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mixin-card.expanded .mixin-order {
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+
+.mixin-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mixin-card-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mixin-card-toggle {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mixin-card-toggle:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.mixin-card-toggle strong,
+.mixin-card-name {
+  font: 600 15px var(--display);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* Inline version dropdown styled to sit directly in the version pill slot. */
+.mixin-version-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.mixin-version-select {
+  height: 22px;
+  max-width: 132px;
+  min-width: 0;
+  padding: 0 18px 0 6px;
+  border: 1px solid var(--brand-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--brand-soft);
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23923506" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg>');
+  background-position: right 4px center;
+  background-size: 11px;
+  color: var(--brand-dark);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  cursor: pointer;
+  transition:
+    background-color var(--hover) var(--out),
+    border-color var(--hover) var(--out);
+}
+
+.mixin-version-select:hover:not(:disabled) {
+  border-color: var(--brand);
+  background-color: var(--sky);
+}
+
+.mixin-version-select:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.mixin-version-select option {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.mixin-version-spinner {
+  width: 12px;
+  height: 12px;
+}
+
+.mixin-card-summary {
+  display: block;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mixin-card.invalid .mixin-card-summary {
+  color: var(--red);
+  font-weight: 500;
+}
+
+.mixin-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.mixin-chevron-wrap {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 26px;
+  color: var(--muted);
+}
+
+.mixin-chevron {
+  flex-shrink: 0;
+  transition: transform var(--hover) var(--out);
+}
+
+.mixin-card.expanded .mixin-chevron {
+  transform: rotate(90deg);
+  color: var(--brand-dark);
+}
+
+.mixin-remove {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  color: var(--muted);
+}
+
+.mixin-remove:hover {
+  color: var(--red);
+  background: var(--red-soft);
+}
+
+.mixin-card > .mixin-update {
+  margin: 0 8px 8px;
+  font-size: var(--type-meta);
+}
+
+.mixin-version-alert {
+  margin: 0 8px 8px;
+}
+
+.mixin-card-body {
+  padding: 0 14px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.mixin-card-desc {
+  margin: 10px 0 0;
+  font-size: var(--type-meta);
+  line-height: 1.45;
+}
+
+.mixin-section {
+  margin-top: 10px;
+}
+
+.mixin-section-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* ---- Single-kit inputs contained inside each mixin card ---- */
+
+.kit-inputs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kit-input-field {
+  margin-bottom: 0;
+  gap: 5px;
+}
+
+.kit-input-field input,
+.kit-input-field select {
+  padding: 7px 10px;
+}
+
+.kit-input-field > .help {
+  margin: 0;
+  font-size: var(--type-meta);
+  line-height: 1.4;
+}
+
+.kit-input-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kit-input-name {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: transparent;
+  padding: 0;
+}
+
+.kit-input-optional {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.kit-input-field input[aria-invalid="true"],
+.kit-input-field select[aria-invalid="true"] {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+
+/* ---- Empty selected state ---- */
+
+.tools-selected-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.tools-selected-empty .avatar {
+  margin-bottom: 10px;
+  width: 36px;
+  height: 36px;
+}
+
+.tools-selected-empty h4 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.tools-selected-empty p {
+  margin: 0;
+  max-width: 28ch;
+  font-size: var(--type-meta);
+  line-height: 1.45;
+}
+
+.tools-action-hint {
+  font-size: var(--type-meta);
+  color: var(--red);
+  font-weight: 500;
+}
+
+/* ---- Compact / narrow window responsive fallback ---- */
+
+@media (max-width: 899px), (max-height: 559px) {
+  .tools-workbench,
+  .tools-workbench.details-wide {
+    grid-template-columns: minmax(0, 1fr);
+    flex: none;
+  }
+
+  /* Keep selected tools above the catalog on compact screens so edits stay at hand. */
+  .tools-selected-pane {
+    order: -1;
+  }
+
+  .tools-pane {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .tools-pane-scroll {
+    overflow: visible;
+  }
+
+  .tools-catalog-controls {
+    flex-wrap: wrap;
+    flex-basis: auto;
+  }
+
+  .tools-action-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .tools-catalog-controls {
+    flex-basis: 100%;
+  }
+
+  .tools-catalog-controls .search {
+    flex: 1 1 auto;
+  }
+
+  .tool-catalog {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

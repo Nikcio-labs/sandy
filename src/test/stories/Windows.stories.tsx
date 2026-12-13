@@ -18,6 +18,7 @@ type Action =
   | string
   | RegExp
   | { role: "radio" | "checkbox"; name: RegExp }
+  | { select: { name: RegExp; value: string } }
   | { project: string }
   | { reveal: string }
   | { scrollTo: string };
@@ -44,7 +45,11 @@ function screen(preset: Preset, actions: Action[], ready: RegExp): StoryObj<type
       const canvas = within(canvasElement);
       for (const action of actions) {
         if (typeof action === "object" && "project" in action) {
-          await userEvent.type(await canvas.findByPlaceholderText("Project name"), action.project);
+          await userEvent.type(await canvas.findByPlaceholderText("Template name"), action.project);
+        } else if (typeof action === "object" && "select" in action) {
+          const combobox = await canvas.findByRole("combobox", { name: action.select.name });
+          await within(combobox).findByRole("option", { name: action.select.value });
+          await userEvent.selectOptions(combobox, action.select.value);
         } else if (typeof action === "object" && "reveal" in action) {
           await userEvent.click(await canvas.findByText(action.reveal));
         } else if (typeof action === "object" && "scrollTo" in action) {
@@ -107,7 +112,7 @@ export const CompactLaunch = {
 };
 export const CompactTemplate = { ...TemplateInspector, globals: compact, tags: ["compact"] };
 export const DeleteTemplate = screen("ready", [...templates, "Delete"], /Delete template/);
-export const EditTemplate = screen("ready", [...templates, "Edit"], /Update to v1\.2\.0/);
+export const EditTemplate = screen("ready", [...templates, "Edit"], /Update to v4\.0\.0/);
 
 const create = ["Create sandbox"];
 export const Discovery = screen("ready", create, /nikcio\/docker-sandboxing/);
@@ -115,37 +120,38 @@ export const Agents = screen("ready", [...create, "Next"], /Recommended/);
 const mixins: Action[] = [
   ...create,
   "Next",
-  { role: "radio", name: /Claude Code/ },
+  { role: "radio", name: /^shell\b/ },
   "Choose tools",
-  { role: "checkbox", name: /Node toolchain/ },
+  { role: "checkbox", name: /^node\b/ },
 ];
-const review: Action[] = [
-  ...mixins,
-  "Project details",
-  { project: "web-tools" },
-  { role: "checkbox", name: /Start without a project folder/ },
-];
-const configure = [...mixins, /Configure tools|Complete required inputs/];
-export const Mixins = screen("ready", mixins, /Configure tools|Complete required inputs/);
+const review: Action[] = [...mixins, "Review template", { project: "web-tools" }];
+export const Mixins = screen(
+  "ready",
+  [...mixins, { role: "checkbox", name: /^rust\b/ }, { role: "checkbox", name: /^github-cli\b/ }],
+  /nodeVersion: lts/,
+);
+export const CompactMixins = { ...Mixins, globals: compact, tags: ["compact"] };
 export const MixinVersion = screen(
   "ready",
-  [...configure, { reveal: "Change version" }],
-  /Apply version/,
+  [...mixins, { select: { name: /node version/i, value: "v3.1.3" } }],
+  /Update to v4\.0\.0/,
 );
 export const ToolSettings = screen(
   "ready",
-  [...configure, { scrollTo: "Tool settings" }],
-  /Tool settings/,
+  [...mixins, { role: "checkbox", name: /^rust\b/ }, /^rust$/],
+  /rustVersion/,
 );
 export const ProjectDetails = screen("ready", review, /Save template/);
 export const ProjectReview = screen(
   "ready",
-  [...review, { reveal: "Technical details" }, { scrollTo: "File preview" }],
-  /File preview/,
+  [...review, "Advanced"],
+  /Advanced options/,
 );
 export const CompactAgents = { ...Agents, globals: compact, tags: ["compact"] };
 export const CompactReview = { ...ProjectDetails, globals: compact, tags: ["compact"] };
 export const Finished = screen("ready", [...review, "Save template"], /Template saved/);
+export const Launched = screen("ready", [...review, "Save & launch"], /Sandbox launched/);
+export const CompactLaunched = { ...Launched, globals: compact, tags: ["compact"] };
 
 export const Settings = screen("ready", ["Settings"], /Check for updates/);
 export const CompactSettings = { ...Settings, globals: compact, tags: ["compact"] };

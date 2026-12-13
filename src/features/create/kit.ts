@@ -5,9 +5,13 @@ import type {
   KitOption,
   Provider,
 } from "../../domain/catalog";
-import type { SaveTemplateRequest } from "../../domain/templates";
+import type { AdditionalWorkspace, SaveTemplateRequest } from "../../domain/templates";
 
-export type { KitArgument, KitArguments, KitOption, SaveTemplateRequest };
+export type { AdditionalWorkspace, KitArgument, KitArguments, KitOption, SaveTemplateRequest };
+
+export interface AdditionalWorkspaceDraft extends AdditionalWorkspace {
+  id: string;
+}
 
 /**
  * Overlay a provider's freshly fetched kits on a cached discovery result.
@@ -51,14 +55,16 @@ export function applyProviderRefreshes(
 
 // A provider can publish multiple directories with the same display name.
 // Only the revision may change when replacing a selected mixin.
+export function mixinIdentity(kit: KitOption): string {
+  const location = kit.source.replace(/#ref=[^&]*/, "#ref=");
+  return `${kit.providerId}:${kit.kind}:${kit.name}:${location}`;
+}
+
 export function sameMixin(left: KitOption, right: KitOption): boolean {
-  const location = (kit: KitOption) => kit.source.replace(/#ref=[^&]*/, "#ref=");
   return (
     left.kind === "mixin" &&
     right.kind === "mixin" &&
-    left.providerId === right.providerId &&
-    left.name === right.name &&
-    location(left) === location(right)
+    mixinIdentity(left) === mixinIdentity(right)
   );
 }
 
@@ -109,18 +115,20 @@ export function argumentValue(values: KitArguments, kit: KitOption, argument: Ki
   return values[kit.id]?.[argument.name] ?? argument.default ?? "";
 }
 
+export function kitArgumentsValid(kit: KitOption, values: KitArguments): boolean {
+  return kit.arguments.every((argument) => {
+    const value = argumentValue(values, kit, argument);
+    if (argument.required && !value.trim()) return false;
+    return (
+      !argument.choices.length ||
+      (!value && !argument.required && argument.default === null) ||
+      argument.choices.includes(value)
+    );
+  });
+}
+
 export function argumentsAreValid(kits: KitOption[], values: KitArguments): boolean {
-  return kits.every((kit) =>
-    kit.arguments.every((argument) => {
-      const value = argumentValue(values, kit, argument);
-      if (argument.required && !value.trim()) return false;
-      return (
-        !argument.choices.length ||
-        (!value && !argument.required && argument.default === null) ||
-        argument.choices.includes(value)
-      );
-    }),
-  );
+  return kits.every((kit) => kitArgumentsValid(kit, values));
 }
 
 export function resolvedArguments(kits: KitOption[], values: KitArguments): KitArguments {
@@ -163,7 +171,24 @@ export function previewTemplate(request: SaveTemplateRequest): string {
   // An empty workspace omits the field: the sandbox is mountless and isolated
   // from the host file system.
   if (request.workspace) {
-    lines.push(`workspace: ${quote(escape(request.workspace))}`);
+    if (request.workspaceClone) {
+      lines.push("workspace:", `  path: ${quote(escape(request.workspace))}`, "  clone: true");
+    } else {
+      lines.push(`workspace: ${quote(escape(request.workspace))}`);
+    }
+  }
+  const additional = (request.additionalWorkspaces ?? []).filter((mount) => mount.path.trim());
+  if (additional.length) {
+    lines.push("additionalWorkspaces:");
+    for (const mount of additional) {
+      lines.push(`  - path: ${quote(escape(mount.path.trim()))}`);
+      if (mount.target.trim()) {
+        lines.push(`    target: ${quote(escape(mount.target.trim()))}`);
+      }
+      if (mount.readOnly) {
+        lines.push("    readOnly: true");
+      }
+    }
   }
   if (kits.length) {
     lines.push("kits:");
@@ -182,4 +207,48 @@ export function previewTemplate(request: SaveTemplateRequest): string {
     }
   }
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * Live validation for template names, matching sbx's sandbox name rules so a
+ * name saved here will also be accepted when launching via `sbx env`.
+ */
+export function validateTemplateName(value: string): string | null {
+  if (!value) return "Enter a template name.";
+  if (/\s/.test(value)) return "Spaces aren’t allowed. Use hyphens or dots instead.";
+  if (value.includes("_")) return "Underscores aren’t allowed. Use hyphens instead.";
+  if (!/^[a-zA-Z0-9.-]+$/.test(value)) return "Use only letters, numbers, hyphens, and dots.";
+  if (value.length < 2) return "Use at least 2 characters.";
+  if (value.length > 63) return "Use 63 characters or fewer.";
+  if (value.toLowerCase() === "default") return '“default” is reserved. Choose another name.';
+  if (
+    value
+      .split(".")
+      .some((part) => !part || !/^[a-zA-Z0-9]/.test(part) || !/[a-zA-Z0-9]$/.test(part))
+  ) {
+    return "Start and end each dot-separated part with a letter or number.";
+  }
+  return null;
+}
+
+/** Checks for a POSIX (`/…`), Windows drive (`C:\…`), or UNC (`\\…`) absolute path. */
+export function isAbsoluteHostPath(value: string): boolean {
+  const trimmed = value.trim();
+  return /^(\/|\\\\|[a-zA-Z]:[\\/])/.test(trimmed);
+}
+
+export function validateWorkspaceHostPath(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return "Choose a folder path.";
+  if (!isAbsoluteHostPath(trimmed)) return "Enter an absolute folder path.";
+  return null;
+}
+
+export function validateAdditionalWorkspaceTarget(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!trimmed.startsWith("/") || trimmed.includes(":")) {
+    return "Use an absolute container path starting with / and without ':'.";
+  }
+  return null;
 }

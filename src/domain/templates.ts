@@ -13,7 +13,15 @@ import type {
   SavedTemplateDto,
   TemplateDetailsDto,
   UpdateTemplateRequestDto,
+  WorkspaceMountDto,
 } from "./ipc/templates";
+
+export interface AdditionalWorkspace {
+  path: string;
+  /** Optional absolute POSIX path inside the sandbox; empty uses the host path. */
+  target: string;
+  readOnly: boolean;
+}
 
 export interface LaunchTemplateRequest {
   id: string;
@@ -34,6 +42,8 @@ export interface SaveTemplateRequest {
   name: string;
   /** Empty for a mountless sandbox, isolated from the host file system. */
   workspace: string;
+  workspaceClone?: boolean;
+  additionalWorkspaces?: AdditionalWorkspace[];
   agent: KitOption;
   mixins: KitOption[];
   arguments: KitArguments;
@@ -47,6 +57,8 @@ export interface SavedTemplate {
   agent: string;
   /** Empty for mountless templates: the sandbox has no host workspace. */
   workspace: string;
+  workspaceClone: boolean;
+  additionalWorkspaces: AdditionalWorkspace[];
   kitVersion: number;
   content: string;
 }
@@ -55,6 +67,8 @@ export interface UpdateTemplateRequest {
   name: string;
   /** Empty for a mountless sandbox, isolated from the host file system. */
   workspace: string;
+  workspaceClone?: boolean;
+  additionalWorkspaces?: AdditionalWorkspace[];
   agent: KitOption;
   mixins: KitOption[];
   arguments: KitArguments;
@@ -74,6 +88,18 @@ const requiredKitOption = (dto: Parameters<typeof toKitOption>[0], context: stri
   return kit;
 };
 
+const toAdditionalWorkspace = (dto: WorkspaceMountDto): AdditionalWorkspace => ({
+  path: dto.path,
+  target: dto.target ?? "",
+  readOnly: Boolean(dto.read_only),
+});
+
+const toWorkspaceMountDto = (mount: AdditionalWorkspace): WorkspaceMountDto => ({
+  path: mount.path,
+  ...(mount.target ? { target: mount.target } : {}),
+  read_only: mount.readOnly,
+});
+
 export function toSavedTemplate(dto: SavedTemplateDto): SavedTemplate {
   return {
     id: dto.id,
@@ -81,6 +107,8 @@ export function toSavedTemplate(dto: SavedTemplateDto): SavedTemplate {
     path: dto.path,
     agent: dto.agent,
     workspace: dto.workspace,
+    workspaceClone: Boolean(dto.workspace_clone),
+    additionalWorkspaces: (dto.additional_workspaces ?? []).map(toAdditionalWorkspace),
     kitVersion: dto.kit_version,
     content: dto.content,
   };
@@ -99,6 +127,10 @@ export function toSaveTemplateRequestDto(request: SaveTemplateRequest): SaveTemp
   return {
     name: request.name,
     workspace: request.workspace,
+    ...(request.workspaceClone ? { workspace_clone: true } : {}),
+    ...(request.additionalWorkspaces?.length
+      ? { additional_workspaces: request.additionalWorkspaces.map(toWorkspaceMountDto) }
+      : {}),
     agent: toKitOptionDto(request.agent),
     mixins: request.mixins.map(toKitOptionDto),
     arguments: toKitArguments(request.arguments),
@@ -112,6 +144,10 @@ export function toUpdateTemplateRequestDto(
   return {
     name: request.name,
     workspace: request.workspace,
+    ...(request.workspaceClone ? { workspace_clone: true } : {}),
+    ...(request.additionalWorkspaces?.length
+      ? { additional_workspaces: request.additionalWorkspaces.map(toWorkspaceMountDto) }
+      : {}),
     agent: toKitOptionDto(request.agent),
     mixins: request.mixins.map(toKitOptionDto),
     arguments: toKitArguments(request.arguments),

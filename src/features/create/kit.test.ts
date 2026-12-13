@@ -6,10 +6,16 @@ import {
   argumentsAreValid,
   isCompatibleMixin,
   isRecommendedAgent,
+  kitArgumentsValid,
+  mixinIdentity,
+  previewTemplate,
   resolvedArguments,
   sameMixin,
   sortAgents,
   transferInputs,
+  validateAdditionalWorkspaceTarget,
+  validateTemplateName,
+  validateWorkspaceHostPath,
   type KitOption,
 } from "./kit";
 
@@ -120,14 +126,17 @@ describe("changing one mixin release", () => {
         { ...input, name: "registry" },
       ],
     };
+    expect(mixinIdentity(mixin)).toBe(mixinIdentity(newer));
     const values = transferInputs(
       { "node-1": { folder: "project", version: "18", obsolete: "yes" }, git: { ssh: "yes" } },
       mixin,
       release,
     );
     expect(values).toEqual({ "node-2": { folder: "project" }, git: { ssh: "yes" } });
+    expect(kitArgumentsValid(release, values)).toBe(false);
     expect(argumentsAreValid([release], values)).toBe(false);
     values[release.id].registry = "local";
+    expect(kitArgumentsValid(release, values)).toBe(true);
     expect(argumentsAreValid([release], values)).toBe(true);
     expect(resolvedArguments([release], values)[release.id]).toEqual({
       folder: "project",
@@ -164,5 +173,85 @@ describe("recommended agent", () => {
     expect(isRecommendedAgent(claude)).toBe(false);
     expect(isRecommendedAgent({ ...shell, providerId: "tools" })).toBe(false);
     expect(isRecommendedAgent({ ...shell, source: "git+https://example.test/shell" })).toBe(false);
+  });
+});
+
+describe("review validation and YAML preview", () => {
+  const shell: KitOption = {
+    ...mixin,
+    id: "builtin:shell",
+    name: "shell",
+    source: "shell",
+    providerId: "builtin",
+    kind: "workload",
+  };
+
+  it("validates template names against sbx sandbox naming rules", () => {
+    expect(validateTemplateName("web-app")).toBeNull();
+    expect(validateTemplateName("app.v2")).toBeNull();
+    expect(validateTemplateName("ab")).toBeNull();
+    expect(validateTemplateName("")).toMatch(/Enter a template name/);
+    expect(validateTemplateName("a")).toMatch(/at least 2/);
+    expect(validateTemplateName("my app")).toMatch(/Spaces/);
+    expect(validateTemplateName("my_app")).toMatch(/Underscores/);
+    expect(validateTemplateName("my-app-")).toMatch(/Start and end/);
+    expect(validateTemplateName("a..b")).toMatch(/Start and end/);
+    expect(validateTemplateName("default")).toMatch(/reserved/);
+    expect(validateTemplateName("a".repeat(64))).toMatch(/63 characters/);
+  });
+
+  it("validates host workspace paths and container targets", () => {
+    expect(validateWorkspaceHostPath("/home/user/app")).toBeNull();
+    expect(validateWorkspaceHostPath("C:\\Users\\app")).toBeNull();
+    expect(validateWorkspaceHostPath("")).toMatch(/Choose a folder/);
+    expect(validateWorkspaceHostPath("./relative")).toMatch(/absolute/);
+
+    expect(validateAdditionalWorkspaceTarget("")).toBeNull();
+    expect(validateAdditionalWorkspaceTarget("/workspace/libs")).toBeNull();
+    expect(validateAdditionalWorkspaceTarget("workspace/libs")).toMatch(/starting with \//);
+    expect(validateAdditionalWorkspaceTarget("/workspace:ro")).toMatch(/without ':'/);
+  });
+
+  it("renders mountless, clone, and additionalWorkspaces in YAML preview", () => {
+    const mountless = previewTemplate({
+      name: "scratch",
+      workspace: "",
+      agent: shell,
+      mixins: [],
+      arguments: {},
+    });
+    expect(mountless).not.toContain("workspace");
+
+    const multi = previewTemplate({
+      name: "multi-repo",
+      workspace: "/home/user/web",
+      workspaceClone: true,
+      additionalWorkspaces: [
+        { path: "/home/user/shared", target: "/workspace/libs", readOnly: true },
+        { path: "/home/user/docs", target: "", readOnly: false },
+      ],
+      agent: shell,
+      mixins: [],
+      arguments: {},
+    });
+    expect(multi).toContain('workspace:\n  path: "/home/user/web"\n  clone: true\n');
+    expect(multi).toContain(
+      'additionalWorkspaces:\n  - path: "/home/user/shared"\n    target: "/workspace/libs"\n    readOnly: true\n  - path: "/home/user/docs"\n',
+    );
+
+    const extraOnly = previewTemplate({
+      name: "extra-only",
+      workspace: "",
+      additionalWorkspaces: [
+        { path: "/home/user/shared", target: "/workspace/libs", readOnly: true },
+      ],
+      agent: shell,
+      mixins: [],
+      arguments: {},
+    });
+    expect(extraOnly).not.toMatch(/^workspace:/m);
+    expect(extraOnly).toContain(
+      'additionalWorkspaces:\n  - path: "/home/user/shared"\n    target: "/workspace/libs"\n    readOnly: true\n',
+    );
   });
 });

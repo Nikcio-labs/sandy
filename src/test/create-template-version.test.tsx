@@ -27,7 +27,12 @@ describe("editing a template with legacy kit metadata", () => {
     const details = templateDetailsResponse(template);
     const discovered = providerCatalog(latestProviderReference);
     const mixins = discovered.kits
-      .filter((kit) => kit.kind === "mixin")
+      .filter(
+        (kit) =>
+          kit.kind === "mixin" &&
+          kit.schema_version === details.agent.schema_version &&
+          ["github-cli", "node"].includes(kit.name),
+      )
       .map((kit) => ({ ...kit, reference: null }));
 
     mock.handle("read_template_details", () => ({
@@ -37,10 +42,12 @@ describe("editing a template with legacy kit metadata", () => {
     }));
     mounted.push(mountApp(<CreatePage templateId={template.id} onClose={() => {}} />, mock));
 
-    await waitFor(() =>
-      document.body.innerText.includes(`Current version: ${latestProviderReference}`),
+    await waitFor(
+      () =>
+        document.querySelector<HTMLSelectElement>('select[aria-label="node version"]')?.value ===
+        latestProviderReference,
     );
     const commit = providerCommits[latestProviderReference].slice(0, 7);
-    expect(document.body.innerText).not.toContain(`Current version: commit ${commit}`);
+    expect(document.body.innerText).not.toContain(`commit ${commit}`);
   }, 90_000);
 });

@@ -13,6 +13,10 @@ import {
   resolvedArguments,
   sortAgents,
   transferInputs,
+  validateAdditionalWorkspaceTarget,
+  validateTemplateName,
+  validateWorkspaceHostPath,
+  type AdditionalWorkspaceDraft,
 } from "../kit";
 import {
   launchTemplate,
@@ -58,8 +62,11 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const [mixinSearch, setMixinSearch] = useState("");
   const [providerFilter, setProviderFilter] = useState("");
   const [name, setName] = useState("");
+  const [hasWorkspace, setHasWorkspace] = useState(false);
   const [workspace, setWorkspace] = useState("");
-  const [mountless, setMountless] = useState(false);
+  const [workspaceClone, setWorkspaceClone] = useState(false);
+  const [additionalWorkspaces, setAdditionalWorkspaces] = useState<AdditionalWorkspaceDraft[]>([]);
+  const nextAdditionalId = useRef(1);
   const [savePath, setSavePath] = useState("");
   const [busy, setBusy] = useState<
     "discover" | "save" | "launch" | "workspace" | "path" | "load" | null
@@ -113,8 +120,15 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
         setMixins(details.mixins);
         setValues(details.arguments);
         setName(details.template.name);
+        setHasWorkspace(Boolean(details.template.workspace));
         setWorkspace(details.template.workspace);
-        setMountless(!details.template.workspace);
+        setWorkspaceClone(details.template.workspaceClone);
+        setAdditionalWorkspaces(
+          details.template.additionalWorkspaces.map((mount) => ({
+            ...mount,
+            id: `ws-${nextAdditionalId.current++}`,
+          })),
+        );
         setStep(details.mixins.length ? 2 : 1);
         setLoaded(true);
       })
@@ -187,10 +201,17 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     providers?.find((provider) => provider.id === providerId)?.label ??
     (providerId === "builtin" ? "Built-in agents" : providerId);
   const inputValid = argumentsAreValid(selectedKits, values);
+  const resolvedAdditional = additionalWorkspaces.map(({ path, target, readOnly }) => ({
+    path: path.trim(),
+    target: target.trim(),
+    readOnly,
+  }));
   const request: SaveTemplateRequest | null = agent
     ? {
         name: name.trim(),
-        workspace: mountless ? "" : workspace.trim(),
+        workspace: hasWorkspace ? workspace.trim() : "",
+        ...(hasWorkspace && workspaceClone ? { workspaceClone: true } : {}),
+        ...(resolvedAdditional.length ? { additionalWorkspaces: resolvedAdditional } : {}),
         agent,
         mixins,
         arguments: resolvedArguments(selectedKits, values),
@@ -201,7 +222,9 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     editingId && agent
       ? {
           name: name.trim(),
-          workspace: mountless ? "" : workspace.trim(),
+          workspace: hasWorkspace ? workspace.trim() : "",
+          ...(hasWorkspace && workspaceClone ? { workspaceClone: true } : {}),
+          ...(resolvedAdditional.length ? { additionalWorkspaces: resolvedAdditional } : {}),
           agent,
           mixins,
           arguments: resolvedArguments(selectedKits, values),
@@ -293,18 +316,56 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     }
   };
 
-  const browse = async (target: "workspace" | "path") => {
+  const addMainWorkspace = () => {
+    setHasWorkspace(true);
+    setError(null);
+  };
+
+  const removeMainWorkspace = () => {
+    setHasWorkspace(false);
+    setWorkspace("");
+    setWorkspaceClone(false);
+    setError(null);
+  };
+
+  const addAdditionalWorkspace = () => {
+    const id = `ws-${nextAdditionalId.current++}`;
+    setAdditionalWorkspaces((previous) => [
+      ...previous,
+      { id, path: "", target: "", readOnly: false },
+    ]);
+    setError(null);
+  };
+
+  const updateAdditionalWorkspace = (
+    id: string,
+    patch: Partial<Omit<AdditionalWorkspaceDraft, "id">>,
+  ) => {
+    setAdditionalWorkspaces((previous) =>
+      previous.map((mount) => (mount.id === id ? { ...mount, ...patch } : mount)),
+    );
+  };
+
+  const removeAdditionalWorkspace = (id: string) => {
+    setAdditionalWorkspaces((previous) => previous.filter((mount) => mount.id !== id));
+    setError(null);
+  };
+
+  const browse = async (target: "workspace" | "path" | { additional: string }) => {
     if (lock.current) return;
     lock.current = true;
-    setBusy(target);
+    setBusy(target === "path" ? "path" : "workspace");
     setError(null);
     try {
-      const path = await (target === "workspace" ? pickWorkspace() : pickTemplatePath());
+      const path = await (target === "path" ? pickTemplatePath() : pickWorkspace());
       if (path && mounted.current) {
         if (target === "workspace") {
+          setHasWorkspace(true);
           setWorkspace(path);
-        } else {
+        } else if (target === "path") {
           setSavePath(path);
+        } else {
+          updateAdditionalWorkspace(target.additional, { path });
         }
       }
     } catch (failure) {
@@ -333,16 +394,24 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
 
   const submit = async (shouldLaunch: boolean) => {
     if (lock.current || !request) return;
+    const nameError = validateTemplateName(name);
+    const mainError = hasWorkspace ? validateWorkspaceHostPath(workspace) : null;
+    const additionalValid = additionalWorkspaces.every(
+      (mount) =>
+        validateWorkspaceHostPath(mount.path) === null &&
+        validateAdditionalWorkspaceTarget(mount.target) === null,
+    );
     if (
       !inputValid ||
-      !request.name ||
-      (!mountless && !request.workspace) ||
+      nameError !== null ||
+      mainError !== null ||
+      !additionalValid ||
       !mixins.every((kit) => isCompatibleMixin(kit, request.agent))
     ) {
       setError(
-        mountless
-          ? "Choose a compatible agent and mixins, complete required kit inputs, and enter a project name."
-          : "Choose a compatible agent and mixins, complete required kit inputs, and enter a project name and workspace.",
+        nameError ??
+          mainError ??
+          "Choose a compatible agent and tools, complete required inputs, and fix any workspace validation issues.",
       );
       return;
     }
@@ -420,6 +489,24 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     setMixins((previous) => previous.filter((item) => item.id !== kit.id));
   };
 
+  const moveMixin = (fromIndex: number, toIndex: number) => {
+    setMixins((previous) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= previous.length ||
+        toIndex >= previous.length ||
+        fromIndex === toIndex
+      ) {
+        return previous;
+      }
+      const next = [...previous];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  };
+
   const replaceMixin = (from: KitOption, to: KitOption) => {
     setMixins((previous) => previous.map((kit) => (kit.id === from.id ? to : kit)));
     setValues((previous) => transferInputs(previous, from, to));
@@ -474,16 +561,24 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     toggleMixin,
     replaceMixin,
     removeMixin,
+    moveMixin,
     changeArgument,
     inputValid,
     request,
     updateRequest,
     name,
     setName,
+    hasWorkspace,
     workspace,
     setWorkspace,
-    mountless,
-    setMountless,
+    workspaceClone,
+    setWorkspaceClone,
+    addMainWorkspace,
+    removeMainWorkspace,
+    additionalWorkspaces,
+    addAdditionalWorkspace,
+    updateAdditionalWorkspace,
+    removeAdditionalWorkspace,
     savePath,
     setSavePath,
     submit,

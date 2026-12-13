@@ -1,0 +1,453 @@
+/*
+ * Review step: focused form for template name (with live validation) and
+ * optional host workspaces, paired with a slide-over Advanced options sidebar
+ * anchored to the right edge of the wizard pane.
+ */
+
+.review-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.review-step > fieldset.catalog-unframed {
+  gap: 0;
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 760px;
+}
+
+.review-head-copy {
+  min-width: 0;
+}
+
+.review-head-copy .help.intro {
+  margin-bottom: 0;
+}
+
+.review-advanced-btn {
+  flex-shrink: 0;
+}
+
+.review-advanced-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--brand);
+  flex-shrink: 0;
+}
+
+/* Compact summary of the chosen agent and tools at the top of Review. */
+.review-env-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 14px 0 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+  max-width: 760px;
+}
+
+.review-env-label {
+  font-size: var(--type-meta);
+  font-weight: 650;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+/* ---- Template name field with live validation ---- */
+
+.review-name-field {
+  max-width: 760px;
+  margin-bottom: 20px;
+}
+
+.review-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.review-input-wrap > input {
+  padding-right: 34px;
+}
+
+.review-input-wrap > input[aria-invalid="true"] {
+  border-color: var(--red);
+  background-color: var(--red-soft);
+}
+
+.review-input-wrap > input.is-valid {
+  border-color: var(--green-border, var(--line-strong));
+}
+
+.review-input-status {
+  position: absolute;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.review-input-status.valid {
+  color: var(--green);
+}
+
+.review-input-status.invalid {
+  color: var(--red);
+}
+
+.review-field-error {
+  margin: 2px 0 0;
+  font-size: var(--type-meta);
+  font-weight: 500;
+  color: var(--red);
+  line-height: 1.4;
+}
+
+/* ---- Workspaces section ---- */
+
+.review-workspaces {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 760px;
+  margin-bottom: 24px;
+}
+
+.review-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-section-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.1px;
+}
+
+.workspace-empty-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 13px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.workspace-empty-copy {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.workspace-empty-copy > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.workspace-empty-copy strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.workspace-empty-copy .help {
+  margin: 2px 0 0;
+  font-size: var(--type-meta);
+}
+
+.workspace-empty-actions,
+.workspace-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.workspace-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.workspace-card.invalid {
+  border-color: var(--red-border);
+}
+
+.workspace-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.workspace-card-head > svg {
+  flex-shrink: 0;
+  color: var(--brand-dark);
+}
+
+.workspace-card-head strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.workspace-remove {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  color: var(--muted);
+}
+
+.workspace-remove:hover:not(:disabled) {
+  color: var(--red);
+  background: var(--red-soft);
+}
+
+.workspace-path-row {
+  margin-top: 0;
+}
+
+.workspace-card input[aria-invalid="true"] {
+  border-color: var(--red);
+  background-color: var(--red-soft);
+}
+
+.workspace-card .help {
+  margin: 0;
+  font-size: var(--type-meta);
+}
+
+.workspace-clone-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.workspace-check {
+  min-height: 28px;
+  margin-top: 0;
+}
+
+.workspace-sub-field {
+  margin-bottom: 0;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.workspace-sub-field input {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.workspace-opt {
+  display: inline;
+  font-weight: 400;
+  font-size: var(--type-meta);
+}
+
+.workspace-extra-options {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.workspace-extra-options > .workspace-sub-field {
+  flex: 1 1 240px;
+}
+
+.workspace-ro-check {
+  flex-shrink: 0;
+  min-height: 36px;
+  margin-top: 0;
+}
+
+/* ---- Right-hand Advanced options slide-over sidebar ---- */
+
+.review-advanced-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+
+.review-advanced-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(31, 27, 22, 0.22);
+  cursor: default;
+  animation: review-fade-in var(--hover) var(--out);
+}
+
+.review-advanced-drawer {
+  position: relative;
+  z-index: 1;
+  width: min(460px, 100%);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-left: 1px solid var(--line-strong);
+  box-shadow: -12px 0 32px rgba(24, 21, 18, 0.14);
+  animation: review-drawer-in var(--panel) var(--enter);
+}
+
+@keyframes review-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes review-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-advanced-backdrop,
+  .review-advanced-drawer {
+    animation: none;
+  }
+}
+
+.review-advanced-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  flex-shrink: 0;
+}
+
+.review-advanced-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.15px;
+}
+
+.review-advanced-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.review-advanced-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.review-advanced-section h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.review-advanced-section .field {
+  margin-bottom: 6px;
+}
+
+.review-advanced-section .path-row {
+  margin-top: 0;
+}
+
+.review-advanced-section .help {
+  margin: 0;
+  font-size: var(--type-meta);
+}
+
+.review-advanced-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.review-advanced-section pre.catalog-yaml {
+  margin: 0;
+  max-height: 260px;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  background: var(--surface-soft);
+}
+
+.review-advanced-section .catalog-reference-list {
+  margin: 0;
+}
+
+.review-advanced-section .catalog-reference-list li {
+  padding: 9px 11px;
+  margin-top: 6px;
+  background: var(--surface-soft);
+  font-size: 13px;
+}
+
+.review-advanced-section .catalog-reference-list li:first-child {
+  margin-top: 0;
+}
+
+.review-advanced-section .catalog-reference-list code {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .review-head {
+    flex-wrap: wrap;
+  }
+
+  .review-advanced-drawer {
+    width: 100%;
+    border-left: 0;
+  }
+}

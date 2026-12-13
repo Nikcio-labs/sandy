@@ -8,7 +8,7 @@
 }
 
 .titlebar {
-  height: 56px;
+  height: 40px;
   display: flex;
   align-items: center;
   background: var(--paper);
@@ -19,32 +19,61 @@
   display: flex;
   width: var(--rail-width);
   height: 100%;
-  padding-left: 22px;
+  padding-left: 20px;
   background: var(--rail);
   border-right: 1px solid var(--line);
-  gap: 10px;
+  gap: 8px;
   align-items: center;
-  font: 650 22px var(--display);
-  letter-spacing: -0.7px;
+  font: 650 19px var(--display);
+  letter-spacing: -0.5px;
+  flex-shrink: 0;
 }
 
 .titlebrand img {
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
+}
+
+.titlebar-main {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding-right: 0;
+  background: var(--paper);
+}
+
+.titlebar-main:has(.panehead) {
+  border-bottom: 1px solid var(--line);
+}
+
+.titlebar-slot {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
 }
 
 .wincontrols {
   display: flex;
   align-self: stretch;
+  gap: 0;
+  flex-shrink: 0;
   margin-left: auto;
 }
 
 .wincontrols button {
-  width: 44px;
+  width: 40px;
+  height: 100%;
   border: 0;
+  border-radius: 0;
   background: transparent;
-  color: var(--muted);
-  transition: none;
+  color: var(--faint);
+  transition:
+    background-color var(--hover) var(--out),
+    color var(--hover) var(--out);
   /* Grid centering keeps the plain-geometry glyphs (minimize/maximize)
      optically centered like the SVG close glyph, which inline layout
      left-aligned. */
@@ -55,16 +84,21 @@
 
 .wincontrols button:hover {
   background: var(--surface-sunken);
+  color: var(--ink);
 }
 
 .wincontrols button:last-child:hover {
-  background: var(--red);
-  color: var(--surface);
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.wincontrols button:focus-visible {
+  outline-offset: -2px;
 }
 
 .wincontrols svg {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
 }
 
 /* The minimize/maximize glyphs are plain geometry instead of icons so their
@@ -72,17 +106,19 @@
 .wincontrol-minimize,
 .wincontrol-maximize {
   display: block;
-  width: 11px;
-  height: 11px;
+  width: 9px;
+  height: 9px;
 }
 
 .wincontrol-minimize {
-  border-bottom: 1.4px solid currentColor;
+  height: 1px;
+  background: currentColor;
+  border-radius: 1px;
 }
 
 .wincontrol-maximize {
-  border: 1.4px solid currentColor;
-  border-radius: 2.5px;
+  border: 1.25px solid currentColor;
+  border-radius: 2px;
 }
 
 .app {
@@ -228,6 +264,14 @@
 
 .main:has(.pane-open) {
   overflow: hidden;
+  padding: 0;
+  scrollbar-gutter: auto;
+  background: var(--paper);
+}
+
+.main:has(.pane-open) > .pane-open,
+.main:has(.pane-open) > .pagehost {
+  max-width: none;
 }
 
 .pagehost[hidden] {
@@ -287,7 +331,12 @@
 
 @media (max-width: 979px), (max-height: 660px) {
   .titlebar {
-    height: 44px;
+    height: 36px;
+  }
+
+  .wincontrols button {
+    width: 36px;
+    height: 100%;
   }
 
   .main {

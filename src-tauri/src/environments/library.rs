@@ -13,9 +13,19 @@ use crate::storage::{unique_id, write_json};
 use super::LIBRARY;
 use super::validation::{
     builtin, canonicalize, ensure_outside, path_string, selected, upgrade_legacy_builtin,
-    validate_arguments, validate_name, validate_selection, workspace_path,
+    validate_additional_target, validate_arguments, validate_name, validate_selection,
+    workspace_path,
 };
-use sandy_external::environment::{Environment, KitEntry, Workspace, escape};
+use sandy_external::environment::{AdditionalWorkspace, Environment, KitEntry, Workspace, escape};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceMount {
+    pub path: String,
+    #[serde(default)]
+    pub target: Option<String>,
+    #[serde(default)]
+    pub read_only: bool,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedTemplate {
@@ -25,6 +35,10 @@ pub struct SavedTemplate {
     pub agent: String,
     /// Empty for mountless templates: the sandbox has no host workspace.
     pub workspace: String,
+    #[serde(default)]
+    pub workspace_clone: bool,
+    #[serde(default)]
+    pub additional_workspaces: Vec<WorkspaceMount>,
     pub kit_version: u8,
     pub content: String,
 }
@@ -35,6 +49,10 @@ pub struct SaveTemplateRequest {
     /// Empty for a mountless sandbox, isolated from the host file system.
     #[serde(default)]
     pub workspace: String,
+    #[serde(default)]
+    pub workspace_clone: bool,
+    #[serde(default)]
+    pub additional_workspaces: Vec<WorkspaceMount>,
     pub agent: KitOption,
     #[serde(default)]
     pub mixins: Vec<KitOption>,
@@ -52,6 +70,10 @@ pub struct UpdateTemplateRequest {
     /// Empty for a mountless sandbox, isolated from the host file system.
     #[serde(default)]
     pub workspace: String,
+    #[serde(default)]
+    pub workspace_clone: bool,
+    #[serde(default)]
+    pub additional_workspaces: Vec<WorkspaceMount>,
     pub agent: KitOption,
     #[serde(default)]
     pub mixins: Vec<KitOption>,
@@ -101,17 +123,63 @@ pub(super) fn records(root: &Path) -> Result<Vec<TemplateRecord>, String> {
     }
 }
 
+struct ResolvedAdditionalWorkspace {
+    host: PathBuf,
+    target: Option<String>,
+    read_only: bool,
+}
+
+fn resolve_additional_workspaces(
+    mounts: &[WorkspaceMount],
+) -> Result<Vec<ResolvedAdditionalWorkspace>, String> {
+    let mut resolved = Vec::with_capacity(mounts.len());
+    for mount in mounts {
+        let host = workspace_path(mount.path.trim())?;
+        let target = mount
+            .target
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| {
+                validate_additional_target(value)?;
+                Ok::<_, String>(value.to_string())
+            })
+            .transpose()?;
+        resolved.push(ResolvedAdditionalWorkspace {
+            host,
+            target,
+            read_only: mount.read_only,
+        });
+    }
+    Ok(resolved)
+}
+
+fn ensure_outside_all(
+    path: &Path,
+    workspace: Option<&Path>,
+    additional: &[ResolvedAdditionalWorkspace],
+) -> Result<(), String> {
+    if let Some(workspace) = workspace {
+        ensure_outside(path, workspace)?;
+    }
+    for mount in additional {
+        ensure_outside(path, &mount.host)?;
+    }
+    Ok(())
+}
+
 pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedTemplate, String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
     // An empty workspace means a mountless sandbox, isolated from the host
     // file system. Library-owned files live in Sandy's app-data directory, so
-    // the outside-workspace checks only apply to a real workspace mount.
+    // the outside-workspace checks only apply to real workspace mounts.
     let workspace = if request.workspace.trim().is_empty() {
         None
     } else {
         Some(workspace_path(&request.workspace)?)
     };
-    let environment = build_environment(&request, workspace.as_deref())?;
+    let additional = resolve_additional_workspaces(&request.additional_workspaces)?;
+    let environment = build_environment(&request, workspace.as_deref(), &additional)?;
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
@@ -138,15 +206,11 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
                 .parent()
                 .ok_or("Template directory has no existing parent")?;
         }
-        if let Some(workspace) = workspace.as_deref() {
-            ensure_outside(&canonicalize(ancestor)?, workspace)?;
-        }
+        ensure_outside_all(&canonicalize(ancestor)?, workspace.as_deref(), &additional)?;
         std::fs::create_dir_all(&directory).map_err(|e| format!("{}: {e}", directory.display()))?;
         canonicalize(directory)?.join("sbxenv.yaml")
     };
-    if let Some(workspace) = workspace.as_deref() {
-        ensure_outside(&path, workspace)?;
-    }
+    ensure_outside_all(&path, workspace.as_deref(), &additional)?;
     // Even a library-owned path isn't overwritten: each Save creates a new reusable template.
     let mut file = std::fs::OpenOptions::new()
         .create_new(true)
@@ -191,6 +255,19 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
             .as_ref()
             .map(Workspace::path)
             .unwrap_or_default(),
+        workspace_clone: environment
+            .workspace
+            .as_ref()
+            .is_some_and(Workspace::is_clone),
+        additional_workspaces: environment
+            .additional_workspaces
+            .iter()
+            .map(|mount| WorkspaceMount {
+                path: mount.host_path(),
+                target: mount.target_path(),
+                read_only: mount.read_only,
+            })
+            .collect(),
         kit_version: record.agent.schema_version,
         content,
     }
@@ -364,6 +441,8 @@ pub fn update_template(
     let save = SaveTemplateRequest {
         name: request.name,
         workspace: request.workspace,
+        workspace_clone: request.workspace_clone,
+        additional_workspaces: request.additional_workspaces,
         agent: request.agent,
         mixins: request.mixins,
         arguments: request.arguments,
@@ -376,15 +455,14 @@ pub fn update_template(
     } else {
         Some(workspace_path(&save.workspace)?)
     };
+    let additional = resolve_additional_workspaces(&save.additional_workspaces)?;
     let (path, permissions) = update_path(Path::new(&record.path))?;
     // A new workspace must not swallow the existing template file, exactly
     // like saving a template into a workspace. Check the resolved path: a
-    // symlinked parent directory can point into the workspace while the
+    // symlinked parent directory can point into a workspace while the
     // recorded path string stays outside it.
-    if let Some(workspace) = workspace.as_deref() {
-        ensure_outside(&path, workspace)?;
-    }
-    let environment = build_environment(&save, workspace.as_deref())?;
+    ensure_outside_all(&path, workspace.as_deref(), &additional)?;
+    let environment = build_environment(&save, workspace.as_deref(), &additional)?;
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
@@ -453,6 +531,7 @@ fn read_library(root: &Path) -> Result<(Vec<SavedTemplate>, Vec<String>), String
 fn build_environment(
     request: &SaveTemplateRequest,
     workspace: Option<&Path>,
+    additional: &[ResolvedAdditionalWorkspace],
 ) -> Result<Environment, String> {
     validate_name(&request.name)?;
     validate_selection(&request.agent, &request.mixins)?;
@@ -496,9 +575,29 @@ fn build_environment(
     // Custom v2 agents register their descriptor name from kits, just like v3 workloads.
     // An absent workspace creates a mountless sandbox, isolated from the host.
     let workspace = match workspace {
-        Some(workspace) => Some(Workspace::Path(escape(&path_string(workspace)?))),
+        Some(workspace) => {
+            let escaped = escape(&path_string(workspace)?);
+            if request.workspace_clone {
+                Some(Workspace::Object {
+                    path: escaped,
+                    clone: true,
+                })
+            } else {
+                Some(Workspace::Path(escaped))
+            }
+        }
         None => None,
     };
+    let additional_workspaces = additional
+        .iter()
+        .map(|mount| {
+            Ok::<_, String>(AdditionalWorkspace {
+                path: escape(&path_string(&mount.host)?),
+                target: mount.target.as_deref().map(escape),
+                read_only: mount.read_only,
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     // Agent names and kit sources can come from remote kit descriptors, and
     // `sbx` interpolates `${{ … }}` in the values of an environment file, so
     // those fields get the same escape as workspace paths and kit arguments.
@@ -509,6 +608,7 @@ fn build_environment(
         name: request.name.clone(),
         agent: escape(&request.agent.name),
         workspace,
+        additional_workspaces,
         kits,
     })
 }
