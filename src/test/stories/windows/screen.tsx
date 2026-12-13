@@ -71,6 +71,4 @@ export function screen(preset: Preset, actions: Action[], ready: RegExp): StoryO
   };
 }
 
-// Storybook extracts tags statically, so compact stories must also declare
-// `tags: ["compact"]` beside the globals they spread from this constant.
 export const compact = { viewport: { value: "compact" } };
