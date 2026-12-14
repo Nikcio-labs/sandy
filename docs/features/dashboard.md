@@ -5,6 +5,7 @@ The dashboard is the home page: every local Docker Sandbox the CLI knows about, 
 ## The list
 
 - Rows show the sandbox name, agent, workspace, and a state pill. Multiple host workspace paths share the row line, separated by commas and truncated with an ellipsis. A sandbox with no host workspace is labelled "No host workspace" and is mountless.
+- A long sandbox name never grows the page: the row and the inspector heading truncate it with an ellipsis on one line, and hovering either shows the full name. The inspector header keeps its height, so the actions and MCP servers stay where a short name puts them.
 - The inspector's **Workspace** field shows one folder per line and becomes **Workspaces** when the CLI reports more than one. A path too long for the pane is truncated with an ellipsis; hovering it shows the full path. A mountless sandbox shows **None (mountless)**, and the boundary note below switches between "This folder is shared with your host" and "These folders are shared with your host".
 - The tile beside a name is derived from that name: one of 25 glyphs in one of eight tints. The list and inspector always agree, nothing is stored, and renaming a sandbox changes its tile.
 - Choose **All**, **Running**, **Stopped**, or **Inactive** (when present) to filter by state. Counts cover the full local list. Search narrows that view by name, agent or any workspace path. No matches offers **Clear search** or **Clear filters**; an empty list offers **Create sandbox**.
@@ -69,5 +70,5 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 - Compare the **Dashboard** stories (**Dashboard**, **Stopped** and **Compact Dashboard**) under **Windows → Dashboard** in [Storybook](../storybook.md). Start and stop a sandbox and check both state labels with normal and reduced motion.
 
 - The accessibility suite scans the dashboard with fixtures, with a sandbox-list error, and at the narrow phone-width layout.
-- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, one and multiple workspace paths in the inspector, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, the daemon-restart error and its successful restart, and a pending launch selection.
+- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, one and multiple workspace paths in the inspector, a long name that stays on one line in the row and the inspector heading, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, the daemon-restart error and its successful restart, and a pending launch selection.
 - Rust lifecycle tests cover refusing to start a sandbox that does not exist, restart ordering, failure messages, and rejecting unsafe names before they reach the CLI. Run `cargo test --all-targets` from `src-tauri`.
