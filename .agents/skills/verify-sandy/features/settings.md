@@ -47,6 +47,7 @@ Preconditions:
 ## Gotchas
 
 - The provider version fetch auto-selects `v4.0.0` and marks the editor dirty. Wait for it before saving; otherwise the dirty/version state can race the click.
+- The `Version` popup opens below the field when there is room and above it near the bottom edge, shrinking to the space available. At a small window (600×480) assert the list's bounding box is inside the window instead of assuming a direction, and click the last option after scrolling the popup onto it.
 - `save_providers` belongs to this pane. Create reads the saved list without writing it, so a Create journey must not produce a provider save. Provider enablement only controls discovery; launch checks `kit.allowedSources`, and disabling a provider never rewrites that trust list.
 - Secrets are write-only. The fixture preview is `(stored)`; never paste a real credential, and never expect to read the value back.
 - The Add secret comboboxes accept free text. Filling `global` and `github` is enough; the popup does not need an option click.
