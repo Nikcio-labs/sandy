@@ -431,7 +431,12 @@ fn launches_noninteractively_with_name_workspace_override_and_no_mutation() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox second"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox second")
+    );
     assert_eq!(runtime.calls[0], ["exists", "second"]);
     assert_eq!(
         &runtime.calls[1][..5],
@@ -479,7 +484,8 @@ fn existing_sandbox_is_resumed_without_recreating_environment() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Started existing sandbox example"));
+    assert!(result.resumed);
+    assert!(result.summary.contains("Started existing sandbox example"));
     assert_eq!(
         runtime.calls,
         [
@@ -739,7 +745,8 @@ fn resuming_an_existing_sandbox_does_not_replay_mcp_post_create_hooks() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Started existing sandbox example"));
+    assert!(result.resumed);
+    assert!(result.summary.contains("Started existing sandbox example"));
     assert_eq!(
         runtime.calls,
         [
@@ -1038,7 +1045,12 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox example")
+    );
 }
 
 #[test]
@@ -1164,9 +1176,15 @@ esac
     crate::sbx::test_env::set_var("PATH", path);
 
     let created = launch_template(&fixture.root, &saved.id, None, None, &mut |_| {}).unwrap();
-    assert!(created.contains("Created and started sandbox example"));
+    assert!(!created.resumed);
+    assert!(
+        created
+            .summary
+            .contains("Created and started sandbox example")
+    );
     let resumed = launch_template(&fixture.root, &saved.id, None, None, &mut |_| {}).unwrap();
-    assert!(resumed.contains("Started existing sandbox example"));
+    assert!(resumed.resumed);
+    assert!(resumed.summary.contains("Started existing sandbox example"));
     let commands = std::fs::read_to_string(fixture.base.join("commands")).unwrap();
     let commands: Vec<_> = commands.lines().collect();
     assert_eq!(commands.len(), 7, "{commands:?}");
@@ -1288,7 +1306,12 @@ fn launch_checks_trusted_sources_instead_of_provider_enablement() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox example")
+    );
 }
 
 #[test]
@@ -1340,7 +1363,12 @@ fn mountless_templates_save_launch_and_stay_isolated() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox example")
+    );
     let launch: Environment =
         serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
     // The launch file stays mountless: no workspace field is written.

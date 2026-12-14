@@ -17,9 +17,9 @@ export function useLaunchProgress() {
   const [phase, setPhase] = useState<LaunchProgress | null>(null);
   const [output, setOutput] = useState("");
 
-  const run = async (
-    launch: (onProgress: (progress: LaunchProgress) => void) => Promise<string>,
-  ): Promise<string> => {
+  const run = async <T>(
+    launch: (onProgress: (progress: LaunchProgress) => void) => Promise<T>,
+  ): Promise<T> => {
     const current = ++attempt.current;
     setPhase({ kind: "preparing" });
     // Retries keep the failed attempt's diagnostics above the new output.
