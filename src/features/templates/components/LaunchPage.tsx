@@ -428,7 +428,7 @@ export function LaunchPage({
           {attempted && (
             <LaunchConsole
               phase={null}
-              lines={launchProgress.output ? launchProgress.output.split("\n") : []}
+              lines={launchProgress.lines}
               emptyText={
                 launchError ? "The CLI reported no console output." : "Waiting for sbx output…"
               }
