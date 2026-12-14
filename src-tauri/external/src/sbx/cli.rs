@@ -1,11 +1,26 @@
 //! Discovery of the native `sbx` executable and the generic command runner.
 
 use std::fmt;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
-use std::process::{Command, ExitStatus, Output, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 pub const SBX_COMMAND: &str = "sbx";
+
+/// Default timeout for one read-only `sbx` command (`ls`, `diagnose`,
+/// `settings`, `secret ls`, `daemon status`, `mcp ls`/`inspect`). Keeps a
+/// wedged CLI from hanging the splash window or poisoning deduplicated reads,
+/// while staying strictly below the 30 s UI action timeout.
+pub const READ_DEADLINE: Duration = Duration::from_secs(20);
+
+/// End-to-end deadline for composite read workflows (setup checks, MCP
+/// attachment scans across multiple sandboxes), leaving margin below the 35 s
+/// frontend safety net so the backend's own error reaches the UI.
+pub const COMPOSITE_READ_DEADLINE: Duration = Duration::from_secs(25);
+
+const PIPE_GRACE: Duration = Duration::from_millis(200);
 
 /// Locate the native `sbx` executable.
 ///
@@ -149,6 +164,7 @@ pub enum Error {
         source: std::io::Error,
         stderr: String,
     },
+    TimedOut(Duration),
 }
 
 impl fmt::Display for Error {
@@ -167,6 +183,13 @@ impl fmt::Display for Error {
             Self::StreamWait { source, .. } => {
                 write!(f, "failed to wait for {SBX_COMMAND}: {source}")
             }
+            Self::TimedOut(duration) => {
+                let secs = duration.as_secs().max(1);
+                write!(
+                    f,
+                    "{SBX_COMMAND} did not answer within {secs}s. Check that Docker Sandboxes is running and try again."
+                )
+            }
         }
     }
 }
@@ -179,9 +202,50 @@ impl std::error::Error for Error {
             | Self::Wait(source)
             | Self::StreamRead { source, .. }
             | Self::StreamWait { source, .. } => Some(source),
-            Self::NotFound(_) | Self::MissingPipe => None,
+            Self::NotFound(_) | Self::MissingPipe | Self::TimedOut(_) => None,
         }
     }
+}
+
+/// Ensures a spawned child is always killed and reaped on every early return,
+/// timeout, or `try_wait` error.
+struct ChildGuard(Option<Child>);
+
+impl ChildGuard {
+    fn new(child: Child) -> Self {
+        Self(Some(child))
+    }
+
+    fn as_mut(&mut self) -> Option<&mut Child> {
+        self.0.as_mut()
+    }
+
+    fn disarm(&mut self) {
+        self.0 = None;
+    }
+
+    fn terminate(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        self.terminate();
+    }
+}
+
+fn spawn_drain<R: Read + Send + 'static>(mut pipe: R) -> mpsc::Receiver<Vec<u8>> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = pipe.read_to_end(&mut bytes);
+        let _ = tx.send(bytes);
+    });
+    rx
 }
 
 /// Run `sbx` with args, capturing stdout and stderr separately.
@@ -192,9 +256,69 @@ pub fn capture(args: &[&str]) -> Result<Captured, Error> {
     output(args).map(Captured::from)
 }
 
+/// Run `sbx` with args under a hard wall-clock deadline, killing and reaping
+/// the child if it does not exit in time.
+pub fn capture_within(args: &[&str], deadline: Duration) -> Result<Captured, Error> {
+    output_within(args, deadline).map(Captured::from)
+}
+
 /// JSON consumers need the original bytes so invalid UTF-8 is not silently replaced.
 pub fn output(args: &[&str]) -> Result<Output, Error> {
     command(args)?.output().map_err(Error::Spawn)
+}
+
+/// Like [`output`], but stops and reaps the child if it does not exit within
+/// `deadline`. Uses short adaptive polling so normal fast commands add less
+/// than a millisecond of overhead.
+pub fn output_within(args: &[&str], deadline: Duration) -> Result<Output, Error> {
+    if deadline.is_zero() {
+        return Err(Error::TimedOut(deadline));
+    }
+    let mut child = command(args)?
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(Error::Spawn)?;
+    let stdout_rx = child
+        .stdout
+        .take()
+        .map(spawn_drain)
+        .ok_or(Error::MissingPipe)?;
+    let stderr_rx = child
+        .stderr
+        .take()
+        .map(spawn_drain)
+        .ok_or(Error::MissingPipe)?;
+    let mut guard = ChildGuard::new(child);
+    let stop_at = Instant::now() + deadline;
+    let mut poll = Duration::from_millis(1);
+    let status = loop {
+        let exited = guard
+            .as_mut()
+            .ok_or(Error::MissingPipe)?
+            .try_wait()
+            .map_err(Error::Wait)?;
+        if let Some(status) = exited {
+            guard.disarm();
+            break status;
+        }
+        let Some(remaining) = stop_at.checked_duration_since(Instant::now()) else {
+            guard.terminate();
+            let _ = stdout_rx.recv_timeout(PIPE_GRACE);
+            let _ = stderr_rx.recv_timeout(PIPE_GRACE);
+            return Err(Error::TimedOut(deadline));
+        };
+        std::thread::sleep(poll.min(remaining));
+        poll = (poll * 2).min(Duration::from_millis(20));
+    };
+    let stdout = stdout_rx.recv_timeout(PIPE_GRACE).unwrap_or_default();
+    let stderr = stderr_rx.recv_timeout(PIPE_GRACE).unwrap_or_default();
+    Ok(Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 /// Run `sbx` with `stdin` piped to the process, capturing both output streams.

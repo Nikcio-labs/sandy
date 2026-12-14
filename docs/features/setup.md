@@ -46,7 +46,7 @@ The setup window stays alive after its first pass. The dashboard's setup banner 
 - The CLI's `Authentication` diagnose result is the only non-interactive sign-in detector; Sandy does not probe `login` because that would block on the browser flow.
 - A failing SSH client-config check is treated as set up and downgraded to a warning. The check has a known false alarm when the user has other `.ssh` host entries, so it must not become an unfinishable setup step.
 - Check failures that do affect setup appear in Settings as "Some setup checks are temporarily unavailable", not as a forced sign-out.
-- The main and setup windows each check at startup. Concurrent requests within one window share a check. If `sbx` is missing, the check stops there; otherwise it runs diagnostics and reads the clipboard setting, reusing a confirmed daemon probe for up to five seconds. Setup-window focus, wizard actions, the handoff back to the main window and explicit retries can trigger another check. There is no setup timer.
+- The main and setup windows each check at startup; concurrent checks across both windows share one backend run under a 25-second end-to-end deadline (with a 35-second frontend safety net) so a wedged CLI cannot trap the splash window or double-serialize behind daemon startup. If `sbx` is missing, the check stops there; otherwise it runs diagnostics and reads the clipboard setting (skipping the clipboard probe whenever the daemon or diagnose step already failed), reusing a confirmed daemon probe for up to five seconds. Setup-window focus, wizard actions, the handoff back to the main window and explicit retries can trigger another check. There is no setup timer.
 
 ## Dependencies
 
