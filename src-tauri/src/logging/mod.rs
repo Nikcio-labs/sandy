@@ -8,6 +8,8 @@
 //! Sensitive values never reach the log: values typed into input fields are
 //! redacted and `sbx secret` output is withheld (see [`cli_call`]).
 
+mod file;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests;
@@ -18,6 +20,8 @@ pub(crate) mod capture;
 use std::path::{Path, PathBuf};
 
 use tauri_plugin_log::log;
+
+pub(crate) use file::{DiagnosticLogFile, MAX_LOG_BYTES, clear_path};
 
 /// File name (without extension) the plugin's log target writes to. The
 /// read/clear commands share it so they never disagree with the target on

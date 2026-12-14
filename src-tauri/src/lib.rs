@@ -64,27 +64,20 @@ pub fn run() {
             // the plugin's own LogDir lives elsewhere (and differs per OS),
             // so the file is pinned here next to providers.json and the
             // template library.
-            let file_targets = app.path().app_data_dir().map_or_else(
-                |_| Vec::new(),
-                |root| {
-                    vec![
-                        Target::new(TargetKind::Folder {
-                            path: root,
-                            file_name: Some(logging::LOG_STEM.into()),
-                        })
-                        .format(|out, message, record| {
-                            out.finish(format_args!(
-                                "{}",
-                                logging::file_line(
-                                    record.level(),
-                                    record.target(),
-                                    &message.to_string()
-                                )
-                            ))
-                        }),
-                    ]
+            let file_targets = match app.path().app_data_dir() {
+                Ok(root) => match logging::DiagnosticLogFile::open(
+                    logging::log_path(&root),
+                    logging::MAX_LOG_BYTES,
+                ) {
+                    Ok(log_file) => {
+                        let target = Target::new(TargetKind::Dispatch(log_file.dispatch()));
+                        app.manage(log_file);
+                        vec![target]
+                    }
+                    Err(_) => Vec::new(),
                 },
-            );
+                Err(_) => Vec::new(),
+            };
             let stdout_target = Target::new(TargetKind::Stdout).format(|out, message, record| {
                 out.finish(format_args!(
                     "{}[{}][{}] {}",
@@ -103,7 +96,6 @@ pub fn run() {
                 // Dependency crates (reqwest, hyper, ...) log at Info and
                 // would bury the app's own records without this.
                 .level(log::LevelFilter::Info)
-                .max_file_size(10 * 1024 * 1024)
                 // The plugin formats each record once at the builder level,
                 // prefix included, so every target's formatter would receive
                 // the prose header instead of the raw message.
