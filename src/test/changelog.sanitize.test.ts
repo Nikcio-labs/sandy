@@ -32,7 +32,11 @@ const notes = [
   "[release notes](https://example.com/releases)",
 ].join("\n");
 
-const render = (html: string) => new DOMParser().parseFromString(html, "text/html").body;
+const render = (rendered: ReturnType<typeof renderReleaseNotes>) => {
+  expect(rendered.kind).toBe("html");
+  if (rendered.kind !== "html") throw new Error("expected HTML output");
+  return new DOMParser().parseFromString(rendered.html, "text/html").body;
+};
 
 describe("release notes sanitizer", () => {
   it("drops forms, form controls, styles and embedded content", () => {
@@ -64,7 +68,7 @@ describe("release notes sanitizer", () => {
 
   it("keeps only href, dropping data and aria attributes", () => {
     const hostile = [
-      '[release notes](https://example.com/releases)',
+      "[release notes](https://example.com/releases)",
       "",
       '<a href="https://example.com/update" data-foo="bar"',
       ' data-backdrop-close="true" aria-label="Open security settings"',
@@ -86,5 +90,32 @@ describe("release notes sanitizer", () => {
     const link = body.querySelector('a[href="https://example.com/update"]');
     expect(link?.getAttribute("href")).toBe("https://example.com/update");
     expect(link?.textContent).toBe("Install now");
+  });
+
+  it("falls back to plain text on deeply nested blockquotes", () => {
+    const nested = ">".repeat(3_351) + "x";
+    const result = renderReleaseNotes(nested);
+    expect(result).toEqual({ kind: "text", text: nested });
+  });
+
+  it("falls back to plain text on deeply indented nested lists", () => {
+    const nestedLists = Array.from({ length: 100 }, (_, i) => `${"  ".repeat(i)}- item`).join("\n");
+    const result = renderReleaseNotes(nestedLists);
+    expect(result).toEqual({ kind: "text", text: nestedLists });
+  });
+
+  it("falls back to plain text on deeply nested inline emphasis", () => {
+    const nestedInline = "*".repeat(3_000) + "x" + "*".repeat(3_000);
+    const result = renderReleaseNotes(nestedInline);
+    expect(result).toEqual({ kind: "text", text: nestedInline });
+  });
+
+  it("truncates release notes beyond the GitHub body size cap", () => {
+    const oversized = "a".repeat(130_000);
+    const result = renderReleaseNotes(oversized);
+    expect(result.kind).toBe("html");
+    if (result.kind === "html") {
+      expect(result.html.length).toBeLessThan(126_000);
+    }
   });
 });

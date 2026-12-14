@@ -41,7 +41,7 @@ static SOURCE_POLICY: Mutex<()> = Mutex::new(());
 /// The sandbox's trusted kit sources (`kit.allowedSources`). Settings compares
 /// these prefixes with each provider's repository to suggest trust.
 pub fn trusted_sources() -> Result<Vec<String>, String> {
-    source_policy::trusted_sources_with(&mut |args| crate::sbx::run_capture(args))
+    source_policy::trusted_sources_with(&mut |args| crate::sbx::run_capture_read(args))
 }
 
 /// Add a repository to the trusted list. Existing entries are preserved and

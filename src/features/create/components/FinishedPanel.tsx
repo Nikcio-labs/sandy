@@ -6,7 +6,7 @@ import "./FinishedPanel.css";
 export function FinishedPanel({
   saved,
   launched,
-  launchOutput,
+  launchLines,
   busy,
   error,
   copyNotice,
@@ -18,7 +18,7 @@ export function FinishedPanel({
 }: {
   saved: SavedTemplate;
   launched: boolean;
-  launchOutput: string;
+  launchLines: readonly string[];
   busy: boolean;
   error: string | null;
   copyNotice: string;
@@ -28,7 +28,6 @@ export function FinishedPanel({
   onClose: () => void;
   onLaunched?: (sandbox: string) => void;
 }) {
-  const launchLines = launchOutput ? launchOutput.split("\n") : [];
   const attempted = launched || busy || error !== null || launchLines.length > 0;
 
   return (
