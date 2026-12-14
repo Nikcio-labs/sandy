@@ -1,5 +1,9 @@
 //! Settings: CLI settings, stored secrets, and the diagnostic log.
 
+use std::sync::Arc;
+
+use tauri::Manager;
+
 use crate::{environments, logging, sbx};
 
 use super::helpers::{blocking, data_dir, logged};
@@ -98,17 +102,14 @@ pub(super) async fn debug_log_dir(app: tauri::AppHandle) -> Result<String, Strin
     Ok(root.to_string_lossy().into_owned())
 }
 
-/// Delete the diagnostic log. The next write recreates it.
+/// Truncate the diagnostic log in place through the shared log file handle so
+/// subsequent records remain immediately visible in Settings → Advanced.
 #[tauri::command]
 pub(super) async fn clear_debug_log(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(log_file) = app.try_state::<Arc<logging::DiagnosticLogFile>>() {
+        let log_file = Arc::clone(log_file.inner());
+        return blocking(move || log_file.clear()).await;
+    }
     let root = data_dir(&app)?;
-    blocking(move || {
-        let path = logging::log_path(&root);
-        match std::fs::remove_file(&path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(format!("Cannot clear {}: {error}", path.display())),
-        }
-    })
-    .await
+    blocking(move || logging::clear_path(&logging::log_path(&root))).await
 }

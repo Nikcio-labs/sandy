@@ -1,6 +1,8 @@
 //! The provider catalog data model: providers, kit options, and the catalog
 //! returned by discovery.
 
+use std::io;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -55,4 +57,33 @@ pub struct KitOption {
 pub struct Catalog {
     pub kits: Vec<KitOption>,
     pub warnings: Vec<String>,
+}
+
+/// Zero-allocation byte counter for measuring serialized `KitOption` size.
+/// Measuring through `Serialize` ensures every field added to `KitOption` is
+/// accounted for automatically without allocating a temporary `Vec<u8>`.
+struct CountingWriter(usize);
+
+impl io::Write for CountingWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0 = self.0.saturating_add(buf.len());
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl KitOption {
+    /// Serialized JSON byte size of this kit option, computed without
+    /// allocating an intermediate buffer.
+    pub(super) fn retained_bytes(&self) -> usize {
+        let mut counter = CountingWriter(0);
+        if serde_json::to_writer(&mut counter, self).is_ok() {
+            counter.0
+        } else {
+            usize::MAX
+        }
+    }
 }
