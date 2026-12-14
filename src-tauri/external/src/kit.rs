@@ -41,8 +41,11 @@ const MAX_FLOW_OPENERS: usize = 1_000;
 const MAX_YAML_NODES: usize = 100_000;
 
 /// Node count alone does not bound bytes when the anchored leaf holds a large
-/// string, so expanded scalar payloads get their own cap.
-const MAX_EXPANDED_BYTES: usize = 8 * 1024 * 1024;
+/// string, so expanded scalar payloads get their own cap. Real kit manifests
+/// are a few kilobytes; 512 KiB leaves generous headroom while ensuring a
+/// single descriptor cannot exceed catalog or cache budgets even after JSON
+/// escaping.
+const MAX_EXPANDED_BYTES: usize = 512 * 1024;
 
 /// A parsed kit descriptor YAML document.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
