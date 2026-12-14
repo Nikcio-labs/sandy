@@ -58,10 +58,8 @@ jobs:
             target: aarch64-unknown-linux-gnu
             label: Linux (ARM)
 
-    # Build jobs can only read the repository. Their outputs leave through this
-    # run's workflow artifacts, never the release, and the signing job keeps
-    # every leg's files in their own directory: a compromise here can change
-    # its own target's bytes, but cannot substitute another target's bundle.
+    # Builds have read-only repository access. Only the signing job can attach
+    # their outputs to the release.
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -126,12 +124,11 @@ jobs:
       # ephemeral key, and the `sign` job publishes the real ones.
       - name: Prepare artifacts (Linux)
         if: runner.os == 'Linux'
-        # The AppImage bundler downloads linuxdeploy next to the bundle, so the
-        # product-name prefix keeps that tooling out of the release assets.
+        # The bundler also downloads linuxdeploy helpers with an .AppImage extension.
         run: |
           mkdir -p artifacts
-          find src-tauri/target -path '*release/bundle*' -name 'Sandy_*.AppImage' -exec cp {} artifacts/ \;
-          find src-tauri/target -path '*release/bundle*' -name 'Sandy_*.deb' -exec cp {} artifacts/ \;
+          bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
+          cp "$bundle"/appimage/Sandy_*.AppImage "$bundle"/deb/Sandy_*.deb artifacts/
 
       - name: Prepare artifacts (macOS)
         if: runner.os == 'macOS'
@@ -162,23 +159,6 @@ jobs:
             Copy-Item "$bundle/nsis/*-setup.exe" artifacts
           }
 
-      - name: Generate checksums
-        shell: bash
-        # Named for the upload artifact, including the Store suffix: the two
-        # x86_64 Windows legs share a target, so a target-only checksum name
-        # would collide when both legs upload it. -type f excludes the .app
-        # directory bundles macOS copies in. The `sign` job adds the `.sig`
-        # files after this step, so they are not listed here; their hashes
-        # would change when the real key signs them.
-        run: |
-          cd artifacts
-          checksums="SHA256SUMS-${{ matrix.target }}${{ matrix.suffix }}"
-          if command -v sha256sum > /dev/null 2>&1; then
-            find * -maxdepth 0 -type f -print0 | xargs -0 -r sha256sum > "$checksums"
-          else
-            find * -maxdepth 0 -type f -print0 | xargs -0 shasum -a 256 > "$checksums"
-          fi
-
       - name: Upload build artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -194,8 +174,7 @@ jobs:
   # is what keeps the long-lived key out of reach of a compromised build-time
   # dependency while still producing signatures for the exact bytes the builds
   # produced. Build outputs arrive through this run's workflow artifacts, not
-  # the draft release, and each leg is checked against its own target's expected
-  # asset names, so release-asset write access is not signing authority.
+  # the draft release, so release-asset write access is not signing authority.
   sign:
     name: Sign updater artifacts
     needs: sandy
@@ -228,12 +207,39 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          # One directory per build leg (`artifacts/<artifact-name>/`). Merging
-          # the legs into one directory keys files by name alone, so a leg that
-          # writes another target's file name would replace that bundle before
-          # this job signs it.
+          # Merging here would let one target overwrite another's files before validation.
           pattern: sandy-*
           path: artifacts
+
+      - name: Stage release assets
+        env:
+          TAG_NAME: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release
+          stage() {
+            local dir="artifacts/sandy-$1" name
+            shift
+            for name in "$@"; do
+              if [[ -L "$dir" || -L "$dir/$name" || ! -f "$dir/$name" ]]; then
+                echo "Missing or invalid release asset: $dir/$name" >&2
+                exit 1
+              fi
+              mv --no-clobber "$dir/$name" release/
+            done
+            # Extra files and skipped collisions leave the directory nonempty.
+            rmdir "$dir"
+          }
+          app="Sandy_${TAG_NAME#v}"
+          stage aarch64-apple-darwin "${app}_aarch64.dmg" Sandy-aarch64-apple-darwin.app.tar.gz
+          stage x86_64-apple-darwin "${app}_x64.dmg" Sandy-x86_64-apple-darwin.app.tar.gz
+          stage x86_64-pc-windows-msvc "${app}_x64_en-US.msi" "${app}_x64-setup.exe"
+          stage aarch64-pc-windows-msvc "${app}_arm64_en-US.msi" "${app}_arm64-setup.exe"
+          stage x86_64-pc-windows-msvc-microsoft-store "${app}_x64-setup-microsoft-store.exe"
+          stage x86_64-unknown-linux-gnu "${app}_amd64.AppImage" "${app}_amd64.deb"
+          stage aarch64-unknown-linux-gnu "${app}_aarch64.AppImage" "${app}_arm64.deb"
+          rmdir artifacts
 
       - name: Sign updater artifacts
         env:
@@ -246,101 +252,6 @@ jobs:
         run: |
           set -euo pipefail
           version="${TAG_NAME#v}"
-          # Each leg may only contribute the asset names its target produces.
-          # The patterns are the exact names `tauri build` writes: the Linux
-          # AppImage uses the Go arch names (`amd64`/`aarch64`) while the .deb
-          # and NSIS installers use `arm64`, and the Store leg renames its
-          # installer. This binding, not the file contents, is what keeps one
-          # leg from supplying another platform's bundle.
-          declare -A assets_of=(
-            ["sandy-aarch64-apple-darwin"]="Sandy_*_aarch64.dmg Sandy-*aarch64-apple-darwin.app.tar.gz"
-            ["sandy-x86_64-apple-darwin"]="Sandy_*_x64.dmg Sandy-*x86_64-apple-darwin.app.tar.gz"
-            ["sandy-aarch64-pc-windows-msvc"]="Sandy_*_arm64_*.msi Sandy_*_arm64-setup.exe"
-            ["sandy-x86_64-pc-windows-msvc"]="Sandy_*_x64_*.msi Sandy_*_x64-setup.exe"
-            ["sandy-x86_64-pc-windows-msvc-microsoft-store"]="Sandy_*_x64-setup-microsoft-store.exe"
-            ["sandy-aarch64-unknown-linux-gnu"]="Sandy_*_aarch64.AppImage Sandy_*_arm64.deb"
-            ["sandy-x86_64-unknown-linux-gnu"]="Sandy_*_amd64.AppImage Sandy_*_amd64.deb"
-          )
-          declare -A owner_of=() seen=()
-          declare -a bundles=()
-          shopt -s nullglob
-          for dir in artifacts/*/; do
-            leg="${dir#artifacts/}"
-            leg="${leg%/}"
-            assets="${assets_of[$leg]:-}"
-            if [ -z "$assets" ]; then
-              echo "Unexpected build artifact '${leg}' under artifacts/" >&2
-              exit 1
-            fi
-            seen["$leg"]=1
-            checksums="SHA256SUMS-${leg#sandy-}"
-            # The file list below only sees regular files, so a directory or
-            # symlink would slip past both the asset check and the checksums,
-            # and the upload glob would still pick it up: reject it here.
-            mapfile -t strays < <(find "$dir" -mindepth 1 -maxdepth 1 ! -type f -printf '%f\n' | sort)
-            if [ "${#strays[@]}" -ne 0 ]; then
-              echo "Build artifact '${leg}' contains '${strays[0]}', which is not a regular file" >&2
-              exit 1
-            fi
-            if [ ! -f "${dir}${checksums}" ]; then
-              echo "Build artifact '${leg}' has no ${checksums}" >&2
-              exit 1
-            fi
-            mapfile -t files < <(find "$dir" -mindepth 1 -maxdepth 1 -type f ! -name "$checksums" -printf '%f\n' | sort)
-            read -ra patterns <<< "$assets"
-            # Anything in a leg that is not one of its expected assets is
-            # rejected rather than ignored, so a planted file can never reach
-            # the release.
-            for file in "${files[@]}"; do
-              found=false
-              for pattern in "${patterns[@]}"; do
-                if [[ "$file" == $pattern ]]; then found=true; break; fi
-              done
-              if [ "$found" != true ]; then
-                echo "Build artifact '${leg}' contains '${file}', which is not an expected ${leg#sandy-} asset" >&2
-                exit 1
-              fi
-            done
-            for pattern in "${patterns[@]}"; do
-              matches=()
-              for file in "${files[@]}"; do
-                if [[ "$file" == $pattern ]]; then matches+=("$file"); fi
-              done
-              if [ "${#matches[@]}" -ne 1 ]; then
-                echo "Expected exactly one '${pattern}' in '${leg}', found ${#matches[@]}" >&2
-                exit 1
-              fi
-              file="${matches[0]}"
-              if [ -n "${owner_of[$file]:-}" ]; then
-                echo "Build artifacts '${owner_of[$file]}' and '${leg}' both contain '${file}'" >&2
-                exit 1
-              fi
-              owner_of["$file"]="$leg"
-              case "$file" in
-                *.AppImage|*.app.tar.gz|*.msi|*-setup.exe) bundles+=("${dir}${file}") ;;
-              esac
-            done
-            # Compare the arrived files with the checksums the leg wrote before
-            # upload, and require that list to cover exactly the expected
-            # assets. Only bytes that match what the build hashed are signed.
-            mapfile -t listed < <(awk '{ print $2 }' "${dir}${checksums}" | sed 's/^\*//' | sort)
-            if [ "${listed[*]}" != "${files[*]}" ]; then
-              echo "Checksums for '${leg}' do not list exactly its files" >&2
-              exit 1
-            fi
-            if ! ( cd "$dir" && sha256sum -c --quiet "$checksums" ); then
-              echo "Checksums for '${leg}' do not match its files" >&2
-              exit 1
-            fi
-          done
-          if [ "${#seen[@]}" -ne "${#assets_of[@]}" ]; then
-            echo "Expected ${#assets_of[@]} build artifacts under artifacts/, found ${#seen[@]}" >&2
-            exit 1
-          fi
-          if [ "${#bundles[@]}" -eq 0 ]; then
-            echo "No updater artifacts found in artifacts/" >&2
-            exit 1
-          fi
           # `tauri build` warns when the signing key does not match the pubkey
           # baked into the app; without that check here a wrong secret would
           # publish signatures every installed app rejects.
@@ -354,7 +265,7 @@ jobs:
             printf '%s' "$1" | base64 -d | sed -n '2p' | base64 -d | od -An -tx1 -j2 -N8 | tr -d ' \n'
           }
           expected="$(key_id "$pubkey")"
-          for bundle in "${bundles[@]}"; do
+          for bundle in release/*.AppImage release/*.app.tar.gz release/*.msi release/*-setup.exe; do
             # The signature is bound to the version in latest.json, exactly as
             # `tauri build` would have bound it while bundling.
             node node_modules/@tauri-apps/cli/tauri.js signer sign \
@@ -364,10 +275,7 @@ jobs:
               exit 1
             fi
           done
-          # The draft release gets the assets validated above, the real `.sig`
-          # files written next to them, and the per-leg checksums. Uploading by
-          # directory keeps each file's leg identity and never merges legs.
-          gh release upload "${TAG_NAME}" --clobber artifacts/*/*
+          gh release upload "${TAG_NAME}" --clobber release/*
 
   # The updater endpoint is a static JSON file next to the installers. Each
   # entry points at the platform asset on this release together with the
