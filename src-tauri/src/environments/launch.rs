@@ -15,8 +15,8 @@ use super::validation::{
     canonicalize, ensure_outside, path_string, selected, validate_name, workspace_path,
 };
 use sandy_external::environment::{
-    Environment, is_relative_local_path, resolve_snapshot_paths, rewrite_local_mountless_yaml,
-    rewrite_yaml, workspace_override_yaml,
+    Environment, Workspace, is_relative_local_path, resolve_snapshot_paths,
+    rewrite_local_mountless_yaml, rewrite_yaml, workspace_override_yaml,
 };
 use sandy_external::github::source_repository;
 use sandy_external::sbx::commands;
@@ -125,23 +125,51 @@ pub(super) fn launch_with(
     let original_dir = original
         .parent()
         .ok_or("Template has no parent directory")?;
+    // The snapshot resolves relative paths against the template directory, so
+    // a blank `workspace:` would turn into an absolute directory name. Judge
+    // the saved value first so whitespace still counts as no primary.
+    let saved_primary = environment
+        .workspace
+        .as_ref()
+        .map(Workspace::path)
+        .filter(|path| !path.trim().is_empty());
     let resolved = resolve_snapshot_paths(&saved.content, original_dir)?;
     let environment = Environment::from_yaml(&resolved).map_err(|e| e.to_string())?;
     // An explicit empty workspace override asks for a mountless launch and
     // drops every host mount, including the template's additional workspaces.
-    // Omitting the override keeps the template's mounts, which may be
-    // additional workspaces without a primary one.
+    // Omitting the override keeps the template's mounts, but sbx only accepts
+    // additionalWorkspaces next to a real primary workspace. A launch override
+    // cannot add a primary to a template that was saved without one.
     let workspace_override = workspace.as_deref();
     let drop_additional_workspaces = workspace_override == Some("");
+    let resolved_primary = environment.workspace.as_ref().map(Workspace::path);
+    if !drop_additional_workspaces {
+        let effective = match workspace_override {
+            Some(path) => Some(path).filter(|path| !path.trim().is_empty()),
+            None => resolved_primary
+                .as_deref()
+                .filter(|path| !path.trim().is_empty()),
+        };
+        environment.ensure_additional_have_primary_with(if saved_primary.is_some() {
+            effective
+        } else {
+            None
+        })?;
+    }
     let workspace = match workspace_override {
         Some("") => None,
         Some(path) => Some(workspace_path(path)?),
-        None => environment
-            .workspace
-            .as_ref()
-            .map(|ws| workspace_path(&ws.path()))
+        None => resolved_primary
+            .as_deref()
+            .filter(|path| !path.trim().is_empty())
+            .map(workspace_path)
             .transpose()?,
     };
+    let mount = saved_primary
+        .as_ref()
+        .and(workspace.as_deref())
+        .map(path_string)
+        .transpose()?;
     let mut mounted_dirs = Vec::new();
     if let Some(workspace) = workspace.as_deref() {
         mounted_dirs.push(workspace.to_path_buf());
@@ -198,12 +226,6 @@ pub(super) fn launch_with(
     // Use an immutable per-launch snapshot, preserving the original file and the
     // sbx environment journal's file identity for later env commands.
     let path = prepare_launch_file(root, "sbxenv.yaml", &mounted_dirs)?;
-    // A launch override cannot add a host mount to a mountless template.
-    let mount = environment
-        .workspace
-        .and(workspace.as_deref())
-        .map(path_string)
-        .transpose()?;
     let content = rewrite_yaml(
         &resolved,
         &name,
@@ -234,6 +256,13 @@ fn launch_local_file(
     runtime: &mut impl SandboxRuntime,
     progress: &mut dyn FnMut(LaunchProgress),
 ) -> Result<String, String> {
+    // The file is passed to sbx unchanged unless this is a mountless launch,
+    // so an extra-only linked file would fail inside the CLI. An override
+    // cannot repair that: without a primary there is nothing to be additional
+    // to. Fail before authorizing sources or spawning anything.
+    if workspace_override != Some("") {
+        environment.ensure_additional_have_primary()?;
+    }
     let original = canonicalize(record_path).map_err(|e| format!("{record_path}: {e}"))?;
     let original_dir = original.parent().ok_or_else(|| {
         format!(

@@ -208,6 +208,10 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
     };
     let additional = resolve_additional_workspaces(&request.additional_workspaces)?;
     let environment = build_environment(&request, workspace.as_deref(), &additional)?;
+    // Sandy writes the file the CLI will launch, so it never saves a shape
+    // sbx rejects. Hand-written extra-only files can still be linked and
+    // launched mountless; the launch guard explains that path.
+    environment.ensure_additional_have_primary()?;
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
@@ -652,6 +656,7 @@ pub fn update_template(
         return Err("This template has custom YAML settings. Edit it in Advanced.".into());
     }
     let environment = build_environment(&save, workspace.as_deref(), &additional)?;
+    environment.ensure_additional_have_primary()?;
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;

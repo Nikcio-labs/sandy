@@ -1,7 +1,7 @@
 /**
  * Launch pane behavior for templates with additional workspaces. The pane
- * must describe which host folders will be shared and only request a mountless
- * launch when the user opts into one.
+ * must describe which host folders will be shared, block a launch sbx cannot
+ * accept, and only request a mountless launch when the user opts into one.
  */
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -86,18 +86,59 @@ describe("launching templates with additional workspaces", () => {
     expect(dialog.request()).not.toHaveProperty("workspace");
   });
 
-  it("keeps an extra-only template's mounts by default and omits the override", async () => {
+  it("blocks an extra-only template's default launch until mountless is chosen", async () => {
     const dialog = await open(extraOnly);
 
+    // sbx needs a main workspace, so the pane explains the block instead of
+    // promising an attachment that would fail.
+    expect(document.body.textContent).toContain("Main workspace required");
+    expect(document.body.textContent).toContain("Docker Sandboxes requires a main workspace");
     expect(document.body.textContent).toContain("2 additional workspaces");
     expect(document.body.textContent).toContain("/home/user/libs");
     expect(document.body.textContent).toContain("/workspace/libs");
-    expect(document.body.textContent).toContain("Run with no host workspaces (mountless)");
     expect(checkbox("Run with no host workspaces")?.checked).toBe(false);
+    expect(button("Launch sandbox")?.disabled).toBe(true);
+
+    // The explicit mountless choice remains the working path and says what it
+    // drops.
+    await act(async () => {
+      checkbox("Run with no host workspaces")?.click();
+      await settle();
+    });
+    expect(document.body.textContent).toContain(
+      "Choose a name. This mountless launch drops the 2 additional workspaces.",
+    );
+    expect(button("Launch sandbox")?.disabled).toBe(false);
 
     await dialog.launch();
-    expect(dialog.request()).not.toBeNull();
-    expect("workspace" in dialog.request()!).toBe(false);
+    expect(dialog.request()!.workspace).toBe("");
+  }, 60_000);
+
+  it("still resumes an existing extra-only sandbox", async () => {
+    const mock = installTauri();
+    mock.handle("sandboxes", () => [
+      { name: "Shared-libs", state: "running", agent: "claude", workspaces: [] },
+    ]);
+    let request: Record<string, unknown> | null = null;
+    mock.handle("launch_template", (args) => {
+      request = args;
+      return Promise.resolve("ok");
+    });
+    mounted = mountApp(
+      <LaunchPage template={extraOnly} onLaunched={() => {}} onClose={() => {}} />,
+      mock,
+    );
+
+    // The template is not applied again, so the missing primary workspace
+    // cannot block a resume of an already-created sandbox.
+    await waitFor(() => (document.body.textContent ?? "").includes("Resume Shared-libs"));
+    await act(async () => {
+      button("Resume sandbox")?.click();
+      await settle();
+    });
+    await waitFor(() => (document.body.textContent ?? "").includes("Sandbox resumed"));
+    expect(request).toMatchObject({ name: "Shared-libs" });
+    expect(request).not.toHaveProperty("workspace");
   }, 60_000);
 
   it("drops an extra-only template's mounts when the launch is mountless", async () => {

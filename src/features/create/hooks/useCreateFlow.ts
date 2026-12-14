@@ -417,8 +417,9 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
         {
           id: template.id,
           name: template.name,
-          // Omitting an empty workspace keeps a template that has only
-          // additional mounts attached; an empty override would drop them.
+          // Omit the override when the template has no workspace so the saved
+          // configuration applies; an empty override would turn the launch
+          // mountless and drop the template's mounts.
           ...(template.workspace ? { workspace: template.workspace } : {}),
         },
         onProgress,
@@ -437,17 +438,23 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
         validateWorkspaceHostPath(mount.path) === null &&
         validateAdditionalWorkspaceTarget(mount.target) === null,
     );
+    // Save and Save & launch are both blocked: the wizard only writes
+    // environments sbx can launch, and it never drops configured folders.
+    const extraOnly = !hasWorkspace && additionalWorkspaces.length > 0;
     if (
       !validation.inputValid ||
       nameError !== null ||
       mainError !== null ||
       !additionalValid ||
+      extraOnly ||
       !mixins.every((kit) => isCompatibleMixin(kit, request.agent))
     ) {
       setError(
-        nameError ??
-          mainError ??
-          "Choose a compatible agent and tools, complete required inputs, and fix any workspace validation issues.",
+        extraOnly
+          ? "Docker Sandboxes requires a main workspace for additional workspaces. Add one, or remove the additional workspaces."
+          : (nameError ??
+              mainError ??
+              "Choose a compatible agent and tools, complete required inputs, and fix any workspace validation issues."),
       );
       return;
     }
