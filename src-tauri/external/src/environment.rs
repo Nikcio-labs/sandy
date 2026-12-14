@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::text::without_stream_bom;
+
 fn deserialize_schema_version<'de, D>(deserializer: D) -> Result<String, D::Error>
 where
     D: Deserializer<'de>,
@@ -74,7 +76,7 @@ pub struct Environment {
 
 impl Environment {
     pub fn from_yaml(content: &str) -> Result<Self, serde_yaml_ng::Error> {
-        serde_yaml_ng::from_str(content)
+        serde_yaml_ng::from_str(without_stream_bom(content))
     }
 
     pub fn to_yaml(&self) -> Result<String, serde_yaml_ng::Error> {
@@ -83,7 +85,9 @@ impl Environment {
 
     /// Unknown fields, including nested fields, disappear during typed deserialization.
     pub fn round_trips(&self, content: &str) -> bool {
-        let Ok(original) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(content) else {
+        let Ok(original) =
+            serde_yaml_ng::from_str::<serde_yaml_ng::Value>(without_stream_bom(content))
+        else {
             return false;
         };
         serde_yaml_ng::to_value(self).is_ok_and(|generated| generated == original)
@@ -180,7 +184,8 @@ pub fn rewrite_yaml(
     drop_additional_workspaces: bool,
 ) -> Result<String, String> {
     use serde_yaml_ng::Value;
-    let mut document: Value = serde_yaml_ng::from_str(content).map_err(|e| e.to_string())?;
+    let mut document: Value =
+        serde_yaml_ng::from_str(without_stream_bom(content)).map_err(|e| e.to_string())?;
     let fields = document
         .as_mapping_mut()
         .ok_or("Environment file is not a mapping")?;
@@ -329,7 +334,8 @@ pub fn is_relative_local_path(value: &str) -> bool {
 /// directory without editing the original file.
 pub fn workspace_override_yaml(original_content: &str, workspace: &str) -> Result<String, String> {
     use serde_yaml_ng::{Mapping, Value};
-    let document: Value = serde_yaml_ng::from_str(original_content).map_err(|e| e.to_string())?;
+    let document: Value =
+        serde_yaml_ng::from_str(without_stream_bom(original_content)).map_err(|e| e.to_string())?;
     let fields = document
         .as_mapping()
         .ok_or("Environment file is not a mapping")?;
@@ -365,7 +371,8 @@ pub fn rewrite_local_mountless_yaml(
 /// so Sandy checks the same directories that sbx will actually receive.
 pub fn resolve_snapshot_paths(content: &str, base_dir: &Path) -> Result<String, String> {
     use serde_yaml_ng::Value;
-    let mut document: Value = serde_yaml_ng::from_str(content).map_err(|e| e.to_string())?;
+    let mut document: Value =
+        serde_yaml_ng::from_str(without_stream_bom(content)).map_err(|e| e.to_string())?;
     let base_text = base_dir
         .to_str()
         .ok_or("Environment directory is not Unicode")?;
@@ -711,5 +718,94 @@ mod tests {
             yaml["kits"][1]["args"]["literal"],
             "$${{ env.fileDir }}/kept"
         );
+    }
+
+    const BOM: &str = "\u{feff}";
+    const BOM_DOCUMENT: &str = "schemaVersion: '1'\nname: probe\nagent: shell\nworkspace: ./app\nmounts:\n  /cache: ./cache\n";
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn from_yaml_accepts_one_leading_stream_bom() {
+        let plain = Environment::from_yaml(BOM_DOCUMENT).expect("plain");
+        let with_bom = Environment::from_yaml(&format!("{BOM}{BOM_DOCUMENT}")).expect("bom");
+        assert_eq!(with_bom.name, plain.name);
+        assert_eq!(with_bom.agent_name(), "shell");
+        assert_eq!(with_bom.mounts, plain.mounts);
+        assert_eq!(
+            with_bom.workspace.as_ref().map(Workspace::path).as_deref(),
+            Some("./app")
+        );
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn only_a_leading_stream_bom_is_stripped() {
+        let quoted =
+            Environment::from_yaml("schemaVersion: '1'\nagent: shell\nname: \"\u{feff}probe\"\n")
+                .expect("quoted");
+        assert_eq!(quoted.name, "\u{feff}probe");
+
+        // A BOM is a stream signature, not whitespace: after another key it
+        // stays an error, and only one is legal.
+        assert!(
+            Environment::from_yaml("schemaVersion: '1'\nagent: shell\n\u{feff}name: probe\n")
+                .is_err()
+        );
+        assert!(Environment::from_yaml(&format!("{BOM}{BOM}{BOM_DOCUMENT}")).is_err());
+
+        // Windows Notepad and PowerShell 5.1 write BOM plus CRLF.
+        let crlf = BOM_DOCUMENT.replace('\n', "\r\n");
+        let parsed = Environment::from_yaml(&format!("{BOM}{crlf}")).expect("crlf");
+        assert_eq!(parsed.agent_name(), "shell");
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn round_trips_ignores_a_leading_stream_bom() {
+        let environment = Environment::from_yaml(BOM_DOCUMENT).expect("decode");
+        assert!(environment.round_trips(BOM_DOCUMENT));
+        assert!(environment.round_trips(&format!("{BOM}{BOM_DOCUMENT}")));
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn rewrite_entry_points_accept_a_leading_stream_bom_and_emit_none() {
+        let with_bom = format!("{BOM}{BOM_DOCUMENT}");
+
+        let rewritten = rewrite_yaml(&with_bom, "renamed", Some("/work"), false).expect("rewrite");
+        assert!(!rewritten.starts_with('\u{feff}'));
+        let parsed = Environment::from_yaml(&rewritten).expect("decode rewrite");
+        assert_eq!(parsed.name, "renamed");
+
+        let overlay = workspace_override_yaml(&with_bom, "/work").expect("overlay");
+        assert!(!overlay.starts_with('\u{feff}'));
+        let parsed: serde_yaml_ng::Value = serde_yaml_ng::from_str(&overlay).expect("valid YAML");
+        assert_eq!(parsed["workspace"], "/work");
+
+        let resolved =
+            resolve_snapshot_paths(&with_bom, Path::new("/repo/envs/dev")).expect("resolve");
+        assert!(!resolved.starts_with('\u{feff}'));
+        let parsed = Environment::from_yaml(&resolved).expect("decode snapshot");
+        assert_eq!(
+            parsed.workspace.as_ref().map(Workspace::path).as_deref(),
+            Some("/repo/envs/dev/app")
+        );
+        assert_eq!(parsed.mounts["/cache"], "/repo/envs/dev/cache");
+
+        let mountless =
+            rewrite_local_mountless_yaml(&with_bom, "isolated", Path::new("/repo/envs/dev"))
+                .expect("mountless");
+        assert!(!mountless.starts_with('\u{feff}'));
+        let parsed = Environment::from_yaml(&mountless).expect("decode mountless");
+        assert!(parsed.workspace.is_none());
+        assert!(parsed.mounts.is_empty());
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn to_yaml_never_emits_a_stream_bom() {
+        let environment = Environment::from_yaml(&format!("{BOM}{BOM_DOCUMENT}")).expect("decode");
+        let yaml = environment.to_yaml().expect("encode");
+        assert!(!yaml.starts_with('\u{feff}'));
     }
 }

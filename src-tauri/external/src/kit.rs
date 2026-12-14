@@ -16,6 +16,8 @@ use serde::de::{
 };
 use serde_json::Value;
 
+use crate::text::without_stream_bom;
+
 /// Kit manifests are provider-authored documents measured in kilobytes. This
 /// limit is far above any real descriptor while still refusing larger YAML
 /// before `serde_yaml_ng` can materialize it.
@@ -61,6 +63,7 @@ impl Descriptor {
     /// Parse a descriptor document. A syntax error is returned as text so the
     /// caller can decide whether the file looked like a kit at all.
     pub fn parse(text: &str) -> Result<Self, String> {
+        let text = without_stream_bom(text);
         check_limits(text)?;
         // Without an asterisk there can be no alias, so ordinary descriptors
         // keep the single-parse path.
@@ -346,7 +349,7 @@ fn string(value: &Value, field: &str) -> Option<String> {
 pub fn comment_descriptor(text: &str) -> Option<String> {
     let mut in_block = false;
     let mut lines = Vec::new();
-    for line in text.lines() {
+    for line in without_stream_bom(text).lines() {
         if line.trim() == "# kit:" {
             in_block = true;
             continue;
@@ -694,5 +697,74 @@ mod tests {
             Some("schemaVersion: '2'\nkind: mixin\n\nname: tool")
         );
         assert_eq!(comment_descriptor("FROM scratch\n"), None);
+    }
+
+    #[test]
+    fn parses_a_descriptor_prefixed_by_a_stream_bom() {
+        let plain = Descriptor::parse(
+            "schemaVersion: '3'\nkind: workload\nname: sbx-kit-probe\nrequires: {agent: claude}\nargs:\n  channel:\n    enum: [stable, beta]\n",
+        )
+        .unwrap();
+        let with_bom = Descriptor::parse(
+            "\u{feff}schemaVersion: '3'\nkind: workload\nname: sbx-kit-probe\nrequires: {agent: claude}\nargs:\n  channel:\n    enum: [stable, beta]\n",
+        )
+        .unwrap();
+        assert_eq!(with_bom, plain);
+        assert_eq!(with_bom.name.as_deref(), Some("sbx-kit-probe"));
+        assert_eq!(with_bom.args["channel"].choices, ["stable", "beta"]);
+    }
+
+    #[test]
+    fn comment_descriptor_finds_a_kit_block_after_a_stream_bom() {
+        let text = "\u{feff}# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   name: image-kit\nFROM scratch\n";
+        let extracted = comment_descriptor(text).expect("block");
+        assert_eq!(
+            extracted,
+            "schemaVersion: '3'\nkind: mixin\nname: image-kit"
+        );
+        assert_eq!(
+            Descriptor::parse(&extracted).unwrap().name.as_deref(),
+            Some("image-kit")
+        );
+
+        // Only the leading signature may precede the marker.
+        assert_eq!(comment_descriptor("\u{feff}FROM scratch\n"), None);
+        assert_eq!(
+            comment_descriptor("FROM scratch\n\u{feff}# kit:\n#   kind: mixin\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn stream_bom_does_not_count_toward_the_descriptor_limits() {
+        let prefix = "name: padded\n#";
+        let at_limit = format!(
+            "{prefix}{}",
+            "a".repeat(MAX_DESCRIPTOR_BYTES - prefix.len())
+        );
+        assert_eq!(at_limit.len(), MAX_DESCRIPTOR_BYTES);
+        assert!(Descriptor::parse(&format!("\u{feff}{at_limit}")).is_ok());
+        let error = Descriptor::parse(&format!("\u{feff}{at_limit}a")).unwrap_err();
+        assert!(error.contains("bytes"), "{error}");
+
+        assert!(
+            Descriptor::parse(&format!("\u{feff}{}", alias_fan_out("", MAX_ASTERISKS))).is_ok()
+        );
+        let error = Descriptor::parse(&format!("\u{feff}{}", alias_fan_out("", MAX_ASTERISKS + 1)))
+            .unwrap_err();
+        assert!(error.contains("'*'"), "{error}");
+
+        assert!(
+            Descriptor::parse(&format!("\u{feff}{}", inline_map_args(MAX_FLOW_OPENERS))).is_ok()
+        );
+        let error = Descriptor::parse(&format!(
+            "\u{feff}{}",
+            inline_map_args(MAX_FLOW_OPENERS + 1)
+        ))
+        .unwrap_err();
+        assert!(error.contains("flow-collection openers"), "{error}");
+
+        let error = Descriptor::parse(&format!("\u{feff}{}", nested_alias_bomb(9, 3))).unwrap_err();
+        assert!(error.contains("nodes"), "{error}");
     }
 }

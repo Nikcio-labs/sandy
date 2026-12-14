@@ -1686,6 +1686,154 @@ kits:
     assert!(list_templates(&fixture.root).unwrap().is_empty());
 }
 
+/// Windows Notepad and PowerShell 5.1 write a UTF-8 BOM. `sbx` accepts those
+/// files, so every Sandy path that reads, lists, or launches them must too.
+#[test]
+fn local_environment_file_with_a_stream_bom_is_listed_and_launchable() {
+    let fixture = Fixture::new();
+    let project = fixture.base.join("bom-project");
+    let app_dir = project.join("app");
+    let docs_dir = project.join("docs");
+    let alt_ws = fixture.base.join("bom-alt-workspace");
+    std::fs::create_dir_all(&app_dir).unwrap();
+    std::fs::create_dir_all(&docs_dir).unwrap();
+    std::fs::create_dir_all(&alt_ws).unwrap();
+
+    let env_file = project.join("sbxenv.yaml");
+    let original = "\u{feff}schemaVersion: 1\nagent: shell\nworkspace:\n  path: ./app\n  clone: true\nadditionalWorkspaces:\n  - path: ./docs\n    readOnly: true\n";
+    std::fs::write(&env_file, original).unwrap();
+
+    let added = add_local_template(&fixture.root, &path_string(&env_file).unwrap()).unwrap();
+    assert_eq!(added.agent, "shell");
+    assert!(added.workspace_clone);
+    // The stored content stays byte-for-byte as authored; only parsing strips.
+    assert_eq!(added.content, original);
+
+    let listed = list_templates(&fixture.root).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, added.id);
+    assert_eq!(listed[0].content, original);
+    assert!(template_warnings(&fixture.root).unwrap().is_empty());
+
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &added.id,
+        Some("bom-run".into()),
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(
+        runtime.calls[1],
+        vec!["env", "create", "--force", "--name", "bom-run", &added.path,]
+    );
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), original);
+
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &added.id,
+        Some("bom-override".into()),
+        Some(path_string(&alt_ws).unwrap()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(runtime.calls[1].len(), 7);
+    assert_eq!(runtime.calls[1][5], added.path);
+    let overlay: serde_yaml_ng::Value =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][6]).unwrap()).unwrap();
+    assert_eq!(overlay["workspace"]["path"], path_string(&alt_ws).unwrap());
+
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &added.id,
+        Some("bom-mountless".into()),
+        Some(String::new()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let snapshot = std::fs::read_to_string(&runtime.calls[1][5]).unwrap();
+    assert!(!snapshot.starts_with('\u{feff}'));
+    let parsed = Environment::from_yaml(&snapshot).unwrap();
+    assert!(parsed.workspace.is_none());
+    assert!(parsed.additional_workspaces.is_empty());
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), original);
+}
+
+#[test]
+fn managed_template_with_a_stream_bom_lists_reads_and_launches() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    assert!(saved.wizard_editable);
+    let with_bom = format!("\u{feff}{}", saved.content);
+    std::fs::write(&saved.path, &with_bom).unwrap();
+
+    let listed = list_templates(&fixture.root).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].content, with_bom);
+    assert!(template_warnings(&fixture.root).unwrap().is_empty());
+    // The wizard stays available: the BOM is a stream signature, not a
+    // setting that makes the YAML custom.
+    assert!(listed[0].wizard_editable);
+
+    let details = read_template_details(&fixture.root, &saved.id).unwrap();
+    assert_eq!(details.template.name, saved.name);
+    assert_eq!(details.template.agent, saved.agent);
+
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        Some("bom-managed".into()),
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let snapshot = std::fs::read_to_string(&runtime.calls[1][5]).unwrap();
+    assert!(!snapshot.starts_with('\u{feff}'));
+    let parsed = Environment::from_yaml(&snapshot).unwrap();
+    assert_eq!(parsed.name, "bom-managed");
+    assert_eq!(parsed.agent_name(), saved.agent);
+}
+
+#[test]
+fn update_template_yaml_accepts_a_stream_bom_and_keeps_the_raw_content_token() {
+    let fixture = Fixture::new();
+    let project = fixture.base.join("bom-edit");
+    std::fs::create_dir_all(&project).unwrap();
+    let env_file = project.join("sbxenv.yaml");
+    let original = "\u{feff}schemaVersion: \"1\"\nagent: shell\n";
+    std::fs::write(&env_file, original).unwrap();
+
+    let added = add_local_template(&fixture.root, &path_string(&env_file).unwrap()).unwrap();
+    assert_eq!(added.content, original);
+
+    let edited = "\u{feff}schemaVersion: \"1\"\nname: bom-edited\nagent: claude\n";
+    let updated = update_template_yaml(&fixture.root, &added.id, edited, &added.content).unwrap();
+    assert_eq!(updated.name, "bom-edited");
+    assert_eq!(updated.agent, "claude");
+    // Saving does not silently rewrite the file without its BOM.
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), edited);
+
+    // The concurrency token is the raw on-disk text, so a BOM-stripped token
+    // is stale even though it parses to the same environment.
+    let stale = update_template_yaml(
+        &fixture.root,
+        &added.id,
+        edited,
+        edited.trim_start_matches('\u{feff}'),
+    )
+    .unwrap_err();
+    assert!(stale.contains("changed on disk"), "{stale}");
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), edited);
+}
+
 #[test]
 fn managed_template_with_local_kit_launches_without_remote_trust_check() {
     let fixture = Fixture::new();

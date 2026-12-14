@@ -107,6 +107,17 @@ lifecycle:
     expect(result.summary.mcpServers).toEqual(["docs", "fs"]);
   });
 
+  it("accepts a UTF-8 BOM stream signature from Windows editors", () => {
+    const yaml =
+      '\uFEFFschemaVersion: "1"\nname: bom-app\nagent: shell\nworkspace: ./app\n';
+    const result = analyzeSbxEnvYaml(yaml);
+    expect(result.errorCount).toBe(0);
+    expect(result.warningCount).toBe(0);
+    expect(result.summary.agent).toBe("shell");
+    expect(result.summary.name).toBe("bom-app");
+    expect(result.summary.workspace).toBe("./app");
+  });
+
   it("flags unknown properties with typo quick-fixes and enforces schema rules", () => {
     const yaml = [
       "schemaVersion: 1",
