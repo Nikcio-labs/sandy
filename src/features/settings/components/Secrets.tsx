@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CustomSecret, ServiceSecretRecord } from "../../../domain/secrets";
-import { listSecrets, removeSecret, setSecret } from "../../../domain/secrets";
+import { listSecrets, readSecrets, removeSecret, setSecret } from "../../../domain/secrets";
 import { listSandboxes, type SandboxInfo } from "../../../domain/sandbox";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { Combobox } from "../../../common/components/Combobox";
@@ -85,6 +85,12 @@ export default function Secrets() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  // A write that succeeded but whose re-read failed must not read as a failed
+  // write: the stored value changed, only the refreshed list is missing.
+  const [savedUnread, setSavedUnread] = useState(false);
+  // The newest read wins. A read that started before a write can resolve after
+  // the post-write read and would otherwise restore the pre-write preview.
+  const latestRead = useRef(0);
   // Which dialog is open, if any: the union keeps set and remove exclusive.
   const [dialog, setDialog] = useState<
     | null
@@ -93,21 +99,30 @@ export default function Secrets() {
     | { kind: "add" }
   >(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (fresh = false) => {
+    const ticket = ++latestRead.current;
     try {
-      setList(await listSecrets());
+      const next = await (fresh ? readSecrets() : listSecrets());
+      if (ticket !== latestRead.current) return;
+      setList(next);
     } catch (failure) {
+      if (ticket !== latestRead.current) return;
       setError(String(failure));
+      setSavedUnread(fresh);
     } finally {
-      setLoading(false);
+      if (ticket === latestRead.current) setLoading(false);
     }
   }, []);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    await load();
-  }, [load]);
+  const refresh = useCallback(
+    async (fresh = false) => {
+      setLoading(true);
+      setError(null);
+      setSavedUnread(false);
+      await load(fresh);
+    },
+    [load],
+  );
 
   useEffect(() => {
     void load();
@@ -141,13 +156,16 @@ export default function Secrets() {
     if (busyKey) return;
     setBusyKey(key);
     setError(null);
+    setSavedUnread(false);
     try {
       await withActionTimeout(
         ACTION_TIMEOUT_MS,
         "The secret change did not finish. The sandbox CLI may be stuck; try again.",
         () => action(),
       );
-      await refresh();
+      // Add, set and remove all change the stored list, so this read must not
+      // join one that started before the write.
+      await refresh(true);
     } finally {
       setBusyKey(null);
     }
@@ -190,10 +208,15 @@ export default function Secrets() {
       </div>
       {error && (
         <ErrorBanner
-          title="Couldn’t read stored secrets."
-          actionLabel="Try again"
+          title={
+            savedUnread
+              ? "Saved, but the updated list could not be read."
+              : "Couldn’t read stored secrets."
+          }
+          actionLabel={savedUnread ? "Refresh" : "Try again"}
           onAction={() => void refresh()}
         >
+          {savedUnread && <p>The change was saved. Refresh to see the updated list.</p>}
           <p>{error}</p>
         </ErrorBanner>
       )}

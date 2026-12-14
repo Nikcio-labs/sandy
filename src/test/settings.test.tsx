@@ -1,10 +1,11 @@
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
 import type { SettingRecordDto } from "../domain/ipc/settings";
+import { listSettings } from "../domain/settings";
 import SandboxSettings from "../features/settings/components/SandboxSettings";
 import { realSettingsResponse } from "./fixtureSettings";
 import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
-import { waitFor } from "./wait";
+import { settle, waitFor } from "./wait";
 
 const sampleFloat: SettingRecordDto = {
   key: "daemon.log.sampleRatio",
@@ -52,6 +53,22 @@ const clickApply = async (key: string) => {
   expect(button, `no Apply button for ${key}`).toBeDefined();
   await act(async () => {
     button!.click();
+  });
+};
+
+const switchFor = (key: string) =>
+  document.querySelector<HTMLButtonElement>(`button[role="switch"][aria-label="${key}"]`);
+
+const paneButton = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find((candidate) =>
+    (candidate.getAttribute("aria-label") ?? candidate.textContent ?? "").includes(label),
+  );
+
+const click = async (element: Element | null | undefined, label: string) => {
+  expect(element, `no control ${label}`).toBeDefined();
+  await act(async () => {
+    (element as HTMLElement).click();
+    await settle(20);
   });
 };
 
@@ -135,4 +152,116 @@ describe("sandbox settings edits", () => {
     await waitFor(() => calls.length === 2);
     expect(calls[1]).toEqual({ key: "kit.allowedSources", valueJson: '["docker.io/"]' });
   });
+});
+
+describe("sandbox settings re-read after a write", () => {
+  it("issues a fresh read after a toggle and ignores a superseded slow refresh", async () => {
+    const mock = installTauri();
+    let settings = realSettingsResponse.map((setting) => ({ ...setting }));
+    const calls: { key: string; valueJson: string }[] = [];
+    let reads = 0;
+    mock.handle("list_settings", () => {
+      reads += 1;
+      if (reads === 1) return structuredClone(settings);
+      const snapshot = structuredClone(settings);
+      // The pre-write manual refresh answers from its older snapshot on a cold
+      // read; the post-write read is warm. The slower read must not win.
+      const delay = reads === 2 ? 500 : 10;
+      return new Promise((resolve) => setTimeout(() => resolve(snapshot), delay));
+    });
+    mock.handle("set_setting", (args) => {
+      const key = String(args.key);
+      const valueJson = String(args.valueJson);
+      calls.push({ key, valueJson });
+      const value: unknown = JSON.parse(valueJson);
+      settings = settings.map((setting) =>
+        setting.key === key ? { ...setting, value, source: "override" } : setting,
+      );
+      return "Updated";
+    });
+    mounted = mountApp(<SandboxSettings />, mock);
+
+    await waitFor(() => switchFor("claude.chrome") !== null);
+    expect(switchFor("claude.chrome")!.getAttribute("aria-checked")).toBe("false");
+
+    await click(paneButton("Refresh"), "Refresh");
+    await click(switchFor("claude.chrome"), "claude.chrome switch");
+    await waitFor(() => calls.length === 1);
+
+    // The post-write read finishes while the pre-write refresh is outstanding.
+    await waitFor(() => switchFor("claude.chrome")?.getAttribute("aria-checked") === "true");
+    expect(reads).toBe(3);
+    expect(calls[0]).toEqual({ key: "claude.chrome", valueJson: "true" });
+
+    // Let the slow, pre-write response land: it is superseded and ignored.
+    await settle(600);
+    expect(switchFor("claude.chrome")!.getAttribute("aria-checked")).toBe("true");
+  }, 90_000);
+
+  it("keeps manual refresh reads deduped onto one CLI call", async () => {
+    const mock = installTauri();
+    let reads = 0;
+    let release: (() => void) | null = null;
+    mock.handle("list_settings", () => {
+      reads += 1;
+      if (reads === 1) return structuredClone(realSettingsResponse);
+      return new Promise((resolve) => {
+        release = () => resolve(structuredClone(realSettingsResponse));
+      });
+    });
+    mounted = mountApp(<SandboxSettings />, mock);
+    await waitFor(() => switchFor("claude.chrome") !== null);
+
+    // Another surface starts a list read; pressing Refresh must join it rather
+    // than spawn a second CLI run.
+    const overlapping = listSettings();
+    await click(paneButton("Refresh"), "Refresh");
+    expect(reads).toBe(2);
+
+    release!();
+    await act(async () => {
+      await overlapping;
+      await settle(20);
+    });
+    expect(reads).toBe(2);
+    await waitFor(
+      () => document.querySelector(".pane-section")?.getAttribute("aria-busy") === "false",
+    );
+  }, 90_000);
+
+  it("reports a saved toggle whose re-read failed without claiming the write failed", async () => {
+    const mock = installTauri();
+    let settings = realSettingsResponse.map((setting) => ({ ...setting }));
+    let reads = 0;
+    mock.handle("list_settings", () => {
+      reads += 1;
+      if (reads === 2) throw new Error("sbx settings ls timed out");
+      return structuredClone(settings);
+    });
+    mock.handle("set_setting", (args) => {
+      const key = String(args.key);
+      const value: unknown = JSON.parse(String(args.valueJson));
+      settings = settings.map((setting) =>
+        setting.key === key ? { ...setting, value, source: "override" } : setting,
+      );
+      return "Updated";
+    });
+    mounted = mountApp(<SandboxSettings />, mock);
+
+    await waitFor(() => switchFor("claude.chrome") !== null);
+    await click(switchFor("claude.chrome"), "claude.chrome switch");
+
+    await waitFor(() =>
+      document.body.innerText.includes("Saved, but the updated list could not be read."),
+    );
+    expect(document.body.innerText).not.toContain("The settings change could not be applied.");
+    // The prior list stays, so the switch still renders the pre-write value.
+    expect(switchFor("claude.chrome")!.getAttribute("aria-checked")).toBe("false");
+    expect(document.body.innerText).toContain("sbx settings ls timed out");
+    expect(reads).toBe(2);
+
+    await click(paneButton("Refresh"), "Refresh");
+    await waitFor(() => switchFor("claude.chrome")?.getAttribute("aria-checked") === "true");
+    expect(document.body.innerText).not.toContain("Saved, but the updated list could not be read.");
+  }, 90_000);
 });

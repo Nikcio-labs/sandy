@@ -42,6 +42,7 @@ Secrets are credentials stored by the `sbx` CLI. Sandy shows every secret the in
 - Custom secrets are displayed as reported by the CLI (targets, placeholder, sandbox environment variable, scope) but are not editable here; the CLI owns that schema.
 - A report whose top level is not a JSON object is a failure, not an empty list: Sandy never presents "no secrets" for a payload it could not recognize. Missing or wrongly typed fields inside a valid report still degrade to empty lists.
 - A failed refresh offers **Try again** in the pane. A failed secret change keeps the dialog open with the error and allows retry. A change that does not finish within 30 seconds also unlocks the dialog.
+- After **Add secret**, **Set value**, or **Remove**, the pane reads the whole list again. That re-read does not join a refresh that was already running when the change landed, and a response superseded by a newer read is ignored, so a row cannot keep (or regain) its pre-change preview. If the change itself succeeds but that re-read fails, the pane keeps the previous list and says the change was saved with **Refresh** to try reading again; it does not report the change as failed.
 
 ## Sandbox settings
 
@@ -54,7 +55,7 @@ This pane is a generic editor over every setting the installed `sbx` CLI reports
 - A setting the CLI could not read (for example an administrator-managed key) shows the CLI's error instead of a control. Its value is unknown, not false or empty.
 - A record the CLI returns without a usable key is skipped, with the skip written to the diagnostic log, so the remaining settings still load. If the CLI returns settings but none of them can be read — a sign its JSON schema changed — the pane reports an error instead of showing an empty list.
 - Badges show the type, source, environment variable, and whether a daemon restart is required. Environment variables take precedence over user overrides.
-- Search filters by key and description. A change applies one setting at a time, reads the whole list again on success, and leaves the draft in place on failure so it can be corrected.
+- Search filters by key and description. A change applies one setting at a time, reads the whole list again on success, and leaves the draft in place on failure so it can be corrected. The re-read does not join a refresh that started before the change, and a response superseded by a newer read is ignored, so a late pre-change snapshot cannot flip the control back. If the change is saved but the re-read fails, the pane keeps the previous list, says the saved list could not be read, and offers **Refresh**; it does not report the change as failed.
 
 ## Advanced
 
@@ -79,4 +80,5 @@ Advanced shows Sandy's diagnostic log: every CLI call, discovery HTTP request, c
 
 - The accessibility suite scans the Settings root, kit-provider pane, sandbox-settings pane, and Advanced pane with fixtures.
 - Fixture tests should cover: provider validation and save failure, cached vs refreshed versions, manual reference entry, secrets grouping and write-only dialogs, invalid scope/name, a managed setting with an error, boolean apply and reset, valid numeric and JSON applies, and invalid numeric and JSON drafts that never call `set_setting`. Also cover log filtering and the render limit, and copy/open/clear failures.
+- Post-write re-read tests use skewed read latencies: a slow pre-write refresh, a fast post-write read, and a late stale response that must not change the rendered value. Cover settings toggles, secrets set and remove, manual **Refresh** still joining one in-flight read, and a post-write read failure that keeps the prior list and reports the save honestly.
 - Rust tests cover tolerant CLI parsing (including skipping settings records without a key and failing when no record maps), setting value redaction, secret output withholding, secret scope/name validation, trust-list merging, managed-policy rejection, and diagnostic log clearing, atomic boundary rotation, and external deletion recovery. Run `cargo test --all-targets` from `src-tauri`.
