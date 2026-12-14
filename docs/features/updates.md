@@ -7,9 +7,10 @@ Sandy updates itself from signed GitHub releases. The update feature owns the Up
 - The Settings card checks once automatically each app session, the first time it is shown. When idle, **Check for updates** sits alongside the installed version. Opening Settings again later in the same session does not check again unless the user presses it.
 - The rail runs a separate quiet check at startup so the version label can show an update marker. A failed rail check is silent: the marker is informational, and Settings is the recoverable path.
 - When an update is available, the rail's version label is a button that opens the Settings home, where the Updates card can check for and install it. The button fills the footer strip under the rule, so the whole area below the line responds, not just the label. It closes any open settings pane so the card is always visible. Without an available update the label is plain text, so it does not look or act clickable.
-- The compact rail shows just the update icon when an update is available. The button's accessible name still includes the version.
+- The footer reserves the height of its update-shortcut state from first paint, and the plain version label and that shortcut share the same box. The version read and the quiet update probe resolve at unrelated times — in production the probe can land up to its 30-second timeout after the window looks settled — so without the reservation the whole strip would appear late and move the Settings item above it by up to 42px on the compact rail.
+- The compact rail hides the version text and shows just the update icon when an update is available. The button's accessible name still includes the version. The strip stays reserved there too (its top rule only appears once there is an update), so the marker cannot push Settings upward.
 - If the check finds nothing, the card returns to idle. If it fails, an error banner explains why; **Try again** is offered only when retrying can help. An updater configured with a disallowed or insecure endpoint is a configuration problem, so that error has no retry action.
-- The current app version is shown in the rail and as plain text under the Updates heading when it can be read. A failed version read simply leaves both hidden.
+- The current app version is shown in the rail and as plain text under the Updates heading when it can be read. A failed version read simply leaves both hidden; the rail's footer strip keeps its reserved height instead of collapsing.
 
 ## Install flow
 
@@ -54,6 +55,7 @@ The real key is the `UPDATER_SIGNING_KEY` repository secret; `UPDATER_SIGNING_KE
 - In [browser testing mode](../testing-mode.md), open `?testing=update` and click the marked version label. Settings must open on the Updates card, whose automatic check shows **Download update** even under React StrictMode. Follow the simulated download through **Restart now**.
 
 - The accessibility suite uses a mocked available update to check that the rail shortcut covers the whole footer strip under the rule, opens the Updates card from a settings pane, and stays inert when no update exists.
+- `src/test/rail-footer-stability.test.tsx` holds the version read and the update probe open, then samples the Settings nav item at 1280×800 and 800×600 while both are pending and after each settles. It asserts the item never moves: the footer's height is reserved, so the footer and the update marker can arrive late without shifting anything above. It fails on a build that inserts the footer when the reads resolve.
 - A component test asserts the installed version renders as plain text under the Updates heading rather than as a status badge.
 - The same suite opens the changelog from a mocked available update and verifies in real Chromium that markdown renders while scripts, event-handler images, and `javascript:` links do not survive sanitization.
 - `src/test/changelog-layout.test.tsx` mounts the Updates card and asserts the dialog's close button stays at the panel's top-right corner while the card's own heading styles apply, so card CSS cannot pull it into the title row.
