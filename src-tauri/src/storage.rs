@@ -31,6 +31,7 @@ pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), Stri
         serde_json::to_writer_pretty(&mut file, value).map_err(|e| e.to_string())?;
         file.write_all(b"\n").map_err(|e| e.to_string())?;
         file.sync_all().map_err(|e| e.to_string())?;
+        drop(file);
         std::fs::rename(&temporary, path).map_err(|e| format!("{}: {e}", path.display()))
     })();
     if result.is_err() {

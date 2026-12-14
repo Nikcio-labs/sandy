@@ -213,6 +213,7 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
     let id = unique_id();
     let mut library = records(root)?;
+    let mut owned_dir: Option<PathBuf> = None;
     let path = if let Some(path) = &request.save_path {
         let path = PathBuf::from(path);
         if !path.is_absolute() {
@@ -236,25 +237,42 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
         }
         ensure_outside_all(&canonicalize(ancestor)?, workspace.as_deref(), &additional)?;
         std::fs::create_dir_all(&directory).map_err(|e| format!("{}: {e}", directory.display()))?;
-        canonicalize(directory)?.join("sbxenv.yaml")
+        let canonical_dir = canonicalize(&directory)?;
+        owned_dir = Some(canonical_dir.clone());
+        canonical_dir.join("sbxenv.yaml")
     };
-    ensure_outside_all(&path, workspace.as_deref(), &additional)?;
+    let cleanup_owned = || {
+        if let Some(dir) = &owned_dir {
+            let _ = std::fs::remove_dir(dir);
+        }
+    };
+    if let Err(error) = ensure_outside_all(&path, workspace.as_deref(), &additional) {
+        cleanup_owned();
+        return Err(error);
+    }
     // Even a library-owned path isn't overwritten: each Save creates a new reusable template.
-    let mut file = std::fs::OpenOptions::new()
+    let mut file = match std::fs::OpenOptions::new()
         .create_new(true)
         .write(true)
         .open(&path)
-        .map_err(|e| {
-            format!(
+    {
+        Ok(file) => file,
+        Err(e) => {
+            cleanup_owned();
+            return Err(format!(
                 "Cannot save {} (existing files are never overwritten): {e}",
                 path.display()
-            )
-        })?;
+            ));
+        }
+    };
     if let Err(error) = file
         .write_all(content.as_bytes())
         .and_then(|_| file.sync_all())
     {
+        // Close the open handle before removing the file so cleanup also works on Windows.
+        drop(file);
         let _ = std::fs::remove_file(&path);
+        cleanup_owned();
         return Err(format!("Cannot write {}: {error}", path.display()));
     }
     drop(file);
@@ -268,6 +286,7 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
     library.push(record.clone());
     if let Err(error) = write_json(&root.join("templates.json"), &library) {
         let _ = std::fs::remove_file(&path);
+        cleanup_owned();
         return Err(format!("Template library could not be saved: {error}"));
     }
     Ok(summary(&record, &environment, content))
@@ -560,6 +579,66 @@ fn create_private(options: &mut std::fs::OpenOptions) {
     let _ = options;
 }
 
+/// Temporary file in the template's directory that cleans itself up on drop
+/// unless explicitly committed via rename.
+struct StagedTempFile {
+    path: PathBuf,
+    committed: bool,
+}
+
+impl StagedTempFile {
+    fn stage(
+        target: &Path,
+        content: &str,
+        permissions: std::fs::Permissions,
+        expected_content: &str,
+    ) -> Result<Self, String> {
+        let temporary = target.with_file_name(format!(".{}.tmp", unique_id()));
+        let staged = Self {
+            path: temporary,
+            committed: false,
+        };
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        create_private(&mut options);
+        let mut file = options
+            .open(&staged.path)
+            .map_err(|e| format!("Cannot update {}: {e}", target.display()))?;
+        file.set_permissions(permissions)
+            .map_err(|e| format!("Cannot update {}: {e}", target.display()))?;
+        file.write_all(content.as_bytes())
+            .and_then(|_| file.sync_all())
+            .map_err(|e| format!("Cannot write {}: {e}", target.display()))?;
+        drop(file);
+        // Check after syncing the temporary file to minimize the window for external edits.
+        if std::fs::read(target).map_err(|e| format!("Cannot update {}: {e}", target.display()))?
+            != expected_content.as_bytes()
+        {
+            return Err("The template changed on disk. Copy your draft, then return to Templates and refresh before reapplying your edits.".into());
+        }
+        Ok(staged)
+    }
+
+    fn commit_with(
+        mut self,
+        target: &Path,
+        rename: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+    ) -> Result<(), String> {
+        rename(&self.path, target)
+            .map_err(|e| format!("Cannot update {}: {e}", target.display()))?;
+        self.committed = true;
+        Ok(())
+    }
+}
+
+impl Drop for StagedTempFile {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
 /// Writes through a same-directory temporary file and renames over `path`. A
 /// rename replaces the directory entry itself, so it can never truncate a
 /// target reached through a link planted after the caller's checks. The
@@ -571,33 +650,41 @@ pub(super) fn write_template(
     permissions: std::fs::Permissions,
     expected_content: &str,
 ) -> Result<(), String> {
-    let temporary = path.with_file_name(format!(".{}.tmp", unique_id()));
-    let result = (|| {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        create_private(&mut options);
-        let mut file = options
-            .open(&temporary)
-            .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
-        file.set_permissions(permissions)
-            .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
-        file.write_all(content.as_bytes())
-            .and_then(|_| file.sync_all())
-            .map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
-        drop(file);
-        // Check after syncing the temporary file to minimize the window for external edits.
-        if std::fs::read(path).map_err(|e| format!("Cannot update {}: {e}", path.display()))?
-            != expected_content.as_bytes()
-        {
-            return Err("The template changed on disk. Copy your draft, then return to Templates and refresh before reapplying your edits.".into());
+    StagedTempFile::stage(path, content, permissions, expected_content)?
+        .commit_with(path, |from, to| std::fs::rename(from, to))
+}
+
+/// Commits a paired template file and `templates.json` update so a failure in
+/// either step leaves the file and index consistent:
+/// 1. Stage the new YAML to a private temporary file and verify the target has
+///    not changed on disk.
+/// 2. Write the updated `templates.json` first; if that fails, the temporary
+///    file is removed and neither `sbxenv.yaml` nor `templates.json` changes.
+/// 3. Rename the temporary file over `target`; if that fails, roll
+///    `templates.json` back to `previous_library` and remove the temporary file.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn commit_template_and_library(
+    target: &Path,
+    content: &str,
+    permissions: std::fs::Permissions,
+    expected_content: &str,
+    previous_library: &[TemplateRecord],
+    updated_library: &[TemplateRecord],
+    mut write_library: impl FnMut(&[TemplateRecord]) -> Result<(), String>,
+    rename: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), String> {
+    let staged = StagedTempFile::stage(target, content, permissions, expected_content)?;
+    write_library(updated_library)
+        .map_err(|error| format!("Template library could not be saved: {error}"))?;
+    if let Err(rename_error) = staged.commit_with(target, rename) {
+        if let Err(rollback_error) = write_library(previous_library) {
+            return Err(format!(
+                "{rename_error} (also failed to restore template library: {rollback_error})"
+            ));
         }
-        std::fs::rename(&temporary, path)
-            .map_err(|e| format!("Cannot update {}: {e}", path.display()))
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temporary);
+        return Err(rename_error);
     }
-    result
+    Ok(())
 }
 
 /// Rewrites the saved file and its library record in place. The file location
@@ -609,7 +696,8 @@ pub fn update_template(
     request: UpdateTemplateRequest,
 ) -> Result<SavedTemplate, String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
-    let mut library = records(root)?;
+    let previous_library = records(root)?;
+    let mut library = previous_library.clone();
     let index = library
         .iter()
         .position(|record| record.id == id)
@@ -655,7 +743,6 @@ pub fn update_template(
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
-    write_template(&path, &content, permissions, &previous.content)?;
     let updated = TemplateRecord {
         id: record.id,
         path: record.path,
@@ -664,8 +751,17 @@ pub fn update_template(
         mixins: save.mixins,
     };
     library.insert(index, updated.clone());
-    write_json(&root.join("templates.json"), &library)
-        .map_err(|error| format!("Template library could not be saved: {error}"))?;
+    let index_path = root.join("templates.json");
+    commit_template_and_library(
+        &path,
+        &content,
+        permissions,
+        &previous.content,
+        &previous_library,
+        &library,
+        |entries| write_json(&index_path, &entries),
+        |from, to| std::fs::rename(from, to),
+    )?;
     Ok(summary(&updated, &environment, content))
 }
 
@@ -742,16 +838,29 @@ pub fn update_template_yaml(
     for host in environment.mount_paths() {
         ensure_outside_existing_workspace(&path, &host)?;
     }
-    write_template(&path, content, permissions, expected_content)?;
-    if record.source == TemplateSource::Managed
+    let clears_wizard_metadata = record.source == TemplateSource::Managed
         && record.agent.is_some()
-        && !matches_recorded_kits(&record, &environment)
-    {
+        && !matches_recorded_kits(&record, &environment);
+    if clears_wizard_metadata {
+        let previous_library = library.clone();
         record.agent = None;
         record.mixins.clear();
         library[index] = record.clone();
-        write_json(&root.join("templates.json"), &library)
-            .map_err(|error| format!("Template library could not be saved: {error}"))?;
+        let index_path = root.join("templates.json");
+        commit_template_and_library(
+            &path,
+            content,
+            permissions,
+            expected_content,
+            &previous_library,
+            &library,
+            |entries| write_json(&index_path, &entries),
+            |from, to| std::fs::rename(from, to),
+        )?;
+    } else {
+        // Neither a linked local file nor a metadata-preserving YAML edit
+        // changes templates.json, so keep the update single-file atomic.
+        write_template(&path, content, permissions, expected_content)?;
     }
     Ok(summary(&record, &environment, content.to_string()))
 }
