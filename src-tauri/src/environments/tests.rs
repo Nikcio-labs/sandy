@@ -1953,3 +1953,66 @@ fn local_kit_mount_only_uses_original_until_explicit_mountless_launch() {
     }
     assert_eq!(std::fs::read_to_string(path).unwrap(), content);
 }
+
+#[test]
+fn template_yaml_bounds_apply_to_listing_local_add_yaml_edit_and_wizard_save() {
+    let fixture = Fixture::new();
+    let hostile = "[".repeat(sandy_external::environment::MAX_ENVIRONMENT_FLOW_OPENERS + 1);
+
+    // 1. Linked local file with pathological flow openers is rejected by add_local_template.
+    let hostile_path = fixture.base.join("hostile.yaml");
+    std::fs::write(&hostile_path, &hostile).unwrap();
+    let err = add_local_template(&fixture.root, &path_string(&hostile_path).unwrap()).unwrap_err();
+    assert!(err.contains("flow-collection openers"), "{err}");
+
+    // 2. Oversized local file is rejected before loading into memory.
+    let oversized_path = fixture.base.join("oversized.yaml");
+    let oversized_len = sandy_external::environment::MAX_ENVIRONMENT_BYTES + 1;
+    let oversized_file = std::fs::File::create(&oversized_path).unwrap();
+    oversized_file.set_len(oversized_len as u64).unwrap();
+    drop(oversized_file);
+    let err =
+        add_local_template(&fixture.root, &path_string(&oversized_path).unwrap()).unwrap_err();
+    assert!(err.contains("limit is"), "{err}");
+
+    // 3. A saved template edited externally into pathological YAML becomes a
+    // warning without freezing list_templates / template_warnings.
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let original = std::fs::read_to_string(&saved.path).unwrap();
+    let err = update_template_yaml(&fixture.root, &saved.id, &hostile, &original).unwrap_err();
+    assert!(err.contains("flow-collection openers"), "{err}");
+
+    std::fs::write(&saved.path, &hostile).unwrap();
+    let listed = list_templates(&fixture.root).unwrap();
+    assert!(listed.is_empty());
+    let warnings = template_warnings(&fixture.root).unwrap();
+    assert_eq!(warnings.len(), 1);
+    assert!(
+        warnings[0].contains("flow-collection openers"),
+        "{warnings:?}"
+    );
+
+    // 4. Wizard save applies the exact same YAML bounds so it can never create
+    // a template that list_templates would immediately reject.
+    let mut bad_request = fixture.request();
+    let mut mixin = kit("node", "mixin", 3, "hub");
+    mixin.arguments.push(KitArgument {
+        name: "version".into(),
+        description: String::new(),
+        required: false,
+        default: None,
+        choices: vec![],
+        pattern: None,
+    });
+    let kit_id = mixin.id.clone();
+    bad_request.mixins.push(mixin);
+    bad_request.arguments.insert(
+        kit_id,
+        BTreeMap::from([(
+            "version".into(),
+            "[".repeat(sandy_external::environment::MAX_ENVIRONMENT_FLOW_OPENERS + 1),
+        )]),
+    );
+    let err = save_template(&fixture.root, bad_request).unwrap_err();
+    assert!(err.contains("flow-collection openers"), "{err}");
+}

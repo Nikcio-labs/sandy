@@ -6,15 +6,12 @@
 //! Version support, kind classification, defaults, and the conversion into
 //! Sandy's catalog model belong to the application.
 
-use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::fmt;
 
 use serde::Deserialize;
-use serde::de::{
-    self, DeserializeSeed, EnumAccess, IgnoredAny, MapAccess, SeqAccess, VariantAccess, Visitor,
-};
 use serde_json::Value;
+
+use crate::yaml::{YamlLimits, check_yaml};
 
 /// Kit manifests are provider-authored documents measured in kilobytes. This
 /// limit is far above any real descriptor while still refusing larger YAML
@@ -44,6 +41,15 @@ const MAX_YAML_NODES: usize = 100_000;
 /// string, so expanded scalar payloads get their own cap.
 const MAX_EXPANDED_BYTES: usize = 8 * 1024 * 1024;
 
+const DESCRIPTOR_LIMITS: YamlLimits = YamlLimits {
+    label: "kit descriptor",
+    max_bytes: MAX_DESCRIPTOR_BYTES,
+    max_asterisks: Some(MAX_ASTERISKS),
+    max_flow_openers: MAX_FLOW_OPENERS,
+    max_nodes: MAX_YAML_NODES,
+    max_expanded_bytes: MAX_EXPANDED_BYTES,
+};
+
 /// A parsed kit descriptor YAML document.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 #[serde(from = "Value")]
@@ -61,194 +67,8 @@ impl Descriptor {
     /// Parse a descriptor document. A syntax error is returned as text so the
     /// caller can decide whether the file looked like a kit at all.
     pub fn parse(text: &str) -> Result<Self, String> {
-        check_limits(text)?;
-        // Without an asterisk there can be no alias, so ordinary descriptors
-        // keep the single-parse path.
-        if text.contains('*') {
-            check_node_budget(text)?;
-        }
+        check_yaml(text, &DESCRIPTOR_LIMITS)?;
         serde_yaml_ng::from_str(text).map_err(|e| e.to_string())
-    }
-}
-
-fn check_limits(text: &str) -> Result<(), String> {
-    if text.len() > MAX_DESCRIPTOR_BYTES {
-        return Err(format!(
-            "kit descriptor is {} bytes; the limit is {MAX_DESCRIPTOR_BYTES} bytes",
-            text.len()
-        ));
-    }
-    let asterisks = text.bytes().filter(|byte| *byte == b'*').count();
-    if asterisks > MAX_ASTERISKS {
-        return Err(format!(
-            "kit descriptor contains {asterisks} '*' characters; the limit is {MAX_ASTERISKS}"
-        ));
-    }
-    let flow_openers = text
-        .bytes()
-        .filter(|byte| matches!(byte, b'{' | b'['))
-        .count();
-    if flow_openers > MAX_FLOW_OPENERS {
-        return Err(format!(
-            "kit descriptor contains {flow_openers} flow-collection openers ('{{' or '['); the limit is {MAX_FLOW_OPENERS}"
-        ));
-    }
-    Ok(())
-}
-
-fn check_node_budget(text: &str) -> Result<(), String> {
-    let remaining = Cell::new(MAX_YAML_NODES);
-    let bytes = Cell::new(0);
-    let exceeded = Cell::new(None);
-    let deserializer = serde_yaml_ng::Deserializer::from_str(text);
-    let result = NodeBudget {
-        remaining: &remaining,
-        bytes: &bytes,
-        exceeded: &exceeded,
-    }
-    .deserialize(deserializer);
-    match exceeded.get() {
-        Some(BudgetExceeded::Nodes) => Err(format!(
-            "kit descriptor expands to more than {MAX_YAML_NODES} YAML nodes"
-        )),
-        Some(BudgetExceeded::Bytes) => Err(format!(
-            "kit descriptor expands to more than {MAX_EXPANDED_BYTES} bytes of YAML scalars"
-        )),
-        None => result.map_err(|error| error.to_string()),
-    }
-}
-
-#[derive(Clone, Copy)]
-enum BudgetExceeded {
-    Nodes,
-    Bytes,
-}
-
-struct NodeBudget<'a> {
-    remaining: &'a Cell<usize>,
-    bytes: &'a Cell<usize>,
-    exceeded: &'a Cell<Option<BudgetExceeded>>,
-}
-
-impl<'de> DeserializeSeed<'de> for NodeBudget<'_> {
-    type Value = ();
-
-    fn deserialize<D>(self, deserializer: D) -> Result<(), D::Error>
-    where
-        D: de::Deserializer<'de>,
-    {
-        deserializer.deserialize_any(NodeVisitor {
-            remaining: self.remaining,
-            bytes: self.bytes,
-            exceeded: self.exceeded,
-        })
-    }
-}
-
-struct NodeVisitor<'a> {
-    remaining: &'a Cell<usize>,
-    bytes: &'a Cell<usize>,
-    exceeded: &'a Cell<Option<BudgetExceeded>>,
-}
-
-impl<'a> NodeVisitor<'a> {
-    fn count<E: de::Error>(&self) -> Result<(), E> {
-        if self.remaining.get() == 0 {
-            self.exceeded.set(Some(BudgetExceeded::Nodes));
-            return Err(E::custom("kit descriptor expands to too many YAML nodes"));
-        }
-        self.remaining.set(self.remaining.get() - 1);
-        Ok(())
-    }
-
-    fn add_bytes<E: de::Error>(&self, bytes: usize) -> Result<(), E> {
-        let total = self.bytes.get().saturating_add(bytes);
-        if total > MAX_EXPANDED_BYTES {
-            self.exceeded.set(Some(BudgetExceeded::Bytes));
-            return Err(E::custom("kit descriptor expands to too many YAML bytes"));
-        }
-        self.bytes.set(total);
-        self.count()
-    }
-
-    fn child(&self) -> NodeBudget<'a> {
-        NodeBudget {
-            remaining: self.remaining,
-            bytes: self.bytes,
-            exceeded: self.exceeded,
-        }
-    }
-}
-
-impl<'de> Visitor<'de> for NodeVisitor<'_> {
-    type Value = ();
-
-    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("any YAML value")
-    }
-
-    fn visit_bool<E: de::Error>(self, _: bool) -> Result<(), E> {
-        self.count()
-    }
-
-    fn visit_i64<E: de::Error>(self, _: i64) -> Result<(), E> {
-        self.count()
-    }
-
-    fn visit_u64<E: de::Error>(self, _: u64) -> Result<(), E> {
-        self.count()
-    }
-
-    fn visit_f64<E: de::Error>(self, _: f64) -> Result<(), E> {
-        self.count()
-    }
-
-    fn visit_str<E: de::Error>(self, value: &str) -> Result<(), E> {
-        self.add_bytes(value.len())
-    }
-
-    fn visit_string<E: de::Error>(self, value: String) -> Result<(), E> {
-        self.add_bytes(value.len())
-    }
-
-    fn visit_bytes<E: de::Error>(self, value: &[u8]) -> Result<(), E> {
-        self.add_bytes(value.len())
-    }
-
-    fn visit_byte_buf<E: de::Error>(self, value: Vec<u8>) -> Result<(), E> {
-        self.add_bytes(value.len())
-    }
-
-    fn visit_unit<E: de::Error>(self) -> Result<(), E> {
-        self.count()
-    }
-
-    fn visit_none<E: de::Error>(self) -> Result<(), E> {
-        self.count()
-    }
-
-    fn visit_some<D: de::Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
-        deserializer.deserialize_any(self)
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<(), A::Error> {
-        self.count()?;
-        while sequence.next_element_seed(self.child())?.is_some() {}
-        Ok(())
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, mut mapping: A) -> Result<(), A::Error> {
-        self.count()?;
-        while mapping.next_key_seed(self.child())?.is_some() {
-            mapping.next_value_seed(self.child())?;
-        }
-        Ok(())
-    }
-
-    fn visit_enum<A: EnumAccess<'de>>(self, data: A) -> Result<(), A::Error> {
-        self.count()?;
-        let (_, contents) = data.variant::<IgnoredAny>()?;
-        contents.newtype_variant_seed(self.child())
     }
 }
 
