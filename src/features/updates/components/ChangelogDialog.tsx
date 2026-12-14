@@ -30,7 +30,7 @@ export function ChangelogDialog({
     }
   }, []);
 
-  const html = useMemo(() => renderReleaseNotes(notes), [notes]);
+  const rendered = useMemo(() => renderReleaseNotes(notes), [notes]);
 
   // The notes are link-heavy and this is the app's only rendered HTML. Any
   // anchor that keeps its default action replaces the running app, so every
@@ -71,11 +71,15 @@ export function ChangelogDialog({
         <Icon name="close" size={20} />
       </button>
       <h2 id={`${id}-changelog-title`}>Changes in Sandy {version}</h2>
-      <div
-        className="changelog-body"
-        onClick={onBodyClick}
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
+      {rendered.kind === "html" ? (
+        <div
+          className="changelog-body"
+          onClick={onBodyClick}
+          dangerouslySetInnerHTML={{ __html: rendered.html }}
+        />
+      ) : (
+        <div className="changelog-body changelog-body-plain">{rendered.text}</div>
+      )}
     </dialog>
   );
 }
