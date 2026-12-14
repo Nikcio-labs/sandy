@@ -108,12 +108,30 @@ fn parse_secret_list(out: &str) -> Result<SecretList, String> {
 
 /// Secret names become positional CLI operands: a name starting with `-`
 /// would be reparsed as a flag and reach a different parameter than the one
-/// the user typed. They share the sandbox-name rules because both are
-/// free-form values that end up in argv. Every name `sbx secret ls` reports
-/// is expected to satisfy the same charset; anything else cannot be managed
-/// from Sandy.
+/// the user typed. Secret names are also not sandbox names: the CLI's own
+/// identifier grammar allows `:`, and it reports MCP gateway credentials as
+/// `mcp:<server>:header-<header>:endpoint` or `mcp:<server>:client_secret`.
+/// Rejecting those would leave real credentials unmanageable in Settings.
+///
+/// Everything else the CLI's stored identifiers accept (`/`, for nested
+/// segments) stays out: it has not appeared in `secret ls` output, and a
+/// listed name that fails this rule is surfaced read-only by the UI rather
+/// than sent to a CLI that panics on non-identifier operands.
 pub(crate) fn validate_secret_name(name: &str) -> Result<(), String> {
-    super::lifecycle::validate_cli_operand(name, "secret name")
+    if !name
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphanumeric)
+        || !name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-' | b':'))
+    {
+        return Err(
+            "Invalid secret name: start with a letter or digit and use only letters, digits, '.', '_', '-' and ':'."
+                .to_string(),
+        );
+    }
+    Ok(())
 }
 
 /// Store a new value for one secret. The value travels over stdin (with a
@@ -164,18 +182,64 @@ mod tests {
 
     #[test]
     fn secret_names_cannot_escape_their_operand_position() {
+        // The CLI's own identifier grammar allows ':' for MCP gateway
+        // credentials, both the CLI-reported and Sandy-created shapes.
         assert!(validate_secret_name("github").is_ok());
         assert!(validate_secret_name("my.secret_1-x").is_ok());
+        assert!(validate_secret_name("ghcr.io").is_ok());
+        assert!(
+            validate_secret_name("mcp:verify-7cedf256:header-context7_api_key:endpoint").is_ok()
+        );
+        assert!(validate_secret_name("mcp:verify-fabed4d5:header-authorization:endpoint").is_ok());
+        assert!(validate_secret_name("mcp:acme:client_secret").is_ok());
+        assert!(validate_secret_name("mcp:acme:header-x-api-key").is_ok());
         // Leading dashes would be reparsed as CLI flags.
         assert!(validate_secret_name("--sandbox").is_err());
         assert!(validate_secret_name("-f").is_err());
+        assert!(validate_secret_name("-").is_err());
         assert!(validate_secret_name("").is_err());
-        // Whitespace, control characters, and shell metacharacters are never
-        // operands.
+        // Whitespace, control characters, shell metacharacters and non-ASCII
+        // make the CLI panic instead of reporting a bad name.
         assert!(validate_secret_name("a b").is_err());
         assert!(validate_secret_name("a\tb").is_err());
+        assert!(validate_secret_name("a\nb").is_err());
         assert!(validate_secret_name("a;b").is_err());
         assert!(validate_secret_name("a$b").is_err());
+        assert!(validate_secret_name("a\"b").is_err());
+        assert!(validate_secret_name("a'b").is_err());
+        assert!(validate_secret_name("a|b").is_err());
+        assert!(validate_secret_name("é").is_err());
+    }
+
+    #[test]
+    fn reported_secret_names_pass_validation() {
+        let list = SecretList::try_from(report(serde_json::json!({
+            "secrets": [
+                {
+                    "scope": "global",
+                    "type": "service",
+                    "name": "mcp:verify-7cedf256:header-context7_api_key:endpoint",
+                    "secret": "(stored)"
+                },
+                {
+                    "scope": "global",
+                    "type": "service",
+                    "name": "mcp:verify-fabed4d5:header-authorization:endpoint",
+                    "secret": "(stored)"
+                }
+            ],
+            "custom_secrets": [],
+            "shadowed_services": [],
+            "env_only_count": 1
+        })))
+        .expect("real secret list report maps");
+        for secret in &list.secrets {
+            assert!(
+                validate_secret_name(&secret.name).is_ok(),
+                "CLI-reported name must stay manageable: {}",
+                secret.name
+            );
+        }
     }
 
     #[test]

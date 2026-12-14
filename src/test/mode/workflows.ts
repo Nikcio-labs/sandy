@@ -100,7 +100,14 @@ export function workflowHandlers(
     settingsResponse.map((setting) => [setting.key, copy(setting)]),
   );
   const secrets: SecretListDto = {
-    secrets: [],
+    secrets: [
+      {
+        scope: "global",
+        type: "service",
+        name: "mcp:verify-7cedf256:header-context7_api_key:endpoint",
+        secret: "(stored)",
+      },
+    ],
     customSecrets: [],
     shadowedServices: [],
     envOnlyCount: 0,
