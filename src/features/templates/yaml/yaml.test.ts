@@ -3,10 +3,14 @@ import { analyzeSbxEnvYaml } from "./analyze";
 import { getCursorFieldInfo, getYamlCompletions } from "./autocomplete";
 import { tokenizeYamlLine } from "./highlight";
 import {
+  applyLineEnding,
   applySmartIndent,
   applyTabIndent,
+  detectLineEnding,
   formatSbxEnvYaml,
   insertSbxSnippet,
+  normalizeLineEndings,
+  offsetForLineCol,
   toggleLineComment,
   toggleWorkspaceCloneMode,
 } from "./utilities";
@@ -254,5 +258,44 @@ describe("sbxenv.yaml highlighter and utilities", () => {
     expect(commented.content).toBe("  # cpus: 4");
     const uncommented = toggleLineComment(commented.content, 2, commented.content.length);
     expect(uncommented.content).toBe("  cpus: 4");
+  });
+
+  it("normalizes, detects, and reapplies line endings for textarea-safe editing", () => {
+    expect(normalizeLineEndings("a\r\nb\rc\nd")).toBe("a\nb\nc\nd");
+    expect(normalizeLineEndings("already\nlf")).toBe("already\nlf");
+    expect(normalizeLineEndings("")).toBe("");
+
+    expect(detectLineEnding("a\r\nb")).toBe("\r\n");
+    expect(detectLineEnding("a\rb\rc")).toBe("\n");
+    expect(detectLineEnding("a\nb")).toBe("\n");
+    // Mixed files unify on CRLF as soon as any CRLF pair appears.
+    expect(detectLineEnding("a\r\nb\nc")).toBe("\r\n");
+
+    expect(applyLineEnding("a\nb\n", "\r\n")).toBe("a\r\nb\r\n");
+    expect(applyLineEnding("a\nb\r\nc\r", "\r\n")).toBe("a\r\nb\r\nc\r\n");
+    expect(applyLineEnding("a\r\nb\rc", "\n")).toBe("a\nb\nc");
+    expect(applyLineEnding("x\ry", detectLineEnding("x\ry"))).toBe("x\ny");
+  });
+
+  it("edits normalized CRLF input at textarea offsets and never emits carriage returns", () => {
+    const raw = 'schemaVersion: "1"\r\nagent: sh\r\nenv:\r\n  FOO: bar\r\n';
+    const source = normalizeLineEndings(raw);
+
+    const afterAgent = source.indexOf("agent: sh") + "agent: sh".length;
+    expect(offsetForLineCol(source, 2, 1)).toBe(source.indexOf("agent:"));
+    expect(offsetForLineCol(source, 3, 1)).toBe(source.indexOf("env:"));
+    expect(offsetForLineCol(source, 4, 3)).toBe(source.indexOf("FOO: bar"));
+
+    const enter = applySmartIndent(source, afterAgent, afterAgent);
+    expect(enter.content).toContain("agent: sh\n\nenv:");
+    expect(enter.content).not.toContain("\r");
+
+    const tab = applyTabIndent(source, afterAgent, afterAgent, false);
+    expect(tab.content).toContain("agent: sh  \n");
+    expect(tab.content).not.toContain("\r");
+
+    const commented = toggleLineComment(source, 0, source.length);
+    expect(commented.content).not.toContain("\r");
+    expect(commented.content.split("\n")[0]).toBe('# schemaVersion: "1"');
   });
 });
