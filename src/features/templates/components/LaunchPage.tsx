@@ -260,9 +260,9 @@ export function LaunchPage({
   }
 
   const consoleLines = useMemo(() => {
-    const base = launchProgress.output ? launchProgress.output.split("\n") : [];
+    const base = launchProgress.lines;
     return launchSummary ? [...base, launchSummary] : base;
-  }, [launchProgress.output, launchSummary]);
+  }, [launchProgress.lines, launchSummary]);
 
   const mountList = (
     <ul className="launch-mounts">

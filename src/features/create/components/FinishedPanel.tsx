@@ -7,7 +7,7 @@ import "./FinishedPanel.css";
 export function FinishedPanel({
   saved,
   launched,
-  launchOutput,
+  launchLines,
   launchSummary,
   busy,
   error,
@@ -20,7 +20,7 @@ export function FinishedPanel({
 }: {
   saved: SavedTemplate;
   launched: boolean;
-  launchOutput: string;
+  launchLines: readonly string[];
   launchSummary?: string | null;
   busy: boolean;
   error: string | null;
@@ -31,11 +31,13 @@ export function FinishedPanel({
   onClose: () => void;
   onLaunched?: (sandbox: string) => void;
 }) {
-  const launchLines = useMemo(() => {
-    const base = launchOutput ? launchOutput.split("\n") : [];
-    return launchSummary ? [...base, launchSummary] : base;
-  }, [launchOutput, launchSummary]);
-  const attempted = launched || busy || error !== null || launchLines.length > 0;
+  // The backend's summary is authoritative about creating versus resuming, so
+  // it trails the streamed CLI output as the final line.
+  const lines = useMemo(
+    () => (launchSummary ? [...launchLines, launchSummary] : launchLines),
+    [launchLines, launchSummary],
+  );
+  const attempted = launched || busy || error !== null || lines.length > 0;
 
   return (
     <div
@@ -44,7 +46,7 @@ export function FinishedPanel({
       {attempted ? (
         <LaunchConsole
           phase={null}
-          lines={launchLines}
+          lines={lines}
           emptyText={busy ? "Waiting for sbx output…" : "The CLI reported no console output."}
         />
       ) : (

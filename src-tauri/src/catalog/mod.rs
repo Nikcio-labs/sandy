@@ -26,6 +26,7 @@ pub use store::{get_providers, save_providers};
 pub use types::KitArgument;
 pub use types::{Catalog, KitOption, Provider};
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use sandy_external::github::Github;
@@ -33,6 +34,134 @@ use sandy_external::github::Github;
 use self::github::discover_github;
 use self::local::discover_local;
 use self::store::validate_provider;
+
+/// Maximum serialized kit metadata retained from one provider during discovery.
+pub(super) const PROVIDER_METADATA_BUDGET: usize = 4 * 1024 * 1024;
+
+/// Maximum serialized kit metadata retained across the assembled catalog.
+pub(super) const CATALOG_METADATA_BUDGET: usize = 8 * 1024 * 1024;
+
+/// Shared collector for GitHub and local folder discovery so per-provider
+/// metadata budgeting, ambiguous-directory handling, and truncation warnings
+/// stay identical across every provider kind.
+pub(super) struct ProviderKits<'a> {
+    provider_label: &'a str,
+    limit: usize,
+    retained_bytes: usize,
+    /// Maps each directory key to the retained byte size of its admitted kit
+    /// (or `None` if that directory was invalidated as ambiguous).
+    directories: HashMap<String, Option<usize>>,
+    kits: Vec<KitOption>,
+    warnings: Vec<String>,
+    budget_reached: bool,
+}
+
+impl<'a> ProviderKits<'a> {
+    pub(super) fn new(provider_label: &'a str) -> Self {
+        Self::with_limit(provider_label, PROVIDER_METADATA_BUDGET)
+    }
+
+    pub(super) fn with_limit(provider_label: &'a str, limit: usize) -> Self {
+        Self {
+            provider_label,
+            limit,
+            retained_bytes: 0,
+            directories: HashMap::new(),
+            kits: Vec::new(),
+            warnings: Vec::new(),
+            budget_reached: false,
+        }
+    }
+
+    pub(super) fn push_warning(&mut self, warning: String) {
+        self.warnings.push(warning);
+    }
+
+    /// Admit one parsed kit from `directory` (`path` is used in warnings).
+    /// Returns `false` once the per-provider metadata budget is reached so the
+    /// caller can stop fetching/parsing remaining candidate files immediately.
+    pub(super) fn admit(&mut self, directory: String, path: &str, kit: KitOption) -> bool {
+        if let Some(previous_bytes) = self.directories.get_mut(&directory) {
+            if let Some(bytes) = previous_bytes.take() {
+                self.retained_bytes = self.retained_bytes.saturating_sub(bytes);
+                self.kits.retain(|existing| existing.source != kit.source);
+            }
+            self.warnings.push(format!(
+                "{} / {path}: multiple kit descriptors in one directory; sbx requires an unambiguous directory",
+                self.provider_label
+            ));
+            return true;
+        }
+        let bytes = kit.retained_bytes();
+        if self.retained_bytes.saturating_add(bytes) > self.limit {
+            self.budget_reached = true;
+            return false;
+        }
+        self.retained_bytes = self.retained_bytes.saturating_add(bytes);
+        self.directories.insert(directory, Some(bytes));
+        self.kits.push(kit);
+        true
+    }
+
+    pub(super) fn finish(mut self, skipped_candidates: usize) -> Catalog {
+        if self.budget_reached {
+            let extra = if skipped_candidates > 0 {
+                format!(" ({skipped_candidates} remaining candidate files were not read)")
+            } else {
+                String::new()
+            };
+            self.warnings.push(format!(
+                "{}: kit metadata reached the {} MiB discovery limit; additional kits were omitted{extra}. Use a focused kit repository for complete discovery",
+                self.provider_label,
+                self.limit / (1024 * 1024)
+            ));
+        }
+        Catalog {
+            kits: self.kits,
+            warnings: self.warnings,
+        }
+    }
+}
+
+/// Apply the cross-provider catalog metadata budget once to an assembled
+/// catalog. Built-in agent shortcuts are a small fixed local set and are never
+/// dropped.
+pub(super) fn bound_catalog(catalog: &mut Catalog, limit: usize) {
+    let mut used = 0usize;
+    let mut kept = Vec::with_capacity(catalog.kits.len());
+    let mut omitted = 0usize;
+    for kit in catalog.kits.drain(..) {
+        if kit.provider_id == "builtin" {
+            kept.push(kit);
+            continue;
+        }
+        let bytes = kit.retained_bytes();
+        if used.saturating_add(bytes) > limit {
+            omitted += 1;
+            continue;
+        }
+        used = used.saturating_add(bytes);
+        kept.push(kit);
+    }
+    catalog.kits = kept;
+    if omitted > 0 {
+        let noun = if omitted == 1 { "kit was" } else { "kits were" };
+        catalog.warnings.push(format!(
+            "Combined kit metadata exceeded the {} MiB catalog limit; {omitted} {noun} omitted. Disable unused providers or use focused kit repositories",
+            limit / (1024 * 1024)
+        ));
+    }
+}
+
+fn finalize_catalog(mut catalog: Catalog) -> Catalog {
+    append_builtins(&mut catalog);
+    catalog
+        .kits
+        .sort_by(|a, b| (&a.kind, &a.name, &a.source).cmp(&(&b.kind, &b.name, &b.source)));
+    catalog.kits.dedup_by(|a, b| a.id == b.id);
+    bound_catalog(&mut catalog, CATALOG_METADATA_BUDGET);
+    catalog
+}
 
 /// The built-in agents offered by the installed `sbx` CLI (`sbx run --help`;
 /// also listed on <https://docs.docker.com/ai/sandboxes/agents/>). The names
@@ -103,8 +232,7 @@ pub fn discover_kits(
         if !refresh && let Some(cached) = cache::read_catalog(root, &providers) {
             return Ok(cached);
         }
-        let mut catalog = discover_with(&Github::public()?, &providers)?;
-        append_builtins(&mut catalog);
+        let catalog = finalize_catalog(discover_with(&Github::public()?, &providers)?);
         // Per-version lookups discover with an ad hoc provider reference. They
         // must not replace the single configured catalog snapshot; only the saved
         // configuration (including its defaults) owns that cache entry.
@@ -129,8 +257,7 @@ pub fn discover_kits(
         if !refresh && let Some(cached) = cache::read_catalog(root, &remote_providers) {
             cached
         } else {
-            let mut remote = discover_with(&Github::public()?, &remote_providers)?;
-            append_builtins(&mut remote);
+            let remote = finalize_catalog(discover_with(&Github::public()?, &remote_providers)?);
             let saved_remote = get_providers(root).ok().map(|saved| {
                 saved
                     .into_iter()
@@ -149,12 +276,7 @@ pub fn discover_kits(
     let mut local = discover_local_providers(&local_providers);
     catalog.kits.append(&mut local.kits);
     catalog.warnings.append(&mut local.warnings);
-    append_builtins(&mut catalog);
-    catalog
-        .kits
-        .sort_by(|a, b| (&a.kind, &a.name, &a.source).cmp(&(&b.kind, &b.name, &b.source)));
-    catalog.kits.dedup_by(|a, b| a.id == b.id);
-    Ok(catalog)
+    Ok(finalize_catalog(catalog))
 }
 
 fn append_builtins(catalog: &mut Catalog) {

@@ -115,7 +115,7 @@ export default function CreatePage({
     resumed,
     launchSummary,
     launchPhase,
-    launchOutput,
+    launchLines,
     copyNotice,
     retryLaunch,
     copy,
@@ -156,7 +156,6 @@ export default function CreatePage({
   if (editing && !flow.loaded) {
     headerTitle = "Edit template";
   } else if (saved) {
-    const launchLines = launchOutput ? launchOutput.split("\n") : [];
     const attempted = launched || busy !== null || error !== null || launchLines.length > 0;
     const failed = attempted && busy === null && !launched && error !== null;
     const iconTone = launched ? "green" : failed ? "red" : "";
@@ -363,7 +362,7 @@ export default function CreatePage({
               <FinishedPanel
                 saved={saved}
                 launched={launched}
-                launchOutput={launchOutput}
+                launchLines={launchLines}
                 launchSummary={launchSummary}
                 busy={busy !== null}
                 error={error}
