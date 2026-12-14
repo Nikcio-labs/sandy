@@ -2,15 +2,13 @@
 //! kit descriptors into catalog entries. GitHub transport and wire types live
 //! in `sandy_external::github`; every filtering and mapping decision stays here.
 
-use std::collections::HashSet;
-
 use sandy_external::github::{Github, Tag, git_source};
 use sandy_external::kit::{Descriptor, comment_descriptor};
 
 use super::descriptor::{option_from_descriptor, schema_version};
 use super::store::github_repository;
 use super::types::{Catalog, Provider};
-use super::{METADATA_BATCH, repository_name};
+use super::{METADATA_BATCH, ProviderKits, repository_name};
 
 pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Catalog, String> {
     let repository = github_repository(&provider.repository)?;
@@ -58,21 +56,23 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
         })
         .map(String::from)
         .collect();
-    let mut catalog = Catalog::default();
+    let mut collector = ProviderKits::new(&provider.label);
     if tree.truncated {
-        catalog.warnings.push(format!(
+        collector.push_warning(format!(
             "{}: GitHub truncated the repository tree; some kits may be missing",
             provider.label
         ));
     }
     candidates.sort_by_key(|path| (!path.ends_with("spec.yaml"), path.clone()));
     if candidates.len() > 512 {
-        catalog.warnings.push(format!("{}: repository contains {} possible descriptors; only the first 512 are read (spec.yaml first). Use a focused kit repository for complete discovery", provider.label, candidates.len()));
+        collector.push_warning(format!("{}: repository contains {} possible descriptors; only the first 512 are read (spec.yaml first). Use a focused kit repository for complete discovery", provider.label, candidates.len()));
         candidates.truncate(512);
     }
-    // Fetch raw descriptors in small batches. Ignore ordinary YAML; malformed kit descriptors remain visible.
-    let mut directories = HashSet::new();
-    for chunk in candidates.chunks(METADATA_BATCH) {
+    // Fetch raw descriptors in small batches, stopping as soon as the
+    // per-provider metadata budget is reached so remaining candidates are not
+    // fetched or parsed.
+    let mut processed = 0usize;
+    'batches: for chunk in candidates.chunks(METADATA_BATCH) {
         let repository = &repository;
         let commit = &commit;
         let results = std::thread::scope(|scope| {
@@ -88,13 +88,12 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
                 .collect::<Vec<_>>()
         });
         for result in results {
+            processed += 1;
             let (path, text) = result?;
             let text = match text {
                 Ok(text) => text,
                 Err(e) => {
-                    catalog
-                        .warnings
-                        .push(format!("{} / {path}: {e}", provider.label));
+                    collector.push_warning(format!("{} / {path}: {e}", provider.label));
                     continue;
                 }
             };
@@ -103,9 +102,7 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
                 Ok(descriptor) => descriptor,
                 Err(e) => {
                     if text.contains("schemaVersion:") && text.contains("kind:") {
-                        catalog
-                            .warnings
-                            .push(format!("{} / {path}: {e}", provider.label));
+                        collector.push_warning(format!("{} / {path}: {e}", provider.label));
                     }
                     continue;
                 }
@@ -134,20 +131,17 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
                 fallback,
                 reference.as_deref(),
             ) {
-                Ok(kit) if directories.insert(directory.to_string()) => catalog.kits.push(kit),
                 Ok(kit) => {
-                    catalog
-                        .kits
-                        .retain(|existing| existing.source != kit.source);
-                    catalog.warnings.push(format!("{} / {path}: multiple kit descriptors in one directory; sbx requires an unambiguous directory", provider.label));
+                    if !collector.admit(directory.to_string(), path, kit) {
+                        break 'batches;
+                    }
                 }
-                Err(e) => catalog
-                    .warnings
-                    .push(format!("{} / {path}: {e}", provider.label)),
+                Err(e) => collector.push_warning(format!("{} / {path}: {e}", provider.label)),
             }
         }
     }
-    Ok(catalog)
+    let skipped = candidates.len().saturating_sub(processed);
+    Ok(collector.finish(skipped))
 }
 
 fn tag_sha(tag: &Tag) -> Option<&str> {
