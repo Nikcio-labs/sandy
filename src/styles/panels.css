@@ -138,8 +138,12 @@
   letter-spacing: -0.035em;
   line-height: 1.16;
   flex: 1 1 auto;
+  /* A long template or sandbox name must not grow the pinned header: clamp it
+     to one line and keep the full name in the text and the title tooltip. */
   min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .panehead .pane-title:focus,

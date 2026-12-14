@@ -133,6 +133,7 @@ export function SandboxList({
               <button
                 className="rowselect"
                 aria-pressed={selected === sandbox.name}
+                title={sandbox.name}
                 onClick={() => onSelect(selected === sandbox.name ? null : sandbox.name)}
               >
                 <Avatar name={sandbox.name} />
