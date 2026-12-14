@@ -93,7 +93,7 @@ impl TryFrom<wire::SecretListReport> for SecretList {
 
 pub fn list_secrets() -> Result<SecretList, String> {
     let command = commands::secret_list();
-    let out = crate::sbx::run_capture(&command.arg_refs())?;
+    let out = crate::sbx::run_capture_read(&command.arg_refs())?;
     parse_secret_list(&out)
 }
 

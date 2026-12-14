@@ -46,7 +46,7 @@ struct SbxRuntime;
 
 impl SandboxRuntime for SbxRuntime {
     fn run(&mut self, args: &[&str]) -> Result<String, String> {
-        crate::sbx::run_capture(args)
+        crate::sbx::run_capture_read(args)
     }
 
     fn exists(&mut self, name: &str) -> Result<bool, String> {
