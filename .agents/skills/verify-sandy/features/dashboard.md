@@ -12,9 +12,9 @@ The dashboard is the home page: every local sandbox the CLI reports, with its st
 - `dashboard-lifecycle` — **Start**, **Stop**, and **Restart** change the CLI row state and announce a toast; only the pressed button spins.
 - `dashboard-remove` — **Remove** is offered only for a non-running sandbox and requires confirmation.
 - `dashboard-search` — search matches name, agent, and workspace, with a count and **Clear search**.
-- `dashboard-refresh` — manual refresh and the five-second/focus poll share a read; a failed refresh keeps the last rows.
+- `dashboard-refresh` — manual refresh and the five-second/focus poll share a read; a failed refresh keeps the last rows in place and reports in the status strip.
 - `dashboard-empty` — an empty list explains what to create.
-- `dashboard-error` — a failed first load shows the list error with **Try again**.
+- `dashboard-error` — a failed first load shows the list error with **Try again** in the status strip, without moving the board.
 - `dashboard-daemon-restart` — an `sbx` upgrade that left the old daemon running shows a restart error with **Restart service** and no misleading empty list.
 - `dashboard-setup-banner` — an incomplete setup shows the banner without hiding existing rows.
 
@@ -45,9 +45,9 @@ Preconditions:
 - **Multiple workspaces.** In a ready instance, run `await page.evaluate(() => window.sandyTesting.setOverrides({ sandboxes: { result: [{ name: "web", state: "running", agent: "claude", workspaces: ["/home/user/projects/web", "/home/user/projects/docs"] }, { name: "experiments", state: "stopped", agent: "opencode", workspaces: [] }] } }))` and refresh. The inspector labels the field **Workspaces**, lists each path on its own line, and says `These folders are shared with your host`. Select `experiments` to see the singular **Workspace** label with `None (mountless)`.
 - **Search.** Fill the search field: `await page.getByRole("searchbox", { name: "Search sandboxes" }).fill("opencode")`. One row remains and the status reads `Showing 1 of 2 sandboxes`. Clear the field with `.fill("")`; both rows return. Fill `missing` instead to see `No matching sandboxes` with **Clear search**; that button appears only when there are no matches.
 - **Empty state.** Open `/?testing=empty`. Assert the heading `Room for your next project`, no `.row` and one **Create sandbox** button in the empty panel.
-- **Load error.** Open `/?testing=error`. Assert the alert `Couldn’t refresh your sandboxes.` containing `Could not reach the sandbox daemon.`, the subtitle `Unable to load sandboxes`, and no rows. **Try again** is present.
+- **Load error.** Open `/?testing=error`. Assert the polite status strip `Couldn’t load your sandboxes.` containing `Could not reach the sandbox daemon.`, the subtitle `Unable to load sandboxes`, and no rows. **Try again** is present and the board sits at the same top and width as the loading state.
 - **Daemon restart error.** Open `/?testing=restart`. The dashboard shows the alert `Docker Sandboxes needs to restart.` with the warning that running sandboxes stop, and **Restart service**. The list shows no rows and no empty-state prompt. Click **Restart service**: `await page.getByRole("button", { name: "Restart service", exact: true }).click()`. The alert disappears, the rows return, and calls contain `restart_daemon`, another `check_setup`, and another `sandboxes`.
-- **Stale rows after a failed refresh.** In a ready instance, run `await page.evaluate(() => window.sandyTesting.setOverrides({ sandboxes: { error: "offline" } }))`, then click **Refresh sandboxes**. Both rows stay visible with the refresh alert above them. Restore with `setOverrides({})`; refresh again and the alert clears.
+- **Stale rows after a failed refresh.** In a ready instance, run `await page.evaluate(() => window.sandyTesting.setOverrides({ sandboxes: { error: "offline" } }))`, then click **Refresh sandboxes**. Both rows stay visible and keep their positions; a `role="status"` strip above the board reads `Couldn’t refresh your sandboxes. Showing the last known list.` with the detail `offline` and **Try again**. Record `await page.locator(".board").boundingBox()` and the first row's box before and after; both must be within 1px. Restore with `setOverrides({})`, click **Try again**, and check the strip clears with the rows still in place.
 - **Setup banner.** In a `withSandy("login", ...)` callback, switch to the main window with `await page.goto(page.url() + "&window=main")`. The `Your sandboxes` heading and the `Finish setting up Sandy to create sandboxes.` banner are visible, with `web` still listed. Click **Finish setup**; the same tab swaps to the setup window and calls contain `open_setup_window`. The return journey is in [Setup](./setup.md).
 - **Proof.** Use `capture("dashboard-stopped")` after the stop/start action, set `report.action` and `report.expected`, and attach `report.aria = await page.locator("#root").ariaSnapshot()`. `report.calls` in the helper's `report.json` carries the observed commands. For the canonical proof, `node .agents/skills/verify-sandy/verify.mjs` writes the before/after screenshots and report.
 
@@ -58,6 +58,6 @@ Preconditions:
 - The inspector offers `Stop` and `Restart` only while running, and **Remove** only while not running.
 - The toast stays until dismissed or replaced; do not assume it auto-hides.
 - `calls` contains plugin names as well as Sandy commands. Assert membership, not an exact array, and expect `sandboxes` again after a lifecycle action.
-- Refresh failure is not the same as a first-load failure: a refresh failure keeps the previous rows and offers retry above them.
+- Refresh failure is not the same as a first-load failure: a refresh failure keeps the previous rows and offers retry in the fixed-height strip above the board, so nothing moves.
 - A reload restores `web` running and `experiments` stopped; never carry a stopped fixture into a later journey without saying so.
 - Search matches name, agent and any workspace path. The display label "No host workspace" isn't part of the searchable workspace path.
