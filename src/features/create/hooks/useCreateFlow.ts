@@ -642,7 +642,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     saved,
     launched,
     launchPhase: launchProgress.phase,
-    launchOutput: launchProgress.output,
+    launchLines: launchProgress.lines,
     copyNotice,
     retryLaunch,
     copy,
