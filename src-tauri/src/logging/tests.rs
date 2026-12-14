@@ -1,8 +1,8 @@
 // Tests may unwrap/expect freely — a panic is exactly the failure mode we want.
 #[allow(unused_imports)]
 use super::{
-    REDACTED, civil_from_days, failure_body, file_line, log_path, redact_args,
-    redact_setting_values, redact_text, rfc3339_now, withholds_output,
+    DiagnosticLogFile, REDACTED, civil_from_days, clear_path, failure_body, file_line, log_path,
+    redact_args, redact_setting_values, redact_text, rfc3339_now, withholds_output,
 };
 use tauri_plugin_log::log;
 
@@ -158,4 +158,127 @@ fn settings_json_values_are_redacted_but_keys_and_defaults_survive() {
     assert!(record.contains(r#""value":"[redacted]""#), "{record}");
     // Non-JSON output (a failure path) passes through untouched.
     assert_eq!(redact_setting_values("not json"), "not json");
+}
+
+struct TempDir(std::path::PathBuf);
+
+impl TempDir {
+    fn new(name: &str) -> Self {
+        let dir =
+            std::env::temp_dir().join(format!("sandy-log-test-{name}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn clearing_the_log_keeps_subsequent_records_visible() {
+    let dir = TempDir::new("clear-visible");
+    let path = log_path(&dir.0);
+    let log_file = DiagnosticLogFile::open(path.clone(), 4096).unwrap();
+
+    log_file
+        .write_record(&file_line(log::Level::Info, "app", "before clear"))
+        .unwrap();
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("before clear")
+    );
+
+    log_file.clear().unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
+
+    log_file
+        .write_record(&file_line(log::Level::Info, "app", "after clear"))
+        .unwrap();
+    let contents = std::fs::read_to_string(&path).unwrap();
+    assert!(!contents.contains("before clear"), "{contents}");
+    assert!(contents.contains("after clear"), "{contents}");
+    let lines: Vec<_> = contents.lines().collect();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(parse(lines[0])["summary"], "after clear");
+}
+
+#[test]
+fn log_rotates_within_cap_and_preserves_exact_boundary_records() {
+    let dir = TempDir::new("cap-boundary");
+    let path = log_path(&dir.0);
+    // Construct a record and set cap to its exact on-disk size (line + '\n').
+    let first = file_line(log::Level::Info, "app", "first");
+    let exact_cap = (first.len() + 1) as u64;
+    let log_file = DiagnosticLogFile::open(path.clone(), exact_cap).unwrap();
+
+    log_file.write_record(&first).unwrap();
+    let contents = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(contents, format!("{first}\n"));
+
+    // Writing a second record exceeds exact_cap, so the file resets cleanly and
+    // keeps the new record intact (never leaving a bare newline behind).
+    let second = file_line(log::Level::Info, "app", "second");
+    log_file.write_record(&second).unwrap();
+    let contents = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(contents, format!("{second}\n"));
+}
+
+#[test]
+fn fern_dispatch_writes_complete_json_records_atomically() {
+    let dir = TempDir::new("fern-dispatch");
+    let path = log_path(&dir.0);
+    // Size cap to hold one JSON record cleanly; a split write of line + "\n"
+    // would truncate away the record that was just written.
+    let sample = file_line(log::Level::Info, "app", "boundary");
+    let log_file = DiagnosticLogFile::open(path.clone(), (sample.len() + 1) as u64).unwrap();
+    let (_, logger) = log_file.dispatch().into_log();
+
+    let record = log::Record::builder()
+        .args(format_args!("boundary"))
+        .level(log::Level::Info)
+        .target("app")
+        .build();
+    logger.log(&record);
+
+    let contents = std::fs::read_to_string(&path).unwrap();
+    let lines: Vec<_> = contents.lines().collect();
+    assert_eq!(lines.len(), 1, "expected 1 intact line, got: {contents:?}");
+    assert_eq!(parse(lines[0])["summary"], "boundary");
+}
+
+#[test]
+fn externally_deleted_log_file_reopens_on_next_write() {
+    let dir = TempDir::new("external-delete");
+    let path = log_path(&dir.0);
+    let log_file = DiagnosticLogFile::open(path.clone(), 4096).unwrap();
+
+    log_file
+        .write_record(&file_line(log::Level::Info, "app", "before delete"))
+        .unwrap();
+    std::fs::remove_file(&path).unwrap();
+
+    log_file
+        .write_record(&file_line(log::Level::Info, "app", "after delete"))
+        .unwrap();
+    let contents = std::fs::read_to_string(&path).unwrap();
+    assert!(contents.contains("after delete"), "{contents}");
+}
+
+#[test]
+fn oversized_existing_log_resets_on_open_and_clear_path_tolerates_missing() {
+    let dir = TempDir::new("oversized-open");
+    let path = log_path(&dir.0);
+    clear_path(&path).unwrap();
+
+    std::fs::write(&path, "x".repeat(512)).unwrap();
+    let log_file = DiagnosticLogFile::open(path.clone(), 128).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
+    log_file
+        .write_record(&file_line(log::Level::Info, "app", "fresh"))
+        .unwrap();
+    assert!(std::fs::read_to_string(&path).unwrap().contains("fresh"));
 }
