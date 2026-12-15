@@ -21,7 +21,7 @@ The page loads readable templates and warnings independently. A broken template 
 
 Launching an existing template opens a full-height pane, not a dialog. It uses the same pane structure as the Create wizard: a pinned page-style header with **Back to Templates**, the template name, and a subtitle, a scrolling stage for the launch details, and an action bar pinned to the bottom. While the CLI runs and after it succeeds, the form gives way to the console, which takes the remaining width and height exactly like the wizard's launch screen.
 
-Details and the launch form show the [MCP server](mcp.md) names selected in **Review template**. Templates reference host registrations by name; the recipient of a shared file needs matching registrations. Neither server definitions nor credentials travel with the template.
+Details and the launch form show the [MCP server](mcp.md) names selected on the Create wizard's **MCP servers** step. Templates reference host registrations by name; the recipient of a shared file needs matching registrations. Neither server definitions nor credentials travel with the template.
 
 Each selected name produces a three-minute `postCreate` command on the host. It runs `sbx mcp load` with the actual launch name (`$SBX_SANDBOX_NAME` on Unix, `%SBX_SANDBOX_NAME%` on Windows). Sandy normalizes its generated commands to the launch platform, including when overriding a name or dropping mounts. The CLI may ask for host command approval. Resuming skips creation and keeps the existing attachments. If creation fails after the sandbox exists, check the inspector and add missing servers there after fixing registration or sign-in.
 

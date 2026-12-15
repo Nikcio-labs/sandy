@@ -6,7 +6,7 @@ Open **MCP servers** in the rail to manage the [Docker Sandboxes MCP gateway](ht
 
 **MCP servers** opens the catalog. Search by name, type or task (for example **Jira** finds Atlassian). Choose a card to review the provider's endpoint or local command. Names are editable and a number is suggested if the default is taken. Choosing a card does not run it. **Saved** lists registrations reported by `sbx`, including ones added outside Sandy. The catalog is bundled with Sandy; browsing does not contact providers or infer a registration's identity from its name.
 
-**Review template → Browse catalog** offers the same choices. **Add & select** registers the server and selects it for this template. Return to **Catalog** to pick another setup or cancel to keep your draft. Select existing registrations directly in Review. Saving a registration does not attach it to any running sandbox.
+**Create → MCP servers → Browse catalog** offers the same choices on the wizard's MCP servers step. **Add & select** registers the server and selects it for this template. Return to **Catalog** to pick another setup or cancel to keep your draft. Select existing registrations directly on that step. Saving a registration does not attach it to any running sandbox.
 
 Most presets use the provider's hosted endpoint. [Azure DevOps](https://github.com/microsoft/azure-devops-mcp/blob/main/docs/GETTINGSTARTED.md) uses Microsoft's local server: supply the organization part of `dev.azure.com/contoso` and sign in on first use. [GitHub](https://github.com/github/github-mcp-server) runs in Docker. Playwright, Brave Search, Firecrawl, Perplexity and MongoDB use `npx`; MongoDB starts read-only. Docker Releases uses an OCI package from Docker's samples. Local tools require the indicated runtime on the host. Registration alone does not prove a tool can start or an account has access.
 
@@ -71,7 +71,7 @@ Failed registration rolls back the credential; removal through Sandy deletes it.
 
 ## Verification
 
-- Browse **Windows → MCP servers** in [Storybook](../storybook.md). Check a provider URL edit, masked custom header, Azure domain filter and a local variable override. From Review, confirm that only the server name appears in saved YAML.
+- Browse **Windows → MCP servers** in [Storybook](../storybook.md). Check a provider URL edit, masked custom header, Azure domain filter and a local variable override. From the wizard's MCP servers step, confirm that only the server name appears in saved YAML.
 - Run `pnpm test` and the [browser journeys](../../.agents/skills/verify-sandy/features/mcp.md) for all three registration types, masked variables, sign-in, use/stop, usage lists, refresh errors and confirmed removal.
 - Also drive the [sandbox inspector](../../.agents/skills/verify-sandy/features/dashboard.md), [Create wizard](../../.agents/skills/verify-sandy/features/create.md), and [Templates](../../.agents/skills/verify-sandy/features/templates.md) journeys. They cover reads for running and stopped sandboxes, adding a server from the inspector, saving a template with selected names, adding them on a new launch, and keeping a resumed sandbox's current servers.
 - From `src-tauri`, run `cargo test --workspace --locked`. With a disposable unlocked keyring, run `cargo test -p sandy --lib mcp:: -- --ignored` for rollback and, on Unix, `cargo test -p sandy --test mcp_launcher -- --ignored` for literal arguments, stdio and failure after deletion.

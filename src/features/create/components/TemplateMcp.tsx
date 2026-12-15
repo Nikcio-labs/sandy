@@ -44,7 +44,7 @@ export function TemplateMcp({
         </button>
       </div>
       <p className="help">
-        Choose tools to load in new sandboxes. Resuming a sandbox keeps its current servers.
+        Choose MCP servers to load in new sandboxes. Resuming a sandbox keeps its current servers.
       </p>
       {error && (
         <ErrorBanner

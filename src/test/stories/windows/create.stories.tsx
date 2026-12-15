@@ -17,7 +17,12 @@ const mixins: Action[] = [
   "Choose tools",
   { role: "checkbox", name: /^Node\.js \/ PNPM/ },
 ];
-const review: Action[] = [...mixins, "Review template", { project: "web-tools" }];
+const review: Action[] = [
+  ...mixins,
+  "Choose MCP servers",
+  "Review template",
+  { project: "web-tools" },
+];
 export const Mixins = screen(
   "ready",
   [

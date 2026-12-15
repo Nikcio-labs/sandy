@@ -16,9 +16,9 @@ import type { TauriMock } from "./tauri-mock";
 let tauri: TauriMock;
 let mounted: Mounted | null = null;
 
-beforeAll(() => {
+beforeAll(async () => {
   tauri = installTauri();
-  void desktopViewport();
+  await desktopViewport();
 });
 
 afterAll(() => {
@@ -110,10 +110,21 @@ describe("Create wizard steps", () => {
     await expectNoViolations("create wizard mixin step");
   }, 90_000);
 
+  it("mcp step has no violations", async () => {
+    await openAgentStep();
+    await chooseAgent("claude");
+    await clickButton("Choose tools");
+    await clickButton("Choose MCP servers");
+    await waitFor(() => document.querySelector(".mcp-step .catalog-mcp") !== null);
+    await expectNoViolations("create wizard mcp step");
+  }, 90_000);
+
   it("review step has no violations", async () => {
     await openAgentStep();
     await chooseAgent("claude");
     await clickButton("Choose tools");
+    await clickButton("Choose MCP servers");
+    await waitFor(() => document.querySelector(".mcp-step") !== null);
     await clickButton("Review template");
     await waitFor(() => document.querySelector(".review-step") !== null);
     await expectNoViolations("create wizard review step");

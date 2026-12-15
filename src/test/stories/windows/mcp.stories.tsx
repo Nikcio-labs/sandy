@@ -10,14 +10,13 @@ export default {
 const catalog = ["MCP servers"];
 const saved = [...catalog, /^Saved \(/];
 const custom = [...catalog, "Custom server"];
-const review: Action[] = [
+const templateMcp: Action[] = [
   "Templates",
   "Create template",
   "Next",
   { role: "radio", name: /^shell\b/ },
   "Choose tools",
-  "Review template",
-  { project: "web-tools" },
+  "Choose MCP servers",
 ];
 
 export const Catalog = screen("ready", catalog, /Azure DevOps/);
@@ -138,10 +137,10 @@ export const SignIn = screen("ready", [...saved, /^linear/], /Not used in any sa
 export const Connected = screen("ready", [...saved, /^notion/], /Stop using/);
 export const Remove = screen("ready", [...saved, /^notion/, "Remove server"], /Remove notion\?/);
 export const SandboxPicker = screen("ready", ["Add server"], /filesystem/);
-export const TemplateCatalog = screen("ready", [...review, "Browse catalog"], /MCP catalog/);
+export const TemplateCatalog = screen("ready", [...templateMcp, "Browse catalog"], /MCP catalog/);
 export const CompactTemplateCatalog = { ...TemplateCatalog, globals: compact };
 export const TemplateSelection = screen(
   "ready",
-  [...review, "Browse catalog", /^Sentry/, "Add & select", { scrollTo: "sentry" }],
+  [...templateMcp, "Browse catalog", /^Sentry/, "Add & select", { scrollTo: "sentry" }],
   /1 selected/,
 );

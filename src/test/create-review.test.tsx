@@ -66,6 +66,8 @@ async function openReviewStep() {
   });
   await clickButton("Choose tools");
   await waitFor(() => document.querySelector(".tools-step") !== null);
+  await clickButton("Choose MCP servers");
+  await waitFor(() => document.querySelector(".mcp-step") !== null);
   await clickButton("Review template");
   await waitFor(() => document.querySelector(".review-step") !== null);
   return mock;
@@ -298,6 +300,7 @@ describe("Create wizard review step", () => {
     expect(
       getComputedStyle(document.querySelector(".rail .navsettings")!).display,
     ).toBe("none");
+    expect(document.querySelectorAll(".rail .wizard-rail-steps .steps li")).toHaveLength(5);
     expect(
       document.querySelector('.rail .wizard-rail-steps button[aria-current="step"]')?.textContent,
     ).toContain("Review");
@@ -308,6 +311,7 @@ describe("Create wizard review step", () => {
       await settle();
     });
     await waitFor(() => document.querySelector(".wizard-steps-bar") !== null);
+    expect(document.querySelectorAll(".wizard-steps-bar .steps li")).toHaveLength(5);
     expect(document.querySelector(".rail .wizard-rail-steps")).toBeNull();
     expect(
       getComputedStyle(document.querySelector(".rail .navsettings")!).display,

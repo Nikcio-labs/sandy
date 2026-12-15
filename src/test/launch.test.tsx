@@ -200,6 +200,7 @@ describe("template launch console", () => {
 
     await waitFor(() => document.body.innerText.includes("Choose an agent or workload"));
     await clickButton("Choose tools");
+    await clickButton("Choose MCP servers");
     await clickButton("Review template");
     await clickButton("Update & launch");
     await waitFor(() => pending.length === 1);
