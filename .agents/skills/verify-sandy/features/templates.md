@@ -57,6 +57,6 @@ Preconditions:
 - The resume banner appears after an asynchronous `sandboxes` read. Wait for `Resume web`; do not type the workspace while the banner may still be pending.
 - Deleting a template does not delete sandboxes already launched from it. The dialog copy says so; do not assert otherwise.
 - A custom save path is optional; with the fixture library, leave it blank so the mock chooses its managed path.
-- An explicit mountless launch removes the primary workspace and any additional workspaces; omitting the workspace override keeps the template's mounts. The fixture templates have one primary or no mounts, so exercise the additional-workspace cases through the launch pane component tests.
+- An explicit mountless launch removes the primary workspace and any additional workspaces; omitting the workspace override keeps the template's mounts when it has a main workspace. A template with additional workspaces but no primary workspace is refused at launch until mountless is chosen, and the Create wizard blocks saving that shape. The fixture templates have one primary or no mounts, so exercise the additional-workspace cases through the launch pane component tests.
 - `list_templates` and `template_warnings` load independently. A failure in one must not hide the other's content or its own retry.
 - A reload restores both seeded templates and discards deletes and edits.

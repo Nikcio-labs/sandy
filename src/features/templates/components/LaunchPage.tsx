@@ -62,10 +62,13 @@ export function LaunchPage({
       .replace(/[^a-zA-Z0-9_.-]+/g, "-")
       .slice(0, 128),
   );
-  const hasPrimaryWorkspace = Boolean(template.workspace);
+  const hasPrimaryWorkspace = Boolean(template.workspace.trim());
   const kitMounts = template.kitMounts ?? [];
   const hasOtherMounts = template.additionalWorkspaces.length + kitMounts.length > 0;
   const hasAdditionalWorkspaces = template.additionalWorkspaces.length > 0;
+  // sbx refuses additional workspaces without a primary workspace, so a saved
+  // template in that shape can only launch after explicitly dropping them.
+  const extraOnly = !hasPrimaryWorkspace && hasAdditionalWorkspaces;
   const additionalLabel = `${template.additionalWorkspaces.length} additional ${
     template.additionalWorkspaces.length === 1 ? "workspace" : "workspaces"
   }`;
@@ -127,9 +130,17 @@ export function LaunchPage({
     mountless ||
     useSavedPath ||
     (isLocalFile ? Boolean(workspace.trim()) : absolutePathCheck(workspace, "workspace") === null);
+  // A primary workspace is optional for mountless templates. An extra-only
+  // template needs the explicit mountless choice: attaching its folders cannot
+  // work, and dropping them silently would betray the saved configuration.
+  const blockExtraOnly = extraOnly && !mountless;
   // Gate launching on a verified sandbox list so an unreadable list cannot
   // silently present a resume as a fresh launch.
-  const ready = nameValid && listState.status === "ready" && workspaceValid;
+  const ready =
+    nameValid &&
+    listState.status === "ready" &&
+    workspaceValid &&
+    (resume || !blockExtraOnly);
   const mcpServers = template.mcpServers ?? [];
   const sandboxName = name.trim();
   const failed = attempted && busy === null && !launched && launchError !== null;
@@ -169,9 +180,11 @@ export function LaunchPage({
       const nameProblem = sandboxNameError(name);
       setLaunchError(
         nameProblem ??
-          (isLocalFile
-            ? "Enter a workspace folder."
-            : "Enter an absolute workspace folder."),
+          (blockExtraOnly
+            ? "Docker Sandboxes requires a main workspace for additional workspaces. Add one by editing the template, or turn on the mountless option to drop them."
+            : isLocalFile
+              ? "Enter a workspace folder."
+              : "Enter an absolute workspace folder."),
       );
       return;
     }
@@ -183,9 +196,9 @@ export function LaunchPage({
     setLaunchSummary(null);
     setAttempted(true);
     // An empty override is an explicit mountless launch. Omitting it keeps
-    // the template's additional mounts when there is no primary workspace, and
-    // for linked local environment files lets sbx resolve unchanged relative
-    // paths directly against the environment file without an overlay.
+    // the template's saved mounts, and for linked local environment files lets
+    // sbx resolve unchanged relative paths directly against the environment
+    // file without an overlay.
     const trimmedWorkspace = workspace.trim();
     const workspaceOverride = mountless
       ? ""
@@ -220,9 +233,13 @@ export function LaunchPage({
 
   const intro = hasPrimaryWorkspace
     ? "Choose a name and workspace for this launch only."
-    : hasOtherMounts
-      ? "Choose a name. This template’s host folders stay attached."
-      : "Choose a name. This template has no host workspaces, so the sandbox is mountless.";
+    : extraOnly
+      ? mountless
+        ? `Choose a name. This mountless launch drops the ${additionalLabel}.`
+        : `Choose a name. Docker Sandboxes needs a main workspace to attach the ${additionalLabel}.`
+      : hasOtherMounts
+        ? "Choose a name. This template’s host folders stay attached."
+        : "Choose a name. This template has no host workspaces, so the sandbox is mountless.";
 
   let headerTitle = template.name;
   let headerSubtitle: ReactNode = intro;
@@ -416,11 +433,22 @@ export function LaunchPage({
                 </>
               ) : hasOtherMounts ? (
                 <>
+                  {extraOnly && (
+                    <div className="banner" role="status">
+                      <strong>Main workspace required</strong>
+                      <p>
+                        Docker Sandboxes requires a main workspace for additional workspaces,
+                        so this template can’t attach the {additionalLabel}. Add one by editing
+                        the template, or run this launch mountless to drop them.
+                      </p>
+                    </div>
+                  )}
                   {!mountless && hasAdditionalWorkspaces && (
                     <>
                       <p className="help intro">
-                        This template has no primary workspace. It mounts {additionalLabel} from
-                        this computer:
+                        {extraOnly
+                          ? "Additional workspaces in this template:"
+                          : `This template has no primary workspace. It mounts ${additionalLabel} from this computer:`}
                       </p>
                       {mountList}
                     </>

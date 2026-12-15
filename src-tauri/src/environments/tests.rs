@@ -1429,22 +1429,22 @@ fn mountless_launch_of_workspace_template_drops_the_mount_when_requested() {
 }
 
 #[test]
-fn extra_only_template_keeps_additional_mounts_unless_launch_is_mountless() {
+fn extra_only_managed_template_launch_is_rejected_unless_mountless() {
     let fixture = Fixture::new();
     let shared = fixture.base.join("shared");
     std::fs::create_dir(&shared).unwrap();
-    let mut request = fixture.request();
-    request.workspace = String::new();
-    request.additional_workspaces.push(WorkspaceMount {
-        path: path_string(&shared).unwrap(),
-        target: None,
-        read_only: true,
-    });
-    let saved = save_template(&fixture.root, request).unwrap();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    // A managed template saved by an older build can still carry the shape.
+    let extra_only = format!(
+        "schemaVersion: '1'\nname: legacy\nagent: claude\nadditionalWorkspaces:\n  - path: {}\n",
+        path_string(&shared).unwrap()
+    );
+    std::fs::write(&saved.path, &extra_only).unwrap();
 
-    // Omitting the workspace override keeps the template's additional mounts.
+    // The default launch keeps its mounts, which sbx refuses, so Sandy fails
+    // before creating a sandbox or authorizing any source.
     let mut runtime = MockRuntime::default();
-    launch_with(
+    let error = launch_with(
         &fixture.root,
         &saved.id,
         None,
@@ -1452,13 +1452,27 @@ fn extra_only_template_keeps_additional_mounts_unless_launch_is_mountless() {
         &mut runtime,
         &mut |_| {},
     )
-    .unwrap();
-    let launch: Environment =
-        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
-    assert!(launch.workspace.is_none());
-    assert_eq!(launch.additional_workspaces.len(), 1);
+    .unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
+    assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), extra_only);
 
-    // An explicit mountless override drops them, even without a primary mount.
+    // A workspace override cannot add a primary either: the generated launch
+    // file would still omit `workspace:`.
+    let mut runtime = MockRuntime::default();
+    let error = launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        Some(path_string(&fixture.workspace).unwrap()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
+    assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
+
+    // The explicit mountless override still launches and drops the extras.
     let mut runtime = MockRuntime::default();
     launch_with(
         &fixture.root,
@@ -1473,6 +1487,183 @@ fn extra_only_template_keeps_additional_mounts_unless_launch_is_mountless() {
         serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
     assert!(launch.workspace.is_none());
     assert!(launch.additional_workspaces.is_empty());
+
+    // Resuming an existing sandbox never re-reads the environment.
+    let mut runtime = MockRuntime {
+        existing: true,
+        ..MockRuntime::default()
+    };
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert!(runtime.calls.iter().any(|call| call[0] == "run"));
+    assert!(!runtime.calls.iter().any(|call| call[0] == "env"));
+}
+
+#[test]
+fn blank_primary_workspaces_do_not_satisfy_additional_workspaces() {
+    let fixture = Fixture::new();
+    let shared = fixture.base.join("shared");
+    std::fs::create_dir(&shared).unwrap();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    for primary in [
+        "workspace: ''\n",
+        "workspace: '   '\n",
+        "workspace: null\n",
+        "workspace: {path: ''}\n",
+    ] {
+        let content = format!(
+            "schemaVersion: '1'\nname: legacy\nagent: claude\n{primary}additionalWorkspaces:\n  - path: {}\n",
+            path_string(&shared).unwrap()
+        );
+        std::fs::write(&saved.path, &content).unwrap();
+        let mut runtime = MockRuntime::default();
+        let error = launch_with(
+            &fixture.root,
+            &saved.id,
+            None,
+            None,
+            &mut runtime,
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("requires a main workspace"),
+            "{primary:?}: {error}"
+        );
+        assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
+    }
+}
+
+#[test]
+fn extra_only_templates_cannot_be_saved_or_updated() {
+    let fixture = Fixture::new();
+    let shared = fixture.base.join("shared");
+    std::fs::create_dir(&shared).unwrap();
+    let mount = WorkspaceMount {
+        path: path_string(&shared).unwrap(),
+        target: None,
+        read_only: true,
+    };
+
+    for blank in ["", "   "] {
+        let mut request = fixture.request();
+        request.workspace = blank.into();
+        request.additional_workspaces = vec![mount.clone()];
+        let error = save_template(&fixture.root, request).unwrap_err();
+        assert!(error.contains("requires a main workspace"), "{error}");
+    }
+    assert!(list_templates(&fixture.root).unwrap().is_empty());
+
+    // Updating an existing template to the extra-only shape is refused and
+    // leaves the saved file untouched.
+    let mut request = fixture.request();
+    request.additional_workspaces = vec![mount.clone()];
+    let saved = save_template(&fixture.root, request).unwrap();
+    let update = UpdateTemplateRequest {
+        name: saved.name.clone(),
+        workspace: String::new(),
+        workspace_clone: false,
+        additional_workspaces: vec![mount],
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+        mcp_servers: vec![],
+    };
+    let error = update_template(&fixture.root, &saved.id, update).unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), saved.content);
+}
+
+#[test]
+fn mounts_only_without_a_primary_workspace_still_launches() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let content = format!(
+        "schemaVersion: '1'\nname: legacy\nagent: claude\nmounts:\n  /cache: {}\n",
+        path_string(&fixture.workspace).unwrap()
+    );
+    std::fs::write(&saved.path, &content).unwrap();
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let launch: Environment =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
+    assert!(launch.workspace.is_none());
+    assert_eq!(launch.mounts.len(), 1);
+}
+
+#[test]
+fn extra_only_linked_file_is_rejected_before_spawning_unless_mountless() {
+    let fixture = Fixture::new();
+    let shared = fixture.base.join("shared");
+    std::fs::create_dir(&shared).unwrap();
+    let path = fixture.base.join("extra-only.yaml");
+    let content = format!(
+        "schemaVersion: '1'\nagent: shell\nadditionalWorkspaces:\n  - path: {}\n",
+        path_string(&shared).unwrap()
+    );
+    std::fs::write(&path, &content).unwrap();
+    // Linking stays permissive: the file may still be edited into a valid
+    // shape, and a mountless launch is a supported workaround.
+    let saved = add_local_template(&fixture.root, &path_string(&path).unwrap()).unwrap();
+
+    let mut runtime = MockRuntime::default();
+    let error = launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
+    assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
+
+    // An override cannot repair a file without a primary, so it is rejected
+    // too rather than handing sbx a file it will refuse.
+    let mut runtime = MockRuntime::default();
+    let error = launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        Some(path_string(&fixture.workspace).unwrap()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
+    assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
+
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        Some(String::new()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let snapshot: Environment =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
+    assert!(snapshot.workspace.is_none());
+    assert!(snapshot.additional_workspaces.is_empty());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
 }
 
 #[test]
@@ -1483,8 +1674,8 @@ fn workspace_clone_and_additional_workspaces_round_trip_and_validate() {
     std::fs::create_dir(&shared).unwrap();
     std::fs::create_dir(&docs).unwrap();
 
-    // Additional workspaces can be saved without a main workspace, and still
-    // enforce the outside-workspace save check.
+    // Additional workspaces need a main workspace: sbx refuses the file
+    // otherwise, so the save is rejected with an actionable message.
     let mut no_main = fixture.request();
     no_main.workspace = String::new();
     no_main.additional_workspaces.push(WorkspaceMount {
@@ -1492,20 +1683,8 @@ fn workspace_clone_and_additional_workspaces_round_trip_and_validate() {
         target: Some("/workspace/libs".into()),
         read_only: true,
     });
-    let saved_no_main = save_template(&fixture.root, no_main).unwrap();
-    assert!(saved_no_main.workspace.is_empty());
-    assert_eq!(saved_no_main.additional_workspaces.len(), 1);
-    assert_eq!(
-        saved_no_main.additional_workspaces[0].target.as_deref(),
-        Some("/workspace/libs")
-    );
-    assert!(saved_no_main.additional_workspaces[0].read_only);
-    let parsed_no_main: Environment = serde_yaml_ng::from_str(&saved_no_main.content).unwrap();
-    assert!(parsed_no_main.workspace.is_none());
-    assert_eq!(parsed_no_main.additional_workspaces.len(), 1);
-    let details_no_main = read_template_details(&fixture.root, &saved_no_main.id).unwrap();
-    assert!(details_no_main.template.workspace.is_empty());
-    assert_eq!(details_no_main.template.additional_workspaces.len(), 1);
+    let error = save_template(&fixture.root, no_main).unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
 
     // Invalid container targets (relative or with ':') are rejected.
     let mut bad_target = fixture.request();

@@ -136,6 +136,29 @@ impl Environment {
         self.mounts.values().map(|path| unescape(path))
     }
 
+    /// `sbx` rejects `additionalWorkspaces` unless the same file declares a
+    /// primary `workspace:`. A blank string, whitespace, `null`, and
+    /// `{ path: "" }` all behave as absent, so they count as no primary.
+    pub fn ensure_additional_have_primary(&self) -> Result<(), String> {
+        self.ensure_additional_have_primary_with(
+            self.workspace.as_ref().map(Workspace::path).as_deref(),
+        )
+    }
+
+    /// Callers pass the primary workspace the generated file will actually
+    /// declare; a blank value counts as absent.
+    pub fn ensure_additional_have_primary_with(&self, primary: Option<&str>) -> Result<(), String> {
+        if self.additional_workspaces.is_empty()
+            || primary.is_some_and(|path| !path.trim().is_empty())
+        {
+            return Ok(());
+        }
+        Err(
+            "Docker Sandboxes requires a main workspace for additional workspaces; add one, or launch mountless (which drops them)."
+                .into(),
+        )
+    }
+
     /// Registered MCP servers loaded by the `postCreate` hooks Sandy writes.
     pub fn mcp_servers(&self) -> Vec<String> {
         let prefix = "sbx mcp load \"";
@@ -206,9 +229,9 @@ pub fn mcp_lifecycle(servers: &[String]) -> Option<Lifecycle> {
 /// have added other settings, including extra keys on a workspace object.
 ///
 /// `drop_additional_workspaces` is the launch caller's explicit mountless
-/// choice, not a consequence of an absent primary workspace: a launch that
-/// keeps the template's mounts may legitimately have no primary workspace
-/// while still mounting additional host folders.
+/// choice. A launch that keeps mounts must first confirm `sbx` accepts the
+/// file (see [`Environment::ensure_additional_have_primary`]); this function
+/// only patches the document.
 pub fn rewrite_yaml(
     content: &str,
     name: &str,
@@ -600,8 +623,9 @@ mod tests {
         assert!(yaml.get("workspace").is_none());
         assert!(yaml.get("additionalWorkspaces").is_none());
 
-        // A template without a primary workspace keeps its additional mounts
-        // unless the launch explicitly asks to drop every host mount.
+        // The patcher keeps or drops `additionalWorkspaces` exactly as the
+        // caller asks; launch validation decides whether the resulting file is
+        // acceptable to sbx.
         let additional_only =
             "name: extra-only\nadditionalWorkspaces:\n  - path: /extra\n    readOnly: true\n";
         let preserved =
@@ -613,6 +637,56 @@ mod tests {
         let dropped = rewrite_yaml(additional_only, "renamed", None, true).expect("drop extras");
         let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&dropped).expect("valid YAML");
         assert!(yaml.get("additionalWorkspaces").is_none());
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn additional_workspaces_require_a_non_blank_primary() {
+        let parse = |workspace: &str| {
+            Environment::from_yaml(&format!(
+                "schemaVersion: '1'\nagent: shell\n{workspace}additionalWorkspaces:\n  - path: /extra\n"
+            ))
+            .expect("decode")
+        };
+        for workspace in [
+            "",
+            "workspace: ''\n",
+            "workspace: '   '\n",
+            "workspace: null\n",
+            "workspace: {path: ''}\n",
+            "mounts:\n  /cache: /cache\n",
+        ] {
+            assert!(
+                parse(workspace).ensure_additional_have_primary().is_err(),
+                "{workspace:?} should need a primary workspace"
+            );
+        }
+        assert!(
+            parse("workspace: /host/app\n")
+                .ensure_additional_have_primary()
+                .is_ok()
+        );
+        let no_extras =
+            Environment::from_yaml("schemaVersion: '1'\nagent: shell\n").expect("decode");
+        assert!(no_extras.ensure_additional_have_primary().is_ok());
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn a_supplied_primary_satisfies_additional_workspaces() {
+        let extras = Environment::from_yaml(
+            "schemaVersion: '1'\nagent: shell\nadditionalWorkspaces:\n  - path: /extra\n",
+        )
+        .expect("decode");
+        assert!(extras.ensure_additional_have_primary().is_err());
+        assert!(
+            extras
+                .ensure_additional_have_primary_with(Some("/host/app"))
+                .is_ok()
+        );
+        for blank in [None, Some(""), Some("   ")] {
+            assert!(extras.ensure_additional_have_primary_with(blank).is_err());
+        }
     }
 
     #[test]
