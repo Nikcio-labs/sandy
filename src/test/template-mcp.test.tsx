@@ -1,9 +1,10 @@
 /**
- * MCP registrations are chosen while saving a template, then loaded by name
- * when a new sandbox launches. These tests drive the real review step and the
- * template launch handoff through the mocked bridge: selections round-trip
- * through save and edit, a failed registration read never blocks a saved
- * selection, and the dashboard inspector shows what the new sandbox attached.
+ * MCP registrations are chosen on the wizard's MCP servers step, then loaded by
+ * name when a new sandbox launches. These tests drive the real wizard step, the
+ * review step, and the template launch handoff through the mocked bridge:
+ * selections round-trip through save and edit, a failed registration read never
+ * blocks a saved selection, and the dashboard inspector shows what the new
+ * sandbox attached.
  */
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -101,7 +102,7 @@ const mountEditWizard = (mock: TauriMock) => {
   mounted = mountApp(<CreatePage templateId="tpl-1" onClose={() => {}} />, mock);
 };
 
-const openNewReview = async () => {
+const openNewMcp = async () => {
   await waitFor(() => document.querySelector(".provider-list") !== null);
   await waitFor(() => button("Next") !== undefined && !button("Next")!.disabled);
   await clickButton("Next");
@@ -112,13 +113,13 @@ const openNewReview = async () => {
   ].find((candidate) => candidate.querySelector(".option-title")?.textContent?.includes("shell"));
   await click(shell?.querySelector('input[type="radio"]'), "shell");
   await clickButton("Choose tools");
-  await openEditReview();
+  await openMcpFromTools();
 };
 
-const openEditReview = async () => {
+const openMcpFromTools = async () => {
   await waitFor(() => document.querySelector(".tools-step") !== null);
-  await clickButton("Review template");
-  await waitFor(() => document.querySelector(".review-step") !== null);
+  await clickButton("Choose MCP servers");
+  await waitFor(() => document.querySelector(".mcp-step") !== null);
 };
 
 const openTemplateLaunch = async () => {
@@ -143,8 +144,7 @@ describe("template MCP servers", () => {
       return add(args);
     });
     mountNewWizard(mock);
-    await openNewReview();
-    await setValue(inputFor("Template name"), "with-github", "Template name");
+    await openNewMcp();
     await clickButton("Browse catalog");
     await clickButton("GitHub", document.querySelector("dialog")!);
     await clickButton("Add & select");
@@ -168,6 +168,9 @@ describe("template MCP servers", () => {
     ]);
     expect(registrations[0].args.join(" ")).not.toContain("synthetic-token");
     expect(registrations[0].args.join(" ")).toContain("-e GITHUB_TOOLSETS");
+    await clickButton("Review template");
+    await waitFor(() => document.querySelector(".review-step") !== null);
+    await setValue(inputFor("Template name"), "with-github", "Template name");
     await clickButton("Save template");
     await waitFor(() => document.body.innerText.includes("Template saved"));
     expect(savedRequest()?.mcp_servers).toEqual(["github"]);
@@ -179,19 +182,27 @@ describe("template MCP servers", () => {
     expect(yaml).not.toContain("repos,issues");
   });
 
-  it("saves the servers chosen on the review step with matching lifecycle YAML", async () => {
+  it("saves the servers chosen on the MCP step with matching lifecycle YAML", async () => {
     const mock = workflowSession();
     const savedRequest = captureRequest<SaveTemplateRequestDto>(mock, "save_template");
     mountNewWizard(mock);
-    await openNewReview();
+    await openNewMcp();
 
+    expect(document.querySelector(".panehead .pane-title")?.textContent).toBe(
+      "Choose MCP servers",
+    );
+    expect(document.querySelector(".review-step")).toBeNull();
     await waitFor(() => mcpCheckbox("notion") !== null);
     expect(document.querySelector(".catalog-mcp .badge")?.textContent?.trim()).toBe("0 selected");
 
-    await setValue(inputFor("Template name"), "notion-linear", "Template name");
     await click(mcpCheckbox("notion"), "notion");
     await click(mcpCheckbox("linear"), "linear");
     expect(document.querySelector(".catalog-mcp .badge")?.textContent?.trim()).toBe("2 selected");
+
+    await clickButton("Review template");
+    await waitFor(() => document.querySelector(".review-step") !== null);
+    expect(document.querySelector(".review-step .catalog-mcp")).toBeNull();
+    await setValue(inputFor("Template name"), "notion-linear", "Template name");
 
     await clickButton("Advanced");
     const preview = document.querySelector<HTMLElement>(
@@ -223,13 +234,11 @@ describe("template MCP servers", () => {
     const mock = workflowSession();
     const updatedRequest = captureRequest<UpdateTemplateRequestDto>(mock, "update_template");
     mountEditWizard(mock);
-    await openEditReview();
+    await openMcpFromTools();
 
     await waitFor(() => mcpCheckbox("notion") !== null);
     expect(mcpCheckbox("notion")?.checked).toBe(true);
     expect(mcpCheckbox("linear")?.checked).toBe(false);
-    // The fixture's display name contains a space; give it a saveable name.
-    await setValue(inputFor("Template name"), "web-app", "Template name");
 
     await click(mcpCheckbox("linear"), "linear");
     expect(mcpCheckbox("linear")?.checked).toBe(true);
@@ -238,6 +247,10 @@ describe("template MCP servers", () => {
     expect(mcpCheckbox("notion")?.checked).toBe(false);
     expect(document.querySelector(".catalog-mcp .badge")?.textContent?.trim()).toBe("1 selected");
 
+    await clickButton("Review template");
+    await waitFor(() => document.querySelector(".review-step") !== null);
+    // The fixture's display name contains a space; give it a saveable name.
+    await setValue(inputFor("Template name"), "web-app", "Template name");
     await clickButton("Update template");
     await waitFor(() => document.body.innerText.includes("Template updated"));
 
@@ -255,7 +268,7 @@ describe("template MCP servers", () => {
       throw new Error("MCP registry unavailable");
     });
     mountEditWizard(mock);
-    await openEditReview();
+    await openMcpFromTools();
 
     await waitFor(
       () =>
@@ -268,12 +281,14 @@ describe("template MCP servers", () => {
     );
     expect(mcpCheckbox("notion")?.checked).toBe(true);
     expect(button("Try again")).toBeDefined();
-    await setValue(inputFor("Template name"), "web-app", "Template name");
-    expect(button("Update template")?.disabled).toBe(false);
 
     await click(mcpCheckbox("notion"), "notion");
     expect(mcpCheckbox("notion")).toBeNull();
 
+    await clickButton("Review template");
+    await waitFor(() => document.querySelector(".review-step") !== null);
+    await setValue(inputFor("Template name"), "web-app", "Template name");
+    expect(button("Update template")?.disabled).toBe(false);
     await clickButton("Update template");
     await waitFor(() => document.body.innerText.includes("Template updated"));
 
@@ -286,7 +301,7 @@ describe("template MCP servers", () => {
     const savedRequest = captureRequest<SaveTemplateRequestDto>(mock, "save_template");
     mock.handle("mcp_servers", () => []);
     mountNewWizard(mock);
-    await openNewReview();
+    await openNewMcp();
 
     await waitFor(
       () =>
@@ -296,6 +311,8 @@ describe("template MCP servers", () => {
     );
     expect(document.querySelectorAll(".catalog-mcp input[type='checkbox']")).toHaveLength(0);
     expect(document.querySelector(".catalog-mcp .badge")?.textContent?.trim()).toBe("0 selected");
+    await clickButton("Review template");
+    await waitFor(() => document.querySelector(".review-step") !== null);
     await setValue(inputFor("Template name"), "no-mcp", "Template name");
     expect(button("Save template")?.disabled).toBe(false);
     await clickButton("Save template");

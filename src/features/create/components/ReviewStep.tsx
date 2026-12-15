@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { FormEvent, ReactNode, RefObject } from "react";
+import type { FormEvent, RefObject } from "react";
 import type { AdditionalWorkspaceDraft, KitOption } from "../kit";
 import {
   kitLabel,
@@ -30,7 +30,6 @@ const FOCUSABLE_SELECTOR = [
 ].join(",");
 
 export function ReviewStep({
-  mcp,
   agent,
   mixins,
   selectedKits,
@@ -60,7 +59,6 @@ export function ReviewStep({
   onBrowse,
   onBack,
 }: {
-  mcp: ReactNode;
   agent: KitOption;
   mixins: KitOption[];
   selectedKits: KitOption[];
@@ -422,8 +420,6 @@ export function ReviewStep({
             </>
           )}
         </section>
-
-        {mcp}
 
         <div className="actionbar">
           <button type="button" className="btn wizard-back" onClick={onBack}>
