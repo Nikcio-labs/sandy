@@ -126,7 +126,7 @@ pub(super) async fn launch_template(
     id: String,
     name: Option<String>,
     workspace: Option<String>,
-) -> Result<String, String> {
+) -> Result<environments::LaunchOutcome, String> {
     logged("launch_template", async move {
         let root = data_dir(&app)?;
         blocking(move || {

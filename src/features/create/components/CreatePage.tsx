@@ -112,8 +112,10 @@ export default function CreatePage({
     browse,
     saved,
     launched,
+    resumed,
+    launchSummary,
     launchPhase,
-    launchOutput,
+    launchLines,
     copyNotice,
     retryLaunch,
     copy,
@@ -154,7 +156,6 @@ export default function CreatePage({
   if (editing && !flow.loaded) {
     headerTitle = "Edit template";
   } else if (saved) {
-    const launchLines = launchOutput ? launchOutput.split("\n") : [];
     const attempted = launched || busy !== null || error !== null || launchLines.length > 0;
     const failed = attempted && busy === null && !launched && error !== null;
     const iconTone = launched ? "green" : failed ? "red" : "";
@@ -172,7 +173,9 @@ export default function CreatePage({
       busy !== null
         ? "Launching sandbox"
         : launched
-          ? "Sandbox launched"
+          ? resumed
+            ? "Sandbox resumed"
+            : "Sandbox launched"
           : failed
             ? "Launch failed"
             : editing
@@ -182,7 +185,9 @@ export default function CreatePage({
       busy !== null
         ? (launchPhaseLabel(launchPhase) ?? "Launching your sandbox…")
         : launched
-          ? `${saved.name} is ready in your sandboxes.`
+          ? resumed
+            ? `${saved.name} is running again using its existing agent, kits, and workspace.`
+            : `${saved.name} is ready in your sandboxes.`
           : failed
             ? `${saved.name} is saved. Review the console output and retry when ready.`
             : editing
@@ -357,7 +362,8 @@ export default function CreatePage({
               <FinishedPanel
                 saved={saved}
                 launched={launched}
-                launchOutput={launchOutput}
+                launchLines={launchLines}
+                launchSummary={launchSummary}
                 busy={busy !== null}
                 error={error}
                 copyNotice={copyNotice}

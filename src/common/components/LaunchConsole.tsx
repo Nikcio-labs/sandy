@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { LaunchProgress } from "../../domain/templates";
 import "./LaunchConsole.css";
 
@@ -39,6 +39,7 @@ export function LaunchConsole({
   }, [lines]);
 
   const status = launchPhaseLabel(phase);
+  const text = useMemo(() => (lines.length ? lines.join("\n") : emptyText), [lines, emptyText]);
 
   return (
     <div className="launch-console">
@@ -48,7 +49,7 @@ export function LaunchConsole({
         </p>
       )}
       <pre className="console" role="log" aria-label={label}>
-        {lines.length ? lines.join("\n") : emptyText}
+        {text}
         {lines.length > 0 && <span ref={end} aria-hidden="true" />}
       </pre>
     </div>

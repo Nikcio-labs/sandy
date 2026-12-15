@@ -72,7 +72,7 @@ export function SandboxInspector({
           </button>
         )}
         <Avatar key={detail.name} name={detail.name} />
-        <h2>{detail.name}</h2>
+        <h2 title={detail.name}>{detail.name}</h2>
         <StatePill state={detail.state} />
       </div>
       <div className="insbody" aria-busy={busy}>

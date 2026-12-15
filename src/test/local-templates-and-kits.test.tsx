@@ -253,7 +253,7 @@ describe("local kit providers and local template files", () => {
     });
     mock.handle("launch_template", (args) => {
       launches.push(args);
-      return "ok";
+      return { resumed: false, summary: "" };
     });
     mock.handle("delete_template", (args) => {
       deleted.push(String(args.id));
