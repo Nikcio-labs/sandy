@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
 import { launchTemplate } from "../../../domain/templates";
@@ -14,9 +14,18 @@ import { TextField } from "../../../common/components/TextField";
 import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
 import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
-import { actionErrorMessage } from "../../../common/lib/actionTimeout";
+import {
+  ACTION_TIMEOUT_MS,
+  actionErrorMessage,
+  withActionTimeout,
+} from "../../../common/lib/actionTimeout";
 import { absolutePathCheck, requiredValue, validateWith } from "../../../common/lib/validation";
 import "./LaunchPage.css";
+
+type SandboxListState =
+  | { status: "checking" }
+  | { status: "ready"; names: ReadonlySet<string> }
+  | { status: "failed"; error: string };
 
 function sandboxNameError(value: string): string | null {
   const trimmed = value.trim();
@@ -79,34 +88,41 @@ export function LaunchPage({
   // the dashboard handoff happens only through View sandbox.
   const [launched, setLaunched] = useState(false);
   const [resumed, setResumed] = useState(false);
-  // A sandbox with this name already exists: launching resumes it instead of
-  // applying the template, so the workspace choices are locked.
-  const [existing, setExisting] = useState<string | null>(null);
+  const [launchSummary, setLaunchSummary] = useState<string | null>(null);
+  // Load the sandbox list once on mount (and on retry / after a failed launch)
+  // so typing derives resume state synchronously with zero per-keystroke CLI
+  // spawns or layout shifts.
+  const [listState, setListState] = useState<SandboxListState>({ status: "checking" });
+  const [checkAttempt, setCheckAttempt] = useState(0);
   const [scrolled, setScrolled] = useState(false);
 
   useBusyReporting(busy !== null, onBusyChange);
 
   useEffect(() => {
-    const candidate = name.trim();
-    if (!candidate) {
-      setExisting(null);
-      return;
-    }
     let active = true;
-    listSandboxes()
+    setListState({ status: "checking" });
+    withActionTimeout(
+      ACTION_TIMEOUT_MS,
+      "Could not check existing sandboxes in time.",
+      () => listSandboxes(),
+    )
       .then((sandboxes) => {
-        if (active)
-          setExisting(sandboxes.some((sandbox) => sandbox.name === candidate) ? candidate : null);
+        if (!active) return;
+        setListState({
+          status: "ready",
+          names: new Set(sandboxes.map((sandbox) => sandbox.name)),
+        });
       })
-      .catch(() => {
-        // Without the list the resume state is unknown; launch reports it.
+      .catch((failure: unknown) => {
+        if (!active) return;
+        setListState({ status: "failed", error: actionErrorMessage(failure) });
       });
     return () => {
       active = false;
     };
-  }, [name]);
+  }, [checkAttempt]);
 
-  const resume = existing === name.trim();
+  const resume = listState.status === "ready" && listState.names.has(name.trim());
   const nameValid = sandboxNameError(name) === null;
   const workspaceValid =
     resume ||
@@ -118,7 +134,13 @@ export function LaunchPage({
   // template needs the explicit mountless choice: attaching its folders cannot
   // work, and dropping them silently would betray the saved configuration.
   const blockExtraOnly = extraOnly && !mountless;
-  const ready = nameValid && workspaceValid && (resume || !blockExtraOnly);
+  // Gate launching on a verified sandbox list so an unreadable list cannot
+  // silently present a resume as a fresh launch.
+  const ready =
+    nameValid &&
+    listState.status === "ready" &&
+    workspaceValid &&
+    (resume || !blockExtraOnly);
   const mcpServers = template.mcpServers ?? [];
   const sandboxName = name.trim();
   const failed = attempted && busy === null && !launched && launchError !== null;
@@ -170,7 +192,8 @@ export function LaunchPage({
     setBusy("launch");
     setLaunchError(null);
     setLaunched(false);
-    setResumed(resume);
+    setResumed(false);
+    setLaunchSummary(null);
     setAttempted(true);
     // An empty override is an explicit mountless launch. Omitting it keeps
     // the template's saved mounts, and for linked local environment files lets
@@ -181,7 +204,7 @@ export function LaunchPage({
       ? ""
       : hasPrimaryWorkspace && !useSavedPath ? trimmedWorkspace : undefined;
     try {
-      await launchProgress.run((onProgress) =>
+      const outcome = await launchProgress.run((onProgress) =>
         launchTemplate(
           {
             id: template.id,
@@ -192,9 +215,16 @@ export function LaunchPage({
         ),
       );
       if (!mounted.current) return;
+      setResumed(outcome.resumed);
+      setLaunchSummary(outcome.summary || null);
       setLaunched(true);
     } catch (failure) {
-      if (mounted.current) setLaunchError(actionErrorMessage(failure));
+      if (mounted.current) {
+        setLaunchError(actionErrorMessage(failure));
+        // Refresh the sandbox list so a sandbox created before start failed is
+        // reflected as resumable on retry.
+        setCheckAttempt((attempt) => attempt + 1);
+      }
     } finally {
       actionLock.current = false;
       if (mounted.current) setBusy(null);
@@ -245,6 +275,11 @@ export function LaunchPage({
       </span>
     );
   }
+
+  const consoleLines = useMemo(() => {
+    const base = launchProgress.lines;
+    return launchSummary ? [...base, launchSummary] : base;
+  }, [launchProgress.lines, launchSummary]);
 
   const mountList = (
     <ul className="launch-mounts">
@@ -319,6 +354,20 @@ export function LaunchPage({
                 onChange={(event) => setName(event.target.value)}
                 help="Start with a letter or number. Dots, underscores and hyphens are also allowed."
               />
+              {listState.status === "checking" && (
+                <p className="statusline" role="status">
+                  <span className="spinner" /> Checking existing sandboxes…
+                </p>
+              )}
+              {listState.status === "failed" && (
+                <ErrorBanner
+                  title="Couldn’t check whether this sandbox name already exists."
+                  actionLabel="Check again"
+                  onAction={() => setCheckAttempt((attempt) => attempt + 1)}
+                >
+                  <p>{listState.error}</p>
+                </ErrorBanner>
+              )}
               {mcpServers.length > 0 && !resume && (
                 <dl className="details launch-mcp">
                   <dt>MCP servers</dt>
@@ -428,7 +477,7 @@ export function LaunchPage({
           {attempted && (
             <LaunchConsole
               phase={null}
-              lines={launchProgress.lines}
+              lines={consoleLines}
               emptyText={
                 launchError ? "The CLI reported no console output." : "Waiting for sbx output…"
               }

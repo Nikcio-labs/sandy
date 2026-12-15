@@ -41,6 +41,13 @@ pub(super) fn option_from_descriptor(
     if name.is_empty() {
         return Err("Kit has no identity".into());
     }
+    for argument in descriptor.args.keys() {
+        if !valid_argument_name(argument) {
+            return Err(format!(
+                "Kit argument name '{argument}' must start with a letter or underscore, followed by letters, digits, underscores, or hyphens"
+            ));
+        }
+    }
     let arguments = descriptor
         .args
         .iter()
@@ -83,4 +90,19 @@ pub(super) fn option_from_descriptor(
         reference: reference.map(str::to_owned),
         arguments,
     })
+}
+
+/// `sbx` refuses a kit whose argument name falls outside the schema-v2 grammar
+/// (a letter or underscore, then letters, digits, underscores, or hyphens).
+/// Discovery mirrors that check so the wizard never offers a kit that the CLI
+/// rejects at launch. The grammar is ASCII-only, as `sbx` is.
+fn valid_argument_name(name: &str) -> bool {
+    let mut characters = name.chars();
+    let Some(first) = characters.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == '_')
+        && characters.all(|character| {
+            character.is_ascii_alphanumeric() || character == '_' || character == '-'
+        })
 }

@@ -49,16 +49,23 @@ const checkbox = (label: string) =>
 async function open(template: SavedTemplate) {
   const mock = installTauri();
   let request: Record<string, unknown> | null = null;
+  mock.handle("sandboxes", () => []);
   mock.handle("launch_template", (args) => {
     request = args;
-    return Promise.resolve("ok");
+    return Promise.resolve({ resumed: false, summary: "" });
   });
   mounted = mountApp(
     <LaunchPage template={template} onLaunched={() => {}} onClose={() => {}} />,
     mock,
   );
   await waitFor(() => document.querySelector(".launch-page") !== null);
-  await waitFor(() => button("Launch sandbox") !== undefined);
+  await waitFor(() => {
+    const submit = button("Launch sandbox");
+    return (
+      submit !== undefined &&
+      !(document.body.textContent ?? "").includes("Checking existing sandboxes")
+    );
+  });
   return {
     request: () => request,
     launch: async () => {
@@ -122,7 +129,7 @@ describe("launching templates with additional workspaces", () => {
     let request: Record<string, unknown> | null = null;
     mock.handle("launch_template", (args) => {
       request = args;
-      return Promise.resolve("ok");
+      return Promise.resolve({ resumed: true, summary: "" });
     });
     mounted = mountApp(
       <LaunchPage template={extraOnly} onLaunched={() => {}} onClose={() => {}} />,

@@ -219,15 +219,22 @@ pub(crate) fn inspect(sandbox: &str) -> Result<SandboxMcp, String> {
 /// checked are counted separately from unreadable running sandboxes.
 pub(crate) fn attachments(name: &str) -> Result<ServerAttachments, String> {
     validate_name(name)?;
+    let deadline = std::time::Instant::now() + sandy_external::sbx::cli::COMPOSITE_READ_DEADLINE;
+    let remaining = || deadline.saturating_duration_since(std::time::Instant::now());
     let mut sandboxes = Vec::new();
     let mut stopped = 0u32;
     let mut unchecked = 0u32;
-    for sandbox in crate::sbx::list_sandboxes()? {
-        match gateway::inspect_sandbox(&sandbox.name)
-            .and_then(sandbox_mcp)
-            .ok()
-            .and_then(|state| state.servers)
-        {
+    for sandbox in crate::sbx::list_sandboxes_within(remaining())? {
+        let budget = remaining();
+        let state = if budget.is_zero() {
+            None
+        } else {
+            gateway::inspect_sandbox_within(&sandbox.name, budget)
+                .and_then(sandbox_mcp)
+                .ok()
+                .and_then(|state| state.servers)
+        };
+        match state {
             Some(servers) if servers.iter().any(|server| server == name) => {
                 sandboxes.push(AttachedSandbox {
                     name: sandbox.name,

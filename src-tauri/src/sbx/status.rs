@@ -1,17 +1,23 @@
 //! Health, authentication, daemon, and settings checks via `sbx diagnose`
 //! and `sbx settings`.
 
+use std::time::{Duration, Instant};
+
 use sandy_external::sbx::{cli, commands, wire};
 
-use super::cli::run_capture;
+use super::cli::{run_capture, run_capture_within};
+
+fn remaining(deadline: Instant) -> Duration {
+    deadline.saturating_duration_since(Instant::now())
+}
 
 /// Machine-readable health/auth report from `sbx diagnose --format json`.
 /// A nonzero exit can describe an unrelated failed check (e.g. missing KVM),
 /// while Authentication and SSH client config are still authoritative.
-fn diagnose_report() -> Result<Vec<wire::DiagnoseCheck>, String> {
+fn diagnose_report_until(deadline: Instant) -> Result<Vec<wire::DiagnoseCheck>, String> {
     let command = commands::diagnose();
     let result = (|| {
-        let out = cli::output(&command.arg_refs())
+        let out = cli::output_within(&command.arg_refs(), remaining(deadline))
             .map_err(|e| format!("could not run sbx diagnose: {e}"))?;
         let report: wire::DiagnoseReport = serde_json::from_slice(&out.stdout).map_err(|e| {
             format!(
@@ -84,6 +90,10 @@ pub struct DiagnoseChecks {
     /// sbx refuses daemon-backed commands until the daemon is restarted,
     /// and its own retry prompt cannot be answered from a GUI.
     pub daemon_restart_required: bool,
+    /// Set when `ensure_daemon` itself failed or timed out, so subsequent
+    /// daemon-backed probes (such as reading `clipboard.imagePaste`) would only
+    /// repeat the same failure.
+    pub daemon_unavailable: bool,
 }
 
 /// Bring up the daemon and run `sbx diagnose` once, deriving both setup
@@ -94,16 +104,25 @@ pub struct DiagnoseChecks {
 /// is not — except for the SSH check, whose `fail` is downgraded (see
 /// `ssh_check`). Unknown statuses are errors, never an explicit sign-out.
 /// Every call refreshes the report, including after login/logout.
+#[cfg(test)]
 pub fn diagnose_setup_checks() -> DiagnoseChecks {
-    let failure = |error: String| DiagnoseChecks {
+    diagnose_setup_checks_until(Instant::now() + cli::COMPOSITE_READ_DEADLINE)
+}
+
+pub(crate) fn diagnose_setup_checks_until(deadline: Instant) -> DiagnoseChecks {
+    let failure = |error: String, daemon_unavailable: bool| DiagnoseChecks {
         signed_in: Err(error.clone()),
         ssh_set_up: Err(error),
         auth_explanation: None,
         ssh_explanation: None,
         ssh_warning: None,
         daemon_restart_required: false,
+        daemon_unavailable,
     };
-    match ensure_daemon().and_then(|_| diagnose_report()) {
+    if let Err(error) = ensure_daemon_until(deadline) {
+        return failure(error, true);
+    }
+    match diagnose_report_until(deadline) {
         Ok(checks) => {
             let (ssh_set_up, ssh_warning) = ssh_check(&checks);
             let named = |name: &str| {
@@ -119,9 +138,10 @@ pub fn diagnose_setup_checks() -> DiagnoseChecks {
                 ssh_explanation: named("SSH client config"),
                 ssh_warning,
                 daemon_restart_required: version_mismatch(&checks),
+                daemon_unavailable: false,
             }
         }
-        Err(error) => failure(error),
+        Err(error) => failure(error, false),
     }
 }
 
@@ -190,10 +210,10 @@ fn ssh_check(checks: &[wire::DiagnoseCheck]) -> (Result<bool, String>, Option<St
 /// JSON-only: a human-text fallback would guess at CLI wording that can
 /// change between versions, so an unreadable report is an explicit error
 /// pointing at an upgrade instead of a silent misclassification.
-fn daemon_running() -> Result<bool, String> {
+fn daemon_running_until(deadline: Instant) -> Result<bool, String> {
     let command = commands::daemon_status();
     let result = (|| {
-        let out = cli::output(&command.arg_refs())
+        let out = cli::output_within(&command.arg_refs(), remaining(deadline))
             .map_err(|e| format!("could not check sbx daemon: {e}"))?;
         let value: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| {
             format!(
@@ -220,21 +240,24 @@ fn daemon_running() -> Result<bool, String> {
 /// Bring up the daemon before authentication/settings checks on every OS.
 /// `--detach` is provided by sbx itself, so no unreaped foreground child is
 /// left behind. Calls are serialized to avoid racing daemon startups.
-pub fn ensure_daemon() -> Result<(), String> {
+fn ensure_daemon_until(deadline: Instant) -> Result<(), String> {
     static START_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = START_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if daemon_recently_confirmed() {
         return Ok(());
     }
-    if daemon_running()? {
+    if daemon_running_until(deadline)? {
         mark_daemon_confirmed();
         return Ok(());
     }
     let start_command = commands::daemon_start();
-    let start = run_capture(&start_command.arg_refs());
+    let start = run_capture_within(&start_command.arg_refs(), remaining(deadline));
     // Another process may have started it while our start command failed.
     for attempt in 0..10 {
-        if daemon_running()? {
+        if remaining(deadline).is_zero() {
+            break;
+        }
+        if daemon_running_until(deadline)? {
             mark_daemon_confirmed();
             return Ok(());
         }
@@ -242,7 +265,11 @@ pub fn ensure_daemon() -> Result<(), String> {
             break;
         }
         if attempt < 9 {
-            std::thread::sleep(std::time::Duration::from_millis(300));
+            let sleep_for = Duration::from_millis(300).min(remaining(deadline));
+            if sleep_for.is_zero() {
+                break;
+            }
+            std::thread::sleep(sleep_for);
         }
     }
     Err(start
@@ -323,10 +350,18 @@ pub(crate) fn reset_daemon_cache() {
 }
 
 /// Read a single sbx setting value (empty string if unset).
+#[cfg(test)]
 pub fn get_setting(key: &str) -> Result<String, String> {
-    ensure_daemon()?;
+    get_setting_until(key, Instant::now() + cli::READ_DEADLINE)
+}
+
+pub(crate) fn get_setting_until(key: &str, deadline: Instant) -> Result<String, String> {
+    ensure_daemon_until(deadline)?;
     let command = commands::settings_get(key);
-    normalize_setting(key, &run_capture(&command.arg_refs())?)
+    normalize_setting(
+        key,
+        &run_capture_within(&command.arg_refs(), remaining(deadline))?,
+    )
 }
 
 fn normalize_setting(key: &str, out: &str) -> Result<String, String> {
@@ -355,7 +390,7 @@ fn normalize_setting(key: &str, out: &str) -> Result<String, String> {
 /// signed in (printing "You are signed in [username: …]") — so a zero exit
 /// is success, and anything else is reported with the CLI's own output.
 pub fn run_login() -> Result<String, String> {
-    ensure_daemon()?;
+    ensure_daemon_until(Instant::now() + cli::READ_DEADLINE)?;
     let command = commands::login();
     run_capture(&command.arg_refs())
 }

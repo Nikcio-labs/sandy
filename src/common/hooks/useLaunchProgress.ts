@@ -108,9 +108,9 @@ export function useLaunchProgress() {
     };
   }, []);
 
-  const run = async (
-    launch: (onProgress: (progress: LaunchProgress) => void) => Promise<string>,
-  ): Promise<string> => {
+  const run = async <T>(
+    launch: (onProgress: (progress: LaunchProgress) => void) => Promise<T>,
+  ): Promise<T> => {
     const current = ++attempt.current;
     flushPending();
     setPhase({ kind: "preparing" });

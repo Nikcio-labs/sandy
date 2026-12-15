@@ -135,14 +135,14 @@ describe("surfaces waiting on a hung CLI call", () => {
   it("keeps a streaming launch alive while progress keeps arriving", async () => {
     vi.useFakeTimers();
     const mock = installTauri();
-    let finish: (name: string) => void = () => {};
+    let finish: (outcome: { resumed: boolean; summary: string }) => void = () => {};
     let report: (progress: unknown) => void = () => {};
     mock.handle("launch_template", (args) => {
       report = (progress) => {
         const channel = args.onProgress as { onmessage?: (value: unknown) => void };
         channel.onmessage?.(progress);
       };
-      return new Promise<string>((resolve) => {
+      return new Promise<{ resumed: boolean; summary: string }>((resolve) => {
         finish = resolve;
       });
     });
@@ -176,7 +176,7 @@ describe("surfaces waiting on a hung CLI call", () => {
     ).not.toContain("stopped reporting progress");
 
     await act(async () => {
-      finish("Created");
+      finish({ resumed: false, summary: "Created" });
     });
     await flush();
     expect(launched).not.toHaveBeenCalled();

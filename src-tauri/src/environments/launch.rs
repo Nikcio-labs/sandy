@@ -21,13 +21,22 @@ use sandy_external::environment::{
 use sandy_external::github::source_repository;
 use sandy_external::sbx::commands;
 
+/// Structured result of launching a saved template. The backend is the source
+/// of truth for whether the CLI created a new sandbox or resumed an existing
+/// one, so the UI never has to guess from a stale pre-launch check.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct LaunchOutcome {
+    pub resumed: bool,
+    pub summary: String,
+}
+
 pub fn launch_template(
     root: &Path,
     id: &str,
     name: Option<String>,
     workspace: Option<String>,
     progress: &mut dyn FnMut(LaunchProgress),
-) -> Result<String, String> {
+) -> Result<LaunchOutcome, String> {
     launch_with(root, id, name, workspace, &mut SbxRuntime, progress)
 }
 
@@ -46,7 +55,7 @@ struct SbxRuntime;
 
 impl SandboxRuntime for SbxRuntime {
     fn run(&mut self, args: &[&str]) -> Result<String, String> {
-        crate::sbx::run_capture(args)
+        crate::sbx::run_capture_read(args)
     }
 
     fn exists(&mut self, name: &str) -> Result<bool, String> {
@@ -75,7 +84,7 @@ pub(super) fn launch_with(
     workspace: Option<String>,
     runtime: &mut impl SandboxRuntime,
     progress: &mut dyn FnMut(LaunchProgress),
-) -> Result<String, String> {
+) -> Result<LaunchOutcome, String> {
     let (record, saved, environment) = {
         let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
         let record = records(root)?
@@ -94,7 +103,7 @@ pub(super) fn launch_with(
         .map_err(|error| format!("Cannot check whether sandbox {name} already exists:\n{error}"))?
     {
         progress(LaunchProgress::Starting);
-        let output = runtime
+        let _output = runtime
             .start(&name, &mut |text| {
                 progress(LaunchProgress::Output {
                     line: text.to_string(),
@@ -104,9 +113,12 @@ pub(super) fn launch_with(
                 format!("Existing sandbox {name} could not be started. Retry with sbx run --detach --name {name}:\n{error}")
             })?;
         progress(LaunchProgress::Ready);
-        return Ok(format!(
-            "Started existing sandbox {name} in the background using its existing agent, kits, and workspace.\n{output}"
-        ));
+        return Ok(LaunchOutcome {
+            resumed: true,
+            summary: format!(
+                "Started existing sandbox {name} in the background using its existing agent, kits, and workspace."
+            ),
+        });
     }
     if record.source == TemplateSource::LocalFile {
         return launch_local_file(
@@ -255,7 +267,7 @@ fn launch_local_file(
     workspace_override: Option<&str>,
     runtime: &mut impl SandboxRuntime,
     progress: &mut dyn FnMut(LaunchProgress),
-) -> Result<String, String> {
+) -> Result<LaunchOutcome, String> {
     // The file is passed to sbx unchanged unless this is a mountless launch,
     // so an extra-only linked file would fail inside the CLI. An override
     // cannot repair that: without a primary there is nothing to be additional
@@ -423,7 +435,7 @@ fn run_create_and_start(
     has_mcp_servers: bool,
     runtime: &mut impl SandboxRuntime,
     progress: &mut dyn FnMut(LaunchProgress),
-) -> Result<String, String> {
+) -> Result<LaunchOutcome, String> {
     progress(if checked_any {
         LaunchProgress::Creating
     } else {
@@ -452,7 +464,7 @@ fn run_create_and_start(
             message
         })?;
     progress(LaunchProgress::Starting);
-    let started = runtime
+    let _started = runtime
         .start(name, &mut |text| {
             progress(LaunchProgress::Output {
                 line: text.to_string(),
@@ -462,7 +474,10 @@ fn run_create_and_start(
             format!("Environment {name} was created, but it could not be started. Retry with sbx run --detach --name {name}; launching this name again will resume it without recreating it.\nLaunch file: {reported_path}\nCreate output: {created}\n{error}")
         })?;
     progress(LaunchProgress::Ready);
-    Ok(format!(
-        "Created and started sandbox {name} in the background without attaching an interactive session.\nLaunch file: {reported_path}\n{created}\n{started}"
-    ))
+    Ok(LaunchOutcome {
+        resumed: false,
+        summary: format!(
+            "Created and started sandbox {name} in the background from {reported_path}."
+        ),
+    })
 }
