@@ -239,9 +239,12 @@ export function workflowHandlers(
       mcp.attach(name, saved.template.mcp_servers);
     }
     report({ kind: "ready" });
-    return existing
-      ? `Started existing sandbox ${name} in the background.`
-      : `Created and started sandbox ${name} in the background.`;
+    return {
+      resumed: Boolean(existing),
+      summary: existing
+        ? `Started existing sandbox ${name} in the background.`
+        : `Created and started sandbox ${name} in the background.`,
+    };
   });
 
   mock.handle("list_settings", () => copy([...settings.values()]));
