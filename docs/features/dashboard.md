@@ -15,6 +15,15 @@ The dashboard is the home page: every local Docker Sandbox the CLI knows about, 
 - Below 980px, down to the 600 × 480 minimum, the list gets the full width. Select a row to replace it with details. **All sandboxes** or Escape returns to the filtered list and focuses the row if still visible. Row actions work without opening details. Try stopping a sandbox while filtering by Running: its inspector stays open and the row drops out of the results when you go back.
 - **View sandbox** from Create or Templates clears filters and opens the new sandbox only once the CLI reports its name.
 
+## Stable layout
+
+The dashboard paints its final width before the list reports anything, so a slow or failed `sbx` read never moves the page.
+
+- The page head always shows a subtitle line. It reads the list status while loading, then a sandbox count once the CLI reports names, so the heading and **Create sandbox** stay put.
+- At 980px and wider the board keeps its two-column shape while loading, empty, and after a failed first load, with a bounded placeholder in the inspector column (dune strip, name, and button shapes). The placeholder does not reserve the real inspector's height: the loaded inspector is taller and grows downward without moving the list. Below 980px the board stays single-column and the compact detail still replaces the list.
+- A list with rows that the user filtered to nothing, or whose inspector the user closed, remains single-column; that layout comes from the user's own choice, not from pending data.
+- The status strip below the page head occupies a fixed slot in every state, including compact detail. It is empty unless a failure is showing, so a notice appearing or clearing changes no geometry.
+
 ## Sandbox actions
 
 The row's primary button is **Open** for a running sandbox and **Start** for any other. Opening a running sandbox opens the Connect dialog. The detail pane adds **Stop** and **Restart** while running, or **Remove** otherwise.
@@ -51,9 +60,11 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 
 ## Errors and empty states
 
-- A failed first load shows an error banner with **Try again** above the panel; there are no rows to show.
-- A failed refresh keeps the last known rows visible and puts the error above them, so the page recovers without replaying the list.
+- Failures that arrive without user input report in the fixed-height status strip below the page head, never by inserting a banner above the board. The strip is present but empty in every state, so the list does not move when the notice appears or clears.
+- A failed first load says **Couldn’t load your sandboxes.** with the CLI's message and **Try again**; the page head, board, and inspector column keep their first-paint geometry and there are no rows to show.
+- A failed refresh keeps the last known rows visible and says **Couldn’t refresh your sandboxes. Showing the last known list.** The raw error follows as a single truncated line whose tooltip holds the full text. Rows stay selectable and search/filter still work, and the list header keeps its own refresh control. **Try again** runs the same read and reads **Retrying…** while it is disabled. Identical failures repeat once per outage rather than once per poll, and a successful read clears the strip in place.
 - A failed action is reported as a toast and does not invent a new state for the sandbox; the refresh after the action determines what is shown next.
+- A blocking app state keeps the full-page banner: the daemon-restart alert and the setup banner still own the page. They are not background failures and are not reported in the strip.
 - If setup cannot be checked at all, the app lands on Settings with the error rather than presenting an unverified dashboard.
 
 ## Dependencies
@@ -69,6 +80,7 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 
 - Compare the **Dashboard** stories (**Dashboard**, **Stopped** and **Compact Dashboard**) under **Windows → Dashboard** in [Storybook](../storybook.md). Start and stop a sandbox and check both state labels with normal and reduced motion.
 
-- The accessibility suite scans the dashboard with fixtures, with a sandbox-list error, and at the narrow phone-width layout.
+- The accessibility suite scans the dashboard with fixtures, with a first-load error, with stale rows in the status strip, and at the narrow phone-width layout.
 - Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, one and multiple workspace paths in the inspector, a long name that stays on one line in the row and the inspector heading, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, the daemon-restart error and its successful restart, and a pending launch selection.
+- `src/test/dashboard-geometry.test.tsx` guards the first-paint geometry at 1280×800, 1000×700, and 600×480: the page head height, board top and width, grid columns, list width, and status slot stay within a pixel while the list resolves or fails. It also forces a failed refresh with no user input and checks that the rows, slot, and recovery do not move.
 - Rust lifecycle tests cover refusing to start a sandbox that does not exist, restart ordering, failure messages, and rejecting unsafe names before they reach the CLI. Run `cargo test --all-targets` from `src-tauri`.
