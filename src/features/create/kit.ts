@@ -70,14 +70,30 @@ export function sameMixin(left: KitOption, right: KitOption): boolean {
   );
 }
 
+// Argument maps are plain objects keyed by provider-authored names. A name
+// such as `constructor` resolves through Object.prototype unless the read is
+// restricted to own properties, which is how a kit could otherwise turn an
+// inherited function into a form value.
+const readOwnArgument = (
+  values: KitArguments,
+  kitId: string,
+  name: string,
+): string | undefined => {
+  if (!Object.prototype.hasOwnProperty.call(values, kitId)) return undefined;
+  const entered: unknown = values[kitId];
+  if (typeof entered !== "object" || entered === null) return undefined;
+  if (!Object.prototype.hasOwnProperty.call(entered, name)) return undefined;
+  const value = (entered as Record<string, unknown>)[name];
+  return typeof value === "string" ? value : undefined;
+};
+
 export function transferInputs(values: KitArguments, from: KitOption, to: KitOption): KitArguments {
-  const entered = values[from.id] ?? {};
   const next = { ...values };
   delete next[from.id];
   next[to.id] = Object.fromEntries(
     to.arguments.flatMap(({ name, choices }) => {
-      const value = entered[name];
-      return typeof value === "string" && (!choices.length || choices.includes(value))
+      const value = readOwnArgument(values, from.id, name);
+      return value !== undefined && (!choices.length || choices.includes(value))
         ? [[name, value]]
         : [];
     }),
@@ -123,8 +139,8 @@ export function kitLabel(kit: KitOption, fallback?: KitOption | null): string {
   return kit.displayName ?? fallback?.displayName ?? kit.name;
 }
 
-function argumentValue(values: KitArguments, kit: KitOption, argument: KitArgument): string {
-  return values[kit.id]?.[argument.name] ?? argument.default ?? "";
+export function argumentValue(values: KitArguments, kit: KitOption, argument: KitArgument): string {
+  return readOwnArgument(values, kit.id, argument.name) ?? argument.default ?? "";
 }
 
 type KitArgumentIssue = "missing" | "invalid" | null;
