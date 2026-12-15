@@ -5,6 +5,7 @@
 //! output into the `Result<String, String>` shape the rest of the app uses.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 pub use sandy_external::sbx::cli::SBX_COMMAND;
 
@@ -31,6 +32,21 @@ pub fn setup_ssh() -> Result<String, String> {
 /// path only, so progress noise never pollutes parsed output).
 pub fn run_capture(args: &[&str]) -> Result<String, String> {
     let result = run_capture_inner(args);
+    crate::logging::cli_call(args, &result);
+    result
+}
+
+/// Run a read-only `sbx` command under the default read deadline so a wedged
+/// CLI cannot hang startup or block retries indefinitely.
+pub fn run_capture_read(args: &[&str]) -> Result<String, String> {
+    run_capture_within(args, sandy_external::sbx::cli::READ_DEADLINE)
+}
+
+/// Run `sbx` with args under a caller-supplied wall-clock deadline.
+pub fn run_capture_within(args: &[&str], deadline: Duration) -> Result<String, String> {
+    let result = sandy_external::sbx::cli::capture_within(args, deadline)
+        .map_err(|error| cli_error(args, error))
+        .and_then(|captured| finish_capture(args, captured));
     crate::logging::cli_call(args, &result);
     result
 }
@@ -104,9 +120,11 @@ fn cli_error(args: &[&str], error: CliError) -> String {
     };
     match error {
         CliError::NotFound(message) => message,
-        CliError::Spawn(_) | CliError::MissingPipe | CliError::Stdin(_) | CliError::Wait(_) => {
-            error.to_string()
-        }
+        CliError::Spawn(_)
+        | CliError::MissingPipe
+        | CliError::Stdin(_)
+        | CliError::Wait(_)
+        | CliError::TimedOut(_) => error.to_string(),
         CliError::StreamRead { source, stderr } => format!(
             "{}:\nfailed to read {} output: {}\n{}",
             context(),

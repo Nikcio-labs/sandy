@@ -1,0 +1,56 @@
+/*
+ * Status strip: a compact failure notice that lives in a slot whose height is
+ * reserved in every state. It exists so a background failure can appear and
+ * clear without reflowing the page, which CSS-only transitions cannot do for
+ * content in normal flow. Rendered by the StatusStrip component.
+ */
+
+.status-slot {
+  height: 36px;
+  margin-bottom: var(--space-sm);
+}
+
+.status-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--red-border);
+  border-radius: var(--radius-md);
+  background: var(--red-soft);
+  color: var(--red);
+  font-size: 13px;
+  overflow: hidden;
+}
+
+.status-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.status-sentence,
+.status-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-sentence {
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.status-detail {
+  font-size: 12px;
+  line-height: 1.2;
+  opacity: 0.85;
+}
+
+.status-strip .btn {
+  flex-shrink: 0;
+  color: var(--red);
+  border-color: var(--red-border);
+}

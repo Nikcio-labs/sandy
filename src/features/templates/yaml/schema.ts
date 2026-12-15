@@ -143,7 +143,7 @@ export const SBXENV_JSON_SCHEMA: JsonSchemaNode = {
     },
     workspace: {
       description:
-        "Primary host directory mounted into the sandbox. Omit for a mountless sandbox, pass a path string, or use `{ path, clone }` for clone mode.",
+        "Primary host directory mounted into the sandbox. Required when `additionalWorkspaces` is declared; omit only for a mountless sandbox, pass a path string, or use `{ path, clone }` for clone mode.",
       oneOf: [
         {
           type: "string",
@@ -172,7 +172,8 @@ export const SBXENV_JSON_SCHEMA: JsonSchemaNode = {
     },
     additionalWorkspaces: {
       type: "array",
-      description: "Extra host directories mounted alongside the primary workspace.",
+      description:
+        "Extra host directories mounted alongside the primary workspace. Requires a `workspace:` in the same file; Docker Sandboxes rejects additional workspaces without one.",
       items: {
         type: "object",
         required: ["path"],

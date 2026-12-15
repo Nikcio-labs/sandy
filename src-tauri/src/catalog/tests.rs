@@ -234,6 +234,39 @@ fn discovery_reads_a_kit_comment_block_from_dockerfile() {
 }
 
 #[test]
+fn discovery_accepts_bom_prefixed_remote_descriptors() {
+    let (github, worker) = fixture(vec![
+        ("/repos/team/kits/commits/main", r#"{"sha":"abc123"}"#),
+        (
+            "/repos/team/kits/git/trees/abc123?recursive=1",
+            r#"{"tree":[{"type":"blob","path":"spec/spec.yaml"},{"type":"blob","path":"image.dockerfile"}]}"#,
+        ),
+        (
+            "/team/kits/abc123/spec/spec.yaml",
+            "\u{feff}schemaVersion: '2'\nkind: mixin\nname: bom-spec\n",
+        ),
+        (
+            "/team/kits/abc123/image.dockerfile",
+            "\u{feff}# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   name: bom-image\nFROM scratch\n",
+        ),
+    ]);
+    let provider = Provider {
+        id: "bom".into(),
+        label: "BOM".into(),
+        kind: "github".into(),
+        repository: "team/kits".into(),
+        reference: "main".into(),
+        enabled: true,
+    };
+    let catalog = discover_with(&github, &[provider]).unwrap();
+    assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+    let names: Vec<&str> = catalog.kits.iter().map(|kit| kit.name.as_str()).collect();
+    assert!(names.contains(&"bom-spec"), "{names:?}");
+    assert!(names.contains(&"bom-image"), "{names:?}");
+    worker.join().unwrap();
+}
+
+#[test]
 fn descriptor_mapping_applies_defaults_to_malformed_optional_data() {
     let descriptor = Descriptor::parse(
         "schemaVersion: '3'\nkind: mixin\ndescription: 7\ndisplayName: Friendly\nrequires: []\nargs:\n  channel:\n    description: 7\n    required: 1\n    default: [stable]\n    enum: not-a-list\n  valid:\n    description: Release channel\n    required: true\n    default: stable\n    enum: [stable, beta, 3]\n  version:\n    pattern: '^$|^v[0-9]+$'\n",
@@ -676,6 +709,42 @@ fn local_provider_discovers_single_kit_folder() {
 }
 
 #[test]
+fn local_provider_discovers_bom_prefixed_descriptors() {
+    let root = std::env::temp_dir().join(format!("sandy-local-kit-bom-{}", unique_id()));
+    let spec_kit = root.join("spec-kit");
+    let image_kit = root.join("image-kit");
+    std::fs::create_dir_all(&spec_kit).unwrap();
+    std::fs::create_dir_all(&image_kit).unwrap();
+    std::fs::write(
+        spec_kit.join("spec.yaml"),
+        "\u{feff}schemaVersion: '2'\nkind: mixin\nname: bom-spec\n",
+    )
+    .unwrap();
+    std::fs::write(
+        image_kit.join("Dockerfile"),
+        "\u{feff}# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   name: bom-image\nFROM scratch\n",
+    )
+    .unwrap();
+    let canonical = dunce::canonicalize(&root).unwrap();
+    let provider = Provider {
+        id: "local-bom".into(),
+        label: "Local BOM".into(),
+        kind: "local".into(),
+        repository: canonical.to_string_lossy().into_owned(),
+        reference: String::new(),
+        enabled: true,
+    };
+
+    let catalog = super::discover_kits(&root, vec![provider], false).unwrap();
+    assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+    let names: Vec<&str> = catalog.kits.iter().map(|kit| kit.name.as_str()).collect();
+    assert!(names.contains(&"bom-spec"), "{names:?}");
+    assert!(names.contains(&"bom-image"), "{names:?}");
+
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn local_provider_discovers_parent_folder_with_multiple_kits_and_rescans_edits() {
     let root = std::env::temp_dir().join(format!("sandy-local-parent-{}", unique_id()));
     let kits_root = root.join("my-kits");
@@ -805,4 +874,236 @@ fn local_provider_rejects_relative_paths_and_warns_on_missing_folder() {
     );
     assert!(catalog.kits.iter().any(|kit| kit.provider_id == "builtin"));
     std::fs::remove_dir_all(root).unwrap();
+}
+
+fn synthetic_kit(id: &str, provider_id: &str, desc_len: usize) -> KitOption {
+    KitOption {
+        id: id.into(),
+        name: id.into(),
+        display_name: None,
+        description: "x".repeat(desc_len),
+        source: format!("github.com/team/kits//{id}"),
+        schema_version: 3,
+        kind: "mixin".into(),
+        provider_id: provider_id.into(),
+        required_agent: None,
+        reference: Some("v1.0.0".into()),
+        arguments: vec![],
+    }
+}
+
+#[test]
+fn retained_bytes_matches_exact_serialized_json_length() {
+    let kit = synthetic_kit("node", "team", 1024);
+    assert_eq!(
+        kit.retained_bytes(),
+        serde_json::to_vec(&kit).unwrap().len()
+    );
+}
+
+#[test]
+fn provider_kits_caps_retained_metadata_and_reclaims_ambiguous_directories() {
+    let mut collector = super::ProviderKits::with_limit("Team Kits", 4_096);
+    let first = synthetic_kit("dup-a", "team", 2_000);
+    let second = KitOption {
+        source: first.source.clone(),
+        ..synthetic_kit("dup-b", "team", 2_000)
+    };
+    assert!(collector.admit("dir-a".into(), "dir-a/a.yaml", first));
+    // Ambiguous directory invalidates the first kit and reclaims its bytes.
+    assert!(collector.admit("dir-a".into(), "dir-a/b.yaml", second));
+    assert!(collector.admit(
+        "dir-b".into(),
+        "dir-b/spec.yaml",
+        synthetic_kit("ok-1", "team", 2_000)
+    ));
+    // Exceeding the limit returns false so callers stop fetching remaining files.
+    assert!(!collector.admit(
+        "dir-c".into(),
+        "dir-c/spec.yaml",
+        synthetic_kit("too-much", "team", 2_500)
+    ));
+
+    let catalog = collector.finish(12);
+    assert_eq!(catalog.kits.len(), 1);
+    assert_eq!(catalog.kits[0].id, "ok-1");
+    assert!(
+        catalog
+            .warnings
+            .iter()
+            .any(|w| w.contains("discovery limit") && w.contains("12 remaining")),
+        "{:?}",
+        catalog.warnings
+    );
+}
+
+#[test]
+fn bound_catalog_caps_total_metadata_while_preserving_builtins() {
+    let mut catalog = Catalog {
+        kits: vec![
+            synthetic_kit("k1", "p1", 2_000),
+            synthetic_kit("k2", "p2", 2_000),
+            synthetic_kit("k3", "p3", 2_000),
+        ],
+        warnings: vec![],
+    };
+    super::append_builtins(&mut catalog);
+    super::bound_catalog(&mut catalog, 5_000);
+    let non_builtins: Vec<_> = catalog
+        .kits
+        .iter()
+        .filter(|kit| kit.provider_id != "builtin")
+        .collect();
+    assert_eq!(non_builtins.len(), 2);
+    assert_eq!(
+        catalog
+            .kits
+            .iter()
+            .filter(|kit| kit.provider_id == "builtin")
+            .count(),
+        super::BUILTIN_AGENTS.len()
+    );
+    assert!(
+        catalog
+            .warnings
+            .iter()
+            .any(|w| w.contains("catalog limit") && w.contains("1 kit was omitted")),
+        "{:?}",
+        catalog.warnings
+    );
+}
+
+#[test]
+fn local_discovery_stops_reading_once_provider_metadata_budget_is_reached() {
+    let root = std::env::temp_dir().join(format!("sandy-local-budget-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    // Build a valid descriptor whose expanded JSON size is ~350 KiB (within
+    // the 512 KiB expanded scalar cap), repeated across 16 directories (>4 MiB).
+    let leaf = "a".repeat(32 * 1024);
+    let descriptor = format!(
+        "schemaVersion: '3'\nkind: mixin\nname: big\ndescription: &d \"{leaf}\"\nargs:\n  a1:\n    description: *d\n  a2:\n    description: *d\n  a3:\n    description: *d\n  a4:\n    description: *d\n  a5:\n    description: *d\n  a6:\n    description: *d\n  a7:\n    description: *d\n  a8:\n    description: *d\n  a9:\n    description: *d\n  a10:\n    description: *d\n"
+    );
+    for i in 0..16 {
+        let dir = root.join(format!("kit-{i:02}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("spec.yaml"), &descriptor).unwrap();
+    }
+    let provider = Provider {
+        id: "local-big".into(),
+        label: "Big local".into(),
+        kind: "local".into(),
+        repository: root.to_string_lossy().into_owned(),
+        reference: String::new(),
+        enabled: true,
+    };
+    let catalog = super::local::discover_local(&provider).unwrap();
+    assert!(!catalog.kits.is_empty() && catalog.kits.len() < 16);
+    let total_bytes: usize = catalog.kits.iter().map(KitOption::retained_bytes).sum();
+    assert!(total_bytes <= super::PROVIDER_METADATA_BUDGET);
+    assert!(
+        catalog
+            .warnings
+            .iter()
+            .any(|w| w.contains("discovery limit")),
+        "{:?}",
+        catalog.warnings
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn oversized_cached_catalog_is_ignored_without_deserializing() {
+    let root = std::env::temp_dir().join(format!("sandy-oversized-cache-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let providers = super::get_providers(&root).unwrap();
+    let cache_dir = root.join("cache");
+    std::fs::create_dir_all(&cache_dir).unwrap();
+    let cache_file = cache_dir.join("catalog.json");
+    // Sparse file larger than 2 * CATALOG_METADATA_BUDGET with invalid JSON:
+    // read_catalog must reject it from metadata length without reading/parsing.
+    let file = std::fs::File::create(&cache_file).unwrap();
+    file.set_len((super::CATALOG_METADATA_BUDGET as u64) * 2 + 1)
+        .unwrap();
+    drop(file);
+    assert!(super::cache::read_catalog(&root, &providers).is_none());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn descriptor_accepts_every_argument_name_sbx_accepts() {
+    // `sbx kit validate` accepts these, including names that are also
+    // Object.prototype members, so discovery must not exclude such kits.
+    let descriptor = Descriptor::parse(
+        "schemaVersion: '2'\nkind: mixin\nname: names\nargs:\n  constructor: {}\n  __proto__: {}\n  toString: {}\n  API_KEY: {}\n  _private: {}\n  region2: {}\n  api-key: {}\n  two--hyphens: {}\n",
+    )
+    .unwrap();
+    let kit = option_from_descriptor(&descriptor, "source", "provider", "fallback", None).unwrap();
+    let names: Vec<&str> = kit
+        .arguments
+        .iter()
+        .map(|argument| argument.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "API_KEY",
+            "__proto__",
+            "_private",
+            "api-key",
+            "constructor",
+            "region2",
+            "toString",
+            "two--hyphens"
+        ]
+    );
+}
+
+#[test]
+fn descriptor_rejects_argument_names_outside_the_schema_v2_grammar() {
+    // `sbx kit validate` reports each of these as an invalid argument name, so
+    // a discovered kit using one would fail at launch.
+    for name in ["", "1abc", "-abc", "a.b", "api key", "api:key", "naïve"] {
+        let descriptor = Descriptor::parse(&format!(
+            "schemaVersion: '2'\nkind: mixin\nname: bad\nargs:\n  \"{name}\": {{}}\n"
+        ))
+        .unwrap();
+        let error = option_from_descriptor(&descriptor, "source", "provider", "fallback", None)
+            .expect_err("argument name outside the sbx grammar must be refused");
+        assert!(error.contains("argument name"), "{name}: {error}");
+    }
+}
+
+#[test]
+fn one_kit_with_an_invalid_argument_name_does_not_hide_the_catalog() {
+    let (github, worker) = fixture(vec![
+        ("/repos/team/kits/commits/v1.0", r#"{"sha":"abc123"}"#),
+        (
+            "/repos/team/kits/git/trees/abc123?recursive=1",
+            r#"{"tree":[{"type":"blob","path":"bad/spec.yaml"},{"type":"blob","path":"good/spec.yaml"}]}"#,
+        ),
+        (
+            "/team/kits/abc123/bad/spec.yaml",
+            "schemaVersion: '2'\nkind: mixin\nname: bad\nargs:\n  \"a.b\": {required: true}\n",
+        ),
+        (
+            "/team/kits/abc123/good/spec.yaml",
+            "schemaVersion: '2'\nkind: mixin\nname: good\nargs:\n  api-key: {required: true}\n",
+        ),
+    ]);
+    let provider = Provider {
+        id: "provider".into(),
+        label: "Test".into(),
+        kind: "github".into(),
+        repository: "team/kits".into(),
+        reference: "v1.0".into(),
+        enabled: true,
+    };
+    let catalog = discover_with(&github, &[provider]).unwrap();
+    assert_eq!(catalog.kits.len(), 1, "{:?}", catalog.warnings);
+    assert_eq!(catalog.kits[0].name, "good");
+    assert_eq!(catalog.kits[0].arguments[0].name, "api-key");
+    assert_eq!(catalog.warnings.len(), 1, "{:?}", catalog.warnings);
+    assert!(catalog.warnings[0].contains("bad/spec.yaml"));
+    assert!(catalog.warnings[0].contains("a.b"));
+    worker.join().unwrap();
 }

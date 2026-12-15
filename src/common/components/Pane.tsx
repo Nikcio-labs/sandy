@@ -86,11 +86,11 @@ export function PaneHeader({
           <div className="panehead-title">
             {leading}
             {headingLevel === 1 ? (
-              <h1 id={headingId} tabIndex={-1} ref={heading} className="pane-title">
+              <h1 id={headingId} tabIndex={-1} ref={heading} className="pane-title" title={label}>
                 {label}
               </h1>
             ) : (
-              <h2 id={headingId} tabIndex={-1} ref={heading} className="pane-title">
+              <h2 id={headingId} tabIndex={-1} ref={heading} className="pane-title" title={label}>
                 {label}
               </h2>
             )}
