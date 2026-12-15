@@ -15,6 +15,7 @@ import { act } from "react";
 import App from "../App";
 import type { SavedTemplateDto } from "../domain/ipc/templates";
 import TemplatesPage from "../features/templates/components/TemplatesPage";
+import { ANALYSIS_DEPTH_MESSAGE } from "../features/templates/yaml/analyze";
 import { runAxe, formatViolations } from "./axe";
 import { applyTemplateYaml, templatesResponse } from "./fixtures";
 import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
@@ -160,6 +161,45 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     await click(button("Close advanced YAML editor"), "Close advanced");
     expect(document.body.innerText).toContain("Custom YAML");
     expect(button("Edit")).toBeUndefined();
+  }, 60_000);
+
+  it("keeps the pasted draft and blocks Save when the document nests past the analysis budget", async () => {
+    void desktopViewport();
+    const mock = installTauri();
+    mock.handle("list_templates", () => structuredClone(templatesResponse));
+    mock.handle("template_warnings", () => []);
+
+    mounted = mountApp(
+      <TemplatesPage onCreate={() => {}} onEdit={() => {}} onLaunch={() => {}} />,
+      mock,
+    );
+
+    await waitFor(() => document.querySelector('[data-template-row="tpl-1"]') !== null);
+    await click(
+      document.querySelector<HTMLButtonElement>('[data-template-row="tpl-1"]') ?? undefined,
+      "Web app row",
+    );
+    await click(button("Advanced"), "Advanced");
+    await waitFor(() => document.querySelector(".yaml-editor-panel") !== null);
+
+    // Chromium only overflows around 16,000 levels, so a shallower paste would not regress.
+    const deepYaml = `schemaVersion: "1"\nagent: shell\nports: ${"[".repeat(20_000)}${"]".repeat(20_000)}\n`;
+    const area = document.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Saved YAML for Web app"]',
+    )!;
+    await setTextareaValue(area, deepYaml);
+
+    // The render survives the paste: the shell, the editor, and the draft are still there.
+    expect(document.querySelector(".yaml-editor-panel")).not.toBeNull();
+    expect(document.getElementById("root")?.childElementCount).toBeGreaterThan(0);
+    expect(document.body.innerText).toContain("Unsaved changes");
+    expect(button("Save YAML")?.disabled).toBe(true);
+    expect(area.value).toBe(deepYaml);
+
+    await click(document.querySelector<HTMLButtonElement>(".yaml-status-btn") ?? undefined, "Problems");
+    await waitFor(() => document.querySelector(".yaml-diagnostics-popover") !== null);
+    expect(document.body.innerText).toContain(ANALYSIS_DEPTH_MESSAGE);
+    expect(area.value).toBe(deepYaml);
   }, 60_000);
 
   it("keeps the active suggestion in sync and guards navigation through the rail", async () => {
