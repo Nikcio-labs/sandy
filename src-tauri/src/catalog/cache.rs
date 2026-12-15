@@ -29,12 +29,16 @@ fn versions_path(root: &Path) -> PathBuf {
 }
 
 /// Bumped whenever the shape or post-processing of a cached catalog changes,
-/// so entries written by older builds are never served. v5 adds kit argument
-/// patterns, which older entries decode as absent and would silently stop
-/// enforcing; v4 adds the resolved kit reference; v3 reflected sbx v0.51.0
-/// resolving built-in agent names to published v3 kits, because catalogs
-/// cached by older builds still describe the built-ins as v2 agents.
-const CATALOG_CACHE_VERSION: u32 = 5;
+/// so entries written by older builds are never served. v6 caps retained kit
+/// metadata during discovery so stale oversized caches are discarded before
+/// parsing; v5 adds kit argument patterns; v4 adds the resolved kit reference;
+/// v3 reflected sbx v0.51.0 resolving built-in agent names to published v3 kits.
+const CATALOG_CACHE_VERSION: u32 = 6;
+
+/// Reject any cached catalog file larger than twice the assembled catalog
+/// budget before reading it into memory, so an oversized cache left by an older
+/// build or external edit cannot be materialized just to discover it is stale.
+const MAX_CACHED_BYTES: u64 = (super::CATALOG_METADATA_BUDGET as u64) * 2;
 
 /// A stable fingerprint of the provider configuration: the cache must only
 /// serve results that were produced by exactly this configuration.
@@ -123,6 +127,16 @@ pub fn write_versions(root: &Path, provider: &Provider, values: &[String]) {
 }
 
 fn read_cached<T: for<'de> Deserialize<'de>>(path: &Path, fingerprint: &str) -> Option<T> {
+    let metadata = std::fs::metadata(path).ok()?;
+    if metadata.len() > MAX_CACHED_BYTES {
+        log::warn!(
+            target: "app",
+            "Ignoring oversized discovery cache {} ({} bytes; limit is {MAX_CACHED_BYTES} bytes)",
+            path.display(),
+            metadata.len()
+        );
+        return None;
+    }
     let bytes = std::fs::read(path).ok()?;
     // A cache we cannot parse is as good as absent; the next successful
     // refresh rewrites it.

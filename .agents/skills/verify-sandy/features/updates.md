@@ -4,7 +4,7 @@ Updates lets Sandy check GitHub releases, review sanitized release notes, downlo
 
 ## Sub-features
 
-- `updates-probe` — the rail runs a silent update check at startup, marks the version label when an update is available, and turns the footer strip under the rule into the shortcut that opens Settings.
+- `updates-probe` — the rail runs a silent update check at startup, marks the version label when an update is available, and turns the footer strip under the rule into the shortcut that opens Settings. The strip reserves its height from first paint, so a late version read or probe cannot move the Settings item above it.
 - `updates-check` — the Settings card checks once per app session and offers a manual **Check for updates**.
 - `updates-available` — an offer names the new version and offers **Download update**, **See changes**, or **Not now**.
 - `updates-notes` — release notes render as sanitized markdown in a dialog; external links go to the system browser.
@@ -14,7 +14,7 @@ Updates lets Sandy check GitHub releases, review sanitized release notes, downlo
 
 ## How to get to it (user POV)
 
-- Open `/?testing=update`; the rail shows an update marker on a clickable version label, and the Settings card offers Sandy 0.2.0. The whole footer strip under the rule is the shortcut, including the space around the label. Below 980px only the icon is visible; the accessible name still includes the version.
+- Open `/?testing=update`; the rail shows an update marker on a clickable version label, and the Settings card offers Sandy 0.2.0. The whole footer strip under the rule is the shortcut, including the space around the label. Below 980px only the icon is visible; the accessible name still includes the version. The footer reserves that height before the marker exists, so Settings keeps its position even when the probe answers late.
 - Click the marked version label, or choose **Settings** in the rail; the Updates card is the first card.
 - Open `/?testing=ready` for the no-update state.
 
