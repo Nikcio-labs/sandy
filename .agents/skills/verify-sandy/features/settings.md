@@ -49,6 +49,7 @@ Preconditions:
 ## Gotchas
 
 - The provider version fetch auto-selects `v4.0.0` and marks the editor dirty. Wait for it before saving; otherwise the dirty/version state can race the click.
+- The `Version` popup opens below the field when there is room and above it near the bottom edge, shrinking to the space available. At a small window (600×480) assert the list's bounding box is inside the window instead of assuming a direction, and click the last option after scrolling the popup onto it.
 - `save_providers` belongs to this pane. Create reads the saved list without writing it, so a Create journey must not produce a provider save. Provider enablement only controls discovery; launch checks `kit.allowedSources`, and disabling a provider never rewrites that trust list.
 - Secrets are write-only. The fixture preview is `(stored)`; never paste a real credential, and never expect to read the value back.
 - The testing-mode mock accepts any secret name and keeps set/remove in memory, and `report.calls` records command names only. The Rust validator tests (`cargo test -p sandy sbx::secrets`) and `src/test/settings.test.tsx` are the proof that a reported `mcp:*` name passes validation and is forwarded unchanged; the browser journey proves the pane renders and enables the actions. A listed name outside the local rule (for example `a/b`) is covered by the unit test, not by a seeded browser row.
