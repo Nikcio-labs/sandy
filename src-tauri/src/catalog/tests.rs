@@ -234,6 +234,39 @@ fn discovery_reads_a_kit_comment_block_from_dockerfile() {
 }
 
 #[test]
+fn discovery_accepts_bom_prefixed_remote_descriptors() {
+    let (github, worker) = fixture(vec![
+        ("/repos/team/kits/commits/main", r#"{"sha":"abc123"}"#),
+        (
+            "/repos/team/kits/git/trees/abc123?recursive=1",
+            r#"{"tree":[{"type":"blob","path":"spec/spec.yaml"},{"type":"blob","path":"image.dockerfile"}]}"#,
+        ),
+        (
+            "/team/kits/abc123/spec/spec.yaml",
+            "\u{feff}schemaVersion: '2'\nkind: mixin\nname: bom-spec\n",
+        ),
+        (
+            "/team/kits/abc123/image.dockerfile",
+            "\u{feff}# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   name: bom-image\nFROM scratch\n",
+        ),
+    ]);
+    let provider = Provider {
+        id: "bom".into(),
+        label: "BOM".into(),
+        kind: "github".into(),
+        repository: "team/kits".into(),
+        reference: "main".into(),
+        enabled: true,
+    };
+    let catalog = discover_with(&github, &[provider]).unwrap();
+    assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+    let names: Vec<&str> = catalog.kits.iter().map(|kit| kit.name.as_str()).collect();
+    assert!(names.contains(&"bom-spec"), "{names:?}");
+    assert!(names.contains(&"bom-image"), "{names:?}");
+    worker.join().unwrap();
+}
+
+#[test]
 fn descriptor_mapping_applies_defaults_to_malformed_optional_data() {
     let descriptor = Descriptor::parse(
         "schemaVersion: '3'\nkind: mixin\ndescription: 7\ndisplayName: Friendly\nrequires: []\nargs:\n  channel:\n    description: 7\n    required: 1\n    default: [stable]\n    enum: not-a-list\n  valid:\n    description: Release channel\n    required: true\n    default: stable\n    enum: [stable, beta, 3]\n  version:\n    pattern: '^$|^v[0-9]+$'\n",
@@ -671,6 +704,42 @@ fn local_provider_discovers_single_kit_folder() {
             .unwrap()
             .is_empty()
     );
+
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn local_provider_discovers_bom_prefixed_descriptors() {
+    let root = std::env::temp_dir().join(format!("sandy-local-kit-bom-{}", unique_id()));
+    let spec_kit = root.join("spec-kit");
+    let image_kit = root.join("image-kit");
+    std::fs::create_dir_all(&spec_kit).unwrap();
+    std::fs::create_dir_all(&image_kit).unwrap();
+    std::fs::write(
+        spec_kit.join("spec.yaml"),
+        "\u{feff}schemaVersion: '2'\nkind: mixin\nname: bom-spec\n",
+    )
+    .unwrap();
+    std::fs::write(
+        image_kit.join("Dockerfile"),
+        "\u{feff}# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   name: bom-image\nFROM scratch\n",
+    )
+    .unwrap();
+    let canonical = dunce::canonicalize(&root).unwrap();
+    let provider = Provider {
+        id: "local-bom".into(),
+        label: "Local BOM".into(),
+        kind: "local".into(),
+        repository: canonical.to_string_lossy().into_owned(),
+        reference: String::new(),
+        enabled: true,
+    };
+
+    let catalog = super::discover_kits(&root, vec![provider], false).unwrap();
+    assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+    let names: Vec<&str> = catalog.kits.iter().map(|kit| kit.name.as_str()).collect();
+    assert!(names.contains(&"bom-spec"), "{names:?}");
+    assert!(names.contains(&"bom-image"), "{names:?}");
 
     std::fs::remove_dir_all(root).unwrap();
 }
