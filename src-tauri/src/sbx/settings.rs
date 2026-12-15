@@ -56,7 +56,7 @@ impl TryFrom<wire::SettingEntry> for SettingRecord {
 
 pub fn list_settings() -> Result<Vec<SettingRecord>, String> {
     let command = commands::settings_list();
-    let out = crate::sbx::run_capture(&command.arg_refs())?;
+    let out = crate::sbx::run_capture_read(&command.arg_refs())?;
     let parsed: Vec<wire::SettingEntry> = serde_json::from_str(&out)
         .map_err(|e| format!("sbx settings ls --json did not return JSON: {e}"))?;
     map_settings(parsed)

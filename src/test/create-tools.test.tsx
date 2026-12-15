@@ -402,7 +402,7 @@ describe("unified tools step", () => {
     ).not.toBeNull();
   }, 90_000);
 
-  it("flags a value that misses the kit pattern and blocks review until it matches", async () => {
+  it("flags a value that misses the kit pattern and blocks the next step until it matches", async () => {
     await openToolsStep();
     await click(catalogOption(NODE_LABEL), "node tool");
     await waitFor(() => mixinCard(NODE_LABEL) !== undefined);
@@ -423,11 +423,11 @@ describe("unified tools step", () => {
       "Use a value that matches this setting’s pattern.",
     );
     expect(mixinCard(NODE_LABEL)!.textContent).toContain("Invalid input");
-    expect(button("Review template")).toBeUndefined();
+    expect(button("Choose MCP servers")).toBeUndefined();
     expect(button("Fix invalid inputs")).toBeDefined();
 
     await setInput(version, "lts");
-    await waitFor(() => button("Review template") !== undefined);
+    await waitFor(() => button("Choose MCP servers") !== undefined);
     expect(version.getAttribute("aria-invalid")).toBeNull();
   }, 90_000);
 
@@ -435,7 +435,7 @@ describe("unified tools step", () => {
     const mock = installTauri();
     await openToolsStep(mock);
     await click(catalogOption(NODE_LABEL), "node tool");
-    await waitFor(() => button("Review template") !== undefined);
+    await waitFor(() => button("Choose MCP servers") !== undefined);
     await click(mixinCard(NODE_LABEL)!.querySelector(".mixin-card-toggle"), "Expand node");
     const version = mixinCard(NODE_LABEL)!.querySelector<HTMLInputElement>(".kit-input-field input")!;
 
@@ -446,14 +446,14 @@ describe("unified tools step", () => {
     mock.handle("check_kit_patterns", () => stale);
     await setInput(version, "22");
     expect(button("Checking inputs")?.disabled).toBe(true);
-    expect(button("Review template")).toBeUndefined();
+    expect(button("Choose MCP servers")).toBeUndefined();
 
     mock.handle("check_kit_patterns", () => {
       throw new Error("offline");
     });
     await setInput(version, "banana");
     await waitFor(() => button("Retry validation") !== undefined);
-    expect(button("Review template")).toBeUndefined();
+    expect(button("Choose MCP servers")).toBeUndefined();
     mock.handle("check_kit_patterns", ({ checks }) => {
       expect(checks).toEqual([["^(lts|current|[0-9]+(\\.[0-9]+){0,2})$", "banana"]]);
       return [false];
@@ -465,6 +465,6 @@ describe("unified tools step", () => {
       await stale;
     });
     expect(version.getAttribute("aria-invalid")).toBe("true");
-    expect(button("Review template")).toBeUndefined();
+    expect(button("Choose MCP servers")).toBeUndefined();
   }, 90_000);
 });

@@ -5,6 +5,8 @@
 //! application's domain types stay in Sandy; the command constructors live in
 //! [`super::commands`] for callers that need their own runner.
 
+use std::time::Duration;
+
 use crate::sbx::cli;
 use crate::sbx::{commands, wire};
 use commands::CommandLine;
@@ -13,6 +15,16 @@ use commands::CommandLine;
 // Only report fixed guidance, never raw arguments or captured output.
 fn run(command: &CommandLine, summary: &str) -> Result<String, String> {
     let captured = cli::capture(&command.arg_refs()).map_err(|error| error.to_string())?;
+    finish(captured, summary)
+}
+
+fn run_within(command: &CommandLine, summary: &str, deadline: Duration) -> Result<String, String> {
+    let captured =
+        cli::capture_within(&command.arg_refs(), deadline).map_err(|error| error.to_string())?;
+    finish(captured, summary)
+}
+
+fn finish(captured: cli::Captured, summary: &str) -> Result<String, String> {
     if captured.status.success() {
         return Ok(captured.stdout.trim().to_string());
     }
@@ -40,14 +52,18 @@ fn failure(summary: &str, exit: i32, stderr: &str) -> String {
 /// Read the host's MCP registrations.
 pub fn list() -> Result<Vec<wire::McpServerEntry>, String> {
     let command = commands::mcp_list();
-    let output = run(&command, "mcp ls --json")?;
+    let output = run_within(&command, "mcp ls --json", cli::READ_DEADLINE)?;
     parse_list(&output)
 }
 
 /// Read one host MCP registration's metadata via `sbx mcp inspect <name> --json`.
 pub fn inspect_server(name: &str) -> Result<wire::McpServerInspect, String> {
     let command = commands::mcp_inspect(name);
-    let output = run(&command, &format!("mcp inspect {name} --json"))?;
+    let output = run_within(
+        &command,
+        &format!("mcp inspect {name} --json"),
+        cli::READ_DEADLINE,
+    )?;
     serde_json::from_str(&output).map_err(|_| {
         "Unexpected sbx mcp inspect --json output. Update Docker Sandboxes and try again.".into()
     })
@@ -155,8 +171,16 @@ pub fn unload(name: &str, sandbox: &str) -> Result<(), String> {
 /// Read the MCP gateway state of one sandbox. Warnings about unrelated parts
 /// of the summary stay on stderr; only the JSON contract reaches the caller.
 pub fn inspect_sandbox(sandbox: &str) -> Result<wire::SandboxSummary, String> {
+    inspect_sandbox_within(sandbox, cli::READ_DEADLINE)
+}
+
+/// Like [`inspect_sandbox`], bounded by a caller-supplied remaining deadline.
+pub fn inspect_sandbox_within(
+    sandbox: &str,
+    deadline: Duration,
+) -> Result<wire::SandboxSummary, String> {
     let command = commands::sandbox_inspect(sandbox);
-    let output = run(&command, &format!("inspect {sandbox} --json"))?;
+    let output = run_within(&command, &format!("inspect {sandbox} --json"), deadline)?;
     serde_json::from_str(&output).map_err(|_| {
         "Unexpected sbx inspect --json output. Update Docker Sandboxes and try again.".into()
     })

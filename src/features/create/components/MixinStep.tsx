@@ -111,7 +111,7 @@ export function MixinStep({
           ? agentConfigured.map((item) => `${item.argument.name}: ${item.value}`).join(" · ")
           : `${agent.arguments.length} optional ${agent.arguments.length === 1 ? "setting" : "settings"}`;
   const missingInputs = firstInvalid && byKit.get(firstInvalid)?.issue === "missing";
-  let actionLabel = "Review template";
+  let actionLabel = "Choose MCP servers";
   if (failed) actionLabel = "Retry validation";
   else if (checking) actionLabel = "Checking inputs…";
   else if (missingInputs) actionLabel = "Complete required inputs";

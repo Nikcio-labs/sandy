@@ -31,15 +31,17 @@ pub(crate) mod test_env;
 mod tests;
 
 pub(crate) use cli::run_capture_stdin;
-pub use cli::{is_sbx_installed, run_capture, run_capture_lines, setup_ssh};
+pub use cli::{is_sbx_installed, run_capture, run_capture_lines, run_capture_read, setup_ssh};
 pub use install::open_installer_terminal;
 pub(crate) use lifecycle::start_sandbox_streaming;
 pub use lifecycle::{
     ConnectionInfo, connection_info, remove_sandbox, restart_sandbox, start_sandbox, stop_sandbox,
 };
 pub(crate) use lifecycle::{validate_cli_operand, validate_sandbox_name};
+pub(crate) use listing::list_sandboxes_within;
 pub use listing::{SandboxInfo, list_sandboxes};
 pub use secrets::{SecretList, list_secrets, remove_secret, set_secret};
 pub use settings::{SettingRecord, list_settings, set_setting, unset_setting};
-pub use status::{CheckExplanation, diagnose_setup_checks, get_setting, restart_daemon, run_login};
+pub use status::{CheckExplanation, restart_daemon, run_login};
+pub(crate) use status::{diagnose_setup_checks_until, get_setting_until};
 pub use terminal::open_terminal;

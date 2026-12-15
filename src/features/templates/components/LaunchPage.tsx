@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
 import { launchTemplate } from "../../../domain/templates";
@@ -14,9 +14,18 @@ import { TextField } from "../../../common/components/TextField";
 import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
 import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
-import { actionErrorMessage } from "../../../common/lib/actionTimeout";
+import {
+  ACTION_TIMEOUT_MS,
+  actionErrorMessage,
+  withActionTimeout,
+} from "../../../common/lib/actionTimeout";
 import { absolutePathCheck, requiredValue, validateWith } from "../../../common/lib/validation";
 import "./LaunchPage.css";
+
+type SandboxListState =
+  | { status: "checking" }
+  | { status: "ready"; names: ReadonlySet<string> }
+  | { status: "failed"; error: string };
 
 function sandboxNameError(value: string): string | null {
   const trimmed = value.trim();
@@ -53,10 +62,13 @@ export function LaunchPage({
       .replace(/[^a-zA-Z0-9_.-]+/g, "-")
       .slice(0, 128),
   );
-  const hasPrimaryWorkspace = Boolean(template.workspace);
+  const hasPrimaryWorkspace = Boolean(template.workspace.trim());
   const kitMounts = template.kitMounts ?? [];
   const hasOtherMounts = template.additionalWorkspaces.length + kitMounts.length > 0;
   const hasAdditionalWorkspaces = template.additionalWorkspaces.length > 0;
+  // sbx refuses additional workspaces without a primary workspace, so a saved
+  // template in that shape can only launch after explicitly dropping them.
+  const extraOnly = !hasPrimaryWorkspace && hasAdditionalWorkspaces;
   const additionalLabel = `${template.additionalWorkspaces.length} additional ${
     template.additionalWorkspaces.length === 1 ? "workspace" : "workspaces"
   }`;
@@ -76,34 +88,41 @@ export function LaunchPage({
   // the dashboard handoff happens only through View sandbox.
   const [launched, setLaunched] = useState(false);
   const [resumed, setResumed] = useState(false);
-  // A sandbox with this name already exists: launching resumes it instead of
-  // applying the template, so the workspace choices are locked.
-  const [existing, setExisting] = useState<string | null>(null);
+  const [launchSummary, setLaunchSummary] = useState<string | null>(null);
+  // Load the sandbox list once on mount (and on retry / after a failed launch)
+  // so typing derives resume state synchronously with zero per-keystroke CLI
+  // spawns or layout shifts.
+  const [listState, setListState] = useState<SandboxListState>({ status: "checking" });
+  const [checkAttempt, setCheckAttempt] = useState(0);
   const [scrolled, setScrolled] = useState(false);
 
   useBusyReporting(busy !== null, onBusyChange);
 
   useEffect(() => {
-    const candidate = name.trim();
-    if (!candidate) {
-      setExisting(null);
-      return;
-    }
     let active = true;
-    listSandboxes()
+    setListState({ status: "checking" });
+    withActionTimeout(
+      ACTION_TIMEOUT_MS,
+      "Could not check existing sandboxes in time.",
+      () => listSandboxes(),
+    )
       .then((sandboxes) => {
-        if (active)
-          setExisting(sandboxes.some((sandbox) => sandbox.name === candidate) ? candidate : null);
+        if (!active) return;
+        setListState({
+          status: "ready",
+          names: new Set(sandboxes.map((sandbox) => sandbox.name)),
+        });
       })
-      .catch(() => {
-        // Without the list the resume state is unknown; launch reports it.
+      .catch((failure: unknown) => {
+        if (!active) return;
+        setListState({ status: "failed", error: actionErrorMessage(failure) });
       });
     return () => {
       active = false;
     };
-  }, [name]);
+  }, [checkAttempt]);
 
-  const resume = existing === name.trim();
+  const resume = listState.status === "ready" && listState.names.has(name.trim());
   const nameValid = sandboxNameError(name) === null;
   const workspaceValid =
     resume ||
@@ -111,9 +130,17 @@ export function LaunchPage({
     mountless ||
     useSavedPath ||
     (isLocalFile ? Boolean(workspace.trim()) : absolutePathCheck(workspace, "workspace") === null);
-  // A primary workspace is optional: mountless templates and templates with
-  // only additional workspaces launch with a name alone.
-  const ready = nameValid && workspaceValid;
+  // A primary workspace is optional for mountless templates. An extra-only
+  // template needs the explicit mountless choice: attaching its folders cannot
+  // work, and dropping them silently would betray the saved configuration.
+  const blockExtraOnly = extraOnly && !mountless;
+  // Gate launching on a verified sandbox list so an unreadable list cannot
+  // silently present a resume as a fresh launch.
+  const ready =
+    nameValid &&
+    listState.status === "ready" &&
+    workspaceValid &&
+    (resume || !blockExtraOnly);
   const mcpServers = template.mcpServers ?? [];
   const sandboxName = name.trim();
   const failed = attempted && busy === null && !launched && launchError !== null;
@@ -153,9 +180,11 @@ export function LaunchPage({
       const nameProblem = sandboxNameError(name);
       setLaunchError(
         nameProblem ??
-          (isLocalFile
-            ? "Enter a workspace folder."
-            : "Enter an absolute workspace folder."),
+          (blockExtraOnly
+            ? "Docker Sandboxes requires a main workspace for additional workspaces. Add one by editing the template, or turn on the mountless option to drop them."
+            : isLocalFile
+              ? "Enter a workspace folder."
+              : "Enter an absolute workspace folder."),
       );
       return;
     }
@@ -163,18 +192,19 @@ export function LaunchPage({
     setBusy("launch");
     setLaunchError(null);
     setLaunched(false);
-    setResumed(resume);
+    setResumed(false);
+    setLaunchSummary(null);
     setAttempted(true);
     // An empty override is an explicit mountless launch. Omitting it keeps
-    // the template's additional mounts when there is no primary workspace, and
-    // for linked local environment files lets sbx resolve unchanged relative
-    // paths directly against the environment file without an overlay.
+    // the template's saved mounts, and for linked local environment files lets
+    // sbx resolve unchanged relative paths directly against the environment
+    // file without an overlay.
     const trimmedWorkspace = workspace.trim();
     const workspaceOverride = mountless
       ? ""
       : hasPrimaryWorkspace && !useSavedPath ? trimmedWorkspace : undefined;
     try {
-      await launchProgress.run((onProgress) =>
+      const outcome = await launchProgress.run((onProgress) =>
         launchTemplate(
           {
             id: template.id,
@@ -185,9 +215,16 @@ export function LaunchPage({
         ),
       );
       if (!mounted.current) return;
+      setResumed(outcome.resumed);
+      setLaunchSummary(outcome.summary || null);
       setLaunched(true);
     } catch (failure) {
-      if (mounted.current) setLaunchError(actionErrorMessage(failure));
+      if (mounted.current) {
+        setLaunchError(actionErrorMessage(failure));
+        // Refresh the sandbox list so a sandbox created before start failed is
+        // reflected as resumable on retry.
+        setCheckAttempt((attempt) => attempt + 1);
+      }
     } finally {
       actionLock.current = false;
       if (mounted.current) setBusy(null);
@@ -196,9 +233,13 @@ export function LaunchPage({
 
   const intro = hasPrimaryWorkspace
     ? "Choose a name and workspace for this launch only."
-    : hasOtherMounts
-      ? "Choose a name. This template’s host folders stay attached."
-      : "Choose a name. This template has no host workspaces, so the sandbox is mountless.";
+    : extraOnly
+      ? mountless
+        ? `Choose a name. This mountless launch drops the ${additionalLabel}.`
+        : `Choose a name. Docker Sandboxes needs a main workspace to attach the ${additionalLabel}.`
+      : hasOtherMounts
+        ? "Choose a name. This template’s host folders stay attached."
+        : "Choose a name. This template has no host workspaces, so the sandbox is mountless.";
 
   let headerTitle = template.name;
   let headerSubtitle: ReactNode = intro;
@@ -234,6 +275,11 @@ export function LaunchPage({
       </span>
     );
   }
+
+  const consoleLines = useMemo(() => {
+    const base = launchProgress.lines;
+    return launchSummary ? [...base, launchSummary] : base;
+  }, [launchProgress.lines, launchSummary]);
 
   const mountList = (
     <ul className="launch-mounts">
@@ -308,6 +354,20 @@ export function LaunchPage({
                 onChange={(event) => setName(event.target.value)}
                 help="Start with a letter or number. Dots, underscores and hyphens are also allowed."
               />
+              {listState.status === "checking" && (
+                <p className="statusline" role="status">
+                  <span className="spinner" /> Checking existing sandboxes…
+                </p>
+              )}
+              {listState.status === "failed" && (
+                <ErrorBanner
+                  title="Couldn’t check whether this sandbox name already exists."
+                  actionLabel="Check again"
+                  onAction={() => setCheckAttempt((attempt) => attempt + 1)}
+                >
+                  <p>{listState.error}</p>
+                </ErrorBanner>
+              )}
               {mcpServers.length > 0 && !resume && (
                 <dl className="details launch-mcp">
                   <dt>MCP servers</dt>
@@ -373,11 +433,22 @@ export function LaunchPage({
                 </>
               ) : hasOtherMounts ? (
                 <>
+                  {extraOnly && (
+                    <div className="banner" role="status">
+                      <strong>Main workspace required</strong>
+                      <p>
+                        Docker Sandboxes requires a main workspace for additional workspaces,
+                        so this template can’t attach the {additionalLabel}. Add one by editing
+                        the template, or run this launch mountless to drop them.
+                      </p>
+                    </div>
+                  )}
                   {!mountless && hasAdditionalWorkspaces && (
                     <>
                       <p className="help intro">
-                        This template has no primary workspace. It mounts {additionalLabel} from
-                        this computer:
+                        {extraOnly
+                          ? "Additional workspaces in this template:"
+                          : `This template has no primary workspace. It mounts ${additionalLabel} from this computer:`}
                       </p>
                       {mountList}
                     </>
@@ -406,7 +477,7 @@ export function LaunchPage({
           {attempted && (
             <LaunchConsole
               phase={null}
-              lines={launchProgress.lines}
+              lines={consoleLines}
               emptyText={
                 launchError ? "The CLI reported no console output." : "Waiting for sbx output…"
               }

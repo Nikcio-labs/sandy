@@ -431,7 +431,12 @@ fn launches_noninteractively_with_name_workspace_override_and_no_mutation() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox second"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox second")
+    );
     assert_eq!(runtime.calls[0], ["exists", "second"]);
     assert_eq!(
         &runtime.calls[1][..5],
@@ -479,7 +484,8 @@ fn existing_sandbox_is_resumed_without_recreating_environment() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Started existing sandbox example"));
+    assert!(result.resumed);
+    assert!(result.summary.contains("Started existing sandbox example"));
     assert_eq!(
         runtime.calls,
         [
@@ -739,7 +745,8 @@ fn resuming_an_existing_sandbox_does_not_replay_mcp_post_create_hooks() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Started existing sandbox example"));
+    assert!(result.resumed);
+    assert!(result.summary.contains("Started existing sandbox example"));
     assert_eq!(
         runtime.calls,
         [
@@ -1038,7 +1045,12 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox example")
+    );
 }
 
 #[test]
@@ -1164,9 +1176,15 @@ esac
     crate::sbx::test_env::set_var("PATH", path);
 
     let created = launch_template(&fixture.root, &saved.id, None, None, &mut |_| {}).unwrap();
-    assert!(created.contains("Created and started sandbox example"));
+    assert!(!created.resumed);
+    assert!(
+        created
+            .summary
+            .contains("Created and started sandbox example")
+    );
     let resumed = launch_template(&fixture.root, &saved.id, None, None, &mut |_| {}).unwrap();
-    assert!(resumed.contains("Started existing sandbox example"));
+    assert!(resumed.resumed);
+    assert!(resumed.summary.contains("Started existing sandbox example"));
     let commands = std::fs::read_to_string(fixture.base.join("commands")).unwrap();
     let commands: Vec<_> = commands.lines().collect();
     assert_eq!(commands.len(), 7, "{commands:?}");
@@ -1288,7 +1306,12 @@ fn launch_checks_trusted_sources_instead_of_provider_enablement() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox example")
+    );
 }
 
 #[test]
@@ -1340,7 +1363,12 @@ fn mountless_templates_save_launch_and_stay_isolated() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox example")
+    );
     let launch: Environment =
         serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
     // The launch file stays mountless: no workspace field is written.
@@ -1401,22 +1429,22 @@ fn mountless_launch_of_workspace_template_drops_the_mount_when_requested() {
 }
 
 #[test]
-fn extra_only_template_keeps_additional_mounts_unless_launch_is_mountless() {
+fn extra_only_managed_template_launch_is_rejected_unless_mountless() {
     let fixture = Fixture::new();
     let shared = fixture.base.join("shared");
     std::fs::create_dir(&shared).unwrap();
-    let mut request = fixture.request();
-    request.workspace = String::new();
-    request.additional_workspaces.push(WorkspaceMount {
-        path: path_string(&shared).unwrap(),
-        target: None,
-        read_only: true,
-    });
-    let saved = save_template(&fixture.root, request).unwrap();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    // A managed template saved by an older build can still carry the shape.
+    let extra_only = format!(
+        "schemaVersion: '1'\nname: legacy\nagent: claude\nadditionalWorkspaces:\n  - path: {}\n",
+        path_string(&shared).unwrap()
+    );
+    std::fs::write(&saved.path, &extra_only).unwrap();
 
-    // Omitting the workspace override keeps the template's additional mounts.
+    // The default launch keeps its mounts, which sbx refuses, so Sandy fails
+    // before creating a sandbox or authorizing any source.
     let mut runtime = MockRuntime::default();
-    launch_with(
+    let error = launch_with(
         &fixture.root,
         &saved.id,
         None,
@@ -1424,13 +1452,27 @@ fn extra_only_template_keeps_additional_mounts_unless_launch_is_mountless() {
         &mut runtime,
         &mut |_| {},
     )
-    .unwrap();
-    let launch: Environment =
-        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
-    assert!(launch.workspace.is_none());
-    assert_eq!(launch.additional_workspaces.len(), 1);
+    .unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
+    assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), extra_only);
 
-    // An explicit mountless override drops them, even without a primary mount.
+    // A workspace override cannot add a primary either: the generated launch
+    // file would still omit `workspace:`.
+    let mut runtime = MockRuntime::default();
+    let error = launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        Some(path_string(&fixture.workspace).unwrap()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
+    assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
+
+    // The explicit mountless override still launches and drops the extras.
     let mut runtime = MockRuntime::default();
     launch_with(
         &fixture.root,
@@ -1445,6 +1487,183 @@ fn extra_only_template_keeps_additional_mounts_unless_launch_is_mountless() {
         serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
     assert!(launch.workspace.is_none());
     assert!(launch.additional_workspaces.is_empty());
+
+    // Resuming an existing sandbox never re-reads the environment.
+    let mut runtime = MockRuntime {
+        existing: true,
+        ..MockRuntime::default()
+    };
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert!(runtime.calls.iter().any(|call| call[0] == "run"));
+    assert!(!runtime.calls.iter().any(|call| call[0] == "env"));
+}
+
+#[test]
+fn blank_primary_workspaces_do_not_satisfy_additional_workspaces() {
+    let fixture = Fixture::new();
+    let shared = fixture.base.join("shared");
+    std::fs::create_dir(&shared).unwrap();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    for primary in [
+        "workspace: ''\n",
+        "workspace: '   '\n",
+        "workspace: null\n",
+        "workspace: {path: ''}\n",
+    ] {
+        let content = format!(
+            "schemaVersion: '1'\nname: legacy\nagent: claude\n{primary}additionalWorkspaces:\n  - path: {}\n",
+            path_string(&shared).unwrap()
+        );
+        std::fs::write(&saved.path, &content).unwrap();
+        let mut runtime = MockRuntime::default();
+        let error = launch_with(
+            &fixture.root,
+            &saved.id,
+            None,
+            None,
+            &mut runtime,
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("requires a main workspace"),
+            "{primary:?}: {error}"
+        );
+        assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
+    }
+}
+
+#[test]
+fn extra_only_templates_cannot_be_saved_or_updated() {
+    let fixture = Fixture::new();
+    let shared = fixture.base.join("shared");
+    std::fs::create_dir(&shared).unwrap();
+    let mount = WorkspaceMount {
+        path: path_string(&shared).unwrap(),
+        target: None,
+        read_only: true,
+    };
+
+    for blank in ["", "   "] {
+        let mut request = fixture.request();
+        request.workspace = blank.into();
+        request.additional_workspaces = vec![mount.clone()];
+        let error = save_template(&fixture.root, request).unwrap_err();
+        assert!(error.contains("requires a main workspace"), "{error}");
+    }
+    assert!(list_templates(&fixture.root).unwrap().is_empty());
+
+    // Updating an existing template to the extra-only shape is refused and
+    // leaves the saved file untouched.
+    let mut request = fixture.request();
+    request.additional_workspaces = vec![mount.clone()];
+    let saved = save_template(&fixture.root, request).unwrap();
+    let update = UpdateTemplateRequest {
+        name: saved.name.clone(),
+        workspace: String::new(),
+        workspace_clone: false,
+        additional_workspaces: vec![mount],
+        agent: saved_agent(),
+        mixins: vec![],
+        arguments: BTreeMap::new(),
+        mcp_servers: vec![],
+    };
+    let error = update_template(&fixture.root, &saved.id, update).unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
+    assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), saved.content);
+}
+
+#[test]
+fn mounts_only_without_a_primary_workspace_still_launches() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let content = format!(
+        "schemaVersion: '1'\nname: legacy\nagent: claude\nmounts:\n  /cache: {}\n",
+        path_string(&fixture.workspace).unwrap()
+    );
+    std::fs::write(&saved.path, &content).unwrap();
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let launch: Environment =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
+    assert!(launch.workspace.is_none());
+    assert_eq!(launch.mounts.len(), 1);
+}
+
+#[test]
+fn extra_only_linked_file_is_rejected_before_spawning_unless_mountless() {
+    let fixture = Fixture::new();
+    let shared = fixture.base.join("shared");
+    std::fs::create_dir(&shared).unwrap();
+    let path = fixture.base.join("extra-only.yaml");
+    let content = format!(
+        "schemaVersion: '1'\nagent: shell\nadditionalWorkspaces:\n  - path: {}\n",
+        path_string(&shared).unwrap()
+    );
+    std::fs::write(&path, &content).unwrap();
+    // Linking stays permissive: the file may still be edited into a valid
+    // shape, and a mountless launch is a supported workaround.
+    let saved = add_local_template(&fixture.root, &path_string(&path).unwrap()).unwrap();
+
+    let mut runtime = MockRuntime::default();
+    let error = launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
+    assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
+
+    // An override cannot repair a file without a primary, so it is rejected
+    // too rather than handing sbx a file it will refuse.
+    let mut runtime = MockRuntime::default();
+    let error = launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        Some(path_string(&fixture.workspace).unwrap()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
+    assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
+
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        None,
+        Some(String::new()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let snapshot: Environment =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
+    assert!(snapshot.workspace.is_none());
+    assert!(snapshot.additional_workspaces.is_empty());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
 }
 
 #[test]
@@ -1455,8 +1674,8 @@ fn workspace_clone_and_additional_workspaces_round_trip_and_validate() {
     std::fs::create_dir(&shared).unwrap();
     std::fs::create_dir(&docs).unwrap();
 
-    // Additional workspaces can be saved without a main workspace, and still
-    // enforce the outside-workspace save check.
+    // Additional workspaces need a main workspace: sbx refuses the file
+    // otherwise, so the save is rejected with an actionable message.
     let mut no_main = fixture.request();
     no_main.workspace = String::new();
     no_main.additional_workspaces.push(WorkspaceMount {
@@ -1464,20 +1683,8 @@ fn workspace_clone_and_additional_workspaces_round_trip_and_validate() {
         target: Some("/workspace/libs".into()),
         read_only: true,
     });
-    let saved_no_main = save_template(&fixture.root, no_main).unwrap();
-    assert!(saved_no_main.workspace.is_empty());
-    assert_eq!(saved_no_main.additional_workspaces.len(), 1);
-    assert_eq!(
-        saved_no_main.additional_workspaces[0].target.as_deref(),
-        Some("/workspace/libs")
-    );
-    assert!(saved_no_main.additional_workspaces[0].read_only);
-    let parsed_no_main: Environment = serde_yaml_ng::from_str(&saved_no_main.content).unwrap();
-    assert!(parsed_no_main.workspace.is_none());
-    assert_eq!(parsed_no_main.additional_workspaces.len(), 1);
-    let details_no_main = read_template_details(&fixture.root, &saved_no_main.id).unwrap();
-    assert!(details_no_main.template.workspace.is_empty());
-    assert_eq!(details_no_main.template.additional_workspaces.len(), 1);
+    let error = save_template(&fixture.root, no_main).unwrap_err();
+    assert!(error.contains("requires a main workspace"), "{error}");
 
     // Invalid container targets (relative or with ':') are rejected.
     let mut bad_target = fixture.request();
@@ -1684,6 +1891,154 @@ kits:
     assert!(env_file.exists());
     assert_eq!(std::fs::read_to_string(&env_file).unwrap(), original_yaml);
     assert!(list_templates(&fixture.root).unwrap().is_empty());
+}
+
+/// Windows Notepad and PowerShell 5.1 write a UTF-8 BOM. `sbx` accepts those
+/// files, so every Sandy path that reads, lists, or launches them must too.
+#[test]
+fn local_environment_file_with_a_stream_bom_is_listed_and_launchable() {
+    let fixture = Fixture::new();
+    let project = fixture.base.join("bom-project");
+    let app_dir = project.join("app");
+    let docs_dir = project.join("docs");
+    let alt_ws = fixture.base.join("bom-alt-workspace");
+    std::fs::create_dir_all(&app_dir).unwrap();
+    std::fs::create_dir_all(&docs_dir).unwrap();
+    std::fs::create_dir_all(&alt_ws).unwrap();
+
+    let env_file = project.join("sbxenv.yaml");
+    let original = "\u{feff}schemaVersion: 1\nagent: shell\nworkspace:\n  path: ./app\n  clone: true\nadditionalWorkspaces:\n  - path: ./docs\n    readOnly: true\n";
+    std::fs::write(&env_file, original).unwrap();
+
+    let added = add_local_template(&fixture.root, &path_string(&env_file).unwrap()).unwrap();
+    assert_eq!(added.agent, "shell");
+    assert!(added.workspace_clone);
+    // The stored content stays byte-for-byte as authored; only parsing strips.
+    assert_eq!(added.content, original);
+
+    let listed = list_templates(&fixture.root).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, added.id);
+    assert_eq!(listed[0].content, original);
+    assert!(template_warnings(&fixture.root).unwrap().is_empty());
+
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &added.id,
+        Some("bom-run".into()),
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(
+        runtime.calls[1],
+        vec!["env", "create", "--force", "--name", "bom-run", &added.path,]
+    );
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), original);
+
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &added.id,
+        Some("bom-override".into()),
+        Some(path_string(&alt_ws).unwrap()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(runtime.calls[1].len(), 7);
+    assert_eq!(runtime.calls[1][5], added.path);
+    let overlay: serde_yaml_ng::Value =
+        serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][6]).unwrap()).unwrap();
+    assert_eq!(overlay["workspace"]["path"], path_string(&alt_ws).unwrap());
+
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &added.id,
+        Some("bom-mountless".into()),
+        Some(String::new()),
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let snapshot = std::fs::read_to_string(&runtime.calls[1][5]).unwrap();
+    assert!(!snapshot.starts_with('\u{feff}'));
+    let parsed = Environment::from_yaml(&snapshot).unwrap();
+    assert!(parsed.workspace.is_none());
+    assert!(parsed.additional_workspaces.is_empty());
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), original);
+}
+
+#[test]
+fn managed_template_with_a_stream_bom_lists_reads_and_launches() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    assert!(saved.wizard_editable);
+    let with_bom = format!("\u{feff}{}", saved.content);
+    std::fs::write(&saved.path, &with_bom).unwrap();
+
+    let listed = list_templates(&fixture.root).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].content, with_bom);
+    assert!(template_warnings(&fixture.root).unwrap().is_empty());
+    // The wizard stays available: the BOM is a stream signature, not a
+    // setting that makes the YAML custom.
+    assert!(listed[0].wizard_editable);
+
+    let details = read_template_details(&fixture.root, &saved.id).unwrap();
+    assert_eq!(details.template.name, saved.name);
+    assert_eq!(details.template.agent, saved.agent);
+
+    let mut runtime = MockRuntime::default();
+    launch_with(
+        &fixture.root,
+        &saved.id,
+        Some("bom-managed".into()),
+        None,
+        &mut runtime,
+        &mut |_| {},
+    )
+    .unwrap();
+    let snapshot = std::fs::read_to_string(&runtime.calls[1][5]).unwrap();
+    assert!(!snapshot.starts_with('\u{feff}'));
+    let parsed = Environment::from_yaml(&snapshot).unwrap();
+    assert_eq!(parsed.name, "bom-managed");
+    assert_eq!(parsed.agent_name(), saved.agent);
+}
+
+#[test]
+fn update_template_yaml_accepts_a_stream_bom_and_keeps_the_raw_content_token() {
+    let fixture = Fixture::new();
+    let project = fixture.base.join("bom-edit");
+    std::fs::create_dir_all(&project).unwrap();
+    let env_file = project.join("sbxenv.yaml");
+    let original = "\u{feff}schemaVersion: \"1\"\nagent: shell\n";
+    std::fs::write(&env_file, original).unwrap();
+
+    let added = add_local_template(&fixture.root, &path_string(&env_file).unwrap()).unwrap();
+    assert_eq!(added.content, original);
+
+    let edited = "\u{feff}schemaVersion: \"1\"\nname: bom-edited\nagent: claude\n";
+    let updated = update_template_yaml(&fixture.root, &added.id, edited, &added.content).unwrap();
+    assert_eq!(updated.name, "bom-edited");
+    assert_eq!(updated.agent, "claude");
+    // Saving does not silently rewrite the file without its BOM.
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), edited);
+
+    // The concurrency token is the raw on-disk text, so a BOM-stripped token
+    // is stale even though it parses to the same environment.
+    let stale = update_template_yaml(
+        &fixture.root,
+        &added.id,
+        edited,
+        edited.trim_start_matches('\u{feff}'),
+    )
+    .unwrap_err();
+    assert!(stale.contains("changed on disk"), "{stale}");
+    assert_eq!(std::fs::read_to_string(&env_file).unwrap(), edited);
 }
 
 #[test]
@@ -2079,4 +2434,67 @@ fn update_template_yaml_on_local_file_does_not_rewrite_templates_index() {
         .filter(|name| name.starts_with('.'))
         .collect();
     assert!(names.is_empty(), "unexpected dotfiles: {names:?}");
+}
+
+#[test]
+fn template_yaml_bounds_apply_to_listing_local_add_yaml_edit_and_wizard_save() {
+    let fixture = Fixture::new();
+    let hostile = "[".repeat(sandy_external::environment::MAX_ENVIRONMENT_FLOW_OPENERS + 1);
+
+    // 1. Linked local file with pathological flow openers is rejected by add_local_template.
+    let hostile_path = fixture.base.join("hostile.yaml");
+    std::fs::write(&hostile_path, &hostile).unwrap();
+    let err = add_local_template(&fixture.root, &path_string(&hostile_path).unwrap()).unwrap_err();
+    assert!(err.contains("flow-collection openers"), "{err}");
+
+    // 2. Oversized local file is rejected before loading into memory.
+    let oversized_path = fixture.base.join("oversized.yaml");
+    let oversized_len = sandy_external::environment::MAX_ENVIRONMENT_BYTES + 1;
+    let oversized_file = std::fs::File::create(&oversized_path).unwrap();
+    oversized_file.set_len(oversized_len as u64).unwrap();
+    drop(oversized_file);
+    let err =
+        add_local_template(&fixture.root, &path_string(&oversized_path).unwrap()).unwrap_err();
+    assert!(err.contains("limit is"), "{err}");
+
+    // 3. A saved template edited externally into pathological YAML becomes a
+    // warning without freezing list_templates / template_warnings.
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let original = std::fs::read_to_string(&saved.path).unwrap();
+    let err = update_template_yaml(&fixture.root, &saved.id, &hostile, &original).unwrap_err();
+    assert!(err.contains("flow-collection openers"), "{err}");
+
+    std::fs::write(&saved.path, &hostile).unwrap();
+    let listed = list_templates(&fixture.root).unwrap();
+    assert!(listed.is_empty());
+    let warnings = template_warnings(&fixture.root).unwrap();
+    assert_eq!(warnings.len(), 1);
+    assert!(
+        warnings[0].contains("flow-collection openers"),
+        "{warnings:?}"
+    );
+
+    // 4. Wizard save applies the exact same YAML bounds so it can never create
+    // a template that list_templates would immediately reject.
+    let mut bad_request = fixture.request();
+    let mut mixin = kit("node", "mixin", 3, "hub");
+    mixin.arguments.push(KitArgument {
+        name: "version".into(),
+        description: String::new(),
+        required: false,
+        default: None,
+        choices: vec![],
+        pattern: None,
+    });
+    let kit_id = mixin.id.clone();
+    bad_request.mixins.push(mixin);
+    bad_request.arguments.insert(
+        kit_id,
+        BTreeMap::from([(
+            "version".into(),
+            "[".repeat(sandy_external::environment::MAX_ENVIRONMENT_FLOW_OPENERS + 1),
+        )]),
+    );
+    let err = save_template(&fixture.root, bad_request).unwrap_err();
+    assert!(err.contains("flow-collection openers"), "{err}");
 }

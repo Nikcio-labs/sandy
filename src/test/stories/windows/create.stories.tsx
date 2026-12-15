@@ -17,7 +17,8 @@ const mixins: Action[] = [
   "Choose tools",
   { role: "checkbox", name: /^Node\.js \/ PNPM/ },
 ];
-const review: Action[] = [...mixins, "Review template", { project: "web-tools" }];
+const mcp: Action[] = [...mixins, "Choose MCP servers"];
+const review: Action[] = [...mcp, "Review template", { project: "web-tools" }];
 export const Mixins = screen(
   "ready",
   [
@@ -38,6 +39,7 @@ export const ToolSettings = screen(
   [...mixins, { role: "checkbox", name: /^Rust \/ cargo/ }, /^Rust \/ cargo$/],
   /rustVersion/,
 );
+export const McpServers = screen("ready", mcp, /notion/);
 export const ProjectDetails = screen("ready", review, /Save template/);
 export const ProjectReview = screen("ready", [...review, "Advanced"], /Advanced options/);
 export const CompactAgents = { ...Agents, globals: compact };

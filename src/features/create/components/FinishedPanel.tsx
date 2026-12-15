@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { LaunchConsole } from "../../../common/components/LaunchConsole";
@@ -7,6 +8,7 @@ export function FinishedPanel({
   saved,
   launched,
   launchLines,
+  launchSummary,
   busy,
   error,
   copyNotice,
@@ -19,6 +21,7 @@ export function FinishedPanel({
   saved: SavedTemplate;
   launched: boolean;
   launchLines: readonly string[];
+  launchSummary?: string | null;
   busy: boolean;
   error: string | null;
   copyNotice: string;
@@ -28,7 +31,13 @@ export function FinishedPanel({
   onClose: () => void;
   onLaunched?: (sandbox: string) => void;
 }) {
-  const attempted = launched || busy || error !== null || launchLines.length > 0;
+  // The backend's summary is authoritative about creating versus resuming, so
+  // it trails the streamed CLI output as the final line.
+  const lines = useMemo(
+    () => (launchSummary ? [...launchLines, launchSummary] : launchLines),
+    [launchLines, launchSummary],
+  );
+  const attempted = launched || busy || error !== null || lines.length > 0;
 
   return (
     <div
@@ -37,7 +46,7 @@ export function FinishedPanel({
       {attempted ? (
         <LaunchConsole
           phase={null}
-          lines={launchLines}
+          lines={lines}
           emptyText={busy ? "Waiting for sbx output…" : "The CLI reported no console output."}
         />
       ) : (

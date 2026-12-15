@@ -7,6 +7,7 @@ import {
 } from "./catalog";
 import * as templatesIpc from "./ipc/templates";
 import type {
+  LaunchOutcomeDto,
   LaunchProgressDto,
   LaunchTemplateRequestDto,
   SaveTemplateRequestDto,
@@ -35,6 +36,12 @@ export interface LaunchTemplateRequest {
    * a path replaces the primary workspace and keeps the additional ones.
    */
   workspace?: string;
+}
+
+export interface LaunchOutcome {
+  /** True when the CLI resumed an existing sandbox instead of creating a new one. */
+  resumed: boolean;
+  summary: string;
 }
 
 /** Phases and console lines reported while a template launch runs. */
@@ -208,12 +215,21 @@ export const updateTemplate = async (id: string, request: UpdateTemplateRequest)
   toSavedTemplate(await templatesIpc.updateTemplate(id, toUpdateTemplateRequestDto(request)));
 export const updateTemplateYaml = async (template: SavedTemplate, content: string) =>
   toSavedTemplate(await templatesIpc.updateTemplateYaml(template.id, content, template.content));
-export const launchTemplate = (
+export function toLaunchOutcome(dto: LaunchOutcomeDto): LaunchOutcome {
+  return {
+    resumed: Boolean(dto.resumed),
+    summary: typeof dto.summary === "string" ? dto.summary : "",
+  };
+}
+
+export const launchTemplate = async (
   request: LaunchTemplateRequest,
   onProgress?: (progress: LaunchProgress) => void,
-) =>
-  templatesIpc.launchTemplate(toLaunchTemplateRequestDto(request), (progress) =>
-    onProgress?.(toLaunchProgress(progress)),
+): Promise<LaunchOutcome> =>
+  toLaunchOutcome(
+    await templatesIpc.launchTemplate(toLaunchTemplateRequestDto(request), (progress) =>
+      onProgress?.(toLaunchProgress(progress)),
+    ),
   );
 
 export { pickLocalTemplateFile, templateWarnings, deleteTemplate } from "./ipc/templates";

@@ -7,7 +7,7 @@ use crate::sbx::lifecycle::{
     connection_info, remove_sandbox, restart_sandbox, start_sandbox, stop_sandbox,
 };
 use crate::sbx::listing::list_sandboxes;
-use crate::sbx::secrets::{list_secrets, remove_secret, set_secret};
+use crate::sbx::secrets::{SecretScopeKind, list_secrets, remove_secret, set_secret};
 use crate::sbx::settings::list_settings;
 use crate::sbx::status::{diagnose_setup_checks, get_setting, restart_daemon, run_login};
 
@@ -198,7 +198,7 @@ fi
 secret)
 if [ "$2" = ls ] && [ "$3" = --json ]; then
     case "$SBX_MOCK_JSON" in
-    secrets) printf '%s\n' '{"secrets":[{"scope":"global","type":"service","name":"zeldoc","secret":"(stored)"},{"scope":"boxbox","type":"service","name":"github","secret":"abc1****"}],"custom_secrets":[],"shadowed_services":[],"env_only_count":8}' ;;
+    secrets) printf '%s\n' '{"secrets":[{"scope":"global","type":"service","name":"zeldoc","secret":"(stored)"},{"scope":"boxbox","type":"service","name":"github","secret":"abc1****"},{"scope":"host-only","type":"registry","name":"ghcr.io","secret":"ghcr****"}],"custom_secrets":[],"shadowed_services":[],"env_only_count":8}' ;;
     *) printf '%s\n' '{"secrets":[],"custom_secrets":[],"shadowed_services":[],"env_only_count":0}' ;;
     esac
 elif [ "$2" = set ]; then
@@ -1019,12 +1019,19 @@ fn secrets_list_set_and_remove_target_the_right_scope() {
     crate::sbx::test_env::set_var("SBX_MOCK_JSON", "secrets");
     let list = list_secrets().expect("secrets JSON should parse");
     crate::sbx::test_env::remove_var("SBX_MOCK_JSON");
-    assert_eq!(list.secrets.len(), 2);
+    assert_eq!(list.secrets.len(), 3);
     assert_eq!(list.secrets[0].scope, "global");
+    assert_eq!(list.secrets[0].scope_kind, SecretScopeKind::Global);
     assert_eq!(list.secrets[0].secret_type, "service");
     assert_eq!(list.secrets[0].name, "zeldoc");
     assert_eq!(list.secrets[0].secret, "(stored)");
     assert_eq!(list.secrets[1].scope, "boxbox");
+    assert_eq!(list.secrets[1].scope_kind, SecretScopeKind::Sandbox);
+    // A registry credential arrives in the same list with a scope that is not
+    // a sandbox name.
+    assert_eq!(list.secrets[2].scope, "host-only");
+    assert_eq!(list.secrets[2].scope_kind, SecretScopeKind::HostOnly);
+    assert_eq!(list.secrets[2].secret_type, "registry");
     assert_eq!(list.env_only_count, 8);
     assert_eq!(list.shadowed_services, Vec::<String>::new());
     assert!(list.custom_secrets.is_empty());
@@ -1033,7 +1040,7 @@ fn secrets_list_set_and_remove_target_the_right_scope() {
     // Scoped set: the value goes over stdin, so the logged command line
     // (captured via "$*" in the mock) carries only the selector flags; -f
     // skips the overwrite prompt, which cannot read our piped stdin.
-    assert!(set_secret("boxbox", "github", "hunter2").is_ok());
+    assert!(set_secret("service", "boxbox", "github", "hunter2").is_ok());
     assert_eq!(
         mock.commands().lines().last(),
         Some("secret set github -f --sandbox boxbox")
@@ -1041,21 +1048,29 @@ fn secrets_list_set_and_remove_target_the_right_scope() {
 
     // Global set: no --sandbox flag.
     mock.clear_commands();
-    assert!(set_secret("global", "github", "hunter2").is_ok());
+    assert!(set_secret("service", "global", "github", "hunter2").is_ok());
     assert_eq!(mock.commands(), "secret set github -f\n");
-    let error = set_secret("global", "rejected", "hunter2").unwrap_err();
+    let error = set_secret("service", "global", "rejected", "hunter2").unwrap_err();
     assert!(error.contains("invalid credential: [redacted]"));
     assert!(!error.contains("hunter2"));
 
     // Invalid scopes are rejected before a CLI run.
     mock.clear_commands();
-    assert!(set_secret("--all", "github", "hunter2").is_err());
-    assert!(remove_secret("x;rm", "github").is_err());
+    assert!(set_secret("service", "--all", "github", "hunter2").is_err());
+    assert!(remove_secret("service", "x;rm", "github").is_err());
+    // Registry credentials (and the host-only scope they use) are never
+    // addressed through the service-secret form: reject before a CLI run so
+    // Remove cannot exit 0 without removing and Set cannot create a bogus
+    // service row beside the registry credential.
+    assert!(set_secret("registry", "global", "ghcr.io", "hunter2").is_err());
+    assert!(remove_secret("registry", "host-only", "ghcr.io").is_err());
+    assert!(set_secret("service", "host-only", "ghcr.io", "hunter2").is_err());
+    assert!(remove_secret("service", "host-only", "ghcr.io").is_err());
     assert_eq!(mock.commands(), "");
 
     // Scoped and global removal.
-    assert!(remove_secret("boxbox", "github").is_ok());
-    assert!(remove_secret("global", "github").is_ok());
+    assert!(remove_secret("service", "boxbox", "github").is_ok());
+    assert!(remove_secret("service", "global", "github").is_ok());
     assert_eq!(
         mock.commands(),
         "secret rm github -f --sandbox boxbox\nsecret rm github -f\n"
@@ -1177,6 +1192,71 @@ fn restart_daemon_runs_the_explicit_cli_command() {
     assert!(
         mock.commands().contains("daemon restart\n"),
         "{}",
+        mock.commands()
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn output_within_kills_hung_sbx_process_and_returns_timeout() {
+    let _guard = env_lock();
+    let dir = std::env::temp_dir().join(format!("sandy-hung-sbx-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = dir.join("sbx");
+    std::fs::write(&script, "#!/bin/sh\nsleep 30\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let previous_path = std::env::var_os("PATH");
+    let new_path = format!(
+        "{}:{}",
+        dir.display(),
+        previous_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    );
+    crate::sbx::test_env::set_var("PATH", &new_path);
+
+    let started = std::time::Instant::now();
+    let err = sandy_external::sbx::cli::output_within(
+        &["ls", "--json"],
+        std::time::Duration::from_millis(120),
+    )
+    .unwrap_err();
+    let elapsed = started.elapsed();
+
+    if let Some(prev) = previous_path {
+        crate::sbx::test_env::set_var("PATH", prev);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(
+        matches!(err, sandy_external::sbx::cli::Error::TimedOut(_)),
+        "expected TimedOut, got: {err}"
+    );
+    assert!(
+        elapsed < std::time::Duration::from_secs(2),
+        "timeout took too long: {elapsed:?}"
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn check_setup_skips_clipboard_probe_when_daemon_diagnose_fails() {
+    let _guard = env_lock();
+    let mock = MockCli::new();
+    crate::sbx::test_env::set_var("SBX_MOCK_DAEMON_TEXT", "1");
+    let status = check_setup().unwrap();
+    crate::sbx::test_env::remove_var("SBX_MOCK_DAEMON_TEXT");
+
+    assert_eq!(status.signed_in, None);
+    assert_eq!(status.ssh_set_up, None);
+    assert_eq!(status.image_paste_on, None);
+    assert!(!status.issues.is_empty());
+    assert!(
+        !mock.commands().contains("settings get"),
+        "must not re-probe clipboard setting after daemon check failed: {}",
         mock.commands()
     );
 }

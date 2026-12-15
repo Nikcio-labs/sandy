@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vite-plus/test";
-import { analyzeSbxEnvYaml } from "./analyze";
+import {
+  ANALYSIS_DEPTH_MESSAGE,
+  MAX_ANALYSIS_DEPTH,
+  analyzeSbxEnvYaml,
+  type SbxEnvAnalysis,
+  type YamlDiagnostic,
+} from "./analyze";
 import { getCursorFieldInfo, getYamlCompletions } from "./autocomplete";
 import { tokenizeYamlLine } from "./highlight";
 import {
+  applyLineEnding,
   applySmartIndent,
   applyTabIndent,
+  detectLineEnding,
   formatSbxEnvYaml,
   insertSbxSnippet,
+  normalizeLineEndings,
+  offsetForLineCol,
   toggleLineComment,
   toggleWorkspaceCloneMode,
 } from "./utilities";
@@ -107,6 +117,17 @@ lifecycle:
     expect(result.summary.mcpServers).toEqual(["docs", "fs"]);
   });
 
+  it("accepts a UTF-8 BOM stream signature from Windows editors", () => {
+    const yaml =
+      '\uFEFFschemaVersion: "1"\nname: bom-app\nagent: shell\nworkspace: ./app\n';
+    const result = analyzeSbxEnvYaml(yaml);
+    expect(result.errorCount).toBe(0);
+    expect(result.warningCount).toBe(0);
+    expect(result.summary.agent).toBe("shell");
+    expect(result.summary.name).toBe("bom-app");
+    expect(result.summary.workspace).toBe("./app");
+  });
+
   it("flags unknown properties with typo quick-fixes and enforces schema rules", () => {
     const yaml = [
       "schemaVersion: 1",
@@ -178,7 +199,70 @@ lifecycle:
   });
 });
 
+describe("sbxenv.yaml analysis depth budget", () => {
+  const nestedPortsDocument = (depth: number) =>
+    `schemaVersion: "1"\nagent: shell\nports: ${"[".repeat(depth)}${"]".repeat(depth)}\n`;
+
+  const isDepthDiagnostic = (diagnostic: YamlDiagnostic) =>
+    diagnostic.message === ANALYSIS_DEPTH_MESSAGE;
+
+  it("analyzes an over-deep pasted document without throwing and reports the nesting once", () => {
+    // Chromium only overflows around 16,000 levels; a shallower fixture would pass without the fix.
+    const yaml = nestedPortsDocument(20_000);
+    const results: SbxEnvAnalysis[] = [];
+    expect(() => {
+      for (let run = 0; run < 10; run += 1) results.push(analyzeSbxEnvYaml(yaml));
+    }).not.toThrow();
+
+    expect(results).toHaveLength(10);
+    for (const result of results) {
+      expect(result.errorCount).toBeGreaterThanOrEqual(1);
+      expect(result.diagnostics.filter(isDepthDiagnostic)).toHaveLength(1);
+      // The depth budget short-circuits the walk, so no per-node diagnostic flood.
+      expect(result.diagnostics.length).toBeLessThanOrEqual(4);
+      expect(result.summary.validSyntax).toBe(false);
+    }
+  }, 30_000);
+
+  it("accepts a document nested exactly at the budget and flags one level past it", () => {
+    const atBudget = analyzeSbxEnvYaml(nestedPortsDocument(MAX_ANALYSIS_DEPTH));
+    expect(atBudget.diagnostics.filter(isDepthDiagnostic)).toHaveLength(0);
+    expect(atBudget.summary.validSyntax).toBe(true);
+
+    const pastBudget = analyzeSbxEnvYaml(nestedPortsDocument(MAX_ANALYSIS_DEPTH + 1));
+    expect(pastBudget.diagnostics.filter(isDepthDiagnostic)).toHaveLength(1);
+    expect(pastBudget.errorCount).toBe(1);
+    expect(pastBudget.summary.validSyntax).toBe(false);
+  });
+
+  it("keeps the parser's RESOURCE_EXHAUSTION error while still returning an analysis", () => {
+    const yaml = nestedPortsDocument(20_000);
+    let result: ReturnType<typeof analyzeSbxEnvYaml> | undefined;
+    expect(() => {
+      result = analyzeSbxEnvYaml(yaml);
+    }).not.toThrow();
+    expect(
+      result!.diagnostics.some(
+        (diagnostic) =>
+          diagnostic.severity === "error" &&
+          diagnostic.message.includes("Maximum call stack size exceeded"),
+      ),
+    ).toBe(true);
+    expect(result!.diagnostics.filter(isDepthDiagnostic)).toHaveLength(1);
+  }, 30_000);
+});
+
 describe("sbxenv.yaml autocomplete and field inspector", () => {
+  /** Apply `insertText` over the range the module reports for `caret` in `doc`. */
+  const acceptAt = (doc: string, caret: number, insertText: string) => {
+    const result = getYamlCompletions(doc, caret);
+    if (!result) return null;
+    return {
+      result,
+      text: `${doc.slice(0, result.replaceFrom)}${insertText}${doc.slice(result.replaceTo)}`,
+    };
+  };
+
   it("suggests built-in agents, nested keys, enum values, expressions, and lifecycle vars", () => {
     const agentYaml = 'schemaVersion: "1"\nagent: cl';
     const agentComp = getYamlCompletions(agentYaml, agentYaml.length);
@@ -210,6 +294,115 @@ describe("sbxenv.yaml autocomplete and field inspector", () => {
     const info = getCursorFieldInfo(optYaml, optYaml.length);
     expect(info?.pathLabel).toBe("sandboxOptions.pullPolicy");
     expect(info?.defaultLabel).toBe('"always"');
+  });
+
+  it("replaces the whole value token when the caret sits mid-token", () => {
+    const valueDoc = 'schemaVersion: "1"\nagent: claude';
+    const valueCaret = valueDoc.indexOf("cla") + 3;
+    const valueAccepted = acceptAt(valueDoc, valueCaret, "claude");
+    expect(valueAccepted?.result.items.some((item) => item.label === "claude")).toBe(true);
+    expect(valueAccepted!.result.replaceFrom).toBe(valueDoc.indexOf("claude"));
+    expect(valueAccepted!.result.replaceTo).toBe(valueDoc.length);
+    expect(valueAccepted?.text).toBe(valueDoc);
+
+    const enumDoc = "sandboxOptions:\n  pullPolicy: always";
+    const enumCaret = enumDoc.indexOf("al") + 2;
+    const enumAccepted = acceptAt(enumDoc, enumCaret, "always");
+    expect(enumAccepted?.result.items.map((item) => item.label)).toEqual(["always"]);
+    expect(enumAccepted?.text).toBe(enumDoc);
+  });
+
+  it("consumes the closing quote of a quoted value and preserves a trailing comment", () => {
+    const quoted = 'schemaVersion: "1"\nagent: "claude"';
+    for (const caret of [quoted.indexOf("cla") + 3, quoted.length - 1]) {
+      const accepted = acceptAt(quoted, caret, "claude");
+      expect(accepted?.text).toBe('schemaVersion: "1"\nagent: claude');
+    }
+
+    const commented = "agent: claude # note";
+    const commentedCaret = commented.indexOf("cla") + 3;
+    expect(acceptAt(commented, commentedCaret, "claude")?.text).toBe("agent: claude # note");
+  });
+
+  it("replaces through the closing braces of an expression, keeping suffixes and comments", () => {
+    const doc = 'workspace:\n  path: ${{ env.projectDir }}';
+    const caret = doc.indexOf("pro") + 3;
+    const accepted = acceptAt(doc, caret, "${{ env.projectDir }}");
+    expect(accepted!.result.replaceTo).toBe(doc.indexOf("}}") + 2);
+    expect(accepted?.text).toBe(doc);
+
+    const suffixed = 'workspace:\n  path: ${{ env.projectDir }}/sub';
+    expect(acceptAt(suffixed, caret, "${{ env.projectDir }}")?.text).toBe(suffixed);
+
+    const commented = 'workspace:\n  path: ${{ env.projectDir }} # project root';
+    expect(acceptAt(commented, caret, "${{ env.projectDir }}")?.text).toBe(commented);
+  });
+
+  it("consumes the rest of a lifecycle variable name", () => {
+    const doc = "lifecycle:\n  postCreate:\n    - command: echo $SBX_SANDBOX_NAME";
+    const caret = doc.indexOf("$SBX_SAN") + "$SBX_SAN".length;
+    const accepted = acceptAt(doc, caret, "$SBX_SANDBOX_NAME");
+    expect(accepted?.text).toBe(doc);
+
+    const suffixed = `${doc}.txt`;
+    expect(acceptAt(suffixed, caret, "$SBX_SANDBOX_NAME")?.text).toBe(suffixed);
+  });
+
+  it("declines key completions with the caret inside an existing key", () => {
+    const doc = 'schemaVersion: "1"\nname: foo';
+    const keyStart = doc.indexOf("name");
+    expect(getYamlCompletions(doc, keyStart)).toBeNull();
+    expect(getYamlCompletions(doc, keyStart + 2)).toBeNull();
+    expect(getYamlCompletions(doc, keyStart + 4)).toBeNull();
+    expect(getYamlCompletions('schemaVersion: "1"', 5)).toBeNull();
+
+    const boundary = "nam";
+    expect(
+      getYamlCompletions(boundary, boundary.length)?.items.some((item) => item.label === "name"),
+    ).toBe(true);
+  });
+
+  it("returns whole-token ranges and an idempotent acceptance for every caret position", () => {
+    const doc = [
+      'schemaVersion: "1"',
+      "agent: claude # note",
+      "sandboxOptions:",
+      "  pullPolicy: always",
+      "workspace:",
+      "  path: ${{ env.projectDir }} # root",
+      "lifecycle:",
+      "  postCreate:",
+      "    - command: echo $SBX_SANDBOX_NAME",
+      "name: demo",
+      "",
+    ].join("\n");
+    const boundary = /^(?:$|[\s#,\]}\n])/;
+
+    for (let caret = 0; caret <= doc.length; caret += 1) {
+      const result = getYamlCompletions(doc, caret);
+      if (!result) continue;
+
+      expect(result.replaceTo, `caret ${caret} range ends before the caret`).toBeGreaterThanOrEqual(
+        caret,
+      );
+      expect(
+        doc.slice(result.replaceTo),
+        `caret ${caret} range ends mid-token`,
+      ).toMatch(boundary);
+
+      // Accepting replaces the entire token, so accepting the same item again at
+      // the new caret must leave the document untouched.
+      const item = result.items[0];
+      const accepted = acceptAt(doc, caret, item.insertText)!;
+      const acceptedCaret = result.replaceFrom + (item.cursorOffset ?? item.insertText.length);
+      const again = getYamlCompletions(accepted.text, acceptedCaret);
+      if (again?.items[0]?.insertText === item.insertText) {
+        expect(
+          acceptAt(accepted.text, acceptedCaret, item.insertText)?.text,
+          `caret ${caret} acceptance is not idempotent`,
+        ).toBe(accepted.text);
+      }
+    }
   });
 });
 
@@ -254,5 +447,44 @@ describe("sbxenv.yaml highlighter and utilities", () => {
     expect(commented.content).toBe("  # cpus: 4");
     const uncommented = toggleLineComment(commented.content, 2, commented.content.length);
     expect(uncommented.content).toBe("  cpus: 4");
+  });
+
+  it("normalizes, detects, and reapplies line endings for textarea-safe editing", () => {
+    expect(normalizeLineEndings("a\r\nb\rc\nd")).toBe("a\nb\nc\nd");
+    expect(normalizeLineEndings("already\nlf")).toBe("already\nlf");
+    expect(normalizeLineEndings("")).toBe("");
+
+    expect(detectLineEnding("a\r\nb")).toBe("\r\n");
+    expect(detectLineEnding("a\rb\rc")).toBe("\n");
+    expect(detectLineEnding("a\nb")).toBe("\n");
+    // Mixed files unify on CRLF as soon as any CRLF pair appears.
+    expect(detectLineEnding("a\r\nb\nc")).toBe("\r\n");
+
+    expect(applyLineEnding("a\nb\n", "\r\n")).toBe("a\r\nb\r\n");
+    expect(applyLineEnding("a\nb\r\nc\r", "\r\n")).toBe("a\r\nb\r\nc\r\n");
+    expect(applyLineEnding("a\r\nb\rc", "\n")).toBe("a\nb\nc");
+    expect(applyLineEnding("x\ry", detectLineEnding("x\ry"))).toBe("x\ny");
+  });
+
+  it("edits normalized CRLF input at textarea offsets and never emits carriage returns", () => {
+    const raw = 'schemaVersion: "1"\r\nagent: sh\r\nenv:\r\n  FOO: bar\r\n';
+    const source = normalizeLineEndings(raw);
+
+    const afterAgent = source.indexOf("agent: sh") + "agent: sh".length;
+    expect(offsetForLineCol(source, 2, 1)).toBe(source.indexOf("agent:"));
+    expect(offsetForLineCol(source, 3, 1)).toBe(source.indexOf("env:"));
+    expect(offsetForLineCol(source, 4, 3)).toBe(source.indexOf("FOO: bar"));
+
+    const enter = applySmartIndent(source, afterAgent, afterAgent);
+    expect(enter.content).toContain("agent: sh\n\nenv:");
+    expect(enter.content).not.toContain("\r");
+
+    const tab = applyTabIndent(source, afterAgent, afterAgent, false);
+    expect(tab.content).toContain("agent: sh  \n");
+    expect(tab.content).not.toContain("\r");
+
+    const commented = toggleLineComment(source, 0, source.length);
+    expect(commented.content).not.toContain("\r");
+    expect(commented.content.split("\n")[0]).toBe('# schemaVersion: "1"');
   });
 });

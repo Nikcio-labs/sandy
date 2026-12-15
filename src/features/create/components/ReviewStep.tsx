@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { FormEvent, ReactNode, RefObject } from "react";
+import type { FormEvent, RefObject } from "react";
 import type { AdditionalWorkspaceDraft, KitOption } from "../kit";
 import {
   kitLabel,
@@ -30,7 +30,6 @@ const FOCUSABLE_SELECTOR = [
 ].join(",");
 
 export function ReviewStep({
-  mcp,
   agent,
   mixins,
   selectedKits,
@@ -60,7 +59,6 @@ export function ReviewStep({
   onBrowse,
   onBack,
 }: {
-  mcp: ReactNode;
   agent: KitOption;
   mixins: KitOption[];
   selectedKits: KitOption[];
@@ -160,7 +158,11 @@ export function ReviewStep({
       validateAdditionalWorkspaceTarget(mount.target) === null,
   );
 
-  const canSubmit = nameValid && !mainPathError && additionalValid;
+  // sbx rejects additional workspaces without a main workspace. Do not drop
+  // them automatically: the user either adds a main workspace or removes them.
+  const extraOnly = !hasWorkspace && additionalWorkspaces.length > 0;
+
+  const canSubmit = nameValid && !mainPathError && additionalValid && !extraOnly;
 
   const workspaceCount = (hasWorkspace ? 1 : 0) + additionalWorkspaces.length;
 
@@ -409,11 +411,15 @@ export function ReviewStep({
                   <Icon name="plus" size={14} /> Add additional workspace
                 </button>
               </div>
+              {extraOnly && (
+                <p className="review-field-error" role="alert">
+                  Docker Sandboxes requires a main workspace for additional workspaces. Add a
+                  main workspace, or remove the additional workspaces.
+                </p>
+              )}
             </>
           )}
         </section>
-
-        {mcp}
 
         <div className="actionbar">
           <button type="button" className="btn wizard-back" onClick={onBack}>

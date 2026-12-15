@@ -2,7 +2,7 @@
 //! environment templates against their selected kits.
 
 use std::collections::BTreeMap;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,8 @@ use super::validation::{
     validate_selection, workspace_path,
 };
 use sandy_external::environment::{
-    AdditionalWorkspace, Environment, KitEntry, Workspace, escape, mcp_lifecycle,
+    AdditionalWorkspace, Environment, KitEntry, MAX_ENVIRONMENT_BYTES, Workspace, escape,
+    mcp_lifecycle,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,9 +209,14 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
     };
     let additional = resolve_additional_workspaces(&request.additional_workspaces)?;
     let environment = build_environment(&request, workspace.as_deref(), &additional)?;
+    // Sandy writes the file the CLI will launch, so it never saves a shape
+    // sbx rejects. Hand-written extra-only files can still be linked and
+    // launched mountless; the launch guard explains that path.
+    environment.ensure_additional_have_primary()?;
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
+    Environment::check_yaml(&content).map_err(|e| format!("Template cannot be saved: {e}"))?;
     let id = unique_id();
     let mut library = records(root)?;
     let mut owned_dir: Option<PathBuf> = None;
@@ -320,8 +326,7 @@ pub fn add_local_template(root: &Path, path: &str) -> Result<SavedTemplate, Stri
             canonical.display()
         ));
     }
-    let content =
-        std::fs::read_to_string(&canonical).map_err(|e| format!("{}: {e}", canonical.display()))?;
+    let content = read_template_file(&canonical)?;
     let environment = Environment::from_yaml(&content)
         .map_err(|e| format!("{}: invalid environment YAML: {e}", canonical.display()))?;
     validate_local_environment(&canonical, &environment)?;
@@ -443,6 +448,34 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
     }
 }
 
+/// Reads a template file up to `MAX_ENVIRONMENT_BYTES`, rejecting oversized
+/// files via metadata before allocating and capping the stream read with
+/// `take(cap + 1)` so a file growing concurrently cannot bypass the limit.
+pub(super) fn read_template_file(path: &Path) -> Result<String, String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let metadata = file
+        .metadata()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if metadata.len() > MAX_ENVIRONMENT_BYTES as u64 {
+        return Err(format!(
+            "{}: template YAML is {} bytes; the limit is {MAX_ENVIRONMENT_BYTES} bytes",
+            path.display(),
+            metadata.len()
+        ));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_ENVIRONMENT_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if bytes.len() > MAX_ENVIRONMENT_BYTES {
+        return Err(format!(
+            "{}: template YAML exceeds the {MAX_ENVIRONMENT_BYTES}-byte limit",
+            path.display()
+        ));
+    }
+    String::from_utf8(bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// Reads the saved file and decodes it without checking it against the
 /// recorded kits: the templates list must show manually edited files instead
 /// of hiding them as warnings. Launch and editing go through read_template,
@@ -450,8 +483,7 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
 pub(super) fn parse_template(
     record: &TemplateRecord,
 ) -> Result<(SavedTemplate, Environment), String> {
-    let content =
-        std::fs::read_to_string(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
+    let content = read_template_file(Path::new(&record.path))?;
     let environment = Environment::from_yaml(&content)
         .map_err(|e| format!("{}: invalid environment YAML: {e}", record.path))?;
     Ok((summary(record, &environment, content), environment))
@@ -740,9 +772,11 @@ pub fn update_template(
         return Err("This template has custom YAML settings. Edit it in Advanced.".into());
     }
     let environment = build_environment(&save, workspace.as_deref(), &additional)?;
+    environment.ensure_additional_have_primary()?;
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
+    Environment::check_yaml(&content).map_err(|e| format!("Template cannot be saved: {e}"))?;
     let updated = TemplateRecord {
         id: record.id,
         path: record.path,
