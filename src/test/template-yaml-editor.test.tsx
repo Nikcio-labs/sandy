@@ -235,6 +235,49 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     expect(settings().getAttribute("aria-current")).toBe("page");
   });
 
+  it("accepts a whole-token value completion and declines a key completion mid-key", async () => {
+    void desktopViewport();
+    mounted = mountApp(<App />, installTauri());
+    await waitFor(() => button("Templates") !== undefined);
+    await click(button("Templates"), "Templates");
+    await waitFor(() => button("Scratch") !== undefined);
+    await click(button("Scratch"), "Scratch");
+    await click(button("Advanced"), "Advanced");
+    const area = document.querySelector<HTMLTextAreaElement>("textarea.yaml-input")!;
+    const press = async (key: string, init: KeyboardEventInit = {}) => {
+      await act(async () => {
+        area.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+        await settle();
+      });
+    };
+
+    // `agent: cla|ude` must accept as `agent: claude`, not `agent: claudeude`.
+    const base = 'schemaVersion: "1"\nname: draft\nagent: claude\n';
+    const caret = base.indexOf("agent: cla") + "agent: cla".length;
+    await setTextareaValue(area, base, caret);
+    await press(" ", { code: "Space", ctrlKey: true });
+    await waitFor(() => document.querySelector('[role="listbox"]') !== null);
+    const labels = [...document.querySelectorAll('[role="option"] .yaml-completion-label')].map(
+      (el) => el.textContent,
+    );
+    expect(labels).toEqual(["claude"]);
+    await press("Enter");
+    expect(area.value).toBe(base);
+    expect(area.selectionStart).toBe(base.indexOf("agent: claude") + "agent: claude".length);
+
+    // Inside an existing key there is nothing to accept: key snippets carry
+    // their own `: `, so the popup stays closed and Enter only indents.
+    const keyDoc = 'schemaVersion: "1"\nname: draft\n';
+    const keyCaret = keyDoc.indexOf("name") + 2;
+    await setTextareaValue(area, keyDoc, keyCaret);
+    await press(" ", { code: "Space", ctrlKey: true });
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    await press("Enter");
+    // Enter falls through to smart indent, so only a newline is added; no key
+    // snippet (which would have produced `name: me: draft`) is accepted.
+    expect(area.value).toBe(`${keyDoc.slice(0, keyCaret)}\n${keyDoc.slice(keyCaret)}`);
+  }, 60_000);
+
   it("keeps textarea and syntax highlight overlay pixel-aligned on long scrolled files", async () => {
     void desktopViewport();
     const mock = installTauri();
