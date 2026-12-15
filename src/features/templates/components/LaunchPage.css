@@ -107,7 +107,8 @@
 }
 
 /* Additional host mounts stay attached to a launch unless the user chooses a
-   mountless launch, so the pane lists exactly what will be shared. */
+   mountless launch, so the pane lists exactly what will be shared. Extra-only
+   templates list them as unlaunchable instead of promising an attachment. */
 .launch-mounts {
   list-style: none;
   margin: 6px 0 10px;

@@ -15,6 +15,29 @@ export interface EditTransformResult {
   selectionEnd: number;
 }
 
+/**
+ * The `<textarea>` API exposes and indexes an LF-only string: it rewrites both
+ * CRLF and lone CR. Every offset helper here works on `\n`, so callers must
+ * normalize before mixing DOM offsets with content.
+ */
+export function normalizeLineEndings(text: string): string {
+  return text.replace(/\r\n?/g, "\n");
+}
+
+/**
+ * The line ending a file already uses, so a save can write the same style back
+ * instead of silently reformatting a linked Windows file. Mixed content unifies
+ * on CRLF because a single CRLF is enough evidence of a Windows file.
+ */
+export function detectLineEnding(text: string): "\r\n" | "\n" {
+  return text.includes("\r\n") ? "\r\n" : "\n";
+}
+
+export function applyLineEnding(text: string, eol: "\r\n" | "\n"): string {
+  const normalized = normalizeLineEndings(text);
+  return eol === "\n" ? normalized : normalized.replace(/\n/g, "\r\n");
+}
+
 export interface SnippetDefinition {
   id: string;
   group: "Workspace & Mounts" | "Kits & Runtime" | "Parameters" | "Credentials & Security" | "MCP & Lifecycle";

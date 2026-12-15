@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SettingRecord } from "../../../domain/settings";
-import { listSettings, setSetting, unsetSetting } from "../../../domain/settings";
+import { listSettings, readSettings, setSetting, unsetSetting } from "../../../domain/settings";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
@@ -25,22 +25,37 @@ export default function SandboxSettings() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   // Unapplied text edits per key; booleans apply immediately.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // A write that succeeded but whose re-read failed must not read as a failed
+  // write: the saved value is real, only the refreshed list is missing.
+  const [savedUnread, setSavedUnread] = useState(false);
+  // The newest read wins. A read that started before a write can resolve after
+  // the post-write read and would otherwise restore the pre-write list.
+  const latestRead = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (fresh = false) => {
+    const ticket = ++latestRead.current;
     try {
-      setSettings(await listSettings());
+      const next = await (fresh ? readSettings() : listSettings());
+      if (ticket !== latestRead.current) return;
+      setSettings(next);
     } catch (failure) {
+      if (ticket !== latestRead.current) return;
       setError(String(failure));
+      setSavedUnread(fresh);
     } finally {
-      setLoading(false);
+      if (ticket === latestRead.current) setLoading(false);
     }
   }, []);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    await load();
-  }, [load]);
+  const refresh = useCallback(
+    async (fresh = false) => {
+      setLoading(true);
+      setError(null);
+      setSavedUnread(false);
+      await load(fresh);
+    },
+    [load],
+  );
 
   useEffect(() => {
     void load();
@@ -58,6 +73,7 @@ export default function SandboxSettings() {
     if (busyKey) return;
     setBusyKey(setting.key);
     setError(null);
+    setSavedUnread(false);
     try {
       if (reset) {
         await unsetSetting(setting.key);
@@ -76,7 +92,7 @@ export default function SandboxSettings() {
         }
         await setSetting(setting.key, value);
       }
-      await refresh();
+      await refresh(true);
       setDrafts((previous) => {
         const next = { ...previous };
         delete next[setting.key];
@@ -84,6 +100,7 @@ export default function SandboxSettings() {
       });
     } catch (failure) {
       setError(String(failure));
+      setSavedUnread(false);
     } finally {
       setBusyKey(null);
     }
@@ -115,10 +132,15 @@ export default function SandboxSettings() {
       </div>
       {error && (
         <ErrorBanner
-          title="The settings change could not be applied."
-          actionLabel={settings === null ? "Try again" : undefined}
-          onAction={settings === null ? () => void refresh() : undefined}
+          title={
+            savedUnread
+              ? "Saved, but the updated list could not be read."
+              : "The settings change could not be applied."
+          }
+          actionLabel={settings === null ? "Try again" : savedUnread ? "Refresh" : undefined}
+          onAction={settings === null || savedUnread ? () => void refresh() : undefined}
         >
+          {savedUnread && <p>The change was saved. Refresh to see the updated list.</p>}
           <p>{error}</p>
         </ErrorBanner>
       )}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CustomSecret, ServiceSecretRecord } from "../../../domain/secrets";
-import { listSecrets, removeSecret, setSecret } from "../../../domain/secrets";
+import { listSecrets, readSecrets, removeSecret, setSecret } from "../../../domain/secrets";
 import { listSandboxes, type SandboxInfo } from "../../../domain/sandbox";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { Combobox } from "../../../common/components/Combobox";
@@ -29,12 +29,26 @@ function normalizeScope(raw: string) {
 }
 
 /**
- * The charset the backend accepts for free-form values that become CLI
- * operands (sandbox scopes and secret names alike).
+ * The charset the backend accepts for sandbox names that become CLI operands.
+ * Secret names get their own rule below: the CLI's credential store also
+ * allows `:`, which MCP gateway secret names rely on.
  */
-function charsetError(value: string, subject: string): string | null {
+function scopeCharsetError(value: string): string | null {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(value)) {
-    return `${subject} start with a letter or digit and use only letters, digits, '.', '_' and '-'.`;
+    return "Sandbox names start with a letter or digit and use only letters, digits, '.', '_' and '-'.";
+  }
+  return null;
+}
+
+/**
+ * The CLI's secret identifier grammar as Sandy supports it: real MCP
+ * credentials are reported as `mcp:<server>:header-<header>:endpoint` or
+ * `mcp:<server>:client_secret`. A name that still fails this rule is shown
+ * read-only, because the backend refuses it before the CLI can respond.
+ */
+function secretCharsetError(value: string): string | null {
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/.test(value)) {
+    return "Secret names start with a letter or digit and use only letters, digits, '.', '_', '-' and ':'.";
   }
   return null;
 }
@@ -46,7 +60,7 @@ function charsetError(value: string, subject: string): string | null {
 function validateScope(scope: string): string | null {
   if (scope === GLOBAL_SCOPE) return null;
   if (!scope) return "Enter a sandbox name.";
-  return charsetError(scope, "Sandbox names");
+  return scopeCharsetError(scope);
 }
 
 /**
@@ -55,7 +69,7 @@ function validateScope(scope: string): string | null {
  */
 function validateName(name: string): string | null {
   if (!name) return "Enter a secret name.";
-  return charsetError(name, "Secret names");
+  return secretCharsetError(name);
 }
 
 /** One scope group in the secrets pane. */
@@ -85,6 +99,12 @@ export default function Secrets() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  // A write that succeeded but whose re-read failed must not read as a failed
+  // write: the stored value changed, only the refreshed list is missing.
+  const [savedUnread, setSavedUnread] = useState(false);
+  // The newest read wins. A read that started before a write can resolve after
+  // the post-write read and would otherwise restore the pre-write preview.
+  const latestRead = useRef(0);
   // Which dialog is open, if any: the union keeps set and remove exclusive.
   const [dialog, setDialog] = useState<
     | null
@@ -93,21 +113,30 @@ export default function Secrets() {
     | { kind: "add" }
   >(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (fresh = false) => {
+    const ticket = ++latestRead.current;
     try {
-      setList(await listSecrets());
+      const next = await (fresh ? readSecrets() : listSecrets());
+      if (ticket !== latestRead.current) return;
+      setList(next);
     } catch (failure) {
+      if (ticket !== latestRead.current) return;
       setError(String(failure));
+      setSavedUnread(fresh);
     } finally {
-      setLoading(false);
+      if (ticket === latestRead.current) setLoading(false);
     }
   }, []);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    await load();
-  }, [load]);
+  const refresh = useCallback(
+    async (fresh = false) => {
+      setLoading(true);
+      setError(null);
+      setSavedUnread(false);
+      await load(fresh);
+    },
+    [load],
+  );
 
   useEffect(() => {
     void load();
@@ -141,13 +170,16 @@ export default function Secrets() {
     if (busyKey) return;
     setBusyKey(key);
     setError(null);
+    setSavedUnread(false);
     try {
       await withActionTimeout(
         ACTION_TIMEOUT_MS,
         "The secret change did not finish. The sandbox CLI may be stuck; try again.",
         () => action(),
       );
-      await refresh();
+      // Add, set and remove all change the stored list, so this read must not
+      // join one that started before the write.
+      await refresh(true);
     } finally {
       setBusyKey(null);
     }
@@ -190,10 +222,15 @@ export default function Secrets() {
       </div>
       {error && (
         <ErrorBanner
-          title="Couldn’t read stored secrets."
-          actionLabel="Try again"
+          title={
+            savedUnread
+              ? "Saved, but the updated list could not be read."
+              : "Couldn’t read stored secrets."
+          }
+          actionLabel={savedUnread ? "Refresh" : "Try again"}
           onAction={() => void refresh()}
         >
+          {savedUnread && <p>The change was saved. Refresh to see the updated list.</p>}
           <p>{error}</p>
         </ErrorBanner>
       )}
@@ -224,6 +261,10 @@ export default function Secrets() {
                   secret={secret}
                   shadowed={list?.shadowedServices.includes(secret.name) ?? false}
                   busy={busyKey === key}
+                  // The CLI can report identifiers Sandy's rule rejects (for
+                  // example a nested `/` segment). Showing them read-only
+                  // beats a button that is guaranteed to fail.
+                  unmanageable={validateName(secret.name) !== null}
                   onSet={() => setDialog({ kind: "set", target: { ...secret } })}
                   onRemove={() => setDialog({ kind: "remove", target: { ...secret } })}
                 />
@@ -305,6 +346,7 @@ function SecretRow({
   secret,
   shadowed,
   busy,
+  unmanageable,
   onSet,
   onRemove,
 }: {
@@ -313,6 +355,8 @@ function SecretRow({
   shadowed: boolean;
   /** This row's request, or any in-flight request that locks the editor. */
   busy: boolean;
+  /** The CLI reports a name Sandy's secret-name rule rejects. */
+  unmanageable: boolean;
   onSet: () => void;
   onRemove: () => void;
 }) {
@@ -324,16 +368,31 @@ function SecretRow({
           {secret.preview}
           {shadowed && " — shadowed: another stored credential takes precedence"}
         </p>
+        {unmanageable && (
+          <p className="help">
+            This name can only be managed with <code>sbx secret rm</code> in a terminal.
+          </p>
+        )}
         <div className="actions settingbadges">
           <span className="badge">{secret.type}</span>
         </div>
       </div>
       <div className="settingcontrols">
         <div className="actions settingapply">
-          <button type="button" className="btn small" disabled={busy} onClick={onSet}>
+          <button
+            type="button"
+            className="btn small"
+            disabled={busy || unmanageable}
+            onClick={onSet}
+          >
             Set value
           </button>
-          <button type="button" className="btn small danger" disabled={busy} onClick={onRemove}>
+          <button
+            type="button"
+            className="btn small danger"
+            disabled={busy || unmanageable}
+            onClick={onRemove}
+          >
             <Icon name="trash" size={14} /> Remove
           </button>
         </div>
@@ -582,7 +641,9 @@ function RemoveSecretDialog({
  * Creates a secret in any scope: pick a known sandbox scope, pick a running
  * sandbox, or type a sandbox name that does not exist yet (sbx accepts
  * secrets for sandboxes before their first launch). Names become positional
- * CLI operands, so they follow the same safe charset as sandbox names.
+ * CLI operands, so they must start with a letter or digit; the secret-name
+ * rule also allows `:` so an MCP gateway secret can be restored by the name
+ * the CLI reports.
  */
 function AddSecretDialog({
   knownNames,
@@ -742,7 +803,7 @@ function AddSecretDialog({
               validate={validateWith((next) => validateName(next.trim()))}
             />
             <span className="help" id={`${id}-name-help`}>
-              Choose a service or type a name. Letters, digits, '.', '_' and '-' only.
+              Choose a service or type a name. Letters, digits, '.', '_', '-' and ':' only.
             </span>
           </div>
         </div>

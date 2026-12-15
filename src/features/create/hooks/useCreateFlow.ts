@@ -82,6 +82,8 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedTemplate | null>(null);
   const [launched, setLaunched] = useState(false);
+  const [resumed, setResumed] = useState(false);
+  const [launchSummary, setLaunchSummary] = useState<string | null>(null);
   const [copyNotice, setCopyNotice] = useState("");
   const lock = useRef(false);
   const editingId = templateId;
@@ -411,20 +413,25 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   };
 
   const launch = async (template: SavedTemplate) => {
+    setResumed(false);
+    setLaunchSummary(null);
     // Always pass the saved configuration's name, not a generated launch label.
-    await launchProgress.run((onProgress) =>
+    const outcome = await launchProgress.run((onProgress) =>
       launchTemplate(
         {
           id: template.id,
           name: template.name,
-          // Omitting an empty workspace keeps a template that has only
-          // additional mounts attached; an empty override would drop them.
+          // Omit the override when the template has no workspace so the saved
+          // configuration applies; an empty override would turn the launch
+          // mountless and drop the template's mounts.
           ...(template.workspace ? { workspace: template.workspace } : {}),
         },
         onProgress,
       ),
     );
     if (!mounted.current) return;
+    setResumed(outcome.resumed);
+    setLaunchSummary(outcome.summary || null);
     setLaunched(true);
   };
 
@@ -437,17 +444,23 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
         validateWorkspaceHostPath(mount.path) === null &&
         validateAdditionalWorkspaceTarget(mount.target) === null,
     );
+    // Save and Save & launch are both blocked: the wizard only writes
+    // environments sbx can launch, and it never drops configured folders.
+    const extraOnly = !hasWorkspace && additionalWorkspaces.length > 0;
     if (
       !validation.inputValid ||
       nameError !== null ||
       mainError !== null ||
       !additionalValid ||
+      extraOnly ||
       !mixins.every((kit) => isCompatibleMixin(kit, request.agent))
     ) {
       setError(
-        nameError ??
-          mainError ??
-          "Choose a compatible agent and tools, complete required inputs, and fix any workspace validation issues.",
+        extraOnly
+          ? "Docker Sandboxes requires a main workspace for additional workspaces. Add one, or remove the additional workspaces."
+          : (nameError ??
+              mainError ??
+              "Choose a compatible agent and tools, complete required inputs, and fix any workspace validation issues."),
       );
       return;
     }
@@ -641,8 +654,10 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     browse,
     saved,
     launched,
+    resumed,
+    launchSummary,
     launchPhase: launchProgress.phase,
-    launchOutput: launchProgress.output,
+    launchLines: launchProgress.lines,
     copyNotice,
     retryLaunch,
     copy,

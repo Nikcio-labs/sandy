@@ -100,7 +100,14 @@ export function workflowHandlers(
     settingsResponse.map((setting) => [setting.key, copy(setting)]),
   );
   const secrets: SecretListDto = {
-    secrets: [],
+    secrets: [
+      {
+        scope: "global",
+        type: "service",
+        name: "mcp:verify-7cedf256:header-context7_api_key:endpoint",
+        secret: "(stored)",
+      },
+    ],
     customSecrets: [],
     shadowedServices: [],
     envOnlyCount: 0,
@@ -232,9 +239,12 @@ export function workflowHandlers(
       mcp.attach(name, saved.template.mcp_servers);
     }
     report({ kind: "ready" });
-    return existing
-      ? `Started existing sandbox ${name} in the background.`
-      : `Created and started sandbox ${name} in the background.`;
+    return {
+      resumed: Boolean(existing),
+      summary: existing
+        ? `Started existing sandbox ${name} in the background.`
+        : `Created and started sandbox ${name} in the background.`,
+    };
   });
 
   mock.handle("list_settings", () => copy([...settings.values()]));

@@ -6,6 +6,31 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::text::without_stream_bom;
+use crate::yaml::{YamlLimits, check_yaml};
+
+/// Maximum size of a template YAML document accepted by Sandy (4 MiB). Far
+/// above ordinary `sbxenv.yaml` files while keeping parallel list/warning
+/// parses and round-trip checks bounded in memory.
+pub const MAX_ENVIRONMENT_BYTES: usize = 4 * 1024 * 1024;
+
+/// Maximum raw `{` / `[` flow-collection openers in an environment file.
+/// Libyaml's scanner cost grows with open flow depth, so bounding total openers
+/// keeps parse latency bounded while still allowing hundreds of inline arrays,
+/// maps, or `${{ ... }}` interpolations.
+pub const MAX_ENVIRONMENT_FLOW_OPENERS: usize = 2_048;
+
+/// Maximum expanded YAML nodes and scalar bytes when aliases are present.
+const MAX_ENVIRONMENT_YAML_NODES: usize = 100_000;
+const MAX_ENVIRONMENT_EXPANDED_BYTES: usize = 16 * 1024 * 1024;
+
+const ENVIRONMENT_LIMITS: YamlLimits = YamlLimits {
+    label: "template YAML",
+    max_bytes: MAX_ENVIRONMENT_BYTES,
+    max_asterisks: None,
+    max_flow_openers: MAX_ENVIRONMENT_FLOW_OPENERS,
+    max_nodes: MAX_ENVIRONMENT_YAML_NODES,
+    max_expanded_bytes: MAX_ENVIRONMENT_EXPANDED_BYTES,
+};
 
 fn deserialize_schema_version<'de, D>(deserializer: D) -> Result<String, D::Error>
 where
@@ -75,8 +100,15 @@ pub struct Environment {
 }
 
 impl Environment {
-    pub fn from_yaml(content: &str) -> Result<Self, serde_yaml_ng::Error> {
-        serde_yaml_ng::from_str(without_stream_bom(content))
+    /// Validate size, flow-collection opener count, and alias expansion bounds
+    /// before handing template YAML to `serde_yaml_ng`.
+    pub fn check_yaml(content: &str) -> Result<(), String> {
+        check_yaml(without_stream_bom(content), &ENVIRONMENT_LIMITS)
+    }
+
+    pub fn from_yaml(content: &str) -> Result<Self, String> {
+        Self::check_yaml(content)?;
+        serde_yaml_ng::from_str(without_stream_bom(content)).map_err(|e| e.to_string())
     }
 
     pub fn to_yaml(&self) -> Result<String, serde_yaml_ng::Error> {
@@ -85,6 +117,9 @@ impl Environment {
 
     /// Unknown fields, including nested fields, disappear during typed deserialization.
     pub fn round_trips(&self, content: &str) -> bool {
+        if Self::check_yaml(content).is_err() {
+            return false;
+        }
         let Ok(original) =
             serde_yaml_ng::from_str::<serde_yaml_ng::Value>(without_stream_bom(content))
         else {
@@ -102,6 +137,29 @@ impl Environment {
 
     pub fn mount_paths(&self) -> impl Iterator<Item = String> + '_ {
         self.mounts.values().map(|path| unescape(path))
+    }
+
+    /// `sbx` rejects `additionalWorkspaces` unless the same file declares a
+    /// primary `workspace:`. A blank string, whitespace, `null`, and
+    /// `{ path: "" }` all behave as absent, so they count as no primary.
+    pub fn ensure_additional_have_primary(&self) -> Result<(), String> {
+        self.ensure_additional_have_primary_with(
+            self.workspace.as_ref().map(Workspace::path).as_deref(),
+        )
+    }
+
+    /// Callers pass the primary workspace the generated file will actually
+    /// declare; a blank value counts as absent.
+    pub fn ensure_additional_have_primary_with(&self, primary: Option<&str>) -> Result<(), String> {
+        if self.additional_workspaces.is_empty()
+            || primary.is_some_and(|path| !path.trim().is_empty())
+        {
+            return Ok(());
+        }
+        Err(
+            "Docker Sandboxes requires a main workspace for additional workspaces; add one, or launch mountless (which drops them)."
+                .into(),
+        )
     }
 
     /// Registered MCP servers loaded by the `postCreate` hooks Sandy writes.
@@ -174,9 +232,9 @@ pub fn mcp_lifecycle(servers: &[String]) -> Option<Lifecycle> {
 /// have added other settings, including extra keys on a workspace object.
 ///
 /// `drop_additional_workspaces` is the launch caller's explicit mountless
-/// choice, not a consequence of an absent primary workspace: a launch that
-/// keeps the template's mounts may legitimately have no primary workspace
-/// while still mounting additional host folders.
+/// choice. A launch that keeps mounts must first confirm `sbx` accepts the
+/// file (see [`Environment::ensure_additional_have_primary`]); this function
+/// only patches the document.
 pub fn rewrite_yaml(
     content: &str,
     name: &str,
@@ -571,8 +629,9 @@ mod tests {
         assert!(yaml.get("workspace").is_none());
         assert!(yaml.get("additionalWorkspaces").is_none());
 
-        // A template without a primary workspace keeps its additional mounts
-        // unless the launch explicitly asks to drop every host mount.
+        // The patcher keeps or drops `additionalWorkspaces` exactly as the
+        // caller asks; launch validation decides whether the resulting file is
+        // acceptable to sbx.
         let additional_only =
             "name: extra-only\nadditionalWorkspaces:\n  - path: /extra\n    readOnly: true\n";
         let preserved =
@@ -584,6 +643,56 @@ mod tests {
         let dropped = rewrite_yaml(additional_only, "renamed", None, true).expect("drop extras");
         let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&dropped).expect("valid YAML");
         assert!(yaml.get("additionalWorkspaces").is_none());
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn additional_workspaces_require_a_non_blank_primary() {
+        let parse = |workspace: &str| {
+            Environment::from_yaml(&format!(
+                "schemaVersion: '1'\nagent: shell\n{workspace}additionalWorkspaces:\n  - path: /extra\n"
+            ))
+            .expect("decode")
+        };
+        for workspace in [
+            "",
+            "workspace: ''\n",
+            "workspace: '   '\n",
+            "workspace: null\n",
+            "workspace: {path: ''}\n",
+            "mounts:\n  /cache: /cache\n",
+        ] {
+            assert!(
+                parse(workspace).ensure_additional_have_primary().is_err(),
+                "{workspace:?} should need a primary workspace"
+            );
+        }
+        assert!(
+            parse("workspace: /host/app\n")
+                .ensure_additional_have_primary()
+                .is_ok()
+        );
+        let no_extras =
+            Environment::from_yaml("schemaVersion: '1'\nagent: shell\n").expect("decode");
+        assert!(no_extras.ensure_additional_have_primary().is_ok());
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn a_supplied_primary_satisfies_additional_workspaces() {
+        let extras = Environment::from_yaml(
+            "schemaVersion: '1'\nagent: shell\nadditionalWorkspaces:\n  - path: /extra\n",
+        )
+        .expect("decode");
+        assert!(extras.ensure_additional_have_primary().is_err());
+        assert!(
+            extras
+                .ensure_additional_have_primary_with(Some("/host/app"))
+                .is_ok()
+        );
+        for blank in [None, Some(""), Some("   ")] {
+            assert!(extras.ensure_additional_have_primary_with(blank).is_err());
+        }
     }
 
     #[test]
@@ -739,6 +848,32 @@ mod tests {
 
     #[test]
     #[allow(clippy::expect_used)]
+    fn from_yaml_rejects_deep_flow_openers_and_alias_bombs_before_expansion() {
+        let deep = "[".repeat(MAX_ENVIRONMENT_FLOW_OPENERS + 1);
+        let error = Environment::from_yaml(&deep).expect_err("deep flow openers must fail");
+        assert!(error.contains("flow-collection openers"), "{error}");
+
+        let leaf = vec!["x"; 1_000].join(",");
+        let mut bomb = format!("schemaVersion: '1'\nagent: shell\nl0: &l0 [{leaf}]\n");
+        for level in 1..=5 {
+            let prev = level - 1;
+            bomb.push_str(&format!(
+                "l{level}: &l{level} [*l{prev}, *l{prev}, *l{prev}]\n"
+            ));
+        }
+        let error = Environment::from_yaml(&bomb).expect_err("alias bomb must fail");
+        assert!(error.contains("YAML nodes"), "{error}");
+
+        let oversized = format!(
+            "schemaVersion: '1'\nagent: shell\nname: {}\n",
+            "a".repeat(MAX_ENVIRONMENT_BYTES)
+        );
+        let error = Environment::from_yaml(&oversized).expect_err("oversized YAML must fail");
+        assert!(error.contains("limit is"), "{error}");
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
     fn only_a_leading_stream_bom_is_stripped() {
         let quoted =
             Environment::from_yaml("schemaVersion: '1'\nagent: shell\nname: \"\u{feff}probe\"\n")
@@ -807,5 +942,25 @@ mod tests {
         let environment = Environment::from_yaml(&format!("{BOM}{BOM_DOCUMENT}")).expect("decode");
         let yaml = environment.to_yaml().expect("encode");
         assert!(!yaml.starts_with('\u{feff}'));
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn from_yaml_allows_large_pinned_json_arguments_within_limits() {
+        // A 512 KiB JSON string with 50 inline braces is well within both the
+        // 4 MiB size limit and the 2,048 flow-opener limit.
+        let json_payload = format!(
+            "{{\"items\":[{}],\"blob\":\"{}\"}}",
+            (0..40)
+                .map(|i| format!("{{\"id\":{i}}}"))
+                .collect::<Vec<_>>()
+                .join(","),
+            "x".repeat(512 * 1024)
+        );
+        let yaml = format!(
+            "schemaVersion: '1'\nagent: claude\nkits:\n  - source: github.com/team/kits//node\n    args:\n      config: '{json_payload}'\n"
+        );
+        let parsed = Environment::from_yaml(&yaml).expect("valid large JSON arg must parse");
+        assert_eq!(parsed.agent, "claude");
     }
 }
