@@ -66,6 +66,8 @@ async function openReviewStep() {
   });
   await clickButton("Choose tools");
   await waitFor(() => document.querySelector(".tools-step") !== null);
+  await clickButton("Choose MCP servers");
+  await waitFor(() => document.querySelector(".mcp-step") !== null);
   await clickButton("Review template");
   await waitFor(() => document.querySelector(".review-step") !== null);
   return mock;

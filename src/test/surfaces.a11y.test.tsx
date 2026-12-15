@@ -110,10 +110,20 @@ describe("Create wizard steps", () => {
     await expectNoViolations("create wizard mixin step");
   }, 90_000);
 
+  it("MCP step has no violations", async () => {
+    await openAgentStep();
+    await chooseAgent("claude");
+    await clickButton("Choose tools");
+    await clickButton("Choose MCP servers");
+    await waitFor(() => document.querySelector(".catalog-mcp") !== null);
+    await expectNoViolations("create wizard MCP servers step");
+  }, 90_000);
+
   it("review step has no violations", async () => {
     await openAgentStep();
     await chooseAgent("claude");
     await clickButton("Choose tools");
+    await clickButton("Choose MCP servers");
     await clickButton("Review template");
     await waitFor(() => document.querySelector(".review-step") !== null);
     await expectNoViolations("create wizard review step");
