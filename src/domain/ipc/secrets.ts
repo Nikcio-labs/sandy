@@ -1,7 +1,10 @@
 import { invoke } from "./transport";
 
-export interface ServiceSecretRecordDto {
+export type SecretScopeKindDto = "global" | "hostOnly" | "sandbox";
+
+export interface SecretRecordDto {
   scope: string;
+  scopeKind: SecretScopeKindDto;
   type: string;
   name: string;
   secret: string;
@@ -15,7 +18,7 @@ export interface CustomSecretDto {
 }
 
 export interface SecretListDto {
-  secrets: ServiceSecretRecordDto[];
+  secrets: SecretRecordDto[];
   customSecrets: CustomSecretDto[];
   shadowedServices: string[];
   envOnlyCount: number;
@@ -23,8 +26,8 @@ export interface SecretListDto {
 
 export const listSecrets = () => invoke<SecretListDto>("list_secrets");
 
-export const setSecret = (scope: string, name: string, value: string) =>
-  invoke<string>("set_secret", { scope, name, value });
+export const setSecret = (secretType: string, scope: string, name: string, value: string) =>
+  invoke<string>("set_secret", { secretType, scope, name, value });
 
-export const removeSecret = (scope: string, name: string) =>
-  invoke<string>("remove_secret", { scope, name });
+export const removeSecret = (secretType: string, scope: string, name: string) =>
+  invoke<string>("remove_secret", { secretType, scope, name });

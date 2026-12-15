@@ -309,8 +309,10 @@ function mountSecrets(initial: SecretListDto["secrets"]) {
   }));
   mock.handle("set_secret", (args) => {
     calls.push({ command: "set_secret", args });
-    const record = {
-      scope: String(args.scope),
+    const scope = String(args.scope);
+    const record: SecretListDto["secrets"][number] = {
+      scope,
+      scopeKind: scope === "global" ? "global" : "sandbox",
       type: "service",
       name: String(args.name),
       secret: "(stored)",
@@ -336,7 +338,7 @@ function mountSecrets(initial: SecretListDto["secrets"]) {
 describe("secrets pane names", () => {
   it("forwards an MCP-managed name unchanged when setting and removing", async () => {
     const calls = mountSecrets([
-      { scope: "global", type: "service", name: MCP_SECRET, secret: "(stored)" },
+      { scope: "global", scopeKind: "global", type: "service", name: MCP_SECRET, secret: "(stored)" },
     ]);
     await waitFor(() => secretRow(MCP_SECRET) !== undefined);
 
@@ -348,7 +350,12 @@ describe("secrets pane names", () => {
     await waitFor(() => calls.length === 1);
     expect(calls[0]).toEqual({
       command: "set_secret",
-      args: { scope: "global", name: MCP_SECRET, value: "synthetic-token" },
+      args: {
+        secretType: "service",
+        scope: "global",
+        name: MCP_SECRET,
+        value: "synthetic-token",
+      },
     });
     await waitFor(() => openDialog() === null);
 
@@ -360,13 +367,15 @@ describe("secrets pane names", () => {
     await waitFor(() => calls.length === 2);
     expect(calls[1]).toEqual({
       command: "remove_secret",
-      args: { scope: "global", name: MCP_SECRET },
+      args: { secretType: "service", scope: "global", name: MCP_SECRET },
     });
     await waitFor(() => secretRow(MCP_SECRET) === undefined);
   });
 
   it("keeps an unmanageable listed name visible but read-only", async () => {
-    mountSecrets([{ scope: "global", type: "service", name: "a/b", secret: "(stored)" }]);
+    mountSecrets([
+      { scope: "global", scopeKind: "global", type: "service", name: "a/b", secret: "(stored)" },
+    ]);
     await waitFor(() => secretRow("a/b") !== undefined);
 
     const row = secretRow("a/b")!;
@@ -408,7 +417,12 @@ describe("add secret names", () => {
     await waitFor(() => calls.length === 1);
     expect(calls[0]).toEqual({
       command: "set_secret",
-      args: { scope: "global", name: "mcp:acme:client_secret", value: "synthetic-token" },
+      args: {
+        secretType: "service",
+        scope: "global",
+        name: "mcp:acme:client_secret",
+        value: "synthetic-token",
+      },
     });
   });
 
