@@ -1195,3 +1195,68 @@ fn restart_daemon_runs_the_explicit_cli_command() {
         mock.commands()
     );
 }
+
+#[test]
+#[cfg(unix)]
+fn output_within_kills_hung_sbx_process_and_returns_timeout() {
+    let _guard = env_lock();
+    let dir = std::env::temp_dir().join(format!("sandy-hung-sbx-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = dir.join("sbx");
+    std::fs::write(&script, "#!/bin/sh\nsleep 30\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let previous_path = std::env::var_os("PATH");
+    let new_path = format!(
+        "{}:{}",
+        dir.display(),
+        previous_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    );
+    crate::sbx::test_env::set_var("PATH", &new_path);
+
+    let started = std::time::Instant::now();
+    let err = sandy_external::sbx::cli::output_within(
+        &["ls", "--json"],
+        std::time::Duration::from_millis(120),
+    )
+    .unwrap_err();
+    let elapsed = started.elapsed();
+
+    if let Some(prev) = previous_path {
+        crate::sbx::test_env::set_var("PATH", prev);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(
+        matches!(err, sandy_external::sbx::cli::Error::TimedOut(_)),
+        "expected TimedOut, got: {err}"
+    );
+    assert!(
+        elapsed < std::time::Duration::from_secs(2),
+        "timeout took too long: {elapsed:?}"
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn check_setup_skips_clipboard_probe_when_daemon_diagnose_fails() {
+    let _guard = env_lock();
+    let mock = MockCli::new();
+    crate::sbx::test_env::set_var("SBX_MOCK_DAEMON_TEXT", "1");
+    let status = check_setup().unwrap();
+    crate::sbx::test_env::remove_var("SBX_MOCK_DAEMON_TEXT");
+
+    assert_eq!(status.signed_in, None);
+    assert_eq!(status.ssh_set_up, None);
+    assert_eq!(status.image_paste_on, None);
+    assert!(!status.issues.is_empty());
+    assert!(
+        !mock.commands().contains("settings get"),
+        "must not re-probe clipboard setting after daemon check failed: {}",
+        mock.commands()
+    );
+}

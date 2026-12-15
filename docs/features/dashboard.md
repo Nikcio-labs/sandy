@@ -5,14 +5,24 @@ The dashboard is the home page: every local Docker Sandbox the CLI knows about, 
 ## The list
 
 - Rows show the sandbox name, agent, workspace, and a state pill. Multiple host workspace paths share the row line, separated by commas and truncated with an ellipsis. A sandbox with no host workspace is labelled "No host workspace" and is mountless.
+- A long sandbox name never grows the page: the row and the inspector heading truncate it with an ellipsis on one line, and hovering either shows the full name. The inspector header keeps its height, so the actions and MCP servers stay where a short name puts them.
 - The inspector's **Workspace** field shows one folder per line and becomes **Workspaces** when the CLI reports more than one. A path too long for the pane is truncated with an ellipsis; hovering it shows the full path. A mountless sandbox shows **None (mountless)**, and the boundary note below switches between "This folder is shared with your host" and "These folders are shared with your host".
 - The tile beside a name is derived from that name: one of 25 glyphs in one of eight tints. The list and inspector always agree, nothing is stored, and renaming a sandbox changes its tile.
 - Choose **All**, **Running**, **Stopped**, or **Inactive** (when present) to filter by state. Counts cover the full local list. Search narrows that view by name, agent or any workspace path. No matches offers **Clear search** or **Clear filters**; an empty list offers **Create sandbox**.
-- The dashboard refreshes on mount, every five seconds, on window focus, after lifecycle actions, and on request. Overlapping reads share a request. If an action finishes during a poll, a fresh read follows it. Results from a previous mount are discarded.
-- The list only refreshes when the CLI is installed. Without it the page says to install the CLI and the refresh control is disabled.
+- The dashboard refreshes on mount, every five seconds, on window focus, after lifecycle actions, and on request. Automatic polling pauses while the last read failed and resumes after a successful read, so the status strip's retry and window focus are the ways back. Overlapping reads share a request, bounded by a 20-second backend CLI read deadline (and a 35-second frontend safety net) so a wedged CLI cannot stall polling or block retries. If an action finishes during a poll, a fresh read follows it. Results from a previous mount are discarded.
+- The list only refreshes when the CLI is installed. Without it (or while an app-level error blocks the list) the page says so, `aria-busy` clears, and the refresh control is disabled.
 - In wide windows the inspector stays beside the list and initially previews the first match. Selecting a row keeps it open across refreshes and state changes. Closing the inspector keeps it closed across polls. Changing a filter resets the preview. The sun rises for a running sandbox and sets for other states, immediately with reduced motion.
 - Below 980px, down to the 600 × 480 minimum, the list gets the full width. Select a row to replace it with details. **All sandboxes** or Escape returns to the filtered list and focuses the row if still visible. Row actions work without opening details. Try stopping a sandbox while filtering by Running: its inspector stays open and the row drops out of the results when you go back.
 - **View sandbox** from Create or Templates clears filters and opens the new sandbox only once the CLI reports its name.
+
+## Stable layout
+
+The dashboard paints its final width before the list reports anything, so a slow or failed `sbx` read never moves the page.
+
+- The page head always shows a subtitle line. It reads the list status while loading, then a sandbox count once the CLI reports names, so the heading and **Create sandbox** stay put.
+- At 980px and wider the board keeps its two-column shape while loading, empty, and after a failed first load, with a bounded placeholder in the inspector column (dune strip, name, and button shapes). The placeholder does not reserve the real inspector's height: the loaded inspector is taller and grows downward without moving the list. Below 980px the board stays single-column and the compact detail still replaces the list.
+- A list with rows that the user filtered to nothing, or whose inspector the user closed, remains single-column; that layout comes from the user's own choice, not from pending data.
+- The status strip below the page head occupies a fixed slot in every state, including compact detail. It is empty unless a failure is showing, so a notice appearing or clearing changes no geometry.
 
 ## Sandbox actions
 
@@ -26,7 +36,7 @@ The row's primary button is **Open** for a running sandbox and **Start** for any
 | Open / Open Terminal | Opens the connect flow for a running sandbox. |
 | Remove | Offered only while the sandbox is not running. |
 
-Only one action can run per sandbox at a time. While it runs, that sandbox's row and inspector controls are disabled; the spinner appears only in the button that was pressed. Success and failure are announced through a toast. Every completed action triggers a fresh list read, because the CLI is the source of truth for the resulting state.
+Only one action can run per sandbox at a time. While it runs, that sandbox's row and inspector controls are disabled; the spinner appears only in the button that was pressed. Success and failure are announced through a toast. The controls re-enable as soon as the action itself settles. Every completed action triggers a fresh list read, because the CLI is the source of truth for the resulting state; that read can land after the controls are usable again, so a row may briefly show its previous state until it arrives. A following action started in that window is allowed and reported by its own toast.
 
 State parsing tolerates decorated CLI values and treats anything that is not clearly `running` or `stopped` as inactive. The detail pane still shows the CLI's own label so an unfamiliar future state is visible rather than hidden.
 
@@ -50,9 +60,12 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 
 ## Errors and empty states
 
-- A failed first load shows an error banner with **Try again** above the panel; there are no rows to show.
-- A failed refresh keeps the last known rows visible and puts the error above them, so the page recovers without replaying the list.
+- Failures that arrive without user input report in the fixed-height status strip below the page head, never by inserting a banner above the board. The strip is present but empty in every state, so the list does not move when the notice appears or clears.
+- A failed first load says **Couldn’t load your sandboxes.** with the CLI's message and **Try again**; the page head, board, and inspector column keep their first-paint geometry and there are no rows to show.
+- A failed refresh keeps the last known rows visible and says **Couldn’t refresh your sandboxes. Showing the last known list.** The raw error follows as a single truncated line whose tooltip holds the full text. Rows stay selectable and search/filter still work, and the list header keeps its own refresh control. **Try again** runs the same read and reads **Retrying…** while it is disabled. Identical failures repeat once per outage rather than once per poll, and a successful read clears the strip in place.
+- While a failed read stands, the five-second poll stops so that starting another read cannot disable **Try again**. Retrying from the strip or returning focus to the window reads again; a successful read clears the strip and resumes polling.
 - A failed action is reported as a toast and does not invent a new state for the sandbox; the refresh after the action determines what is shown next.
+- A blocking app state keeps the full-page banner: the daemon-restart alert and the setup banner still own the page. They are not background failures and are not reported in the strip.
 - If setup cannot be checked at all, the app lands on Settings with the error rather than presenting an unverified dashboard.
 
 ## Dependencies
@@ -68,6 +81,8 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 
 - Compare the **Dashboard** stories (**Dashboard**, **Stopped** and **Compact Dashboard**) under **Windows → Dashboard** in [Storybook](../storybook.md). Start and stop a sandbox and check both state labels with normal and reduced motion.
 
-- The accessibility suite scans the dashboard with fixtures, with a sandbox-list error, and at the narrow phone-width layout.
-- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, one and multiple workspace paths in the inspector, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, the daemon-restart error and its successful restart, and a pending launch selection.
+- The accessibility suite scans the dashboard with fixtures, with a first-load error, with stale rows in the status strip, and at the narrow phone-width layout.
+- Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, one and multiple workspace paths in the inspector, a long name that stays on one line in the row and the inspector heading, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, the daemon-restart error and its successful restart, and a pending launch selection.
+- `src/test/dashboard-geometry.test.tsx` guards the first-paint geometry at 1280×800, 1000×700, and 600×480: the page head height, board top and width, grid columns, list width, and status slot stay within a pixel while the list resolves or fails. It also forces a failed refresh with no user input and checks that the rows, slot, and recovery do not move.
+- Browser-mode tests cover the reads that can wedge the dashboard: `dashboard-action-lock.test.tsx` holds the post-action read open and asserts the row re-enables with no spinner, `dashboard-list-recovery.test.tsx` asserts a rejected read pauses the poll and that the status-strip retry or a failed first load recovers, and `dashboard-second-click.test.tsx` asserts a second action during the post-action read raises nothing.
 - Rust lifecycle tests cover refusing to start a sandbox that does not exist, restart ordering, failure messages, and rejecting unsafe names before they reach the CLI. Run `cargo test --all-targets` from `src-tauri`.

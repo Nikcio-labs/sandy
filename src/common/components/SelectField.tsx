@@ -4,7 +4,6 @@ import {
   isValidElement,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +18,7 @@ import type {
 } from "react";
 import Icon from "./Icon";
 import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
+import { useAnchoredMenu, useScrollActiveOption } from "./useAnchoredMenu";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
 import "./SelectField.css";
 
@@ -31,14 +31,6 @@ type SelectOption = {
   value: string;
   label: ReactNode;
   disabled: boolean;
-};
-
-type MenuPlacement = {
-  left: number;
-  width: number;
-  maxHeight: number;
-  top?: number;
-  bottom?: number;
 };
 
 export type SelectFieldProps = NativeSelectProps & {
@@ -131,8 +123,6 @@ export function SelectField({
   const list = useRef<HTMLSpanElement>(null);
   const native = useRef<HTMLSelectElement>(null);
   const [open, setOpen] = useState(false);
-  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
-  const [placement, setPlacement] = useState<MenuPlacement | null>(null);
   const [active, setActive] = useState(0);
   const { validation, markTouched } = useFieldValidation(
     String(value ?? ""),
@@ -156,6 +146,7 @@ export function SelectField({
     [nativeProps["aria-describedby"], helpId, activeValidation ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
+  const { placement, portalTarget } = useAnchoredMenu(open, triggerRef);
 
   useEffect(() => {
     if (!open) return;
@@ -163,81 +154,18 @@ export function SelectField({
       const target = event.target as Node;
       if (!root.current?.contains(target) && !list.current?.contains(target)) {
         setOpen(false);
-        setPlacement(null);
       }
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
 
-  // The list is portaled out of scroll/overflow containers and placed against
-  // the trigger; a modal dialog becomes the portal host so the list stays in
-  // the top layer with its dialog.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const trigger = triggerRef.current;
-      if (!trigger) return;
-      const anchor = trigger.getBoundingClientRect();
-      const margin = 8;
-      const gap = 4;
-      const below = window.innerHeight - anchor.bottom - gap - margin;
-      const above = anchor.top - gap - margin;
-      const placeBelow = below >= 160 || below >= above;
-      const maxHeight = Math.max(80, Math.min(240, placeBelow ? below : above));
-      const width = Math.min(Math.max(anchor.width, 120), window.innerWidth - margin * 2);
-      const left = Math.min(
-        Math.max(anchor.left, margin),
-        Math.max(window.innerWidth - width - margin, margin),
-      );
-      const next: MenuPlacement = {
-        left,
-        width,
-        maxHeight,
-        top: placeBelow ? anchor.bottom + gap : undefined,
-        bottom: placeBelow ? undefined : window.innerHeight - anchor.top + gap,
-      };
-      setPlacement((previous) =>
-        previous?.left === next.left &&
-        previous.width === next.width &&
-        previous.maxHeight === next.maxHeight &&
-        previous.top === next.top &&
-        previous.bottom === next.bottom
-          ? previous
-          : next,
-      );
-    };
-    place();
-    window.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
-    return () => {
-      window.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
-    };
-  }, [open]);
-
   // Focus stays on the trigger. Scroll only the popup, not the page behind it.
-  useLayoutEffect(() => {
-    if (!open || !placement) return;
-    const menu = list.current;
-    const option = menu?.children[activeIndex];
-    if (!menu || !option) return;
-    const menuRect = menu.getBoundingClientRect();
-    const viewTop = menuRect.top + menu.clientTop;
-    const viewBottom = viewTop + menu.clientHeight;
-    const optionRect = option.getBoundingClientRect();
-    if (optionRect.top < viewTop) {
-      menu.scrollTop -= viewTop - optionRect.top;
-    } else if (optionRect.bottom > viewBottom) {
-      menu.scrollTop += optionRect.bottom - viewBottom;
-    }
-  }, [activeIndex, open, placement]);
+  useScrollActiveOption(open, list, activeIndex, placement);
 
   const openMenu = () => {
     if (disabled) return;
     setActive(Math.max(selectedIndex, 0));
-    setPlacement(null);
-    setPortalTarget(triggerRef.current?.closest("dialog") ?? document.body);
     setOpen(true);
   };
 
@@ -250,12 +178,10 @@ export function SelectField({
       element.dispatchEvent(new Event("change", { bubbles: true }));
     }
     setOpen(false);
-    setPlacement(null);
   };
 
   const closeMenu = () => {
     setOpen(false);
-    setPlacement(null);
   };
 
   const keyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {

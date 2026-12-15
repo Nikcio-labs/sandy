@@ -68,9 +68,17 @@ export function toSecretList(dto: SecretListDto): SecretList {
   };
 }
 
-// Same dedupe as settings.ts's listSettings: StrictMode double mounts must
-// not read the whole secret list twice.
-export const listSecrets = shareInFlight(async () => toSecretList(await secretsIpc.listSecrets()));
+/**
+ * The unshared read. A post-write re-read must observe the write, so it cannot
+ * join a read that started before it; the pane also drops any response a newer
+ * read superseded.
+ */
+export const readSecrets = async (): Promise<SecretList> =>
+  toSecretList(await secretsIpc.listSecrets());
+
+// Mount and manual refreshes dedupe onto one CLI run: StrictMode double mounts
+// must not read the whole secret list twice.
+export const listSecrets = shareInFlight(readSecrets);
 
 /**
  * Store a new value for one service secret. The backend pipes it to the CLI
