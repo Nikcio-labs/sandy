@@ -82,6 +82,8 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedTemplate | null>(null);
   const [launched, setLaunched] = useState(false);
+  const [resumed, setResumed] = useState(false);
+  const [launchSummary, setLaunchSummary] = useState<string | null>(null);
   const [copyNotice, setCopyNotice] = useState("");
   const lock = useRef(false);
   const editingId = templateId;
@@ -411,8 +413,10 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   };
 
   const launch = async (template: SavedTemplate) => {
+    setResumed(false);
+    setLaunchSummary(null);
     // Always pass the saved configuration's name, not a generated launch label.
-    await launchProgress.run((onProgress) =>
+    const outcome = await launchProgress.run((onProgress) =>
       launchTemplate(
         {
           id: template.id,
@@ -425,6 +429,8 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
       ),
     );
     if (!mounted.current) return;
+    setResumed(outcome.resumed);
+    setLaunchSummary(outcome.summary || null);
     setLaunched(true);
   };
 
@@ -641,8 +647,10 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     browse,
     saved,
     launched,
+    resumed,
+    launchSummary,
     launchPhase: launchProgress.phase,
-    launchOutput: launchProgress.output,
+    launchLines: launchProgress.lines,
     copyNotice,
     retryLaunch,
     copy,

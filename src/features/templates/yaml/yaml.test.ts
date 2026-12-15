@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { analyzeSbxEnvYaml } from "./analyze";
+import {
+  ANALYSIS_DEPTH_MESSAGE,
+  MAX_ANALYSIS_DEPTH,
+  analyzeSbxEnvYaml,
+  type SbxEnvAnalysis,
+  type YamlDiagnostic,
+} from "./analyze";
 import { getCursorFieldInfo, getYamlCompletions } from "./autocomplete";
 import { tokenizeYamlLine } from "./highlight";
 import {
@@ -176,6 +182,59 @@ lifecycle:
     expect(result.diagnostics.some((d) => d.severity === "error" && d.path === "mcp.servers[0]")).toBe(true);
     expect(result.diagnostics.some((d) => d.severity === "info" && d.path === "env.HOST_VAR")).toBe(true);
   });
+});
+
+describe("sbxenv.yaml analysis depth budget", () => {
+  const nestedPortsDocument = (depth: number) =>
+    `schemaVersion: "1"\nagent: shell\nports: ${"[".repeat(depth)}${"]".repeat(depth)}\n`;
+
+  const isDepthDiagnostic = (diagnostic: YamlDiagnostic) =>
+    diagnostic.message === ANALYSIS_DEPTH_MESSAGE;
+
+  it("analyzes an over-deep pasted document without throwing and reports the nesting once", () => {
+    // Chromium only overflows around 16,000 levels; a shallower fixture would pass without the fix.
+    const yaml = nestedPortsDocument(20_000);
+    const results: SbxEnvAnalysis[] = [];
+    expect(() => {
+      for (let run = 0; run < 10; run += 1) results.push(analyzeSbxEnvYaml(yaml));
+    }).not.toThrow();
+
+    expect(results).toHaveLength(10);
+    for (const result of results) {
+      expect(result.errorCount).toBeGreaterThanOrEqual(1);
+      expect(result.diagnostics.filter(isDepthDiagnostic)).toHaveLength(1);
+      // The depth budget short-circuits the walk, so no per-node diagnostic flood.
+      expect(result.diagnostics.length).toBeLessThanOrEqual(4);
+      expect(result.summary.validSyntax).toBe(false);
+    }
+  }, 30_000);
+
+  it("accepts a document nested exactly at the budget and flags one level past it", () => {
+    const atBudget = analyzeSbxEnvYaml(nestedPortsDocument(MAX_ANALYSIS_DEPTH));
+    expect(atBudget.diagnostics.filter(isDepthDiagnostic)).toHaveLength(0);
+    expect(atBudget.summary.validSyntax).toBe(true);
+
+    const pastBudget = analyzeSbxEnvYaml(nestedPortsDocument(MAX_ANALYSIS_DEPTH + 1));
+    expect(pastBudget.diagnostics.filter(isDepthDiagnostic)).toHaveLength(1);
+    expect(pastBudget.errorCount).toBe(1);
+    expect(pastBudget.summary.validSyntax).toBe(false);
+  });
+
+  it("keeps the parser's RESOURCE_EXHAUSTION error while still returning an analysis", () => {
+    const yaml = nestedPortsDocument(20_000);
+    let result: ReturnType<typeof analyzeSbxEnvYaml> | undefined;
+    expect(() => {
+      result = analyzeSbxEnvYaml(yaml);
+    }).not.toThrow();
+    expect(
+      result!.diagnostics.some(
+        (diagnostic) =>
+          diagnostic.severity === "error" &&
+          diagnostic.message.includes("Maximum call stack size exceeded"),
+      ),
+    ).toBe(true);
+    expect(result!.diagnostics.filter(isDepthDiagnostic)).toHaveLength(1);
+  }, 30_000);
 });
 
 describe("sbxenv.yaml autocomplete and field inspector", () => {

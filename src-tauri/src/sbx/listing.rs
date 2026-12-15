@@ -1,9 +1,11 @@
 //! `SandboxInfo` and parsing of `sbx ls --json` output (JSON only).
 
-use sandy_external::sbx::{commands, wire};
+use std::time::Duration;
+
+use sandy_external::sbx::{cli, commands, wire};
 use serde::Serialize;
 
-use super::cli::run_capture;
+use super::cli::run_capture_within;
 
 #[derive(Debug, Serialize, Clone)]
 pub struct SandboxInfo {
@@ -29,8 +31,12 @@ impl From<wire::SandboxEntry> for SandboxInfo {
 /// can change between versions, so an unreadable report is an explicit
 /// error pointing at an upgrade instead of a silent misclassification.
 pub fn list_sandboxes() -> Result<Vec<SandboxInfo>, String> {
+    list_sandboxes_within(cli::READ_DEADLINE)
+}
+
+pub(crate) fn list_sandboxes_within(deadline: Duration) -> Result<Vec<SandboxInfo>, String> {
     let command = commands::list_sandboxes();
-    let out = run_capture(&command.arg_refs())?;
+    let out = run_capture_within(&command.arg_refs(), deadline)?;
     // Tolerate individual bad entries instead of discarding the whole
     // payload: parse as raw values, keep the ones that deserialize.
     let values: Vec<serde_json::Value> = serde_json::from_str(&out)

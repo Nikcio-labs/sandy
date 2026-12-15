@@ -1,7 +1,9 @@
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
+import type { SecretListDto } from "../domain/ipc/secrets";
 import type { SettingRecordDto } from "../domain/ipc/settings";
 import SandboxSettings from "../features/settings/components/SandboxSettings";
+import Secrets from "../features/settings/components/Secrets";
 import { realSettingsResponse } from "./fixtureSettings";
 import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
 import { waitFor } from "./wait";
@@ -134,5 +136,166 @@ describe("sandbox settings edits", () => {
     await clickApply("kit.allowedSources");
     await waitFor(() => calls.length === 2);
     expect(calls[1]).toEqual({ key: "kit.allowedSources", valueJson: '["docker.io/"]' });
+  });
+});
+
+const MCP_SECRET = "mcp:verify-7cedf256:header-context7_api_key:endpoint";
+
+const secretRow = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>("article.secret")].find(
+    (row) => row.querySelector("strong")?.textContent === name,
+  );
+
+const buttonIn = (root: ParentNode, label: string) =>
+  [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+    (button) => button.textContent?.trim() === label,
+  );
+
+const clickIn = async (root: ParentNode, label: string) => {
+  const button = buttonIn(root, label);
+  expect(button, `no button labelled ${label}`).toBeDefined();
+  await act(async () => {
+    button!.click();
+  });
+};
+
+const labelledControl = (label: string) => {
+  const field = [...document.querySelectorAll("label")].find((candidate) =>
+    candidate.textContent?.includes(label),
+  );
+  return (field?.control ?? null) as HTMLInputElement | null;
+};
+
+const openDialog = () => document.querySelector<HTMLDialogElement>("dialog[open]");
+
+function mountSecrets(initial: SecretListDto["secrets"]) {
+  const mock = installTauri();
+  let secrets = structuredClone(initial);
+  const calls: { command: string; args: Record<string, unknown> }[] = [];
+  mock.handle("list_secrets", () => ({
+    secrets: structuredClone(secrets),
+    customSecrets: [],
+    shadowedServices: [],
+    envOnlyCount: 0,
+  }));
+  mock.handle("set_secret", (args) => {
+    calls.push({ command: "set_secret", args });
+    const record = {
+      scope: String(args.scope),
+      type: "service",
+      name: String(args.name),
+      secret: "(stored)",
+    };
+    const index = secrets.findIndex(
+      (secret) => secret.scope === record.scope && secret.name === record.name,
+    );
+    if (index === -1) secrets.push(record);
+    else secrets[index] = record;
+    return "Stored";
+  });
+  mock.handle("remove_secret", (args) => {
+    calls.push({ command: "remove_secret", args });
+    secrets = secrets.filter(
+      (secret) => secret.scope !== args.scope || secret.name !== args.name,
+    );
+    return "Removed";
+  });
+  mounted = mountApp(<Secrets />, mock);
+  return calls;
+}
+
+describe("secrets pane names", () => {
+  it("forwards an MCP-managed name unchanged when setting and removing", async () => {
+    const calls = mountSecrets([
+      { scope: "global", type: "service", name: MCP_SECRET, secret: "(stored)" },
+    ]);
+    await waitFor(() => secretRow(MCP_SECRET) !== undefined);
+
+    await clickIn(secretRow(MCP_SECRET)!, "Set value");
+    await waitFor(() => labelledControl("New value") !== null);
+    await setValue(labelledControl("New value")!, "synthetic-token");
+    await clickIn(openDialog()!, "Set secret");
+
+    await waitFor(() => calls.length === 1);
+    expect(calls[0]).toEqual({
+      command: "set_secret",
+      args: { scope: "global", name: MCP_SECRET, value: "synthetic-token" },
+    });
+    await waitFor(() => openDialog() === null);
+
+    await clickIn(secretRow(MCP_SECRET)!, "Remove");
+    await waitFor(() => openDialog() !== null);
+    expect(openDialog()?.textContent).toContain(`Remove ${MCP_SECRET}?`);
+    await clickIn(openDialog()!, "Remove secret");
+
+    await waitFor(() => calls.length === 2);
+    expect(calls[1]).toEqual({
+      command: "remove_secret",
+      args: { scope: "global", name: MCP_SECRET },
+    });
+    await waitFor(() => secretRow(MCP_SECRET) === undefined);
+  });
+
+  it("keeps an unmanageable listed name visible but read-only", async () => {
+    mountSecrets([{ scope: "global", type: "service", name: "a/b", secret: "(stored)" }]);
+    await waitFor(() => secretRow("a/b") !== undefined);
+
+    const row = secretRow("a/b")!;
+    expect(buttonIn(row, "Set value")?.disabled).toBe(true);
+    expect(buttonIn(row, "Remove")?.disabled).toBe(true);
+    expect(row.textContent).toContain("sbx secret rm");
+  });
+});
+
+describe("add secret names", () => {
+  const toolbarButton = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => !button.closest("dialog") && button.textContent?.trim() === label,
+    );
+
+  const fillAddDialog = async (name: string) => {
+    // A just-closed dialog can still be in the DOM, so target the pane's
+    // toolbar button rather than the first "Add secret" anywhere.
+    const open = toolbarButton("Add secret");
+    expect(open, "no Add secret button").toBeDefined();
+    await act(async () => {
+      open!.click();
+    });
+    await waitFor(() => openDialog() !== null);
+    await setValue(labelledControl("Scope")!, "global");
+    await setValue(labelledControl("Secret name")!, name);
+    await setValue(labelledControl("New value")!, "synthetic-token");
+  };
+
+  it("accepts an MCP-managed name", async () => {
+    const calls = mountSecrets([]);
+    await waitFor(() => toolbarButton("Add secret")?.disabled === false);
+    await fillAddDialog("mcp:acme:client_secret");
+
+    const submit = buttonIn(openDialog()!, "Add secret");
+    expect(submit?.disabled).toBe(false);
+    await clickIn(openDialog()!, "Add secret");
+
+    await waitFor(() => calls.length === 1);
+    expect(calls[0]).toEqual({
+      command: "set_secret",
+      args: { scope: "global", name: "mcp:acme:client_secret", value: "synthetic-token" },
+    });
+  });
+
+  it("rejects flag-shaped and whitespace names", async () => {
+    const calls = mountSecrets([]);
+    await waitFor(() => toolbarButton("Add secret")?.disabled === false);
+
+    for (const name of ["--sandbox", "a b"]) {
+      await fillAddDialog(name);
+      expect(buttonIn(openDialog()!, "Add secret")?.disabled).toBe(true);
+      expect(openDialog()?.querySelector(".field-feedback.invalid")?.textContent).toContain(
+        "start with a letter or digit",
+      );
+      await clickIn(openDialog()!, "Cancel");
+      await waitFor(() => document.querySelector("dialog") === null);
+    }
+    expect(calls).toEqual([]);
   });
 });

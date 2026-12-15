@@ -431,7 +431,12 @@ fn launches_noninteractively_with_name_workspace_override_and_no_mutation() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox second"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox second")
+    );
     assert_eq!(runtime.calls[0], ["exists", "second"]);
     assert_eq!(
         &runtime.calls[1][..5],
@@ -479,7 +484,8 @@ fn existing_sandbox_is_resumed_without_recreating_environment() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Started existing sandbox example"));
+    assert!(result.resumed);
+    assert!(result.summary.contains("Started existing sandbox example"));
     assert_eq!(
         runtime.calls,
         [
@@ -739,7 +745,8 @@ fn resuming_an_existing_sandbox_does_not_replay_mcp_post_create_hooks() {
         &mut progress.sink(),
     )
     .unwrap();
-    assert!(result.contains("Started existing sandbox example"));
+    assert!(result.resumed);
+    assert!(result.summary.contains("Started existing sandbox example"));
     assert_eq!(
         runtime.calls,
         [
@@ -1038,7 +1045,12 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox example")
+    );
 }
 
 #[test]
@@ -1164,9 +1176,15 @@ esac
     crate::sbx::test_env::set_var("PATH", path);
 
     let created = launch_template(&fixture.root, &saved.id, None, None, &mut |_| {}).unwrap();
-    assert!(created.contains("Created and started sandbox example"));
+    assert!(!created.resumed);
+    assert!(
+        created
+            .summary
+            .contains("Created and started sandbox example")
+    );
     let resumed = launch_template(&fixture.root, &saved.id, None, None, &mut |_| {}).unwrap();
-    assert!(resumed.contains("Started existing sandbox example"));
+    assert!(resumed.resumed);
+    assert!(resumed.summary.contains("Started existing sandbox example"));
     let commands = std::fs::read_to_string(fixture.base.join("commands")).unwrap();
     let commands: Vec<_> = commands.lines().collect();
     assert_eq!(commands.len(), 7, "{commands:?}");
@@ -1288,7 +1306,12 @@ fn launch_checks_trusted_sources_instead_of_provider_enablement() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox example")
+    );
 }
 
 #[test]
@@ -1340,7 +1363,12 @@ fn mountless_templates_save_launch_and_stay_isolated() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(result.contains("Created and started sandbox example"));
+    assert!(!result.resumed);
+    assert!(
+        result
+            .summary
+            .contains("Created and started sandbox example")
+    );
     let launch: Environment =
         serde_yaml_ng::from_str(&std::fs::read_to_string(&runtime.calls[1][5]).unwrap()).unwrap();
     // The launch file stays mountless: no workspace field is written.
@@ -1952,4 +1980,67 @@ fn local_kit_mount_only_uses_original_until_explicit_mountless_launch() {
         );
     }
     assert_eq!(std::fs::read_to_string(path).unwrap(), content);
+}
+
+#[test]
+fn template_yaml_bounds_apply_to_listing_local_add_yaml_edit_and_wizard_save() {
+    let fixture = Fixture::new();
+    let hostile = "[".repeat(sandy_external::environment::MAX_ENVIRONMENT_FLOW_OPENERS + 1);
+
+    // 1. Linked local file with pathological flow openers is rejected by add_local_template.
+    let hostile_path = fixture.base.join("hostile.yaml");
+    std::fs::write(&hostile_path, &hostile).unwrap();
+    let err = add_local_template(&fixture.root, &path_string(&hostile_path).unwrap()).unwrap_err();
+    assert!(err.contains("flow-collection openers"), "{err}");
+
+    // 2. Oversized local file is rejected before loading into memory.
+    let oversized_path = fixture.base.join("oversized.yaml");
+    let oversized_len = sandy_external::environment::MAX_ENVIRONMENT_BYTES + 1;
+    let oversized_file = std::fs::File::create(&oversized_path).unwrap();
+    oversized_file.set_len(oversized_len as u64).unwrap();
+    drop(oversized_file);
+    let err =
+        add_local_template(&fixture.root, &path_string(&oversized_path).unwrap()).unwrap_err();
+    assert!(err.contains("limit is"), "{err}");
+
+    // 3. A saved template edited externally into pathological YAML becomes a
+    // warning without freezing list_templates / template_warnings.
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let original = std::fs::read_to_string(&saved.path).unwrap();
+    let err = update_template_yaml(&fixture.root, &saved.id, &hostile, &original).unwrap_err();
+    assert!(err.contains("flow-collection openers"), "{err}");
+
+    std::fs::write(&saved.path, &hostile).unwrap();
+    let listed = list_templates(&fixture.root).unwrap();
+    assert!(listed.is_empty());
+    let warnings = template_warnings(&fixture.root).unwrap();
+    assert_eq!(warnings.len(), 1);
+    assert!(
+        warnings[0].contains("flow-collection openers"),
+        "{warnings:?}"
+    );
+
+    // 4. Wizard save applies the exact same YAML bounds so it can never create
+    // a template that list_templates would immediately reject.
+    let mut bad_request = fixture.request();
+    let mut mixin = kit("node", "mixin", 3, "hub");
+    mixin.arguments.push(KitArgument {
+        name: "version".into(),
+        description: String::new(),
+        required: false,
+        default: None,
+        choices: vec![],
+        pattern: None,
+    });
+    let kit_id = mixin.id.clone();
+    bad_request.mixins.push(mixin);
+    bad_request.arguments.insert(
+        kit_id,
+        BTreeMap::from([(
+            "version".into(),
+            "[".repeat(sandy_external::environment::MAX_ENVIRONMENT_FLOW_OPENERS + 1),
+        )]),
+    );
+    let err = save_template(&fixture.root, bad_request).unwrap_err();
+    assert!(err.contains("flow-collection openers"), "{err}");
 }
