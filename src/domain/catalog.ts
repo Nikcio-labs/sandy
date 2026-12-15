@@ -219,8 +219,9 @@ export function toCatalog(dto: CatalogDto): Catalog {
 
 // Same dedupe as sandbox.ts's checkSetup: StrictMode double mounts must not
 // read the provider store twice.
-export const getProviders = shareInFlight(async () =>
-  (await catalogIpc.getProviders()).map(toProvider),
+export const getProviders = shareInFlight(
+  async () => (await catalogIpc.getProviders()).map(toProvider),
+  { timeoutMessage: "Could not read the saved kit providers in time." },
 );
 export const saveProviders = async (providers: Provider[]) =>
   (await catalogIpc.saveProviders(providers.map(toProviderDto))).map(toProvider);

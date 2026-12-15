@@ -13,8 +13,8 @@ import { settle, waitFor } from "./wait";
 
 let mounted: Mounted | null = null;
 
-beforeAll(() => {
-  void desktopViewport();
+beforeAll(async () => {
+  await desktopViewport();
 });
 
 afterEach(() => {

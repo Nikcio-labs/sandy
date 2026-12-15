@@ -12,8 +12,8 @@ import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
 
 let mounted: Mounted | null = null;
 
-beforeAll(() => {
-  void desktopViewport();
+beforeAll(async () => {
+  await desktopViewport();
 });
 
 afterEach(() => {

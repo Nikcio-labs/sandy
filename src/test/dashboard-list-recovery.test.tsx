@@ -1,5 +1,5 @@
 /**
- * A failed list read leaves an error banner whose retry is the only working
+ * A failed list read leaves a status strip whose retry is the only working
  * control. The five-second poll must pause while that failure stands, or the
  * next tick starts a read that disables the retry again.
  */
@@ -12,8 +12,8 @@ import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
 
 let mounted: Mounted | null = null;
 
-beforeAll(() => {
-  void desktopViewport();
+beforeAll(async () => {
+  await desktopViewport();
 });
 
 afterEach(() => {
@@ -39,10 +39,10 @@ const button = (label: string) =>
     (candidate.getAttribute("aria-label") ?? candidate.textContent ?? "").includes(label),
   );
 
-const banner = () => document.querySelector<HTMLElement>(".banner.error");
+const strip = () => document.querySelector<HTMLElement>(".status-strip");
 
 describe("dashboard list failure", () => {
-  it("pauses the poll while the banner shows and resumes after a successful retry", async () => {
+  it("pauses the poll while the status strip shows and resumes after a successful retry", async () => {
     vi.useFakeTimers();
     const mock = installTauri();
     let reads = 0;
@@ -55,18 +55,18 @@ describe("dashboard list failure", () => {
     mounted = mountApp(<App />, mock);
     await flush();
     expect(reads, "the initial load runs once").toBe(1);
-    expect(banner()).toBeNull();
+    expect(strip()).toBeNull();
 
     await advance(5_000);
     expect(reads, "the poll attempts a read").toBe(2);
-    expect(banner()?.textContent).toContain("Couldn’t refresh your sandboxes.");
-    expect(banner()?.textContent).toContain("the sandbox daemon is not reachable");
-    // A rejected IPC read is an Error; the banner shows its message, not the
+    expect(strip()?.textContent).toContain("Couldn’t refresh your sandboxes.");
+    expect(strip()?.textContent).toContain("the sandbox daemon is not reachable");
+    // A rejected IPC read is an Error; the strip shows its message, not the
     // class name a local read guard would add.
-    expect(banner()?.textContent).not.toContain("ReadTimeoutError");
+    expect(strip()?.textContent).not.toContain("ReadTimeoutError");
     expect(button("Try again")?.disabled, "Try again is reachable").toBe(false);
 
-    // Three poll intervals with the failure standing: the banner owns the next
+    // Three poll intervals with the failure standing: the strip owns the next
     // read, so nothing starts behind it.
     await advance(15_000);
     expect(reads, "the poll is paused while the last read failed").toBe(2);
@@ -76,8 +76,8 @@ describe("dashboard list failure", () => {
       button("Try again")?.click();
     });
     await flush();
-    expect(reads, "the banner retry issues a new read").toBe(3);
-    expect(banner()).toBeNull();
+    expect(reads, "the status-strip retry issues a new read").toBe(3);
+    expect(strip()).toBeNull();
     expect(document.body.innerText).toContain("experiments");
     expect(document.body.innerText).toContain("web");
 
@@ -88,7 +88,7 @@ describe("dashboard list failure", () => {
     expect(reads).toBe(5);
   }, 90_000);
 
-  it("recovers a failed first load through the banner", async () => {
+  it("recovers a failed first load through the status strip", async () => {
     vi.useFakeTimers();
     const mock = installTauri();
     let reads = 0;
@@ -99,12 +99,12 @@ describe("dashboard list failure", () => {
     });
     mounted = mountApp(<App />, mock);
     await flush();
-    expect(banner()?.textContent).toContain("the sandbox daemon is not reachable");
+    expect(strip()?.textContent).toContain("the sandbox daemon is not reachable");
     expect(document.querySelector(".skeleton"), "no skeleton over the error").toBeNull();
     expect(document.body.innerText).toContain("Unable to load sandboxes");
 
     await advance(15_000);
-    expect(reads, "a failed first load is not retried behind the banner").toBe(1);
+    expect(reads, "a failed first load is not retried behind the strip").toBe(1);
     expect(button("Try again")?.disabled).toBe(false);
 
     await act(async () => {
@@ -112,7 +112,7 @@ describe("dashboard list failure", () => {
     });
     await flush();
     expect(reads, "Try again reads again").toBe(2);
-    expect(banner()).toBeNull();
+    expect(strip()).toBeNull();
     expect(document.body.innerText).toContain("web");
     expect(document.body.innerText).not.toContain("Unable to load sandboxes");
   }, 90_000);

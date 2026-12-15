@@ -231,12 +231,12 @@ describe("Create wizard review step", () => {
     expect(capturedRequest!.save_path).toBe("/home/user/templates/multi-repo.yaml");
   }, 90_000);
 
-  it("allows adding and saving additional workspaces without a main workspace", async () => {
+  it("blocks saving additional workspaces without a main workspace", async () => {
     const mock = await openReviewStep();
-    let capturedRequest: SaveTemplateRequestDto | null = null;
+    let savedCount = 0;
     const defaultSave = mock.handlers.get("save_template")!;
     mock.handle("save_template", (args) => {
-      capturedRequest = args.request as SaveTemplateRequestDto;
+      savedCount += 1;
       return defaultSave(args);
     });
 
@@ -256,36 +256,33 @@ describe("Create wizard review step", () => {
       'input[placeholder*="Same as host path"]',
     )!;
     await setInputValue(targetInput, "/workspace/libs");
-    const roToggle = [...document.querySelectorAll<HTMLLabelElement>("label.check")].find((el) =>
-      el.textContent?.includes("Read-only"),
-    )!;
+
+    // sbx rejects the shape, so Save and Save & launch stay disabled with an
+    // inline explanation instead of dropping the configured folder.
+    expect(document.querySelector(".review-field-error")?.textContent).toMatch(
+      /requires a main workspace/,
+    );
+    expect(findButton("Save template")!.disabled).toBe(true);
+    expect(findButton("Save & launch")!.disabled).toBe(true);
+    const form = document.querySelector<HTMLFormElement>(".review-step")!;
     await act(async () => {
-      roToggle.querySelector("input")!.click();
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       await settle();
     });
+    expect(savedCount).toBe(0);
 
-    // Live YAML preview emits additionalWorkspaces without workspace.
-    await clickButton("Advanced");
-    await waitFor(() => document.querySelector(".review-advanced-drawer") !== null);
-    const yaml = document.querySelector("pre.catalog-yaml")?.textContent ?? "";
-    expect(yaml).not.toMatch(/^workspace:/m);
-    expect(yaml).toContain("additionalWorkspaces:");
-    expect(yaml).toContain('path: "/home/user/projects/shared-libs"');
-    await clickButton("Close advanced options");
+    // Adding a main workspace clears the block and keeps the extra folder.
+    await clickButton("Add main workspace");
+    const mainInput = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Absolute folder path"]',
+    )!;
+    await setInputValue(mainInput, "/home/user/projects/web");
+    expect(document.querySelector(".review-field-error")).toBeNull();
+    expect(findButton("Save template")!.disabled).toBe(false);
 
     await clickButton("Save template");
     await waitFor(() => document.body.innerText.includes("Template saved"));
-    expect(capturedRequest).not.toBeNull();
-    expect(capturedRequest!.workspace).toBe("");
-    expect(capturedRequest!.additional_workspaces).toEqual([
-      {
-        path: "/home/user/projects/shared-libs",
-        target: "/workspace/libs",
-        read_only: true,
-      },
-    ]);
-    // Once saved, the rail step progression clears from the app rail.
-    expect(document.querySelector(".rail .wizard-rail-steps")).toBeNull();
+    expect(savedCount).toBe(1);
   }, 90_000);
 
   it("takes over the rail with steps and dunes on desktop and uses the top bar in compact view", async () => {
