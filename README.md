@@ -20,7 +20,7 @@ See the [feature guides](docs/README.md) for details on each part of Sandy.
 
 ## Installing Sandy
 
-Download the installer for your platform from the [releases page](https://github.com/Nikcio-labs/sandy/releases):
+Download the installer for your platform from the [Sandy website](https://sandy.nikcio.com/), or browse all files on the [releases page](https://github.com/Nikcio-labs/sandy/releases):
 
 | Platform | File |
 | -------- | ---- |
