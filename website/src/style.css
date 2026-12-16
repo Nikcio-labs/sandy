@@ -88,6 +88,13 @@ h2 { font-size: clamp(2.8rem, 4.7vw, 4.5rem); }
   text-wrap: balance;
 }
 
+.hero p a {
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .15em;
+}
+
 .hero small {
   display: block;
   margin-top: 1em;

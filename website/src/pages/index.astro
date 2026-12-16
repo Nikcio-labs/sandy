@@ -9,15 +9,15 @@ import github from "../../../src/features/mcp/logos/github.svg?url";
 import font from "../../../src/assets/fonts/gabarito-latin.woff2?url";
 import "../style.css";
 
-const title = "Sandy | Docker Sandboxes for AI coding agents";
-const description = "Create and manage local Docker Sandboxes for AI coding agents with Sandy. Save reusable setups and connect your tools on macOS, Windows and Linux.";
+const title = "Sandy | Desktop UI for Docker Sandboxes";
+const description = "Sandy is a desktop UI for Docker’s sbx CLI. Create and manage local sandboxes for AI coding agents on macOS, Windows and Linux.";
 const canonical = Astro.site!.href;
 const social = new URL("social.jpg", canonical).href;
 const docs = `${repository}/tree/main/docs`;
 const questions = [
-  ["What is a Docker Sandbox?", "It’s a disposable environment on your computer where a coding agent can run tools and edit code. Sandy lets you create and manage these environments from a desktop app."],
+  ["What is a Docker Sandbox?", "It’s an isolated environment where a coding agent can run tools and edit code. Sandy uses Docker’s sbx CLI to create and manage local sandboxes on your computer."],
   ["Can my agent change my local files?", "You choose what to share. Edits in a shared folder appear on your computer immediately. Use clone mode for a separate Git checkout, then fetch the commits you want to keep."],
-  ["Do I need to use the command line?", "Sandy guides you through installing Docker’s sandbox CLI and signing in. You can then create, launch and manage sandboxes from the app."],
+  ["Do I need to use the command line?", "No. Sandy guides you through installing Docker’s sbx CLI and signing in, then runs the commands for you."],
   ["Can I use my usual editor?", "Yes. Open a terminal in your sandbox or follow Sandy’s SSH instructions to connect VS Code or OpenCode Desktop."],
   ["Is Sandy free?", "Sandy is free and open source under the MIT license. Docker and the agents or services you connect may have their own account and billing requirements."],
 ];
@@ -77,7 +77,7 @@ const questions = [
       <section class="hero">
         <Desert />
         <h1>Give your agents<br />room to build.</h1>
-        <p>Create and manage Docker Sandboxes for AI coding agents right from your desktop.</p>
+        <p>Sandy is a desktop UI for <a href="https://docs.docker.com/ai/sandboxes/">Docker’s sbx CLI</a>. Run AI coding agents in local sandboxes.</p>
         <Download />
         <small>Free for macOS, Windows &amp; Linux</small>
       </section>
