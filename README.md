@@ -33,6 +33,16 @@ Download the installer for your platform from the [releases page](https://github
 
 [Releases page](https://github.com/Nikcio-labs/sandy/releases)
 
+### macOS: first launch
+
+Sandy is not signed, so macOS may say it can't be opened. To allow it, open Terminal and run:
+
+```bash
+xattr -cr /Applications/Sandy.app
+```
+
+Then open Sandy normally.
+
 ## Building from source
 
 Requirements: Node.js 26+, [pnpm](https://pnpm.io) (`corepack enable`), Rust (stable), and the [Tauri system dependencies](https://tauri.app/start/prerequisites/) for your platform. On Ubuntu:
