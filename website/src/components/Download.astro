@@ -1,0 +1,32 @@
+---
+import { latest } from "../release";
+---
+
+<a class="download" href={latest}>
+  <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+  </svg>
+  Download Sandy
+</a>
+
+<style>
+  .download {
+    display: inline-flex;
+    align-items: center;
+    gap: .6em;
+    background: var(--ink);
+    color: white;
+    font-weight: 650;
+    font-size: clamp(1.13rem, 1.5vw, 1.3rem);
+    padding: .92em 1.58em;
+    border-radius: 3em;
+    box-shadow: inset 0 2px 3px #ffffff38, 0 3px 4px #39150018, 0 10px 24px #39150022;
+    transition: transform .25s, background .25s;
+  }
+  .download:hover {
+    transform: translateY(-3px);
+    background: #29455e;
+  }
+  .download:active { transform: scale(.98); }
+</style>

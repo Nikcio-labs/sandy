@@ -42,3 +42,12 @@ jobs:
       tag: ${{ needs.release-please.outputs.tag_name }}
       sha: ${{ needs.release-please.outputs.sha }}
     secrets: inherit
+
+  # Publishing with GITHUB_TOKEN does not fire a separate release event.
+  website:
+    needs: build
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
