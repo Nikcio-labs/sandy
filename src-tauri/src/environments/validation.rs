@@ -101,12 +101,18 @@ pub(super) fn upgrade_legacy_builtin(agent: &KitOption) -> KitOption {
         && agent.source == agent.name
         && agent.schema_version == 2
         && agent.kind == "agent";
-    if !legacy {
+    let is_builtin = legacy || builtin(agent);
+    if !is_builtin {
         return agent.clone();
     }
     let mut upgraded = agent.clone();
-    upgraded.schema_version = 3;
-    upgraded.kind = "workload".into();
+    if legacy {
+        upgraded.schema_version = 3;
+        upgraded.kind = "workload".into();
+    }
+    if upgraded.credentials.is_empty() {
+        upgraded.credentials = crate::catalog::builtin_credentials(&upgraded.name);
+    }
     upgraded
 }
 

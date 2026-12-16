@@ -20,6 +20,13 @@ import {
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
 import { absolutePathCheck, requiredValue, validateWith } from "../../../common/lib/validation";
+import {
+  LaunchSecretsStep,
+  launchSecretDraftError,
+  saveLaunchSecrets,
+  type LaunchSecretDraft,
+  type LaunchSecretDrafts,
+} from "./LaunchSecretsStep";
 import "./LaunchPage.css";
 
 type SandboxListState =
@@ -76,8 +83,11 @@ export function LaunchPage({
   const [mountless, setMountless] = useState(!hasPrimaryWorkspace && !hasOtherMounts);
   const useSavedPath = workspace.trim() === template.workspace &&
     (isLocalFile || absolutePathCheck(template.workspace, "workspace") !== null);
-  const [busy, setBusy] = useState<"launch" | "workspace" | null>(null);
+  const [busy, setBusy] = useState<"launch" | "secrets" | "workspace" | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
+  const [step, setStep] = useState<"details" | "secrets">("details");
+  const [secretDrafts, setSecretDrafts] = useState<LaunchSecretDrafts>({});
+  const [secretsRefresh, setSecretsRefresh] = useState(0);
   const launchProgress = useLaunchProgress();
   // Distinguishes a failed launch (keep the console visible) from an error raised before any CLI work, such as a workspace-picker failure.
   const [attempted, setAttempted] = useState(false);
@@ -117,6 +127,10 @@ export function LaunchPage({
   }, [checkAttempt]);
 
   const resume = listState.status === "ready" && listState.names.has(name.trim());
+  const credentials = template.credentials ?? [];
+  const hasSecretsStep = !resume && credentials.length > 0;
+  const activeStep: "details" | "secrets" = hasSecretsStep ? step : "details";
+  const secretDraftError = hasSecretsStep ? launchSecretDraftError(secretDrafts) : null;
   const nameValid = sandboxNameError(name) === null;
   const workspaceValid =
     resume ||
@@ -139,8 +153,30 @@ export function LaunchPage({
   const fillConsole = busy === "launch" || launched;
 
   useEffect(() => {
+    if (resume && step === "secrets") setStep("details");
+  }, [resume, step]);
+
+  useEffect(() => {
     if (launchError || launched) stage.current?.scrollTo({ top: 0 });
   }, [launchError, launched]);
+
+  useEffect(() => {
+    stage.current?.scrollTo({ top: 0 });
+    setScrolled(false);
+  }, [activeStep]);
+
+  const updateSecretDraft = (service: string, draft: LaunchSecretDraft) => {
+    setSecretDrafts((previous) => ({ ...previous, [service]: draft }));
+  };
+
+  const clearSecretDraft = (service: string) => {
+    setSecretDrafts((previous) => {
+      if (!(service in previous)) return previous;
+      const next = { ...previous };
+      delete next[service];
+      return next;
+    });
+  };
 
   const close = () => {
     if (actionLock.current || busy !== null) return;
@@ -178,8 +214,16 @@ export function LaunchPage({
       );
       return;
     }
+    if (hasSecretsStep && activeStep === "details") {
+      setLaunchError(null);
+      setStep("secrets");
+      return;
+    }
+    if (secretDraftError) {
+      setLaunchError(secretDraftError);
+      return;
+    }
     actionLock.current = true;
-    setBusy("launch");
     setLaunchError(null);
     setLaunched(false);
     setResumed(false);
@@ -191,11 +235,33 @@ export function LaunchPage({
       ? ""
       : hasPrimaryWorkspace && !useSavedPath ? trimmedWorkspace : undefined;
     try {
+      if (hasSecretsStep) {
+        const hasPendingSecrets = Object.values(secretDrafts).some((draft) =>
+          Boolean(draft.value.trim()),
+        );
+        if (hasPendingSecrets) {
+          setBusy("secrets");
+          let savedAny = false;
+          try {
+            await saveLaunchSecrets(sandboxName, secretDrafts, (service) => {
+              savedAny = true;
+              if (mounted.current) clearSecretDraft(service);
+            });
+          } finally {
+            if (savedAny && mounted.current) {
+              setSecretsRefresh((token) => token + 1);
+            }
+          }
+          if (!mounted.current) return;
+        }
+      }
+      setBusy("launch");
+      setAttempted(true);
       const outcome = await launchProgress.run((onProgress) =>
         launchTemplate(
           {
             id: template.id,
-            name: name.trim(),
+            name: sandboxName,
             ...(workspaceOverride !== undefined ? { workspace: workspaceOverride } : {}),
           },
           onProgress,
@@ -228,7 +294,10 @@ export function LaunchPage({
         : "Choose a name. This template has no host workspaces, so the sandbox is mountless.";
 
   let headerTitle = template.name;
-  let headerSubtitle: ReactNode = intro;
+  let headerSubtitle: ReactNode =
+    activeStep === "secrets"
+      ? `Review and set secrets for ${sandboxName} before launching.`
+      : intro;
   let headerSubtitleRole: "status" | undefined;
   let headerLeading: ReactNode;
   if (busy === "launch") {
@@ -240,6 +309,10 @@ export function LaunchPage({
         <span className="spinner launch-status-spinner" />
       </span>
     );
+  } else if (busy === "secrets") {
+    headerTitle = template.name;
+    headerSubtitle = `Saving secrets for ${sandboxName}…`;
+    headerSubtitleRole = "status";
   } else if (launched) {
     headerTitle = resumed ? "Sandbox resumed" : "Sandbox launched";
     headerSubtitle = resumed
@@ -301,9 +374,48 @@ export function LaunchPage({
         headingLevel={1}
         backDisabled={busy !== null}
         onBack={close}
-        scrolled={scrolled && !fillConsole}
+        scrolled={scrolled && !fillConsole && !(hasSecretsStep && !launched)}
         className="launch-pane-head"
       />
+
+      {hasSecretsStep && !fillConsole && !launched && (
+        <nav className="launch-steps-bar" aria-label="Launch steps">
+          <ol className="steps">
+            <li>
+              <button
+                type="button"
+                className={activeStep === "details" ? "current" : "complete"}
+                aria-current={activeStep === "details" ? "step" : undefined}
+                disabled={busy !== null}
+                onClick={() => {
+                  setLaunchError(null);
+                  setStep("details");
+                }}
+              >
+                <span className="step-number">
+                  {activeStep === "secrets" ? <Icon name="check" size={14} /> : 1}
+                </span>
+                <span>Details</span>
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={activeStep === "secrets" ? "current" : undefined}
+                aria-current={activeStep === "secrets" ? "step" : undefined}
+                disabled={busy !== null || !ready}
+                onClick={() => {
+                  setLaunchError(null);
+                  setStep("secrets");
+                }}
+              >
+                <span className="step-number">2</span>
+                <span>Secrets</span>
+              </button>
+            </li>
+          </ol>
+        </nav>
+      )}
 
       <div
         ref={stage}
@@ -325,7 +437,18 @@ export function LaunchPage({
               <span>Edit the details or try launching again.</span>
             </ErrorBanner>
           )}
-          {!fillConsole && !launched && (
+          {!fillConsole && !launched && activeStep === "secrets" && (
+            <LaunchSecretsStep
+              sandboxName={sandboxName}
+              credentials={credentials}
+              drafts={secretDrafts}
+              disabled={busy !== null}
+              refreshToken={secretsRefresh}
+              onDraftChange={updateSecretDraft}
+              onDraftClear={clearSecretDraft}
+            />
+          )}
+          {!fillConsole && !launched && activeStep === "details" && (
             <fieldset className="catalog-unframed launch-form" disabled={busy !== null}>
               <legend className="sr-only">Sandbox launch details</legend>
               <TextField
@@ -485,13 +608,38 @@ export function LaunchPage({
             </div>
           ) : (
             <div className="actionbar launch-actions">
+              {activeStep === "secrets" && (
+                <button
+                  type="button"
+                  className="btn launch-back"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    setLaunchError(null);
+                    setStep("details");
+                  }}
+                >
+                  Back
+                </button>
+              )}
               <button type="button" className="btn" disabled={busy !== null} onClick={close}>
                 Cancel
               </button>
-              <button type="submit" className="btn primary" disabled={busy !== null || !ready}>
-                {busy === "launch" ? (
+              <button
+                type="submit"
+                className="btn primary"
+                disabled={busy !== null || !ready || (activeStep === "secrets" && secretDraftError !== null)}
+              >
+                {busy === "secrets" ? (
+                  <>
+                    <span className="spinner" /> Saving secrets…
+                  </>
+                ) : busy === "launch" ? (
                   <>
                     <span className="spinner" /> Launching…
+                  </>
+                ) : activeStep === "details" && hasSecretsStep ? (
+                  <>
+                    Continue to secrets <Icon name="arrow" size={16} />
                   </>
                 ) : launchError ? (
                   "Retry launch"

@@ -23,8 +23,8 @@ fn versions_path(root: &Path) -> PathBuf {
     cache_dir(root).join("versions.json")
 }
 
-/// Bumped whenever the shape or post-processing of a cached catalog changes, so entries written by older builds are never served. v6 caps retained kit metadata during discovery so stale oversized caches are discarded before parsing; v5 adds kit argument patterns; v4 adds the resolved kit reference; v3 reflected sbx v0.51.0 resolving built-in agent names to published v3 kits.
-const CATALOG_CACHE_VERSION: u32 = 6;
+/// Bumped whenever the shape or post-processing of a cached catalog changes, so entries written by older builds are never served. v7 adds kit credential declarations; v6 caps retained kit metadata during discovery so stale oversized caches are discarded before parsing; v5 adds kit argument patterns; v4 adds the resolved kit reference; v3 reflected sbx v0.51.0 resolving built-in agent names to published v3 kits.
+const CATALOG_CACHE_VERSION: u32 = 7;
 
 /// Reject any cached catalog file larger than twice the assembled catalog budget before reading it into memory, so an oversized cache left by an older build or external edit cannot be materialized just to discover it is stale.
 const MAX_CACHED_BYTES: u64 = (super::CATALOG_METADATA_BUDGET as u64) * 2;
@@ -47,6 +47,22 @@ struct Cached<T> {
 /// The cached catalog for this exact provider configuration, if any.
 pub fn read_catalog(root: &Path, providers: &[Provider]) -> Option<Catalog> {
     read_cached(&catalog_path(root), &fingerprint(providers))
+}
+
+/// The most recently cached catalog of the current schema version, regardless of provider configuration. Used as an offline best-effort lookup for credential metadata on custom/local templates without touching the network.
+pub(crate) fn read_any_cached_catalog(root: &Path) -> Option<Catalog> {
+    let path = catalog_path(root);
+    let metadata = std::fs::metadata(&path).ok()?;
+    if metadata.len() > MAX_CACHED_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(&path).ok()?;
+    let cached: Cached<Catalog> = serde_json::from_slice(&bytes).ok()?;
+    let prefix = format!("{CATALOG_CACHE_VERSION}:");
+    cached
+        .fingerprint
+        .starts_with(&prefix)
+        .then_some(cached.value)
 }
 
 /// Store a discovery result under the producing configuration's fingerprint.

@@ -188,6 +188,37 @@ describe("catalog mappings", () => {
     expect(toProvider(dto).kind).toBe("future-kind");
   });
 
+  it("maps kit credentials and preserves them across DTO round-trips", () => {
+    const withCreds: KitOptionDto = {
+      ...mixinDto,
+      credentials: [
+        {
+          service: "zeldoc",
+          label: "Zeldoc API",
+          description: "Zeldoc API key",
+          required: true,
+          env_var: "ZELDOC_API_KEY",
+          supports_oauth: false,
+        },
+      ],
+    };
+    const kit = toKitOption(withCreds)!;
+    expect(kit.credentials).toEqual([
+      {
+        service: "zeldoc",
+        label: "Zeldoc API",
+        description: "Zeldoc API key",
+        required: true,
+        envVar: "ZELDOC_API_KEY",
+        supportsOauth: false,
+      },
+    ]);
+    expect(toKitOptionDto(kit).credentials).toEqual(withCreds.credentials);
+    expect(
+      toKitOption({ ...mixinDto, credentials: [{ service: "" }] }),
+    ).toBeNull();
+  });
+
   it("encodes kits and deep-copies argument records", () => {
     const kit = toKitOption(kitDto)!;
     const arguments_ = { "kit:agent": { MODEL: "deep" } };
@@ -244,6 +275,41 @@ describe("template mappings", () => {
     expect(template.source).toBe("local_file");
     expect(template.workspace).toBe("./app");
     expect(template.kitVersion).toBeNull();
+  });
+
+  it("maps template credentials and copies sources without sharing the array", () => {
+    const dto = {
+      ...savedTemplateDto,
+      credentials: [
+        {
+          service: "anthropic",
+          label: "Anthropic access",
+          description: "Anthropic API key",
+          required: false,
+          env_var: "ANTHROPIC_API_KEY",
+          supports_oauth: true,
+          sources: ["claude"],
+          from_mixin: false,
+          defined_in_template: false,
+        },
+      ],
+    };
+    const template = toSavedTemplate(dto);
+    expect(template.credentials).toEqual([
+      {
+        service: "anthropic",
+        label: "Anthropic access",
+        description: "Anthropic API key",
+        required: false,
+        envVar: "ANTHROPIC_API_KEY",
+        supportsOauth: true,
+        sources: ["claude"],
+        fromMixin: false,
+        definedInTemplate: false,
+      },
+    ]);
+    template.credentials![0].sources.push("mutated");
+    expect(dto.credentials[0].sources).toEqual(["claude"]);
   });
 
   it("maps saved MCP attachments and copies them without sharing the array", () => {
