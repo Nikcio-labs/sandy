@@ -10,10 +10,4 @@ Use [testing mode](testing-mode.md) with synthetic projects for product images. 
 
 Check desktop and mobile layouts, both download buttons, all six installer links, keyboard selection in the feature tour, and FAQ expansion. Check the canonical URL, social preview and sitemap against the custom domain.
 
-## GitHub Pages
-
-1. In **Settings > Pages**, choose **GitHub Actions** as the source.
-2. Set `sandy.nikcio.com` as the custom domain in Pages settings. In DNS, point the `sandy` CNAME at `nikcio-labs.github.io`. Enable **Enforce HTTPS** once GitHub issues the certificate.
-3. Changes to the website on `main` deploy automatically. Run **Actions > Website > Run workflow** on `main` after a domain change. The workflow reads the Pages base path so that assets also load under `/sandy/` before the custom domain is connected.
-
 Pull requests build the site without publishing it. Only `website/dist` is deployed.
