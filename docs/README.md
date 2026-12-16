@@ -4,6 +4,8 @@ These documents describe how Sandy behaves and what each part of the app is resp
 
 The [project README](../README.md) is the starting point for people installing and using Sandy.
 
+The [website guide](website.md) covers the public download page and GitHub Pages deployment.
+
 ## Architecture
 
 [Architecture](architecture.md) covers the overall shape of the app: the React frontend, the Tauri desktop shell, the boundary to the `sbx` CLI and GitHub, and how features communicate. Feature documents deliberately describe behavior rather than file layout.

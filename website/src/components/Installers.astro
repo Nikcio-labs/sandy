@@ -1,0 +1,83 @@
+---
+import { installer, latest, release, repository } from "../release";
+
+const platforms = [
+  { os: "macOS", format: "DMG", builds: { "Apple silicon": "_aarch64.dmg", Intel: "_x64.dmg" } },
+  { os: "Windows", format: "EXE", builds: { x64: "_x64-setup.exe", ARM64: "_arm64-setup.exe" } },
+  { os: "Linux", format: "AppImage", builds: { x64: "_amd64.AppImage", ARM64: "_aarch64.AppImage" } },
+];
+---
+
+{release && (
+  <dialog id="installers" aria-labelledby="download-title" closedby="any">
+    <form method="dialog"><button aria-label="Close">×</button></form>
+    <h2 id="download-title">Download Sandy</h2>
+    <p>{release.tag_name} · Choose your platform</p>
+    {platforms.map(({ os, format, builds }) => (
+      <section>
+        <h3>{os} <small>{format}</small></h3>
+        {Object.entries(builds).map(([arch, suffix]) => (
+          <a class="build" href={installer(suffix)} aria-label={`${os} ${arch} ${format}`}>{arch}</a>
+        ))}
+      </section>
+    ))}
+    <div>
+      <a href={`${repository}#macos-first-launch`}>macOS first launch</a>
+      <a href={latest}>All downloads ↗</a>
+    </div>
+  </dialog>
+)}
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>("#installers");
+  if (dialog) {
+    for (const link of document.querySelectorAll(".download")) {
+      link.setAttribute("aria-haspopup", "dialog");
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        dialog.showModal();
+      });
+    }
+  }
+</script>
+
+<style>
+  dialog {
+    border: none;
+    color: var(--ink);
+    background: var(--paper);
+    border-radius: 26px;
+    padding: clamp(20px, 5vw, 36px);
+    width: min(94vw, 490px);
+    box-shadow: 0 30px 90px #150f0a40;
+  }
+  dialog::backdrop { background: #14263866; backdrop-filter: blur(7px); }
+  h2 { font-size: clamp(1.55rem, 6vw, 2rem); }
+  p, small { color: #53606a; font-weight: 400; }
+  p { margin: .5em 0 1.6em; }
+  small { display: block; font-size: .82rem; }
+  button {
+    float: right;
+    width: 36px;
+    height: 36px;
+    background: #edeae4;
+    color: inherit;
+    border-radius: 50%;
+    font-size: 24px;
+    border: 0;
+    cursor: pointer;
+  }
+  section, div { display: flex; align-items: center; gap: .4em; }
+  section { border-top: 1px solid #e1dcd4; padding-block: 1em; }
+  h3 { margin: 0 auto 0 0; font-size: 1.05rem; }
+  .build {
+    font-size: .94rem;
+    font-weight: 600;
+    border: 1px solid #c8c8c8;
+    border-radius: 3em;
+    padding: .8em clamp(.62em, 2vw, 1.12em);
+  }
+  button:hover, .build:hover { color: white; background: var(--ink); }
+  div { justify-content: space-between; margin-top: 1em; font-size: .92rem; }
+  div a { text-decoration: underline; text-underline-offset: .2em; }
+</style>

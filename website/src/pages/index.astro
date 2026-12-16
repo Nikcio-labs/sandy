@@ -1,0 +1,110 @@
+---
+import Desert from "../components/Desert.astro";
+import Download from "../components/Download.astro";
+import Installers from "../components/Installers.astro";
+import Tour from "../components/Tour.astro";
+import { latest, repository } from "../release";
+import icon from "../../../src-tauri/icons/128x128.png";
+import github from "../../../src/features/mcp/logos/github.svg?url";
+import font from "../../../src/assets/fonts/gabarito-latin.woff2?url";
+import "../style.css";
+
+const title = "Sandy | Docker Sandboxes for AI coding agents";
+const description = "Create and manage local Docker Sandboxes for AI coding agents with Sandy. Save reusable setups and connect your tools on macOS, Windows and Linux.";
+const canonical = Astro.site!.href;
+const social = new URL("social.jpg", canonical).href;
+const docs = `${repository}/tree/main/docs`;
+const questions = [
+  ["What is a Docker Sandbox?", "It’s a disposable environment on your computer where a coding agent can run tools and edit code. Sandy lets you create and manage these environments from a desktop app."],
+  ["Can my agent change my local files?", "You choose what to share. Edits in a shared folder appear on your computer immediately. Use clone mode for a separate Git checkout, then fetch the commits you want to keep."],
+  ["Do I need to use the command line?", "Sandy guides you through installing Docker’s sandbox CLI and signing in. You can then create, launch and manage sandboxes from the app."],
+  ["Can I use my usual editor?", "Yes. Open a terminal in your sandbox or follow Sandy’s SSH instructions to connect VS Code or OpenCode Desktop."],
+  ["Is Sandy free?", "Sandy is free and open source under the MIT license. Docker and the agents or services you connect may have their own account and billing requirements."],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#88c9fb" />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/png" href={icon.src} />
+    <link rel="apple-touch-icon" href={icon.src} />
+    <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Sandy" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={social} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Sandy, a smiling sand dune under a blue sky" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={social} />
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      name: "Sandy",
+      url: canonical,
+      description,
+      image: social,
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "macOS, Windows, Linux",
+      downloadUrl: latest,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      license: "https://opensource.org/license/mit",
+      sameAs: repository,
+    })} />
+  </head>
+  <body id="top">
+    <header>
+      <a class="brand" href="#top"><img src={icon.src} alt="" width="44" height="44" />Sandy</a>
+      <nav aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#faq">FAQ</a>
+        <a href={docs}>Docs <span aria-hidden="true">↗</span></a>
+      </nav>
+      <a class="github" href={repository}><img src={github} width="21" height="21" alt="" />GitHub</a>
+    </header>
+    <main>
+      <section class="hero">
+        <Desert />
+        <h1>Give your agents<br />room to build.</h1>
+        <p>Create and manage Docker Sandboxes for AI coding agents right from your desktop.</p>
+        <Download />
+        <small>Free for macOS, Windows &amp; Linux</small>
+      </section>
+      <Tour />
+      <section id="faq">
+        <h2>Questions?</h2>
+        <div>
+          {questions.map(([question, answer]) => (
+            <details>
+              <summary>{question}</summary>
+              <p>{answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+      <section class="outro">
+        <Desert />
+        <h2>Ready to dig in?</h2>
+        <Download />
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="#top"><img src={icon.src} alt="" width="36" height="36" />Sandy</a>
+      <a href={docs}>Docs</a>
+      <a href={latest}>Releases</a>
+      <a href={repository}>GitHub ↗</a>
+    </footer>
+    <Installers />
+  </body>
+</html>

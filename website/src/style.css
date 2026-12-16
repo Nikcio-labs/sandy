@@ -1,0 +1,157 @@
+@font-face {
+  font-family: Gabarito;
+  src: url("../../src/assets/fonts/gabarito-latin.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+* { box-sizing: border-box; }
+
+:root {
+  --paper: #fffcf5;
+  --ink: #132638;
+  font-family: Gabarito, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+body, h1, h2, p { margin: 0; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 3px solid #0972c2; outline-offset: 4px; }
+:where(nav, footer) a:hover, .github:hover { text-decoration: underline; text-underline-offset: .25em; }
+body:has(dialog[open]) { overflow: hidden; }
+
+header, footer {
+  width: min(87%, 1280px);
+  margin: auto;
+  display: flex;
+  align-items: center;
+  font-weight: 550;
+  font-size: 1.1rem;
+  gap: 2rem;
+}
+
+header {
+  position: absolute;
+  z-index: 1;
+  top: clamp(24px, 2.2vw, 40px);
+  inset-inline: 0;
+  justify-content: space-between;
+}
+
+nav {
+  display: flex;
+  gap: clamp(24px, 3vw, 48px);
+  align-items: center;
+}
+
+nav a { padding-block: .7rem; }
+nav span { font-family: sans-serif; font-size: .9em; }
+
+.brand, .github { display: flex; align-items: center; gap: .55rem; }
+.brand { letter-spacing: -.04em; font-weight: 750; font-size: 2.1rem; }
+.brand img { filter: drop-shadow(0 2px 3px #64390024); }
+.github {
+  background: #ffffff65;
+  padding: .7em 1.18em;
+  border: 1px solid #ffffff85;
+  border-radius: 2em;
+  font-weight: 650;
+  font-size: 1.03rem;
+}
+
+.hero, .outro {
+  position: relative;
+  text-align: center;
+}
+
+:is(.hero, .outro) > :not(.desert) { position: relative; }
+
+.hero {
+  padding: clamp(136px, 10.4vw, 186px) 1rem clamp(64px, 5.2vw, 90px);
+}
+
+h1, h2 { font-weight: 700; letter-spacing: -.038em; line-height: .99; }
+h1 { font-size: clamp(4rem, 7.5vw, 8.15rem); }
+h2 { font-size: clamp(2.8rem, 4.7vw, 4.5rem); }
+
+.hero p {
+  font-size: clamp(1.2rem, 1.6vw, 1.56rem);
+  max-width: 42ch;
+  margin: 1.05em auto 1.4em;
+  line-height: 1.35;
+  letter-spacing: -.018em;
+  text-wrap: balance;
+}
+
+.hero small {
+  display: block;
+  margin-top: 1em;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+#faq {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  margin: clamp(64px, 7vw, 116px) auto;
+  width: min(85%, 1024px);
+  scroll-margin-top: 12vh;
+}
+
+details { border-bottom: 1px solid #dcd7ce; }
+details:first-child { border-top: 1px solid #dcd7ce; }
+summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  font-size: clamp(1.1rem, 1.6vw, 1.36rem);
+  padding-block: 1em;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; font-size: 1.25em; transition: transform .18s; }
+details[open] summary::after { transform: rotate(45deg); }
+details p { font-size: 1.1rem; line-height: 1.5; padding: 0 1.5em 1.5em 0; }
+
+.outro {
+  overflow: hidden;
+  padding: clamp(92px, 10vw, 175px) 1em clamp(146px, 14vw, 226px);
+  background: #cbeeff;
+  mask-image: linear-gradient(transparent, black 28%);
+}
+
+.outro .desert { top: -38%; height: 205%; }
+.outro h2 { margin-bottom: .48em; }
+footer { padding-block: 2rem; }
+footer .brand { margin-right: auto; font-size: 1.75rem; }
+
+@media (max-width: 900px) {
+  #faq { grid-template-columns: 1fr; gap: 2rem; }
+  .hero p { max-width: 39ch; }
+}
+
+@media (max-width: 700px) {
+  header, footer { width: 90%; gap: 1em; font-size: .94rem; }
+  header { top: 18px; }
+  .brand, footer .brand { font-size: 1.6rem; gap: .4rem; }
+  .brand img { width: 35px; height: 35px; }
+  .github { padding: .55em .86em; font-size: .94rem; }
+  nav { display: none; }
+  .hero { padding: 112px .85rem clamp(146px, 37vw, 175px); }
+  h1 { font-size: clamp(2.25rem, 12vw, 4.6rem); line-height: 1; }
+  .hero p { font-size: clamp(1.08rem, 4.6vw, 1.3rem); max-width: 32ch; margin-block: 1.2em 1.5em; }
+  .hero small { font-size: .9rem; }
+  .outro .desert { top: -45%; height: 190%; }
+  .outro .birds { display: none; }
+  footer { flex-wrap: wrap; justify-content: center; }
+  footer .brand { width: 100%; justify-content: center; }
+}
