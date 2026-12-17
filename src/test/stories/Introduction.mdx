@@ -67,6 +67,12 @@ Open `http://localhost:6006`. Storybook reloads stories and rendered examples as
 
 ## Checks
 
+The story checks use Playwright's Chromium binary. Install it once on each machine, and again after upgrading Playwright:
+
+```sh
+pnpm exec playwright install chromium
+```
+
 ```sh
 pnpm test:storybook
 pnpm build-storybook

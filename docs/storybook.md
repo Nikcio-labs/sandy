@@ -2,6 +2,14 @@
 
 Sandy's Storybook is a local, browser-only catalogue of the visual language, shared controls, and complete desktop flows. It runs without the Tauri shell, `sbx`, Docker Sandboxes, GitHub, or an update server. Use Node 26, install dependencies with `pnpm install --frozen-lockfile`, and run `pnpm storybook`; open `http://localhost:6006`. Stories and app source hot-reload. Changes under `.storybook/` require restarting the command. If port 6006 is busy, stop the other Storybook process or pass a different port to the CLI.
 
+The browser tests (`pnpm test:storybook` and `pnpm test`) use Playwright's Chromium binary, which is installed separately from the npm packages. Install it once on each machine, and again after upgrading Playwright:
+
+```sh
+pnpm exec playwright install chromium
+```
+
+On Linux, add `--with-deps` if the browser's system libraries are missing (`pnpm exec playwright install --with-deps chromium`), as CI does.
+
 ## What the sidebar contains
 
 - **Introduction** is the standalone MDX overview page. It links to representative stories and summarises the catalogue.
