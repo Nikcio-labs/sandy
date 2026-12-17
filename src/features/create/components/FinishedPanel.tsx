@@ -84,7 +84,7 @@ export function FinishedPanel({
                 <Icon name="clipboard" size={16} /> Copy YAML
               </button>
             </div>
-            <pre className="catalog-yaml" aria-label="Saved template YAML">
+            <pre className="catalog-yaml" aria-label="Saved template YAML" tabIndex={0}>
               <code>{saved.content}</code>
             </pre>
           </details>

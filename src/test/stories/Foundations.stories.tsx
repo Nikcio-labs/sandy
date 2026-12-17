@@ -1,8 +1,20 @@
+import type { Meta } from "@storybook/react-vite";
 import theme from "../../styles/theme.css?raw";
 import Icon, { iconNames } from "../../common/components/Icon";
 import "./gallery.css";
 
-export default { title: "Foundations" };
+export default {
+  title: "Foundations",
+  tags: ["autodocs"],
+  parameters: {
+    docs: {
+      description: {
+        component:
+          "Sandy’s visual foundation: design tokens from `src/styles/theme.css`, typography in context, and every icon in the shared registry.",
+      },
+    },
+  },
+} satisfies Meta;
 
 // Keep new properties visible even when they don't have a custom specimen.
 function Tokens({ colors }: { colors: boolean }) {

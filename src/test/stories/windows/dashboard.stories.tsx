@@ -16,6 +16,7 @@ export const CompactInspector = {
 export const Filtered = screen("ready", [/^Stopped 1/], /Showing 1 of 2 sandboxes/);
 export const Stopped = screen("ready", [/^experiments\b/], /Start sandbox/);
 export const RemoveSandbox = screen("ready", [/^experiments\b/, "Remove"], /Remove experiments\?/);
+export const AddServer = screen("ready", ["Add server"], /Add server to web/);
 export const Empty = screen("empty", [], /Room for your next project/);
 export const Unavailable = screen("error", [], /Could not reach the sandbox daemon/);
 export const RestartService = screen("restart", [], /Restart service/);

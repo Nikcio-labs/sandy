@@ -61,6 +61,7 @@ describe("release notes sanitizer", () => {
     expect(body.querySelector("em")?.textContent).toBe("italic");
     expect(body.querySelector("table th")?.textContent).toBe("Platform");
     expect(body.querySelector("pre code")?.textContent).toContain("sbx version");
+    expect(body.querySelector("pre")?.getAttribute("tabindex")).toBe("0");
     expect(body.querySelector("a")?.getAttribute("href")).toBe(
       "https://example.com/releases",
     );

@@ -193,7 +193,7 @@ export default function Advanced() {
                       </span>
                       <span className="debug-log-time">{formatTimestamp(entry.timestamp)}</span>
                     </summary>
-                    {entry.detail && <pre>{entry.detail}</pre>}
+                    {entry.detail && <pre tabIndex={0}>{entry.detail}</pre>}
                   </details>
                 ))}
                 {visible.length === 0 && <p className="note">No matching entries.</p>}

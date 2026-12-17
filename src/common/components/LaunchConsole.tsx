@@ -48,7 +48,7 @@ export function LaunchConsole({
           {phase?.kind !== "ready" && <span className="spinner" />} {status}
         </p>
       )}
-      <pre className="console" role="log" aria-label={label}>
+      <pre className="console" role="log" aria-label={label} tabIndex={0}>
         {text}
         {lines.length > 0 && <span ref={end} aria-hidden="true" />}
       </pre>

@@ -126,6 +126,7 @@ export default function Updates() {
           <progress
             className="progress-track"
             role="progressbar"
+            aria-label="Update download progress"
             max={100}
             value={progress ?? 0}
             aria-valuemin={0}

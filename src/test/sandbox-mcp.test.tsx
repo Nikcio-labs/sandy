@@ -11,6 +11,7 @@ import { act } from "react";
 import App from "../App";
 import type { SandboxInfoDto } from "../domain/ipc/sandbox";
 import { sandboxRows } from "./fixtures";
+import { formatViolations, runAxe } from "./axe";
 import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
 import { settle, waitFor } from "./wait";
 import type { TauriMock } from "./tauri-mock";
@@ -213,7 +214,18 @@ describe("sandbox inspector MCP gateway", () => {
     expect(dialog.textContent).toContain("Add server to web");
     // The registered server already attached to this sandbox is not a candidate.
     expect(picks()).toEqual(["linear", "filesystem"]);
+    for (const name of picks()) {
+      const label = pick(name)?.getAttribute("aria-label") ?? "";
+      expect(label).toContain(name);
+      expect(label).toContain("Add to web");
+    }
+    const linearLabel = pick("linear")?.getAttribute("aria-label") ?? "";
+    expect(linearLabel).toContain("Web server");
+    expect(linearLabel).toContain("Sign in needed");
+    expect(pick("filesystem")?.getAttribute("aria-label")).toContain("Local app");
     expect(harness.calls.some((call) => call.command === "mcp_servers")).toBe(true);
+    const pickerViolations = await runAxe("add server picker");
+    expect(pickerViolations, formatViolations(pickerViolations)).toEqual([]);
 
     await click(pick("linear"), "linear candidate");
     await waitFor(() => openDialog() === null);

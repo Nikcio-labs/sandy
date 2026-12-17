@@ -196,12 +196,19 @@ describe("Create wizard review step", () => {
     });
     expect(document.activeElement).toBe(focusables[focusables.length - 1]);
 
-    const yaml = document.querySelector("pre.catalog-yaml")?.textContent ?? "";
+    const preview = document.querySelector<HTMLElement>(
+      'pre[aria-label="Environment YAML preview"]',
+    )!;
+    expect(preview).not.toBeNull();
+    const yaml = preview.textContent ?? "";
     expect(yaml).toContain('path: "/home/user/projects/web"');
     expect(yaml).toContain("clone: true");
     expect(yaml).toContain("additionalWorkspaces:");
     expect(yaml).toContain('target: "/workspace/libs"');
     expect(yaml).toContain("readOnly: true");
+    expect(preview.tabIndex).toBe(0);
+    preview.focus();
+    expect(document.activeElement).toBe(preview);
 
     const savePathInput = document.querySelector<HTMLInputElement>(
       'input[placeholder="Sandy’s default location"]',
@@ -231,6 +238,14 @@ describe("Create wizard review step", () => {
       },
     ]);
     expect(capturedRequest!.save_path).toBe("/home/user/templates/multi-repo.yaml");
+    const savedYaml = document.querySelector<HTMLElement>('pre[aria-label="Saved template YAML"]');
+    expect(savedYaml).not.toBeNull();
+    expect(savedYaml?.tabIndex).toBe(0);
+    const savedYamlDetails = savedYaml?.closest("details");
+    expect(savedYamlDetails).not.toBeNull();
+    savedYamlDetails!.open = true;
+    savedYaml?.focus();
+    expect(document.activeElement).toBe(savedYaml);
   }, 90_000);
 
   it("blocks saving additional workspaces without a main workspace", async () => {

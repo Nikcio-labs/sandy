@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, within } from "storybook/test";
 import { Avatar } from "../../common/components/Avatar";
 import BootSplash from "../../common/components/BootSplash";
 import { CheckboxField, RadioField } from "../../common/components/CheckboxField";
@@ -17,6 +18,7 @@ import { SearchField } from "../../common/components/SearchField";
 import { SecretField } from "../../common/components/SecretInput";
 import { SelectField } from "../../common/components/SelectField";
 import { StatePill } from "../../common/components/StatePill";
+import { StatusStrip as StatusStripComponent } from "../../common/components/StatusStrip";
 import { SwitchField } from "../../common/components/SwitchField";
 import { TextAreaField } from "../../common/components/TextAreaField";
 import { TextField } from "../../common/components/TextField";
@@ -32,6 +34,15 @@ import "./gallery.css";
 
 export default {
   title: "Components",
+  tags: ["autodocs"],
+  parameters: {
+    docs: {
+      description: {
+        component:
+          "Shared controls from `src/common/components`: buttons, fields and validation states, menus, choice cards, banners, status strips, notifications, progress, and layout primitives. Stories that define args expose them in the Controls panel.",
+      },
+    },
+  },
   decorators: [
     (Story, { tags }) =>
       tags.includes("splash") ? (
@@ -117,6 +128,37 @@ export const StatePills: StoryObj<typeof StatePill> = {
       ))}
     </div>
   ),
+};
+export const StatusStrip: StoryObj<typeof StatusStripComponent> = {
+  args: {
+    children: "Couldn’t refresh your sandboxes.",
+    detail: "Could not reach the sandbox daemon. Check that Docker is running and try again.",
+    actionLabel: "Try again",
+    disabled: false,
+    onAction: fn(),
+  },
+  parameters: {
+    test: { clearMocks: true },
+    docs: {
+      description: {
+        story:
+          "Error strip with detail and a mocked retry action, a strip without an action, and the empty reserved slot that keeps layout stable. Clicking the retry button records one call in Actions.",
+      },
+    },
+  },
+  render: (args) => (
+    <div className="input-samples">
+      <StatusStripComponent {...args} />
+      <StatusStripComponent detail="Timed out while stopping web.">
+        Couldn’t stop web.
+      </StatusStripComponent>
+      <StatusStripComponent />
+    </div>
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Try again" }));
+    await expect(args.onAction).toHaveBeenCalledTimes(1);
+  },
 };
 export function SandboxSunrise() {
   const [awake, setAwake] = useState(true);
@@ -337,8 +379,19 @@ function OpenSelectSample() {
 
 export const OpenSelect: StoryObj = {
   render: OpenSelectSample,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("combobox", { name: /^Agent\b/ }));
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const trigger = canvas.getByRole("combobox", { name: /^Agent\b/ });
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(trigger);
+    const listbox = await within(canvasElement.ownerDocument.body).findByRole("listbox", {
+      name: "Agent",
+    });
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(within(listbox).getAllByRole("option")).toHaveLength(3);
+    await expect(within(listbox).getByRole("option", { name: "Shell" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   },
 };
 
@@ -408,9 +461,21 @@ export function ScopeCombobox() {
   );
 }
 export const OpenCombobox: StoryObj = {
-  render: ScopeCombobox,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("combobox"));
+  // Render through an inline arrow so Storybook does not treat this story as an alias of the exported ScopeCombobox story.
+  render: () => <ScopeCombobox />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const input = canvas.getByRole("combobox", { name: "Scope" });
+    await expect(input).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(input);
+    const listbox = await within(canvasElement.ownerDocument.body).findByRole("listbox", {
+      name: "Scope",
+    });
+    await expect(input).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      within(listbox)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["global", "web", "experiments"]);
   },
 };
 export const InformationTip: StoryObj = {
@@ -419,8 +484,16 @@ export const InformationTip: StoryObj = {
       Recommended <InfoTip label="Shell lets you choose the tools for your environment." />
     </div>
   ),
-  play: ({ canvas }) => {
-    canvas.getByRole("img").focus();
+  play: async ({ canvas, canvasElement }) => {
+    const trigger = canvas.getByRole("img", {
+      name: "Shell lets you choose the tools for your environment.",
+    });
+    trigger.focus();
+    const bubble = await within(canvasElement.ownerDocument.body).findByText(
+      "Shell lets you choose the tools for your environment.",
+    );
+    await expect(trigger).toHaveFocus();
+    await expect(bubble).toBeVisible();
   },
 };
 export const Banners = () => (

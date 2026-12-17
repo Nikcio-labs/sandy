@@ -225,6 +225,7 @@ describe("template MCP servers", () => {
     expect(savedRequest()?.mcp_servers).toEqual(["notion", "linear"]);
     expect(document.body.innerText).toContain("MCP servers: notion, linear");
     const savedYaml = document.querySelector<HTMLElement>('pre[aria-label="Saved template YAML"]');
+    expect(savedYaml?.tabIndex).toBe(0);
     expect(savedYaml?.textContent?.match(/Load MCP server tools/g) ?? []).toHaveLength(2);
     expect(savedYaml?.textContent).toContain("notion");
     expect(savedYaml?.textContent).toContain("linear");

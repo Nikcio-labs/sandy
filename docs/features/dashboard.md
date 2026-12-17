@@ -44,7 +44,7 @@ State parsing tolerates decorated CLI values and treats anything that is not cle
 
 The inspector reads the selected local sandbox's gateway with `sbx inspect`, including while stopped. **Refresh servers** checks again. Sandy checks on focus, after a state change, and every ten seconds while running. An unavailable list is distinct from a confirmed empty list; a failed refresh reports the error alongside the last successful read.
 
-On a running sandbox, **Add server** searches the [registrations saved on this computer](mcp.md) and omits already attached names when known. A failed add stays open for retry. **Stop using** detaches a server from this sandbox only, even if the registration has been removed. Changes persist across restarts. A dynamic gateway can discover the server again. Start a stopped sandbox to change its attachments.
+On a running sandbox, **Add server** searches the [registrations saved on this computer](mcp.md) and omits already attached names when known. Each picker row's accessible name combines the server name, its metadata (such as whether sign-in is needed), and the add action for the sandbox (for example `filesystem — Local app — Add to web`), so rows stay distinguishable and the action is clear out of context. A failed add stays open for retry. **Stop using** detaches a server from this sandbox only, even if the registration has been removed. Changes persist across restarts. A dynamic gateway can discover the server again. Start a stopped sandbox to change its attachments.
 
 ## Removing a sandbox
 
@@ -79,9 +79,9 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 
 - Attach a saved server, verify it in the server's **Sandboxes** list, stop and restart the sandbox, then detach it. Check unavailable, empty, stale and failed reads separately.
 
-- Compare the **Dashboard** stories (**Dashboard**, **Stopped** and **Compact Dashboard**) under **Windows → Dashboard** in [Storybook](../storybook.md). Start and stop a sandbox and check both state labels with normal and reduced motion.
+- Compare the **Dashboard** stories (**Dashboard**, **Stopped**, **Compact Dashboard**, and **Add Server**) under **Windows → Dashboard** in [Storybook](../storybook.md). Start and stop a sandbox and check both state labels with normal and reduced motion.
 
-- The accessibility suite scans the dashboard with fixtures, with a first-load error, with stale rows in the status strip, and at the narrow phone-width layout.
+- The accessibility suite scans the dashboard with fixtures, with a first-load error, with stale rows in the status strip, and at the narrow phone-width layout. `src/test/sandbox-mcp.test.tsx` opens the add-server picker, asserts each row's accessible name includes the server name, metadata, and add action, and scans the open picker with axe.
 - Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, one and multiple workspace paths in the inspector, a long name that stays on one line in the row and the inspector heading, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, the daemon-restart error and its successful restart, and a pending launch selection.
 - `src/test/dashboard-geometry.test.tsx` guards the first-paint geometry at 1280×800, 1000×700, and 600×480: the page head height, board top and width, grid columns, list width, and status slot stay within a pixel while the list resolves or fails. It also forces a failed refresh with no user input and checks that the rows, slot, and recovery do not move.
 - Browser-mode tests cover the reads that can wedge the dashboard: `dashboard-action-lock.test.tsx` holds the post-action read open and asserts the row re-enables with no spinner, `dashboard-list-recovery.test.tsx` asserts a rejected read pauses the poll and that the status-strip retry or a failed first load recovers, and `dashboard-second-click.test.tsx` asserts a second action during the post-action read raises nothing.

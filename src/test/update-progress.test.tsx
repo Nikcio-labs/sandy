@@ -83,6 +83,7 @@ describe("update download progress", () => {
       const bar = document.querySelector<HTMLProgressElement>(".update-progress .progress-track")!;
       expect(bar.tagName).toBe("PROGRESS");
       expect(bar.getAttribute("role")).toBe("progressbar");
+      expect(bar.getAttribute("aria-label")).toBe("Update download progress");
       expect(bar.max).toBe(100);
       expect(bar.value).toBe(42);
       expect(bar.getAttribute("aria-valuenow")).toBe("42");

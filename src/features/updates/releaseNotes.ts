@@ -118,7 +118,10 @@ export function renderReleaseNotes(notes: string): RenderedReleaseNotes {
       FORBID_TAGS,
       FORBID_ATTR: ["style"],
     });
-    return { kind: "html", html };
+    // Code blocks are capped and scrollable; keep them keyboard-reachable
+    // without adding tabindex to the sanitizer's global attribute allowlist.
+    const focusableHtml = html.replaceAll("<pre>", '<pre tabindex="0">');
+    return { kind: "html", html: focusableHtml };
   } catch {
     return { kind: "text", text: bounded };
   }

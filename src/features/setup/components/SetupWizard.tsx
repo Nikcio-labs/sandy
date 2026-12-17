@@ -201,7 +201,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
           {errorOutput && (
             <details className="step-output failure" open>
               <summary>View error details</summary>
-              <pre>{errorOutput}</pre>
+              <pre tabIndex={0}>{errorOutput}</pre>
             </details>
           )}
           <div className="actionbar">

@@ -516,7 +516,7 @@ export function ReviewStep({
 
               <section className="review-advanced-section" aria-labelledby={`${id}-env-title`}>
                 <h3 id={`${id}-env-title`}>Environment file</h3>
-                <pre className="catalog-yaml" aria-label="Environment YAML preview">
+                <pre className="catalog-yaml" aria-label="Environment YAML preview" tabIndex={0}>
                   <code>{previewTemplate(request)}</code>
                 </pre>
                 <p className="help">The real file and final path appear after saving.</p>

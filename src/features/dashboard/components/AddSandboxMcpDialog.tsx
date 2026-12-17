@@ -201,13 +201,14 @@ export function AddSandboxMcpDialog({
                     type="button"
                     className="mcp-picker-row"
                     data-mcp-pick={server.name}
-                    aria-label={`Add ${server.name} to ${sandbox}`}
+                    aria-label={`${server.name} — ${pickerMeta(server)} — Add to ${sandbox}`}
                     disabled={busy !== null}
                     onClick={() => void add(server.name)}
                   >
                     <Avatar name={server.name} />
                     <span className="mcp-picker-info">
-                      <strong>{server.name}</strong>
+                      <strong>{server.name}</strong>{" "}
+                      {/* Axe compares contiguous visible-text tokens; without the space it sees "filesystemLocal app". */}
                       <small>{pickerMeta(server)}</small>
                     </span>
                     <span className="mcp-picker-action">

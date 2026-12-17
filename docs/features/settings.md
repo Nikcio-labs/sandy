@@ -65,7 +65,7 @@ This pane is a generic editor over every setting the installed `sbx` CLI reports
 
 Advanced shows Sandy's diagnostic log: every CLI call, discovery HTTP request, command outcome, and app error, with timestamps.
 
-- Entries are JSON Lines on disk and are shown newest first. **All entries** or **Errors only** filters the view.
+- Entries are JSON Lines on disk and are shown newest first. An entry's detail, when present, expands into a scrollable, keyboard-focusable preview so long diagnostic output can be read and scrolled from the keyboard. **All entries** or **Errors only** filters the view.
 - At most 300 entries are rendered initially; **Show older entries** reveals the rest. The log file is capped at 10 MB and keeps the newest records.
 - **Refresh** reloads the file and **Copy log** copies the raw log. Under **More actions**, **Copy log folder** copies the directory path, **Open log folder** opens it in the file manager, and **Clear log** truncates it in place through the shared log handle so subsequent entries stay immediately visible without waiting for rotation. A missing log file is treated as an empty log, not a failure, and an externally deleted file is recreated on the next write.
 - Sensitive material stays out of the log: user-typed `settings set` values are redacted wherever they appear (including in CLI errors), `sbx secret` success output is withheld, and stored secret values never reach argv in the first place. CLI failures still report useful text without echoing secret values.

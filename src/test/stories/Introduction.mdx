@@ -1,0 +1,92 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Introduction" />
+
+# Sandy Storybook
+
+Sandy Storybook is a live catalogue of the app's visual language, shared controls, and complete desktop flows. It runs entirely in the browser: no Tauri shell, `sbx` CLI, Docker Sandboxes, GitHub, or update server is needed. Every sandbox name, path, response, and credential in the Windows stories is synthetic.
+
+## What is in the sidebar
+
+### Foundations
+
+Foundations documents the visual system the rest of the app is built from:
+
+- **Palette** shows every colour token from `src/styles/theme.css` as a swatch with its resolved value, including the warm neutrals, clay brand accent, status colours, and sunrise illustration colours.
+- **Design Tokens** lists the non-colour tokens with visual specimens for radii, shadows, spacing, and the focus ring, while type and motion tokens are listed with their values. Token names are read from `src/styles/theme.css`, so new tokens appear here automatically.
+- **Typography** shows the display, heading, body, help, and monospace styles in context.
+- **Icons** renders every icon from the registry in `src/common/components/Icon.tsx`.
+
+Start with [Palette](?path=/story/foundations--palette) when choosing a colour or checking contrast.
+
+### Components
+
+Components shows shared controls from `src/common/components` in isolation: buttons, avatars, badges, state pills, fields and validation states, selects, comboboxes, search, option cards, checkboxes, radios, switches, banners, status strips, information tips, notifications, progress, page headings, panes, the launch console, SandboxSunrise, and the splash screen. Use this section for visual review and for trying interaction states without walking through a full flow. Stories with editable args expose them in the Controls panel, and the Components and Foundations sections each open with an auto-generated Docs page.
+
+See [Buttons](?path=/story/components--buttons) for the button and icon-button styles.
+
+### Windows
+
+Windows renders real Sandy feature UI end to end against the same in-memory testing mode bridge used by browser testing (documented in `docs/testing-mode.md` in the repository). The fixtures and fake Tauri handlers live in `src/test/mode` and `src/test/fixtures`; they reset per story, so lifecycle actions, dialogs, sign-in, template editing, and updates behave like the app without touching a real machine. Module-level session state, such as the Updates card’s once-per-session auto-check, can persist across story switches; the Updates stories handle both cold and warm sessions.
+
+| Group | What it covers |
+| --- | --- |
+| Setup | Installing the `sbx` CLI, signing in, and finishing setup in the setup window. |
+| Dashboard | Sandbox list, selection, filtering, lifecycle actions, removal, empty/error/restart states, the Add Server picker, and the clipboard tip; includes compact-window variants. |
+| Create | Template creation from discovery through agents, tools and mixins, MCP servers, project details, review, saving, and launch. |
+| Connect | Opening a sandbox in a terminal, an editor over SSH, or OpenCode Desktop, including compact layouts. |
+| Templates | Template library, inspector, advanced YAML sidebar, launch, edit, and delete flows. |
+| MCP servers | Catalog, custom servers, remote authentication, saved registrations, sign-in, sandbox picker, and template selection. |
+| Settings | Kit providers, secrets, sandbox settings, and diagnostics. |
+| Updates | Available update, download progress, and the changelog dialog. |
+
+Window stories use `play` functions to click through the UI to the state named by the story. Jump to [Dashboard](?path=/story/windows-dashboard--dashboard) to see the main window populated with fixtures.
+
+## Run locally
+
+Use Node 26 (matching the app) and install dependencies:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm storybook
+```
+
+Open `http://localhost:6006`. Storybook reloads stories and rendered examples as you edit app source or story files. Configuration changes under `.storybook/` require restarting the command. If port 6006 is busy, stop the other Storybook process or pass a different port to the CLI.
+
+## Using the Storybook UI
+
+| Tool | What it does |
+| --- | --- |
+| Viewport | Previews Sandy's real window sizes from `src-tauri/tauri.conf.json`: **Main window** (1280 × 820), **Compact window** (600 × 480 minimum main window), **Setup window** (720 × 640), and **Splash window** (300 × 300). Responsive is the default; Setup stories select the Setup window automatically, compact variants set the Compact window explicitly, and the Splash story uses the Splash window. |
+| Backgrounds | Changes the canvas background to check surfaces, borders, and contrast. The app's own warm off-white `--paper` surface comes from the shared styles. |
+| Controls | Exposes editable story args, such as avatar names, status copy, and page headings, with color matching and Sandy palette presets configured. Changes are per-story and can be reset from the Controls panel. |
+| Actions | Logs calls to `fn()` callbacks supplied as story args. |
+| Accessibility | Runs axe against the rendered story for WCAG 2.1 AA issues. The Storybook setup uses `parameters.a11y.test = "error"`, so new violations fail the story test run instead of only appearing as warnings. |
+| Interactions | Shows the steps and timing of a story's `play` function, including the Windows flows, and lets you step through or replay them. |
+| Docs | Opens the documentation view for a story or MDX page. Stories tagged with `autodocs` get an auto-generated Docs page; this Introduction page is a standalone MDX docs page. |
+
+## Checks
+
+```sh
+pnpm test:storybook
+pnpm build-storybook
+pnpm storybook
+```
+
+- `pnpm test:storybook` runs the Storybook stories through the Vitest addon in a real browser. It covers every story's smoke render, `play` interactions, and accessibility checks.
+- `pnpm build-storybook` creates the production static bundle in `storybook-static/`; the folder is generated and ignored by Git. Serve it locally with `python3 -m http.server 8080 -d storybook-static` and open `http://localhost:8080`; opening `storybook-static/index.html` through `file://` can block ES modules.
+- `pnpm storybook` is the development server for visual review and live reload.
+
+`pnpm test` is separate: it runs Sandy's own import-boundary checks and browser interaction and axe tests under `src/test`. Storybook does not replace those tests, so run both when changing shared UI or feature behavior.
+
+## Contributing a story
+
+Add named stories under `src/test/stories/`, following the existing files: shared controls in `Components.stories.tsx`, tokens and icons in `Foundations.stories.tsx`, and window flows grouped under `src/test/stories/windows/`.
+
+- **Use real UI.** Render the actual component or feature screen rather than a look-alike. Use shared components from `src/common/components` and shared styles rather than local copies.
+- **Cover visible states.** Add a named export for each state worth reviewing, including loading, empty, error, disabled, open dialogs, and compact-window variants for window-level changes. Keep story names descriptive because they become the labels in the sidebar.
+- **Keep story IDs stable.** Storybook derives an ID from the title and export name: `Components` + `Buttons` becomes `components--buttons`, and `Windows/Dashboard` + `Dashboard` becomes `windows-dashboard--dashboard`. Renaming a group title or export changes its URL and breaks links; update any references in the same change.
+- **Drive with `play` and assert.** Use `play` with `userEvent` and `within` from `storybook/test` to reach the intended UI and assert what the user should see. Do not rely on a fixed delay. If a target is in a scrollable dialog or pane, scroll it into view before interacting, and remember dialogs can render in a portal outside the canvas element.
+- **Use synthetic data only.** Never put real credentials, tokens, personal data, private hostnames, or real user paths in stories, fixtures, overrides, or screenshots. Reuse and extend the synthetic fixtures in `src/test/mode` and `src/test/fixtures`.
+- **Account for TypeScript 7 docgen.** Automatic prop extraction is disabled (`typescript.reactDocgen: false` and `features.docgenServer: false`) because TypeScript 7 does not expose the compiler API Storybook's docgen needs. Props tables will not be generated from component types, so document component props through story `args` and `argTypes`, or describe them manually in MDX.
+- **Check accessibility and compact layouts.** Confirm the Accessibility panel has no violations and inspect window stories at both the Main window and Compact window viewports. Test interactive states in live Storybook for focus, hover, and reduced motion behavior.
