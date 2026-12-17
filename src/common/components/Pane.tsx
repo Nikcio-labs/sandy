@@ -2,11 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Icon from "./Icon";
 
-/**
- * Shared pane header: back navigation (with optional breadcrumb context) tucked
- * above a PageHead-scale title row, optional trailing actions, and optional
- * subtitle, pinned above the pane's scrollable body.
- */
+/** Shared pane header: back navigation (with optional breadcrumb context) tucked above a PageHead-scale title row, optional trailing actions, and optional subtitle, pinned above the pane's scrollable body. */
 export function PaneHeader({
   label,
   backLabel,
@@ -107,12 +103,7 @@ export function PaneHeader({
   );
 }
 
-/**
- * Full-window frameless pane: replaces a page's list with a back-navigated
- * detail view whose header stays pinned above the scrolling body. The host
- * page adds `pane-open` to its root (see .pane-open in src/styles/panels.css).
- * The heading is focused on open so keyboard users land inside the new surface.
- */
+/** Full-window frameless pane: replaces a page's list with a back-navigated detail view whose header stays pinned above the scrolling body. The host page adds `pane-open` to its root (see .pane-open in src/styles/panels.css). The heading is focused on open so keyboard users land inside the new surface. */
 export function Pane({
   label,
   backLabel,

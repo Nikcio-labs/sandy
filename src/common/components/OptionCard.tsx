@@ -19,11 +19,7 @@ export type OptionCardProps = {
   children?: ReactNode;
 };
 
-/**
- * A selectable card backed by a real radio/checkbox input. The native control
- * stays in the DOM (hidden by the shared card styles) so keyboard and form
- * semantics are unchanged.
- */
+/** A selectable card backed by a real radio/checkbox input. The native control stays in the DOM (hidden by the shared card styles) so keyboard and form semantics are unchanged. */
 export function OptionCard({
   type = "checkbox",
   name,

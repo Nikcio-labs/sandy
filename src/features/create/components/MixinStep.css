@@ -1,9 +1,4 @@
-/*
- * Unified tool choosing workbench: a frameless multi-column catalog on the
- * warm --paper canvas (matching Agent selection) paired with an elevated
- * right-hand Selected tools card that starts compact and widens smoothly
- * whenever a tool is expanded for configuration.
- */
+/* Unified tool choosing workbench: a frameless multi-column catalog on the warm --paper canvas (matching Agent selection) paired with an elevated right-hand Selected tools card that starts compact and widens smoothly whenever a tool is expanded for configuration. */
 
 .tools-step {
   display: flex;

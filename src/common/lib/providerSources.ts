@@ -34,12 +34,7 @@ function prefixMatches(prefix: string, source: string): boolean {
   return cleaned === "*" || source === cleaned || source.startsWith(`${cleaned}/`);
 }
 
-/**
- * Whether `kit.allowedSources` covers both spellings launch checks for this
- * repository. Null means the repository is not usable yet, the provider is
- * local (which never needs remote trust), or the trust list has not loaded,
- * so no trust suggestion should be shown.
- */
+/** Whether `kit.allowedSources` covers both spellings launch checks for this repository. Null means the repository is not usable yet, the provider is local (which never needs remote trust), or the trust list has not loaded, so no trust suggestion should be shown. */
 export function isProviderTrusted(
   repository: string,
   trusted: string[] | null,

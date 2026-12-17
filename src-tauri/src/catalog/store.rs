@@ -12,8 +12,7 @@ pub fn get_providers(root: &Path) -> Result<Vec<Provider>, String> {
         Ok(bytes) => {
             let providers: Vec<Provider> = serde_json::from_slice(&bytes)
                 .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
-            // Docker Hub providers were removed; an older configuration's
-            // entries are dropped rather than failing every read.
+            // Docker Hub providers were removed; an older configuration's entries are dropped rather than failing every read.
             let providers: Vec<_> = providers
                 .into_iter()
                 .filter(|provider| provider.kind != "dockerhub")
@@ -57,8 +56,7 @@ pub(super) fn validate_provider(provider: &Provider) -> Result<(), String> {
     match provider.kind.as_str() {
         "github" => github_repository(&provider.repository).map(|_| ()),
         "local" => local_folder(&provider.repository).map(|_| ()),
-        // Docker Hub providers were removed; keep them out of new saves but
-        // tolerate them when reading an older configuration (get_providers).
+        // Docker Hub providers were removed; keep them out of new saves but tolerate them when reading an older configuration (get_providers).
         "dockerhub" => Err(
             "Docker Hub providers are no longer supported; use a GitHub repository or local folder provider".into(),
         ),

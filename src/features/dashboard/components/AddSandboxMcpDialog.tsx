@@ -19,11 +19,7 @@ const pickerMeta = (server: McpServer): string => {
   return statusLabel(server.status) === "Sign-in needed" ? `${meta} · Sign in needed` : meta;
 };
 
-/**
- * Picks one of the CLI's existing registrations and adds it to the running
- * sandbox. The host-wide list is read only while this dialog is open; the
- * inspector's own list read stays independent.
- */
+/** Picks one of the CLI's existing registrations and adds it to the running sandbox. The host-wide list is read only while this dialog is open; the inspector's own list read stays independent. */
 export function AddSandboxMcpDialog({
   sandbox,
   attached,

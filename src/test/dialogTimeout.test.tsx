@@ -1,8 +1,4 @@
-/**
- * A hung CLI call must not leave a surface locked: the busy state deliberately
- * disables every control, so it needs a deadline that gives the user a retry
- * instead of trapping them until the app is killed.
- */
+/** A hung CLI call must not leave a surface locked: the busy state deliberately disables every control, so it needs a deadline that gives the user a retry instead of trapping them until the app is killed. */
 
 import { describe, expect, it, vi, afterEach } from "vite-plus/test";
 import { act } from "react";

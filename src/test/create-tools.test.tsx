@@ -1,10 +1,4 @@
-/**
- * The Tools step combines browsing and per-mixin configuration in one view:
- * each selected tool starts minimized unless it has required settings,
- * minimizes when another tool is selected (even one without settings),
- * switches versions in place via an inline dropdown, reorders by dragging
- * the row, removes via a trashcan button, and summarizes settings on one line.
- */
+/** The Tools step combines browsing and per-mixin configuration in one view: each selected tool starts minimized unless it has required settings, minimizes when another tool is selected (even one without settings), switches versions in place via an inline dropdown, reorders by dragging the row, removes via a trashcan button, and summarizes settings on one line. */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -128,8 +122,7 @@ describe("unified tools step", () => {
     expect(button("Configure tools")).toBeUndefined();
     expect(button("Browse tools")).toBeUndefined();
 
-    // Selecting a tool with only optional settings starts minimized with a one-line summary
-    // and keeps the selected tools details pane compact.
+    // Selecting a tool with only optional settings starts minimized with a one-line summary and keeps the selected tools details pane compact.
     await click(catalogOption(NODE_LABEL), "node tool");
     await waitFor(() => mixinCard(NODE_LABEL) !== undefined);
     const nodeCard = mixinCard(NODE_LABEL)!;
@@ -298,8 +291,7 @@ describe("unified tools step", () => {
     await waitFor(() => document.activeElement === trigger.element());
     expect(trigger.element().getAttribute("aria-invalid")).toBe("true");
 
-    // Collapsing still marks the card invalid; continuing re-opens it and
-    // focuses the visible combobox, never the hidden native select.
+    // Collapsing still marks the card invalid; continuing re-opens it and focuses the visible combobox, never the hidden native select.
     await click(
       mixinCard("private-profile")!.querySelector<HTMLButtonElement>(".mixin-card-toggle"),
       "Collapse private-profile",

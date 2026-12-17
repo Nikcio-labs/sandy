@@ -1,10 +1,7 @@
 /*
  * Specialized CSP-safe YAML editor for `sbxenv.yaml`.
  *
- * Uses a single scroll container (`.yaml-scroll`) holding a sticky gutter and a
- * shared CSS grid cell (`.yaml-code-layer`) where `<pre>`, `<textarea>`, and
- * the caret-anchored autocomplete mirror all sit at `grid-area: 1 / 1` with
- * identical font metrics and zero inline `style` attributes.
+ * Uses a single scroll container (`.yaml-scroll`) holding a sticky gutter and a shared CSS grid cell (`.yaml-code-layer`) where `<pre>`, `<textarea>`, and the caret-anchored autocomplete mirror all sit at `grid-area: 1 / 1` with identical font metrics and zero inline `style` attributes.
  */
 
 .yaml-editor-panel {
@@ -149,11 +146,7 @@
   min-width: 100%;
 }
 
-/*
- * `<pre>`, `<textarea>`, and the caret mirror occupy the exact same CSS grid
- * cell with identical typography and spacing so caret, selection, and floating
- * autocomplete coordinates align without inline styles.
- */
+/* `<pre>`, `<textarea>`, and the caret mirror occupy the exact same CSS grid cell with identical typography and spacing so caret, selection, and floating autocomplete coordinates align without inline styles. */
 .yaml-highlight,
 .yaml-input,
 .yaml-caret-mirror {

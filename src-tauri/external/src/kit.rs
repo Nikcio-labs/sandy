@@ -1,10 +1,6 @@
 //! Wire shapes and text extraction for sbx kit descriptors.
 //!
-//! Descriptors are provider-authored YAML. Optional fields are read through
-//! their wire types and stay optional here: a malformed `args` block or a
-//! non-string description must not make an otherwise usable descriptor fail.
-//! Version support, kind classification, defaults, and the conversion into
-//! Sandy's catalog model belong to the application.
+//! Descriptors are provider-authored YAML. Optional fields are read through their wire types and stay optional here: a malformed `args` block or a non-string description must not make an otherwise usable descriptor fail. Version support, kind classification, defaults, and the conversion into Sandy's catalog model belong to the application.
 
 use std::collections::BTreeMap;
 
@@ -14,35 +10,19 @@ use serde_json::Value;
 use crate::text::without_stream_bom;
 use crate::yaml::{YamlLimits, check_yaml};
 
-/// Kit manifests are provider-authored documents measured in kilobytes. This
-/// limit is far above any real descriptor while still refusing larger YAML
-/// before `serde_yaml_ng` can materialize it.
+/// Kit manifests are provider-authored documents measured in kilobytes. This limit is far above any real descriptor while still refusing larger YAML before `serde_yaml_ng` can materialize it.
 const MAX_DESCRIPTOR_BYTES: usize = 128 * 1024;
 
-/// Every `*` is counted, including false positives in quotes, block scalars,
-/// and comments. A real alias must begin with `*`, so this is a strict upper
-/// bound. Deciding context needs a real YAML parser, and a token-scanner bug
-/// must not become a bypass. Ordinary descriptors use a few asterisks at most.
+/// Every `*` is counted, including false positives in quotes, block scalars, and comments. A real alias must begin with `*`, so this is a strict upper bound. Deciding context needs a real YAML parser, and a token-scanner bug must not become a bypass. Ordinary descriptors use a few asterisks at most.
 const MAX_ASTERISKS: usize = 32;
 
-/// `{` and `[` are the only ways to nest YAML on one line, and the tokenizer is
-/// quadratic in the flow-level depth it keeps for that line. Counting every
-/// opener (quotes and comments included) keeps the worst case at
-/// `MAX_FLOW_OPENERS²` scanner steps instead of letting 128 KiB ask for 26,000
-/// levels. A real descriptor uses a handful for inline maps and `enum` lists;
-/// 1,000 still leaves room for hundreds of them.
+/// `{` and `[` are the only ways to nest YAML on one line, and the tokenizer is quadratic in the flow-level depth it keeps for that line. Counting every opener (quotes and comments included) keeps the worst case at `MAX_FLOW_OPENERS²` scanner steps instead of letting 128 KiB ask for 26,000 levels. A real descriptor uses a handful for inline maps and `enum` lists; 1,000 still leaves room for hundreds of them.
 const MAX_FLOW_OPENERS: usize = 1_000;
 
-/// Alias expansion can nest, so the asterisk bound alone is not a memory bound:
-/// a few nested anchors can multiply a small leaf into gigabytes. Counting
-/// expanded nodes without keeping them caps the real allocation and CPU work.
+/// Alias expansion can nest, so the asterisk bound alone is not a memory bound: a few nested anchors can multiply a small leaf into gigabytes. Counting expanded nodes without keeping them caps the real allocation and CPU work.
 const MAX_YAML_NODES: usize = 100_000;
 
-/// Node count alone does not bound bytes when the anchored leaf holds a large
-/// string, so expanded scalar payloads get their own cap. Real kit manifests
-/// are a few kilobytes; 512 KiB leaves generous headroom while ensuring a
-/// single descriptor cannot exceed catalog or cache budgets even after JSON
-/// escaping.
+/// Node count alone does not bound bytes when the anchored leaf holds a large string, so expanded scalar payloads get their own cap. Real kit manifests are a few kilobytes; 512 KiB leaves generous headroom while ensuring a single descriptor cannot exceed catalog or cache budgets even after JSON escaping.
 const MAX_EXPANDED_BYTES: usize = 512 * 1024;
 
 const DESCRIPTOR_LIMITS: YamlLimits = YamlLimits {
@@ -68,8 +48,7 @@ pub struct Descriptor {
 }
 
 impl Descriptor {
-    /// Parse a descriptor document. A syntax error is returned as text so the
-    /// caller can decide whether the file looked like a kit at all.
+    /// Parse a descriptor document. A syntax error is returned as text so the caller can decide whether the file looked like a kit at all.
     pub fn parse(text: &str) -> Result<Self, String> {
         let text = without_stream_bom(text);
         check_yaml(text, &DESCRIPTOR_LIMITS)?;
@@ -107,8 +86,7 @@ impl From<Value> for Descriptor {
     }
 }
 
-/// `schemaVersion` as authored: YAML callers use either a quoted string or a
-/// bare integer, and the application accepts both before validating support.
+/// `schemaVersion` as authored: YAML callers use either a quoted string or a bare integer, and the application accepts both before validating support.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SchemaVersion {
     Text(String),
@@ -136,8 +114,7 @@ pub struct Argument {
     pub default: Option<String>,
     /// String entries of `enum`; other entries and non-array values are ignored.
     pub choices: Vec<String>,
-    /// Go RE2 expression the whole value must match. The schema makes it
-    /// exclusive with `enum`; a non-string value is treated as absent.
+    /// Go RE2 expression the whole value must match. The schema makes it exclusive with `enum`; a non-string value is treated as absent.
     pub pattern: Option<String>,
 }
 
@@ -197,8 +174,7 @@ mod tests {
         comment_descriptor,
     };
 
-    /// Single-line nested flow mappings, the shape that makes libyaml's
-    /// tokenizer quadratic.
+    /// Single-line nested flow mappings, the shape that makes libyaml's tokenizer quadratic.
     fn nested_flow_mappings(depth: usize) -> String {
         format!("{}{}", "{a: ".repeat(depth), "}".repeat(depth))
     }
@@ -212,8 +188,7 @@ mod tests {
         text
     }
 
-    /// A compact flat fan-out that stays under the size limit even with 20,000
-    /// aliases, so the asterisk guard is what must reject it.
+    /// A compact flat fan-out that stays under the size limit even with 20,000 aliases, so the asterisk guard is what must reject it.
     fn alias_fan_out(prefix: &str, aliases: usize) -> String {
         let mut text = format!("schemaVersion: '3'\nkind: mixin\n{prefix}args:\n  a: &a [");
         for index in 0..1000 {

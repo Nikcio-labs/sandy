@@ -1,8 +1,4 @@
-/*
- * Seamless animated boot splash modeled directly on the Sandy app icon.
- * Base rules describe the completed resting composition so reduced motion and
- * static captures always render the full sunlit icon and status text.
- */
+/* Seamless animated boot splash modeled directly on the Sandy app icon. Base rules describe the completed resting composition so reduced motion and static captures always render the full sunlit icon and status text. */
 
 .splash-window-root,
 .splash-window-root body,

@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 import { getVersion } from "../platform";
 
-/**
- * The current Sandy version for informational badges. The version is static
- * per install, so a failed read just stays hidden rather than retrying.
- */
+/** The current Sandy version for informational badges. The version is static per install, so a failed read just stays hidden rather than retrying. */
 export function useAppVersion(): string | null {
   const [version, setVersion] = useState<string | null>(null);
 

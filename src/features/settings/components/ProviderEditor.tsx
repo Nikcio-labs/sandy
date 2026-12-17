@@ -138,8 +138,7 @@ export function ProviderEditor({
         cache.current.set(key, next);
         if (currentKey.current === key) {
           setVersions(next);
-          // With nothing chosen yet, default to the newest release while the user
-          // has not started typing a custom reference.
+          // With nothing chosen yet, default to the newest release while the user has not started typing a custom reference.
           if (values.length && !userEditedVersion.current && !providerRef.current.reference.trim()) {
             onUpdateRef.current({ ...providerRef.current, reference: values[0] });
           }
@@ -168,8 +167,7 @@ export function ProviderEditor({
         error: null,
       },
     );
-    // Auto-fetch releases for enabled, valid GitHub providers with no chosen
-    // reference so the latest release is populated without extra clicks.
+    // Auto-fetch releases for enabled, valid GitHub providers with no chosen reference so the latest release is populated without extra clicks.
     const latest = providerRef.current;
     if (
       !disabled &&

@@ -6,23 +6,17 @@ import { useUpdater } from "../hooks/useUpdater";
 import { ChangelogDialog } from "./ChangelogDialog";
 import "./Updates.css";
 
-// Settings mounts and unmounts this card on every navigation; the automatic
-// check runs once per app session, like the startup setup check.
+// Settings mounts and unmounts this card on every navigation; the automatic check runs once per app session, like the startup setup check.
 let checkedThisSession = false;
 
-/**
- * Settings → Updates: checks GitHub Releases for a newer Sandy, downloads it
- * with a progress bar, and restarts into the new version. The updater plugin
- * verifies the release signature before anything is installed.
- */
+/** Settings → Updates: checks GitHub Releases for a newer Sandy, downloads it with a progress bar, and restarts into the new version. The updater plugin verifies the release signature before anything is installed. */
 export default function Updates() {
   const id = useId();
   const { state, error, busy, check, dismiss } = useUpdater();
   const version = useAppVersion();
   const [changelogOpen, setChangelogOpen] = useState(false);
 
-  // StrictMode mounts effects twice; the ref keeps the automatic check
-  // single-shot per component instance.
+  // StrictMode mounts effects twice; the ref keeps the automatic check single-shot per component instance.
   const checkedOnMount = useRef(false);
   useEffect(() => {
     if (checkedOnMount.current || checkedThisSession) return;
@@ -94,9 +88,7 @@ export default function Updates() {
               type="button"
               className="btn"
               onClick={() => {
-                // A stale open flag would pop the dialog over the next
-                // offer without a click, since the offer (and the dialog)
-                // unmount while the flag survives in this card.
+                // A stale open flag would pop the dialog over the next offer without a click, since the offer (and the dialog) unmount while the flag survives in this card.
                 setChangelogOpen(false);
                 dismiss();
               }}
@@ -120,9 +112,7 @@ export default function Updates() {
           <p className="setup-progress-label">
             {progress !== null ? `Downloading… ${progress}%` : "Downloading…"}
           </p>
-          {/* A native progress element carries the value as an attribute: the
-              app's CSP (`style-src 'self'`) blocks inline style attributes, so
-              a style-driven fill would never paint. */}
+          {/* A native progress element carries the value as an attribute: the app's CSP (`style-src 'self'`) blocks inline style attributes, so a style-driven fill would never paint. */}
           <progress
             className="progress-track"
             role="progressbar"

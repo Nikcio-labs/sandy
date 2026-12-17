@@ -1,9 +1,6 @@
 //! `sbx mcp` registration, authorization, and per-sandbox loading.
 //!
-//! Every method here runs one CLI command and returns parsed CLI data or a
-//! message suitable for display. Validation, logging, and mapping into the
-//! application's domain types stay in Sandy; the command constructors live in
-//! [`super::commands`] for callers that need their own runner.
+//! Every method here runs one CLI command and returns parsed CLI data or a message suitable for display. Validation, logging, and mapping into the application's domain types stay in Sandy; the command constructors live in [`super::commands`] for callers that need their own runner.
 
 use std::time::Duration;
 
@@ -11,8 +8,7 @@ use crate::sbx::cli;
 use crate::sbx::{commands, wire};
 use commands::CommandLine;
 
-// CLI diagnostics may include OAuth URLs or the local process's output.
-// Only report fixed guidance, never raw arguments or captured output.
+// CLI diagnostics may include OAuth URLs or the local process's output. Only report fixed guidance, never raw arguments or captured output.
 fn run(command: &CommandLine, summary: &str) -> Result<String, String> {
     let captured = cli::capture(&command.arg_refs()).map_err(|error| error.to_string())?;
     finish(captured, summary)
@@ -69,14 +65,12 @@ pub fn inspect_server(name: &str) -> Result<wire::McpServerInspect, String> {
     })
 }
 
-/// Parse `sbx mcp ls --json`. A wrong-shaped report is an explicit error: a
-/// silent empty list would make the UI claim that every registration vanished.
+/// Parse `sbx mcp ls --json`. A wrong-shaped report is an explicit error: a silent empty list would make the UI claim that every registration vanished.
 pub fn parse_list(output: &str) -> Result<Vec<wire::McpServerEntry>, String> {
     const INVALID: &str =
         "Unexpected sbx mcp ls --json output. Expected a list of named MCP servers.";
     let payload: serde_json::Value = serde_json::from_str(output).map_err(|_| INVALID)?;
-    // The local CLI can emit rows directly (including [] before the first
-    // registration). Also accept reports with a separate gateway and servers.
+    // The local CLI can emit rows directly (including [] before the first registration). Also accept reports with a separate gateway and servers.
     let rows = match payload {
         serde_json::Value::Array(rows) => rows,
         serde_json::Value::Object(mut report) => match report.remove("servers") {
@@ -88,8 +82,7 @@ pub fn parse_list(output: &str) -> Result<Vec<wire::McpServerEntry>, String> {
     };
     rows.into_iter()
         .map(|row| {
-            // Serde also accepts positional arrays for structs; these are not CLI
-            // registrations and cannot be used for the duplicate-name check.
+            // Serde also accepts positional arrays for structs; these are not CLI registrations and cannot be used for the duplicate-name check.
             if !row.is_object() {
                 return Err(INVALID.into());
             }
@@ -128,9 +121,7 @@ pub fn add_url(
     run(&command, &format!("mcp add {name}")).map(|_| ())
 }
 
-/// Register a local stdio command. The command and its arguments are not
-/// repeated in a failure message, and the CLI's stderr is withheld because it
-/// can include the child process's output.
+/// Register a local stdio command. The command and its arguments are not repeated in a failure message, and the CLI's stderr is withheld because it can include the child process's output.
 pub fn add_command(
     name: &str,
     executable: &str,
@@ -141,22 +132,19 @@ pub fn add_command(
     run(&command, &format!("mcp add {name}")).map(|_| ())
 }
 
-/// Remove one host registration. `--force` skips the CLI confirmation, which
-/// cannot run here; the application has already asked the user.
+/// Remove one host registration. `--force` skips the CLI confirmation, which cannot run here; the application has already asked the user.
 pub fn remove(name: &str) -> Result<(), String> {
     let command = commands::mcp_remove(name);
     run(&command, &format!("mcp rm {name}")).map(|_| ())
 }
 
-/// Run OAuth for one registered server. The browser and callback are handled
-/// by the CLI, so this call can outlive the usual command timeout.
+/// Run OAuth for one registered server. The browser and callback are handled by the CLI, so this call can outlive the usual command timeout.
 pub fn authorize(name: &str) -> Result<(), String> {
     let command = commands::mcp_auth(name);
     run(&command, &format!("mcp auth {name}")).map(|_| ())
 }
 
-/// Attach a registration to a running sandbox. The CLI's stderr is withheld
-/// because loading a local command starts it and can surface its output.
+/// Attach a registration to a running sandbox. The CLI's stderr is withheld because loading a local command starts it and can surface its output.
 pub fn load(name: &str, sandbox: &str) -> Result<(), String> {
     let command = commands::mcp_load(name, sandbox);
     run(&command, &format!("mcp load {name} --sandbox {sandbox}")).map(|_| ())
@@ -168,8 +156,7 @@ pub fn unload(name: &str, sandbox: &str) -> Result<(), String> {
     run(&command, &format!("mcp unload {name} --sandbox {sandbox}")).map(|_| ())
 }
 
-/// Read the MCP gateway state of one sandbox. Warnings about unrelated parts
-/// of the summary stay on stderr; only the JSON contract reaches the caller.
+/// Read the MCP gateway state of one sandbox. Warnings about unrelated parts of the summary stay on stderr; only the JSON contract reaches the caller.
 pub fn inspect_sandbox(sandbox: &str) -> Result<wire::SandboxSummary, String> {
     inspect_sandbox_within(sandbox, cli::READ_DEADLINE)
 }

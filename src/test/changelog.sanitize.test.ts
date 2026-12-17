@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { renderReleaseNotes } from "../features/updates/releaseNotes";
 
-// Release notes come from the update manifest and are not covered by the
-// installer signature, so this payload is the attacker-controlled case: a
-// password form styled to look like an app prompt, followed by ordinary
-// markdown the dialog still has to render.
+// Release notes come from the update manifest and are not covered by the installer signature, so this payload is the attacker-controlled case: a password form styled to look like an app prompt, followed by ordinary markdown the dialog still has to render.
 const notes = [
   "## Highlights",
   "",

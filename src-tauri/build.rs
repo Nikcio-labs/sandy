@@ -1,9 +1,6 @@
 use tauri_build::{AppManifest, Attributes};
 
-// tauri-build turns each name here into an `allow-<name>` / `deny-<name>`
-// permission. With an app manifest present the ACL fails closed: a command
-// missing from this list has no permission to grant, so Tauri denies it on
-// every window.
+// tauri-build turns each name here into an `allow-<name>` / `deny-<name>` permission. With an app manifest present the ACL fails closed: a command missing from this list has no permission to grant, so Tauri denies it on every window.
 const COMMANDS: &[&str] = &[
     "check_setup",
     "reveal_main",
@@ -63,13 +60,10 @@ const COMMANDS: &[&str] = &[
     "unload_mcp_server",
 ];
 
-// A build script has no caller to report a failed build to, and a missing ACL
-// would silently reopen every command on every window.
+// A build script has no caller to report a failed build to, and a missing ACL would silently reopen every command on every window.
 #[allow(clippy::expect_used)]
 fn main() {
-    // Without an app ACL manifest tauri skips command authorization for local
-    // windows entirely, which leaves the capability files gating only plugin
-    // commands.
+    // Without an app ACL manifest tauri skips command authorization for local windows entirely, which leaves the capability files gating only plugin commands.
     tauri_build::try_build(Attributes::new().app_manifest(AppManifest::new().commands(COMMANDS)))
         .expect("failed to run tauri-build");
 }

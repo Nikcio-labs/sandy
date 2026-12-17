@@ -1,9 +1,6 @@
 import Icon from "./Icon";
 
-/**
- * The shared search input: a `.search` field with a magnifier icon.
- * `wide` stretches it across the row for toolbar placements.
- */
+/** The shared search input: a `.search` field with a magnifier icon. `wide` stretches it across the row for toolbar placements. */
 export function SearchField({
   value,
   onChange,

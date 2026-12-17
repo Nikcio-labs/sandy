@@ -1,8 +1,4 @@
-/**
- * The post-action list read must not own the row: a wedged `sbx ls` otherwise
- * leaves the sandbox's controls disabled and its spinner turning long after the
- * action succeeded and its toast fired.
- */
+/** The post-action list read must not own the row: a wedged `sbx ls` otherwise leaves the sandbox's controls disabled and its spinner turning long after the action succeeded and its toast fired. */
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { act } from "react";
@@ -69,8 +65,7 @@ describe("dashboard action lock", () => {
     expect(experimentsAction()?.disabled).toBe(false);
     expect(experimentsRow()?.querySelector(".spinner")).toBeNull();
 
-    // Six poll ticks and a simulated second later, the row is still usable even
-    // though every read after the first one is wedged.
+    // Six poll ticks and a simulated second later, the row is still usable even though every read after the first one is wedged.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });

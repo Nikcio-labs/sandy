@@ -1,9 +1,4 @@
-/**
- * Specialized `sbxenv.yaml` analyzer: parses YAML with source line/column
- * ranges, validates against the Draft 2020-12 schema and Docker Sandboxes
- * domain rules, provides one-click quick-fixes, and extracts a live summary
- * for the Template Inspector overview.
- */
+/** Specialized `sbxenv.yaml` analyzer: parses YAML with source line/column ranges, validates against the Draft 2020-12 schema and Docker Sandboxes domain rules, provides one-click quick-fixes, and extracts a live summary for the Template Inspector overview. */
 
 import {
   LineCounter,
@@ -98,12 +93,7 @@ const ARG_NAME_RE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const MEMORY_RE = /^\d+(?:\.\d+)?(?:[kKmMgGtT]i?[bB]?|[bB])$/;
 const DURATION_RE = /^(?:\d+(?:\.\d+)?(?:ns|us|µs|ms|s|m|h))+$/;
 
-/**
- * Legitimate `sbxenv.yaml` documents nest only a handful of levels; the Rust
- * launcher rejects anything this deep. The analyzer walks the parsed tree
- * recursively during render, so an unbounded depth is a stack-overflow and
- * jank vector for a pasted draft.
- */
+/** Legitimate `sbxenv.yaml` documents nest only a handful of levels; the Rust launcher rejects anything this deep. The analyzer walks the parsed tree recursively during render, so an unbounded depth is a stack-overflow and jank vector for a pasted draft. */
 export const MAX_ANALYSIS_DEPTH = 64;
 
 export const ANALYSIS_DEPTH_MESSAGE = `Document is nested more than ${MAX_ANALYSIS_DEPTH} levels deep here; Sandy does not analyze or launch environment files this deep.`;
@@ -114,10 +104,7 @@ interface ExtractedExpression {
   offsetInString: number;
 }
 
-/**
- * Find every unescaped `${{ ... }}` interpolation in a string, skipping
- * `$${{ ... }}` literal escapes.
- */
+/** Find every unescaped `${{ ... }}` interpolation in a string, skipping `$${{ ... }}` literal escapes. */
 export function extractExpressions(text: string): ExtractedExpression[] {
   const results: ExtractedExpression[] = [];
   let idx = 0;
@@ -254,10 +241,7 @@ export function analyzeSbxEnvYaml(source: string): SbxEnvAnalysis {
   try {
     return analyzeDocument(source);
   } catch (error) {
-    // Analysis runs synchronously during render and the unsaved draft lives in
-    // that same subtree, so a walker bug must degrade to a diagnostic instead
-    // of escaping to React. `warning` keeps Save available: a crash in Sandy
-    // must not trap the user's draft.
+    // Analysis runs synchronously during render and the unsaved draft lives in that same subtree, so a walker bug must degrade to a diagnostic instead of escaping to React. `warning` keeps Save available: a crash in Sandy must not trap the user's draft.
     const detail = error instanceof Error ? error.message : String(error);
     return finalize(
       [
@@ -384,8 +368,7 @@ function analyzeDocument(source: string): SbxEnvAnalysis {
     depthExceeded = true;
   };
 
-  // Validate expressions anywhere in keys or values. The depth budget bounds
-  // both the recursion and the per-level path string.
+  // Validate expressions anywhere in keys or values. The depth budget bounds both the recursion and the per-level path string.
   const checkExpressions = (
     node: Node | null | undefined,
     inArgs: boolean,
@@ -488,8 +471,7 @@ function analyzeDocument(source: string): SbxEnvAnalysis {
     }
     const schema = derefSchema(rawSchema);
 
-    // Interpolated scalar expressions (`${{ env.args.cpus }}`) resolve at runtime
-    // to any YAML type, so skip static type checks on interpolated scalars.
+    // Interpolated scalar expressions (`${{ env.args.cpus }}`) resolve at runtime to any YAML type, so skip static type checks on interpolated scalars.
     if (isScalar(node) && isInterpolatedValue(node.value)) {
       return;
     }

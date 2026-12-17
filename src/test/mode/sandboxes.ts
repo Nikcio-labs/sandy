@@ -103,8 +103,7 @@ export function sandboxHandlers(mock: TauriMock, preset: string) {
   mock.handle("check_setup", () => structuredClone(setup));
 
   mock.handle("open_installer_terminal", () => {
-    // The real installer runs in a visible terminal; the browser has none, so
-    // the next "Check install" sees the CLI as present.
+    // The real installer runs in a visible terminal; the browser has none, so the next "Check install" sees the CLI as present.
     setup.sbx_installed = true;
   });
 

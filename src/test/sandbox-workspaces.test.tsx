@@ -1,8 +1,4 @@
-/**
- * The sandbox inspector lists every host workspace the CLI reports for one
- * sandbox. Multiple paths stay separate lines and pluralise the label, while a
- * mountless sandbox keeps the singular label and its explanation.
- */
+/** The sandbox inspector lists every host workspace the CLI reports for one sandbox. Multiple paths stay separate lines and pluralise the label, while a mountless sandbox keeps the singular label and its explanation. */
 
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
@@ -108,11 +104,7 @@ describe("sandbox inspector workspaces", () => {
   });
 });
 
-/**
- * The CLI accepts far longer names than the inspector can show beside the state
- * pill. Truncation must stay in CSS so screen readers still announce the whole
- * name, and the hover tooltip is the sighted reader's fallback.
- */
+/** The CLI accepts far longer names than the inspector can show beside the state pill. Truncation must stay in CSS so screen readers still announce the whole name, and the hover tooltip is the sighted reader's fallback. */
 describe("long sandbox names", () => {
   const longName = "customer-support-evaluation-sandbox-with-a-very-long-descriptive-name";
   const longRows: SandboxInfoDto[] = [
@@ -131,8 +123,7 @@ describe("long sandbox names", () => {
     expect(style.whiteSpace).toBe("nowrap");
     expect(style.textOverflow).toBe("ellipsis");
     const lineHeight = parseFloat(style.lineHeight);
-    // The header keeps its single title line, so actions and MCP servers stay
-    // where a short name puts them.
+    // The header keeps its single title line, so actions and MCP servers stay where a short name puts them.
     const head = document.querySelector<HTMLElement>(".inshead")!;
     expect(head.getBoundingClientRect().height).toBeLessThan(lineHeight * 2);
     // The text overflows its box: it is clipped visually, never sliced in the DOM.
@@ -154,8 +145,7 @@ describe("long sandbox names", () => {
     });
 
     const element = heading();
-    // The locator resolves by accessible name, so a JS substring "fix" would
-    // break this line even though the pixels still looked right.
+    // The locator resolves by accessible name, so a JS substring "fix" would break this line even though the pixels still looked right.
     expect(page.getByRole("heading", { level: 2, name: longName }).element()).toBe(element);
     expect(element.textContent).toBe(longName);
     expect(element.title).toBe(longName);
@@ -170,8 +160,7 @@ describe("long sandbox names", () => {
       await settle();
     });
 
-    // Compact mode has no auto-preview, so mount first and select the row:
-    // clicking the previewed row on a wide window would close the inspector.
+    // Compact mode has no auto-preview, so mount first and select the row: clicking the previewed row on a wide window would close the inspector.
     const mock = installTauri();
     mock.handle("sandboxes", () => longRows);
     mounted = mountApp(<App />, mock);

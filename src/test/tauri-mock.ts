@@ -1,12 +1,7 @@
 /**
- * Browser-mode stand-in for the Tauri IPC bridge: `__TAURI_INTERNALS__` is the
- * single integration point every `@tauri-apps/api` module funnels through
- * (invoke, transformCallback, and the current-window metadata), so installing
- * it before importing app code lets the whole UI run against fixture data.
+ * Browser-mode stand-in for the Tauri IPC bridge: `__TAURI_INTERNALS__` is the single integration point every `@tauri-apps/api` module funnels through (invoke, transformCallback, and the current-window metadata), so installing it before importing app code lets the whole UI run against fixture data.
  *
- * Command handlers are plain maps, so a test can seed exactly the state a
- * surface renders. Handlers either return a value or throw with the message
- * the backend would produce (the CLI's stderr is surfaced through app errors).
+ * Command handlers are plain maps, so a test can seed exactly the state a surface renders. Handlers either return a value or throw with the message the backend would produce (the CLI's stderr is surfaced through app errors).
  */
 
 type Handler = (args: Record<string, unknown>) => unknown;
@@ -64,8 +59,7 @@ export function installTauriMock(label = "main", onInvoke?: (command: string) =>
       | ((response: CallbackMessage) => void)
       | undefined;
 
-  // Event listeners resolve through the mocked invoke, so the event
-  // plugin's register call goes through the handler map like any command.
+  // Event listeners resolve through the mocked invoke, so the event plugin's register call goes through the handler map like any command.
   handlers.set("plugin:event|listen", (args) => {
     const callback = callbackFor(args.handler as number);
     if (callback) {
@@ -74,8 +68,7 @@ export function installTauriMock(label = "main", onInvoke?: (command: string) =>
     return listeners.length;
   });
   handlers.set("plugin:event|unlisten", () => {});
-  // Window getters and window-control actions (the frameless window's
-  // minimize/maximize/close and the reveal flow).
+  // Window getters and window-control actions (the frameless window's minimize/maximize/close and the reveal flow).
   handlers.set("plugin:window|get_all_windows", () => [label]);
   for (const action of [
     "show",

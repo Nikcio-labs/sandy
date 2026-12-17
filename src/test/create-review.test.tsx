@@ -1,8 +1,4 @@
-/**
- * Interactive checks for the Create wizard's Review step: live template name
- * validation, default mountless workspaces with optional main + additional
- * workspace mounts, and the right-hand slide-over Advanced options sidebar.
- */
+/** Interactive checks for the Create wizard's Review step: live template name validation, default mountless workspaces with optional main + additional workspace mounts, and the right-hand slide-over Advanced options sidebar. */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -174,8 +170,7 @@ describe("Create wizard review step", () => {
     expect(drawer.getAttribute("aria-modal")).toBe("true");
     expect(drawer.contains(document.activeElement)).toBe(true);
 
-    // Tabbing past either end of the drawer wraps instead of reaching the
-    // form hidden behind the backdrop.
+    // Tabbing past either end of the drawer wraps instead of reaching the form hidden behind the backdrop.
     const focusables = [
       ...drawer.querySelectorAll<HTMLElement>(
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -274,8 +269,7 @@ describe("Create wizard review step", () => {
     )!;
     await setInputValue(targetInput, "/workspace/libs");
 
-    // sbx rejects the shape, so Save and Save & launch stay disabled with an
-    // inline explanation instead of dropping the configured folder.
+    // sbx rejects the shape, so Save and Save & launch stay disabled with an inline explanation instead of dropping the configured folder.
     expect(document.querySelector(".review-field-error")?.textContent).toMatch(
       /requires a main workspace/,
     );

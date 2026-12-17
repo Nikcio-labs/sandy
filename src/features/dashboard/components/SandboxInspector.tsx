@@ -40,8 +40,7 @@ export function SandboxInspector({
     back.current?.focus({ preventScroll: true });
     back.current?.scrollIntoView({ block: "start" });
   }, [compact, detail.name]);
-  // The spinner lives only in the button the user pressed; other controls keep
-  // their labels and stay disabled until the action settles.
+  // The spinner lives only in the button the user pressed; other controls keep their labels and stay disabled until the action settles.
   const starting = pending?.action === "start" && pending.source === "inspector";
   const stopping = pending?.action === "stop";
   const restarting = pending?.action === "restart";

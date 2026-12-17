@@ -1,5 +1,4 @@
-//! Launching a saved template: sandbox resume, workspace overrides, source
-//! authorization, and non-interactive environment creation.
+//! Launching a saved template: sandbox resume, workspace overrides, source authorization, and non-interactive environment creation.
 
 use std::collections::HashSet;
 use std::io::Write;
@@ -21,9 +20,7 @@ use sandy_external::environment::{
 use sandy_external::github::source_repository;
 use sandy_external::sbx::commands;
 
-/// Structured result of launching a saved template. The backend is the source
-/// of truth for whether the CLI created a new sandbox or resumed an existing
-/// one, so the UI never has to guess from a stale pre-launch check.
+/// Structured result of launching a saved template. The backend is the source of truth for whether the CLI created a new sandbox or resumed an existing one, so the UI never has to guess from a stale pre-launch check.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct LaunchOutcome {
     pub resumed: bool,
@@ -96,8 +93,7 @@ pub(super) fn launch_with(
     };
     let name = name.unwrap_or_else(|| saved.name.clone());
     validate_name(&name)?;
-    // Resuming an existing name preserves its recorded configuration and does
-    // not replay environment creation, host hooks, or source authorization.
+    // Resuming an existing name preserves its recorded configuration and does not replay environment creation, host hooks, or source authorization.
     if runtime
         .exists(&name)
         .map_err(|error| format!("Cannot check whether sandbox {name} already exists:\n{error}"))?
@@ -137,9 +133,7 @@ pub(super) fn launch_with(
     let original_dir = original
         .parent()
         .ok_or("Template has no parent directory")?;
-    // The snapshot resolves relative paths against the template directory, so
-    // a blank `workspace:` would turn into an absolute directory name. Judge
-    // the saved value first so whitespace still counts as no primary.
+    // The snapshot resolves relative paths against the template directory, so a blank `workspace:` would turn into an absolute directory name. Judge the saved value first so whitespace still counts as no primary.
     let saved_primary = environment
         .workspace
         .as_ref()
@@ -147,11 +141,7 @@ pub(super) fn launch_with(
         .filter(|path| !path.trim().is_empty());
     let resolved = resolve_snapshot_paths(&saved.content, original_dir)?;
     let environment = Environment::from_yaml(&resolved).map_err(|e| e.to_string())?;
-    // An explicit empty workspace override asks for a mountless launch and
-    // drops every host mount, including the template's additional workspaces.
-    // Omitting the override keeps the template's mounts, but sbx only accepts
-    // additionalWorkspaces next to a real primary workspace. A launch override
-    // cannot add a primary to a template that was saved without one.
+    // An explicit empty workspace override asks for a mountless launch and drops every host mount, including the template's additional workspaces. Omitting the override keeps the template's mounts, but sbx only accepts additionalWorkspaces next to a real primary workspace. A launch override cannot add a primary to a template that was saved without one.
     let workspace_override = workspace.as_deref();
     let drop_additional_workspaces = workspace_override == Some("");
     let resolved_primary = environment.workspace.as_ref().map(Workspace::path);
@@ -235,8 +225,7 @@ pub(super) fn launch_with(
             }
         }
     }
-    // Use an immutable per-launch snapshot, preserving the original file and the
-    // sbx environment journal's file identity for later env commands.
+    // Use an immutable per-launch snapshot, preserving the original file and the sbx environment journal's file identity for later env commands.
     let path = prepare_launch_file(root, "sbxenv.yaml", &mounted_dirs)?;
     let content = rewrite_yaml(
         &resolved,
@@ -268,10 +257,7 @@ fn launch_local_file(
     runtime: &mut impl SandboxRuntime,
     progress: &mut dyn FnMut(LaunchProgress),
 ) -> Result<LaunchOutcome, String> {
-    // The file is passed to sbx unchanged unless this is a mountless launch,
-    // so an extra-only linked file would fail inside the CLI. An override
-    // cannot repair that: without a primary there is nothing to be additional
-    // to. Fail before authorizing sources or spawning anything.
+    // The file is passed to sbx unchanged unless this is a mountless launch, so an extra-only linked file would fail inside the CLI. An override cannot repair that: without a primary there is nothing to be additional to. Fail before authorizing sources or spawning anything.
     if workspace_override != Some("") {
         environment.ensure_additional_have_primary()?;
     }
@@ -455,8 +441,7 @@ fn run_create_and_start(
                 "Environment creation failed. Launch file retained at {reported_path} for diagnostics and retry:\n{e}"
             );
             if has_mcp_servers {
-                // The hook runs after the sandbox exists, so a failure can
-                // leave a resumable sandbox behind that skips the hook.
+                // The hook runs after the sandbox exists, so a failure can leave a resumable sandbox behind that skips the hook.
                 message.push_str(&format!(
                     "\nThis template loads MCP servers after creation. If that step failed, make sure each server is registered and authorized on the host (`sbx mcp ls`; `sbx mcp auth <server>` for one that needs it), then retry. If sandbox {name} already exists, launching this name resumes it without rerunning the step: load missing servers with `sbx mcp load <server> --sandbox {name}`, or remove the sandbox and launch again to recreate it."
                 ));

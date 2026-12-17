@@ -1,7 +1,4 @@
-/*
- * Banners: notice (.banner) and error (.banner.error) boxes, rendered
- * through the ErrorBanner component for the error variant.
- */
+/* Banners: notice (.banner) and error (.banner.error) boxes, rendered through the ErrorBanner component for the error variant. */
 
 .banner {
   padding: 13px 14px;

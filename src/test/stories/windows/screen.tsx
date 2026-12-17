@@ -20,8 +20,7 @@ export type Action =
   | { reveal: string }
   | { scrollTo: string };
 
-// Use the same stateful desktop bridge as testing mode. Each story starts
-// fresh, even when switching between two stories on the same canvas.
+// Use the same stateful desktop bridge as testing mode. Each story starts fresh, even when switching between two stories on the same canvas.
 export function screen(
   preset: Preset,
   actions: Action[],

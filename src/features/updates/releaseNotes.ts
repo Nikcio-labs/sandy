@@ -1,12 +1,7 @@
 import DOMPurify from "dompurify";
 import { Lexer, Marked, type MarkedOptions, type Token, type TokensList } from "marked";
 
-// Release notes are the GitHub release body from the update manifest, which
-// the installer signature does not cover. The dialog only needs the markup
-// `marked` emits for README-style notes, so generic HTML sanitizing is too
-// permissive: its default allowlist keeps forms, form controls, inline styles
-// and images, which are enough to render a credential prompt inside the
-// trusted update dialog.
+// Release notes are the GitHub release body from the update manifest, which the installer signature does not cover. The dialog only needs the markup `marked` emits for README-style notes, so generic HTML sanitizing is too permissive: its default allowlist keeps forms, form controls, inline styles and images, which are enough to render a credential prompt inside the trusted update dialog.
 const ALLOWED_TAGS = [
   "h1",
   "h2",
@@ -37,15 +32,10 @@ const ALLOWED_TAGS = [
 
 const FORBID_TAGS = ["style", "form", "input", "button", "select", "textarea", "img", "svg"];
 
-// GitHub caps release bodies at 125,000 characters; anything larger is
-// truncated before lexing so the webview thread stays bounded.
+// GitHub caps release bodies at 125,000 characters; anything larger is truncated before lexing so the webview thread stays bounded.
 const MAX_RELEASE_NOTES_LENGTH = 125_000;
 
-// `marked` recurses once per nested block container (`blockTokens`) and once
-// per nested inline construct (`inlineTokens`). Either path can exhaust the JS
-// call stack or stall the webview on a few kilobytes of repeated markers.
-// Normal release notes stay well within these limits; exceeding either aborts
-// lexing so the dialog falls back to plain text instead of crashing.
+// `marked` recurses once per nested block container (`blockTokens`) and once per nested inline construct (`inlineTokens`). Either path can exhaust the JS call stack or stall the webview on a few kilobytes of repeated markers. Normal release notes stay well within these limits; exceeding either aborts lexing so the dialog falls back to plain text instead of crashing.
 const MAX_BLOCK_DEPTH = 16;
 const MAX_INLINE_DEPTH = 32;
 
@@ -110,16 +100,13 @@ export function renderReleaseNotes(notes: string): RenderedReleaseNotes {
     const html = DOMPurify.sanitize(boundedMarked.parse(bounded, { async: false }), {
       ALLOWED_TAGS,
       ALLOWED_ATTR: ["href"],
-      // ALLOWED_ATTR does not cover these attribute families: DOMPurify admits
-      // any data-* or aria-* attribute, with an unfiltered value, unless the
-      // corresponding flag is disabled.
+      // ALLOWED_ATTR does not cover these attribute families: DOMPurify admits any data-* or aria-* attribute, with an unfiltered value, unless the corresponding flag is disabled.
       ALLOW_DATA_ATTR: false,
       ALLOW_ARIA_ATTR: false,
       FORBID_TAGS,
       FORBID_ATTR: ["style"],
     });
-    // Code blocks are capped and scrollable; keep them keyboard-reachable
-    // without adding tabindex to the sanitizer's global attribute allowlist.
+    // Code blocks are capped and scrollable; keep them keyboard-reachable without adding tabindex to the sanitizer's global attribute allowlist.
     const focusableHtml = html.replaceAll("<pre>", '<pre tabindex="0">');
     return { kind: "html", html: focusableHtml };
   } catch {

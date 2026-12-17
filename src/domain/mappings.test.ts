@@ -521,8 +521,7 @@ describe("setup and secret mappings", () => {
           name: "ghcr.io",
           secret: "ghcr****",
         },
-        // The CLI can list a service row in `host-only` (what the old Set path
-        // created); it is still not a sandbox name.
+        // The CLI can list a service row in `host-only` (what the old Set path created); it is still not a sandbox name.
         {
           scope: "host-only",
           scopeKind: "hostOnly",

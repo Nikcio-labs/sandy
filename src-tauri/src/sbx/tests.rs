@@ -22,8 +22,7 @@ use crate::setup::check_setup;
 
 // ---- Integration tests against a mock `sbx` executable ----
 //
-// Each fixture owns its HOME, state, executable and entire PATH. Nothing
-// falls back to a real sbx, terminal emulator or user configuration.
+// Each fixture owns its HOME, state, executable and entire PATH. Nothing falls back to a real sbx, terminal emulator or user configuration.
 
 #[cfg(unix)]
 struct MockCli {
@@ -91,9 +90,7 @@ impl MockCli {
         ] {
             crate::sbx::test_env::set_var(key, &root);
         }
-        // The daemon-confirmation cache and its TTL are process-global; a
-        // previous test's confirmed daemon (or pinned TTL) must not change
-        // this fixture's daemon probe behavior.
+        // The daemon-confirmation cache and its TTL are process-global; a previous test's confirmed daemon (or pinned TTL) must not change this fixture's daemon probe behavior.
         crate::sbx::status::reset_daemon_cache();
         #[cfg(unix)]
         crate::sbx::status::set_daemon_confirmation_ttl(None);
@@ -245,16 +242,13 @@ login) printf '%s\n' 'You are signed in [username: fixture]' ;;
 esac
 "##;
 
-/// Env vars are process-wide but cargo runs tests in parallel threads,
-/// so every test that mutates (or whose children read) mock-behavior env
-/// vars must hold this lock for its whole body.
+/// Env vars are process-wide but cargo runs tests in parallel threads, so every test that mutates (or whose children read) mock-behavior env vars must hold this lock for its whole body.
 #[cfg(unix)]
 fn env_lock() -> std::sync::MutexGuard<'static, ()> {
     CLI_TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// All success-path CLI scenarios, run sequentially so the mock's
-/// behavior env vars never race with each other.
+/// All success-path CLI scenarios, run sequentially so the mock's behavior env vars never race with each other.
 #[test]
 #[cfg(unix)]
 fn cli_mock_success_paths() {
@@ -262,12 +256,10 @@ fn cli_mock_success_paths() {
     let mock = MockCli::new();
     crate::sbx::test_env::set_var("SBX_MOCK_SIGNED_IN", "1");
     crate::sbx::test_env::set_var("SBX_MOCK_DAEMON", "running");
-    // Command-count assertions must not race the real 5-second
-    // confirmation window on a loaded machine.
+    // Command-count assertions must not race the real 5-second confirmation window on a loaded machine.
     crate::sbx::status::set_daemon_confirmation_ttl(Some(std::time::Duration::from_secs(3600)));
 
-    // Unknown subcommand exits 1 in the mock -> Err (the real CLI also
-    // has no whoami; sign-in detection uses diagnose instead).
+    // Unknown subcommand exits 1 in the mock -> Err (the real CLI also has no whoami; sign-in detection uses diagnose instead).
     let err = run_capture(&["definitely-not-a-command"]).unwrap_err();
     assert!(
         err.contains("sbx definitely-not-a-command failed (exit 1)"),
@@ -284,8 +276,7 @@ fn cli_mock_success_paths() {
     // login: already-signed-in reports are success, not failure.
     assert!(run_login().is_ok());
 
-    // Back-to-back checks inside the daemon-confirmation window reuse the
-    // first `daemon status` probe: login and get_setting run no new probe.
+    // Back-to-back checks inside the daemon-confirmation window reuse the first `daemon status` probe: login and get_setting run no new probe.
     let commands = mock.commands();
     assert_eq!(commands.matches("daemon status --format json\n").count(), 1);
 
@@ -300,8 +291,7 @@ fn cli_mock_success_paths() {
     // setup ssh: exit 0, no output.
     assert_eq!(setup_ssh(), Ok(String::new()));
 
-    // login with the mock (whoami exits 0, so "already signed in"
-    // reports from the real CLI are treated as success, not failure).
+    // login with the mock (whoami exits 0, so "already signed in" reports from the real CLI are treated as success, not failure).
     assert!(run_login().is_ok());
 
     // list_sandboxes: JSON path (primary). Two mock sandboxes.
@@ -315,8 +305,7 @@ fn cli_mock_success_paths() {
     assert_eq!(rows[1].state, "running");
     assert_eq!(rows[1].agent, "my-agent");
 
-    // list_sandboxes: unreadable JSON (mock returns garbage for --json)
-    // is a hard error, never a fallback to a human table.
+    // list_sandboxes: unreadable JSON (mock returns garbage for --json) is a hard error, never a fallback to a human table.
     crate::sbx::test_env::set_var("SBX_MOCK_FAIL_JSON", "1");
     let err = list_sandboxes().unwrap_err();
     crate::sbx::test_env::remove_var("SBX_MOCK_FAIL_JSON");
@@ -365,23 +354,20 @@ fn cli_mock_success_paths() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].workspaces, ["/home/me/first", "/home/me/second"]);
 
-    // login after explicit sign-out flow: not signed in and login
-    // output claims success — still Ok (login itself is authoritative).
+    // login after explicit sign-out flow: not signed in and login output claims success — still Ok (login itself is authoritative).
     crate::sbx::test_env::remove_var("SBX_MOCK_SIGNED_IN");
     crate::sbx::test_env::remove_var("SBX_MOCK_DAEMON");
     assert!(run_login().is_ok());
 }
 
-/// Per-entry tolerance for `sbx ls --json`: a malformed entry (missing
-/// "name") is dropped while the valid ones survive. Sequential + env-locked.
+/// Per-entry tolerance for `sbx ls --json`: a malformed entry (missing "name") is dropped while the valid ones survive. Sequential + env-locked.
 #[test]
 #[cfg(unix)]
 fn cli_mock_json_malformed_falls_back_to_table() {
     let _guard = env_lock();
     let _mock = MockCli::new();
 
-    // Per-entry tolerance: the valid entry survives, the invalid one
-    // (missing "name") is dropped — no silent fallback to other data.
+    // Per-entry tolerance: the valid entry survives, the invalid one (missing "name") is dropped — no silent fallback to other data.
     crate::sbx::test_env::set_var("SBX_MOCK_JSON", "mixed");
     let rows = list_sandboxes().expect("malformed entry should be tolerated");
     crate::sbx::test_env::remove_var("SBX_MOCK_JSON");
@@ -390,17 +376,14 @@ fn cli_mock_json_malformed_falls_back_to_table() {
     assert_eq!(rows[0].state, "running");
 }
 
-/// A future CLI schema change (e.g. renaming "name") must not look like
-/// "no sandboxes": zero-of-N deserialized entries is a loud error instead
-/// of a silently empty list. Sequential + env-locked.
+/// A future CLI schema change (e.g. renaming "name") must not look like "no sandboxes": zero-of-N deserialized entries is a loud error instead of a silently empty list. Sequential + env-locked.
 #[test]
 #[cfg(unix)]
 fn cli_mock_json_renamed_field_is_an_error() {
     let _guard = env_lock();
     let mock = MockCli::new();
 
-    // Every entry lacks the required "name" field, so the JSON parse
-    // yields zero rows from a non-empty payload -> explicit error.
+    // Every entry lacks the required "name" field, so the JSON parse yields zero rows from a non-empty payload -> explicit error.
     crate::sbx::test_env::set_var("SBX_MOCK_JSON", "renamed");
     let err = list_sandboxes().unwrap_err();
     crate::sbx::test_env::remove_var("SBX_MOCK_JSON");
@@ -418,8 +401,7 @@ fn cli_mock_json_renamed_field_is_an_error() {
     assert_eq!(mock.commands(), "ls --json\n");
 }
 
-/// Failure-path CLI scenarios (SBX_MOCK_FAIL=1), sequential and isolated
-/// from the success test so the env flag never leaks across threads.
+/// Failure-path CLI scenarios (SBX_MOCK_FAIL=1), sequential and isolated from the success test so the env flag never leaks across threads.
 #[test]
 #[cfg(unix)]
 fn cli_mock_failure_paths() {
@@ -436,9 +418,7 @@ fn cli_mock_failure_paths() {
         "stderr body expected, got: {err}"
     );
 
-    // The failure message redacts the value of `settings set <key> <value>`
-    // both in the command line and in the echoed stderr body ($4 above):
-    // these strings are logged again when commands wrap them.
+    // The failure message redacts the value of `settings set <key> <value>` both in the command line and in the echoed stderr body ($4 above): these strings are logged again when commands wrap them.
     let err = run_capture(&["settings", "set", "proxy", "http://p:1"]).unwrap_err();
     assert!(!err.contains("http://p:1"), "got: {err}");
     assert!(err.contains(crate::logging::REDACTED), "got: {err}");
@@ -483,9 +463,7 @@ fn empty_mcp_array_allows_first_add_then_prevents_replacement() {
     assert_eq!(mock.commands().matches("mcp add").count(), 1);
 }
 
-/// A CLI that prints its JSON payload and then exits nonzero with nothing on
-/// stderr must not turn the withheld secret report or the value-bearing
-/// settings listing into the returned error or the diagnostic log. Sequential
+/// A CLI that prints its JSON payload and then exits nonzero with nothing on stderr must not turn the withheld secret report or the value-bearing settings listing into the returned error or the diagnostic log. Sequential
 /// + env-locked.
 #[test]
 #[cfg(unix)]
@@ -538,8 +516,7 @@ fn failure_path_never_echoes_withheld_or_value_bearing_stdout() {
     }
 }
 
-/// Ordinary commands keep the stdout fallback when the CLI exits nonzero
-/// without stderr: stdout is their only explanation. Sequential + env-locked.
+/// Ordinary commands keep the stdout fallback when the CLI exits nonzero without stderr: stdout is their only explanation. Sequential + env-locked.
 #[test]
 #[cfg(unix)]
 fn failure_path_keeps_stdout_fallback_for_ordinary_commands() {
@@ -571,9 +548,7 @@ fn sbx_installed_checks_with_mock() {
 fn ssh_fail_is_downgraded_to_warning() {
     let _guard = env_lock();
     let _mock = MockCli::new();
-    // A `fail` from the CLI's SSH check counts as set up, with a warning:
-    // the check has a known false alarm (any <name>.sbx host entry trips
-    // it), so a fail must not gate the setup wizard.
+    // A `fail` from the CLI's SSH check counts as set up, with a warning: the check has a known false alarm (any <name>.sbx host entry trips it), so a fail must not gate the setup wizard.
     let checks = diagnose_setup_checks();
     assert_eq!(checks.ssh_set_up, Ok(true));
     assert!(checks.ssh_warning.is_some());
@@ -593,9 +568,7 @@ fn authentication_starts_daemon_before_check_and_parses_failed_report() {
         mock.commands(),
         "daemon status --format json\ndaemon start --detach\ndaemon status --format json\ndiagnose --format json\n"
     );
-    // Diagnose is not cached (logout must be visible immediately), but the
-    // daemon confirmation is: the follow-up is_signed_in runs diagnose only,
-    // with no second daemon probe or start.
+    // Diagnose is not cached (logout must be visible immediately), but the daemon confirmation is: the follow-up is_signed_in runs diagnose only, with no second daemon probe or start.
     crate::sbx::test_env::remove_var("SBX_MOCK_SIGNED_IN");
     assert_eq!(is_signed_in(), Ok(false));
     crate::sbx::test_env::set_var("SBX_MOCK_SIGNED_IN", "1");
@@ -632,8 +605,7 @@ fn whole_status_cold_start_keeps_successful_checks_from_nonzero_diagnose() {
     assert!(status.warnings.is_empty(), "{:?}", status.warnings);
     assert!(status.issues.is_empty(), "{:?}", status.issues);
     let commands = mock.commands();
-    // One status read: a single cold daemon probe/start pair, one shared
-    // diagnose run, and one settings read afterwards.
+    // One status read: a single cold daemon probe/start pair, one shared diagnose run, and one settings read afterwards.
     assert!(commands.starts_with("daemon status --format json\ndaemon start --detach\ndaemon status --format json\ndiagnose --format json\n"));
     assert_eq!(commands.matches("daemon status --format json\n").count(), 2);
     assert_eq!(commands.matches("daemon start --detach\n").count(), 1);
@@ -661,8 +633,7 @@ fn whole_status_refresh_distinguishes_sign_out_from_unknown_checks() {
     assert_eq!(status.ssh_set_up, None);
     assert_eq!(status.image_paste_on, Some(true));
     assert!(status.warnings.is_empty());
-    // One diagnose run serves both checks, so its shared failure is one
-    // issue, not two.
+    // One diagnose run serves both checks, so its shared failure is one issue, not two.
     assert_eq!(status.issues.len(), 1);
     let serialized = serde_json::to_value(&status).unwrap();
     assert!(serialized["signed_in"].is_null());
@@ -673,14 +644,11 @@ fn whole_status_refresh_distinguishes_sign_out_from_unknown_checks() {
     assert_eq!(status.signed_in, None);
     assert_eq!(status.image_paste_on, None);
     assert_eq!(status.ssh_set_up, None);
-    // The shared diagnose error and the settings error: two issues, with
-    // the diagnose failure reported once for both checks.
+    // The shared diagnose error and the settings error: two issues, with the diagnose failure reported once for both checks.
     assert_eq!(status.issues.len(), 2);
 }
 
-/// A `warn` verdict on one check and a missing other check produce two
-/// distinct unknown-check errors, and both must reach the issues list.
-/// Sequential + env-locked.
+/// A `warn` verdict on one check and a missing other check produce two distinct unknown-check errors, and both must reach the issues list. Sequential + env-locked.
 #[test]
 #[cfg(unix)]
 fn differing_check_errors_are_both_reported() {
@@ -693,14 +661,11 @@ fn differing_check_errors_are_both_reported() {
     let status = check_setup().unwrap();
     assert_eq!(status.signed_in, None);
     assert_eq!(status.ssh_set_up, None);
-    // "Could not determine Authentication …" and "did not include the SSH
-    // client config check": two distinct problems, two issues.
+    // "Could not determine Authentication …" and "did not include the SSH client config check": two distinct problems, two issues.
     assert_eq!(status.issues.len(), 2, "{:?}", status.issues);
 }
 
-/// A `fail` verdict from the SSH check is downgraded to "set up with a
-/// warning" (the check's known false alarm), while an unreadable diagnose
-/// report still leaves the check unknown. Sequential + env-locked.
+/// A `fail` verdict from the SSH check is downgraded to "set up with a warning" (the check's known false alarm), while an unreadable diagnose report still leaves the check unknown. Sequential + env-locked.
 #[test]
 #[cfg(unix)]
 fn ssh_fail_is_a_warning_and_unknown_report_is_not() {
@@ -713,8 +678,7 @@ fn ssh_fail_is_a_warning_and_unknown_report_is_not() {
     let warning = checks.ssh_warning.unwrap();
     assert!(warning.contains("most likely working"), "{warning}");
 
-    // An unknown status (neither pass nor fail) stays an error with no
-    // warning, so the check is reported as temporarily unavailable.
+    // An unknown status (neither pass nor fail) stays an error with no warning, so the check is reported as temporarily unavailable.
     crate::sbx::test_env::set_var("SBX_MOCK_SSH_STATUS", "skip");
     let checks = diagnose_setup_checks();
     assert!(checks.ssh_set_up.is_err());
@@ -735,8 +699,7 @@ fn install_location_fallback_checks_executable_files_without_a_shell() {
     );
 }
 
-/// A failing check's message, detail, and hint all survive into the
-/// explanations, and blank fields collapse to None. Sequential + env-locked.
+/// A failing check's message, detail, and hint all survive into the explanations, and blank fields collapse to None. Sequential + env-locked.
 #[test]
 #[cfg(unix)]
 fn failing_checks_expose_message_detail_and_hint() {
@@ -745,8 +708,7 @@ fn failing_checks_expose_message_detail_and_hint() {
     crate::sbx::test_env::set_var("SBX_MOCK_SIGNED_IN", "1");
     let checks = diagnose_setup_checks();
 
-    // Signed in: pass verdict, but the explanation still carries the CLI's
-    // fields.
+    // Signed in: pass verdict, but the explanation still carries the CLI's fields.
     assert_eq!(checks.signed_in, Ok(true));
     let auth = checks.auth_explanation.expect("auth explanation present");
     assert_eq!(auth.message, "authenticated");
@@ -763,16 +725,14 @@ fn failing_checks_expose_message_detail_and_hint() {
     assert_eq!(auth.message, "docker not reachable");
     assert_eq!(auth.hint.as_deref(), Some("Start Docker Desktop"));
 
-    // The SSH fail keeps its explanation; the message reflects the mock's
-    // signed-in branch default.
+    // The SSH fail keeps its explanation; the message reflects the mock's signed-in branch default.
     assert_eq!(checks.ssh_set_up, Ok(true), "the SSH fail is downgraded");
     let ssh = checks.ssh_explanation.expect("ssh explanation present");
     assert_eq!(ssh.message, "configured");
     assert_eq!(ssh.hint.as_deref(), Some("Run: sbx setup ssh"));
 }
 
-/// A missing or malformed check keeps the explanation unset instead of
-/// inventing one. Sequential + env-locked.
+/// A missing or malformed check keeps the explanation unset instead of inventing one. Sequential + env-locked.
 #[test]
 #[cfg(unix)]
 fn missing_checks_have_no_explanation() {
@@ -800,8 +760,7 @@ fn authentication_unknown_is_never_explicit_sign_out() {
     assert!(is_signed_in().is_err());
     crate::sbx::test_env::set_var("SBX_MOCK_AUTH_MESSAGE", "not signed in");
     assert!(is_signed_in().is_err(), "a skipped check is not a sign-out");
-    // Only the `status` field decides: a "warn" is neither pass nor fail, so
-    // it stays unknown.
+    // Only the `status` field decides: a "warn" is neither pass nor fail, so it stays unknown.
     crate::sbx::test_env::set_var("SBX_MOCK_AUTH_STATUS", "warn");
     assert!(is_signed_in().is_err(), "a warn is not a verdict");
     crate::sbx::test_env::set_var("SBX_MOCK_AUTH_MESSAGE", "not signed in");
@@ -820,9 +779,7 @@ fn failed_daemon_start_is_unknown_and_does_not_run_authentication() {
     assert!(mock.commands().contains("daemon start --detach"));
 }
 
-/// A daemon status that is not usable JSON (e.g. an old CLI that ignores
-/// --format) is an explicit upgrade hint, not a trigger to start a daemon
-/// we cannot observe. Sequential + env-locked.
+/// A daemon status that is not usable JSON (e.g. an old CLI that ignores --format) is an explicit upgrade hint, not a trigger to start a daemon we cannot observe. Sequential + env-locked.
 #[test]
 #[cfg(unix)]
 fn unusable_daemon_status_json_is_an_error_and_does_not_start_daemon() {
@@ -876,8 +833,7 @@ fn image_paste_normalizes_scalar_and_setting_record_outputs() {
         get_setting("clipboard.imagePaste").is_err(),
         "never substitute the default for the evaluated value"
     );
-    // A mismatching record is a real error, not retried in any other mode:
-    // the failed --json read must stay the only settings invocation.
+    // A mismatching record is a real error, not retried in any other mode: the failed --json read must stay the only settings invocation.
     mock.clear_commands();
     crate::sbx::test_env::set_var(
         "SBX_MOCK_PASTE",
@@ -895,8 +851,7 @@ fn image_paste_normalizes_scalar_and_setting_record_outputs() {
     );
 }
 
-/// get_setting must request the structured record and parse it through the
-/// same normalization as plain output. Sequential + env-locked.
+/// get_setting must request the structured record and parse it through the same normalization as plain output. Sequential + env-locked.
 #[test]
 #[cfg(unix)]
 fn get_setting_requests_json_records_from_the_cli() {
@@ -914,8 +869,7 @@ fn get_setting_requests_json_records_from_the_cli() {
     );
 }
 
-/// Plain-text output (a decorated or legacy non-JSON response) must never
-/// be parsed: get_setting reports an error instead of guessing. Sequential
+/// Plain-text output (a decorated or legacy non-JSON response) must never be parsed: get_setting reports an error instead of guessing. Sequential
 /// + env-locked.
 #[test]
 #[cfg(unix)]
@@ -1001,9 +955,7 @@ fn untrusted_names_never_reach_cli_or_terminal() {
     assert!(mock.commands().is_empty());
 }
 
-/// Secrets: listing parses the CLI payload; setting and removing target the
-/// right scope; the value travels over stdin and never appears in the logged
-/// command line.
+/// Secrets: listing parses the CLI payload; setting and removing target the right scope; the value travels over stdin and never appears in the logged command line.
 #[test]
 #[cfg(unix)]
 fn secrets_list_set_and_remove_target_the_right_scope() {
@@ -1027,8 +979,7 @@ fn secrets_list_set_and_remove_target_the_right_scope() {
     assert_eq!(list.secrets[0].secret, "(stored)");
     assert_eq!(list.secrets[1].scope, "boxbox");
     assert_eq!(list.secrets[1].scope_kind, SecretScopeKind::Sandbox);
-    // A registry credential arrives in the same list with a scope that is not
-    // a sandbox name.
+    // A registry credential arrives in the same list with a scope that is not a sandbox name.
     assert_eq!(list.secrets[2].scope, "host-only");
     assert_eq!(list.secrets[2].scope_kind, SecretScopeKind::HostOnly);
     assert_eq!(list.secrets[2].secret_type, "registry");
@@ -1037,9 +988,7 @@ fn secrets_list_set_and_remove_target_the_right_scope() {
     assert!(list.custom_secrets.is_empty());
     mock.clear_commands();
 
-    // Scoped set: the value goes over stdin, so the logged command line
-    // (captured via "$*" in the mock) carries only the selector flags; -f
-    // skips the overwrite prompt, which cannot read our piped stdin.
+    // Scoped set: the value goes over stdin, so the logged command line (captured via "$*" in the mock) carries only the selector flags; -f skips the overwrite prompt, which cannot read our piped stdin.
     assert!(set_secret("service", "boxbox", "github", "hunter2").is_ok());
     assert_eq!(
         mock.commands().lines().last(),
@@ -1058,10 +1007,7 @@ fn secrets_list_set_and_remove_target_the_right_scope() {
     mock.clear_commands();
     assert!(set_secret("service", "--all", "github", "hunter2").is_err());
     assert!(remove_secret("service", "x;rm", "github").is_err());
-    // Registry credentials (and the host-only scope they use) are never
-    // addressed through the service-secret form: reject before a CLI run so
-    // Remove cannot exit 0 without removing and Set cannot create a bogus
-    // service row beside the registry credential.
+    // Registry credentials (and the host-only scope they use) are never addressed through the service-secret form: reject before a CLI run so Remove cannot exit 0 without removing and Set cannot create a bogus service row beside the registry credential.
     assert!(set_secret("registry", "global", "ghcr.io", "hunter2").is_err());
     assert!(remove_secret("registry", "host-only", "ghcr.io").is_err());
     assert!(set_secret("service", "host-only", "ghcr.io", "hunter2").is_err());
@@ -1145,10 +1091,7 @@ fn platform_terminal_string_escaping_covers_path_metacharacters() {
     );
 }
 
-/// A CLI upgraded over a running daemon makes sbx refuse daemon-backed
-/// commands until the daemon restarts. The setup check must surface that as
-/// its own requirement and not add the resulting settings-read failure as a
-/// second, unrelated issue. Sequential + env-locked.
+/// A CLI upgraded over a running daemon makes sbx refuse daemon-backed commands until the daemon restarts. The setup check must surface that as its own requirement and not add the resulting settings-read failure as a second, unrelated issue. Sequential + env-locked.
 #[test]
 #[cfg(unix)]
 fn daemon_version_mismatch_requires_restart_and_skips_the_settings_read() {
@@ -1180,9 +1123,7 @@ fn daemon_version_mismatch_requires_restart_and_skips_the_settings_read() {
     );
 }
 
-/// The explicit restart command works without a terminal; the CLI's automatic
-/// version-mismatch prompt is the part that cannot be answered. Sequential +
-/// env-locked.
+/// The explicit restart command works without a terminal; the CLI's automatic version-mismatch prompt is the part that cannot be answered. Sequential + env-locked.
 #[test]
 #[cfg(unix)]
 fn restart_daemon_runs_the_explicit_cli_command() {

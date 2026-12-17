@@ -1,7 +1,4 @@
-/**
- * The agent step recommends the built-in shell workload: it leads the list,
- * carries a Recommended badge, and explains itself from an info icon.
- */
+/** The agent step recommends the built-in shell workload: it leads the list, carries a Recommended badge, and explains itself from an info icon. */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
@@ -46,8 +43,7 @@ describe("create agent step", () => {
     expect(info!.getAttribute("aria-label")).toContain("most freedom");
     expect(info!.getAttribute("aria-label")).toContain("exact tools");
 
-    // The explanation is portaled above the option grid: hovering a card turns
-    // it into a stacking context, and the next card would otherwise cover it.
+    // The explanation is portaled above the option grid: hovering a card turns it into a stacking context, and the next card would otherwise cover it.
     await act(async () => {
       info!.focus();
       await settle();

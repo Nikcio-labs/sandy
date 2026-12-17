@@ -1,8 +1,4 @@
-/**
- * Accessibility scans for the remaining windows and viewport variants: the
- * first-run setup window (its own React root, not the app shell), and the
- * app's narrow layout (≤720px) where the rail collapses to icons.
- */
+/** Accessibility scans for the remaining windows and viewport variants: the first-run setup window (its own React root, not the app shell), and the app's narrow layout (≤720px) where the rail collapses to icons. */
 
 import { expect, describe, it, beforeAll, afterAll } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";

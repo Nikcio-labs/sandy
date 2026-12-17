@@ -7,13 +7,7 @@ import { useAnchoredMenu, useScrollActiveOption } from "./useAnchoredMenu";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
 import "./Combobox.css";
 
-/**
- * A typeable dropdown: a text input with the app-styled option popup.
- * Neither half is covered by native controls — a `<select>` cannot be typed
- * into, and a `<datalist>` popup is browser chrome that cannot match the
- * app's selects. Fully custom text is always accepted; the caller validates
- * the final value.
- */
+/** A typeable dropdown: a text input with the app-styled option popup. Neither half is covered by native controls — a `<select>` cannot be typed into, and a `<datalist>` popup is browser chrome that cannot match the app's selects. Fully custom text is always accepted; the caller validates the final value. */
 export function Combobox({
   id: inputId,
   value,
@@ -62,8 +56,7 @@ export function Combobox({
   const root = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
-  // Only filter after the user types while the popup is open, so opening a
-  // prefilled combobox (e.g. a saved version or "global") still shows all options.
+  // Only filter after the user types while the popup is open, so opening a prefilled combobox (e.g. a saved version or "global") still shows all options.
   const [filtering, setFiltering] = useState(false);
   const [active, setActive] = useState(0);
   const { validation, markTouched } = useFieldValidation(value, validate, showValidation);
@@ -72,21 +65,18 @@ export function Combobox({
   const describedByAll =
     [describedBy, activeValidation ? feedbackId : undefined].filter(Boolean).join(" ") || undefined;
   const show = renderOption ?? ((option: string) => option);
-  // The same value can arrive from several sources (a name stored in many
-  // scopes, a sandbox that already has secrets); the popup shows it once.
+  // The same value can arrive from several sources (a name stored in many scopes, a sandbox that already has secrets); the popup shows it once.
   const unique = useMemo(() => [...new Set(options)], [options]);
 
   const needle = filtering ? value.trim().toLowerCase() : "";
   const matches = needle
     ? unique.filter((option) => option.toLowerCase().includes(needle))
     : unique;
-  // Keep the highlight inside the shrinking (or empty) match list; the stored
-  // index may outlive the options that made it valid.
+  // Keep the highlight inside the shrinking (or empty) match list; the stored index may outlive the options that made it valid.
   const activeIndex = Math.min(active, Math.max(matches.length - 1, 0));
   if (activeIndex !== active) setActive(activeIndex);
 
-  // The input is the anchor: `.combobox` wraps it exactly, so measuring the
-  // root keeps the popup flush with the field.
+  // The input is the anchor: `.combobox` wraps it exactly, so measuring the root keeps the popup flush with the field.
   const { placement, portalTarget } = useAnchoredMenu(open, root, {
     preferred: 200,
     maxHeight: 200,
@@ -101,9 +91,7 @@ export function Combobox({
     }
   };
 
-  // A pointerdown anywhere else closes the popup; outside clicks must not
-  // race the option's own pointerdown selection. The list is portaled, so it
-  // has to be checked separately from the field.
+  // A pointerdown anywhere else closes the popup; outside clicks must not race the option's own pointerdown selection. The list is portaled, so it has to be checked separately from the field.
   useEffect(() => {
     if (!open) return;
     const close = (event: PointerEvent) => {
@@ -136,8 +124,7 @@ export function Combobox({
       event.preventDefault();
       setActive(Math.max(activeIndex - 1, 0));
     } else if (event.key === "Enter") {
-      // A highlighted match is chosen; without one, Enter falls through to
-      // the surrounding form/dialog.
+      // A highlighted match is chosen; without one, Enter falls through to the surrounding form/dialog.
       if (matches[activeIndex] !== undefined) {
         event.preventDefault();
         event.stopPropagation();
@@ -214,8 +201,7 @@ export function Combobox({
                   role="option"
                   aria-selected={option === value}
                   className={index === activeIndex ? "active" : undefined}
-                  // preventDefault keeps the input focused so the popup's
-                  // keyboard model survives a mouse pick.
+                  // preventDefault keeps the input focused so the popup's keyboard model survives a mouse pick.
                   onPointerDown={(event) => {
                     event.preventDefault();
                     pick(option);

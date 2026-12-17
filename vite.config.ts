@@ -3,8 +3,7 @@ import { playwright } from "vite-plus/test/browser-playwright";
 
 const host = process.env.TAURI_DEV_HOST;
 
-// Vitest mutates each browser instance to add its project-qualified name, so
-// every project needs its own instance objects.
+// Vitest mutates each browser instance to add its project-qualified name, so every project needs its own instance objects.
 function browserConfig() {
   return {
     enabled: true,
@@ -16,8 +15,7 @@ function browserConfig() {
 }
 
 export default defineConfig(async () => {
-  // Loading the Storybook Vitest plugin pulls in Storybook's Node graph, so
-  // only resolve it when Vitest is actually loading this config.
+  // Loading the Storybook Vitest plugin pulls in Storybook's Node graph, so only resolve it when Vitest is actually loading this config.
   const storybookPlugins = process.env.VITEST
     ? await (await import("@storybook/addon-vitest/vitest-plugin")).storybookTest({
         configDir: ".storybook",
@@ -79,8 +77,7 @@ export default defineConfig(async () => {
       options: { typeAware: true, typeCheck: true },
     },
     optimizeDeps: {
-      // Pre-bundle react-dom up front so Vitest browser tests never trigger a
-      // mid-run re-optimization reload when panes portal headers via createPortal.
+      // Pre-bundle react-dom up front so Vitest browser tests never trigger a mid-run re-optimization reload when panes portal headers via createPortal.
       include: ["react-dom"],
     },
     test: {
@@ -90,9 +87,7 @@ export default defineConfig(async () => {
           test: {
             name: "app",
             include: ["src/**/*.test.{ts,tsx}"],
-            // Accessibility checks need real layout and computed styles: axe runs in
-            // an actual Chromium page (via the bundled Playwright provider) rather
-            // than a DOM stub.
+            // Accessibility checks need real layout and computed styles: axe runs in an actual Chromium page (via the bundled Playwright provider) rather than a DOM stub.
             browser: browserConfig(),
             testTimeout: 60_000,
           },

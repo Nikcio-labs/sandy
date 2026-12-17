@@ -1,9 +1,4 @@
-/*
- * The one-time clipboard image-paste tip in the main window's lower-left
- * corner, inset past the navigation rail. It stays above page content but
- * below toasts and the development Testing mode control, so an action result
- * or the harness trigger is never hidden by a tip.
- */
+/* The one-time clipboard image-paste tip in the main window's lower-left corner, inset past the navigation rail. It stays above page content but below toasts and the development Testing mode control, so an action result or the harness trigger is never hidden by a tip. */
 
 .clipboard-tip {
   position: fixed;

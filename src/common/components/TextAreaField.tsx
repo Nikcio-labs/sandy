@@ -23,12 +23,7 @@ export type TextAreaFieldProps = NativeTextAreaProps & {
   mono?: boolean;
 };
 
-/**
- * Textareas have no intrinsic height beyond their `rows`, so multi-line values
- * such as a JSON setting clip as soon as they grow. Measuring on every edit and
- * whenever the control's width changes keeps the height right. The observer
- * watches width only: refitting on the height this hook just set would loop.
- */
+/** Textareas have no intrinsic height beyond their `rows`, so multi-line values such as a JSON setting clip as soon as they grow. Measuring on every edit and whenever the control's width changes keeps the height right. The observer watches width only: refitting on the height this hook just set would loop. */
 function useAutoGrow(
   elementRef: RefObject<HTMLTextAreaElement | null>,
   enabled: boolean,

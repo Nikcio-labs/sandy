@@ -29,8 +29,7 @@ export default {
     },
   ],
   core: { disableTelemetry: true, disableWhatsNewNotifications: true },
-  // TypeScript 7.0 lacks the compiler API used by Storybook's docgen server;
-  // reactDocgen: false also stops builder fallback since react-docgen is uninstalled.
+  // TypeScript 7.0 lacks the compiler API used by Storybook's docgen server; reactDocgen: false also stops builder fallback since react-docgen is uninstalled.
   features: {
     sidebarOnboardingChecklist: false,
     menuOnboardingChecklist: false,

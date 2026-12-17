@@ -20,10 +20,7 @@ interface UpdateChannel {
   ) => void;
 }
 
-// The Updates card auto-checks once per app session, and that module flag
-// survives between stories in the same Storybook page. A warm page shows the
-// manual check button instead of an offer, so each story drives whichever
-// state it lands in to the view it documents.
+// The Updates card auto-checks once per app session, and that module flag survives between stories in the same Storybook page. A warm page shows the manual check button instead of an offer, so each story drives whichever state it lands in to the view it documents.
 async function ensureUpdateOffer(context: PlayContext) {
   const canvas = within(context.canvasElement.ownerDocument.body);
   const download = () => canvas.queryByRole("button", { name: "Download update" });

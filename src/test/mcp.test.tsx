@@ -1,9 +1,4 @@
-/**
- * The MCP servers surface registers host-wide servers with the CLI, then
- * authorizes, loads, or removes them. These tests drive the real page through
- * the mocked bridge: the list reloads after every mutation, command
- * environment values stay masked, and a failed action leaves the pane usable.
- */
+/** The MCP servers surface registers host-wide servers with the CLI, then authorizes, loads, or removes them. These tests drive the real page through the mocked bridge: the list reloads after every mutation, command environment values stay masked, and a failed action leaves the pane usable. */
 
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";

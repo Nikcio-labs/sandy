@@ -1,10 +1,7 @@
 import type { ReactNode } from "react";
 import "./PageHead.css";
 
-/**
- * The page title block: heading, optional subtitle, and an optional action
- * on the right. Every routed page starts with one.
- */
+/** The page title block: heading, optional subtitle, and an optional action on the right. Every routed page starts with one. */
 export function PageHead({
   title,
   subtitle,

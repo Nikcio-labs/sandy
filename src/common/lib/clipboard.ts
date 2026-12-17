@@ -1,7 +1,4 @@
-/**
- * Copies text to the clipboard, with a fallback for native WebViews that
- * expose the system clipboard only through the editing API.
- */
+/** Copies text to the clipboard, with a fallback for native WebViews that expose the system clipboard only through the editing API. */
 export async function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(text);

@@ -390,8 +390,7 @@ describe("sbxenv.yaml autocomplete and field inspector", () => {
         `caret ${caret} range ends mid-token`,
       ).toMatch(boundary);
 
-      // Accepting replaces the entire token, so accepting the same item again at
-      // the new caret must leave the document untouched.
+      // Accepting replaces the entire token, so accepting the same item again at the new caret must leave the document untouched.
       const item = result.items[0];
       const accepted = acceptAt(doc, caret, item.insertText)!;
       const acceptedCaret = result.replaceFrom + (item.cursorOffset ?? item.insertText.length);

@@ -1,8 +1,4 @@
-/*
- * The Sandy diagnostic log view inside the Advanced card: toolbar, filter,
- * entry list, and older-entries affordance. Entry kind chips are the
- * shared .badge with color variants per log target.
- */
+/* The Sandy diagnostic log view inside the Advanced card: toolbar, filter, entry list, and older-entries affordance. Entry kind chips are the shared .badge with color variants per log target. */
 
 .debug-log-toolbar {
   display: flex;

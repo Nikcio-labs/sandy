@@ -8,10 +8,7 @@ import type {
   ServerSandboxesDto,
 } from "./ipc/mcp";
 
-/**
- * How a server is registered: a remote endpoint, a manifest URL discovered
- * from a registry, or a local command run on the host.
- */
+/** How a server is registered: a remote endpoint, a manifest URL discovered from a registry, or a local command run on the host. */
 export type McpServerKind = "remote" | "manifest" | "command";
 
 export interface McpServer {
@@ -130,8 +127,7 @@ export function toMcpInputDto(input: McpInput): McpInputDto {
   };
 }
 
-// Like the other list reads, a StrictMode double mount must not run the same
-// CLI listing twice.
+// Like the other list reads, a StrictMode double mount must not run the same CLI listing twice.
 export const listMcpServers = shareInFlight(async () =>
   (await mcpIpc.listMcpServers()).map(toMcpServer),
 );

@@ -1,5 +1,4 @@
-//! Plumbing shared by every command handler: keeping blocking work off the
-//! async runtime and logging each command's outcome in one place.
+//! Plumbing shared by every command handler: keeping blocking work off the async runtime and logging each command's outcome in one place.
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -8,9 +7,7 @@ use tauri::Manager;
 
 use crate::logging;
 
-/// Log every Tauri command outcome (command name, ok/error, and the error
-/// text on failure). Successes carry no detail; the domain loggers already
-/// recorded the underlying CLI/HTTP work.
+/// Log every Tauri command outcome (command name, ok/error, and the error text on failure). Successes carry no detail; the domain loggers already recorded the underlying CLI/HTTP work.
 pub(super) async fn logged<T, E>(
     command: &'static str,
     work: impl Future<Output = Result<T, E>>,

@@ -19,8 +19,7 @@ addons.getChannel().on(STORY_FINISHED, ({ status }: { status: string }) => {
 });
 
 export default {
-  // Responsive stays the default so app windows fill the preview iframe;
-  // stories opt into compact/setup/splash through globals.viewport.value.
+  // Responsive stays the default so app windows fill the preview iframe; stories opt into compact/setup/splash through globals.viewport.value.
   initialGlobals: {
     backgrounds: { value: "paper" },
   },
@@ -46,8 +45,7 @@ export default {
         splash: viewport("Splash window", windows.splash),
       },
     },
-    // Match src/test/axe.ts: scan the WCAG 2.1 AA rule set and skip checks
-    // that make no sense inside a Chromium desktop webview.
+    // Match src/test/axe.ts: scan the WCAG 2.1 AA rule set and skip checks that make no sense inside a Chromium desktop webview.
     a11y: {
       test: "error",
       context: "body",

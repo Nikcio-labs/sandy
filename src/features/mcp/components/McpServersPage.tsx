@@ -38,8 +38,7 @@ export default function McpServersPage() {
   const [notice, setNotice] = useState<ToastNotice | null>(null);
 
   const refresh = useCallback(async (): Promise<McpServer[] | null> => {
-    // A registration or sign-in can finish during a read. Wait out that
-    // snapshot before requesting one that includes the change.
+    // A registration or sign-in can finish during a read. Wait out that snapshot before requesting one that includes the change.
     if (pendingRead.current) await pendingRead.current;
     if (!mounted.current) return null;
     const requestGeneration = generation.current;
@@ -93,8 +92,7 @@ export default function McpServersPage() {
     if (!selected) return;
     const name = selected;
     setSelected(null);
-    // The pane's back button disappears with the pane, so focus returns to
-    // the row that opened it.
+    // The pane's back button disappears with the pane, so focus returns to the row that opened it.
     window.requestAnimationFrame(() => {
       document.querySelector<HTMLButtonElement>(`[data-mcp-row="${CSS.escape(name)}"]`)?.focus();
     });

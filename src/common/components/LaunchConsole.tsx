@@ -14,11 +14,7 @@ const phaseLabels: Record<Exclude<LaunchProgress["kind"], "output">, string> = {
 export const launchPhaseLabel = (progress: LaunchProgress | null) =>
   progress === null || progress.kind === "output" ? null : phaseLabels[progress.kind];
 
-/**
- * Live console for every template launch route. Callers keep it mounted after
- * a failure or a retry so the CLI's diagnostics stay readable; the phase line
- * only appears while a step is running.
- */
+/** Live console for every template launch route. Callers keep it mounted after a failure or a retry so the CLI's diagnostics stay readable; the phase line only appears while a step is running. */
 export function LaunchConsole({
   phase = null,
   lines,
@@ -33,8 +29,7 @@ export function LaunchConsole({
   const end = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    // For long builds the user watches the tail; keep it in view without
-    // scrolling the surrounding page.
+    // For long builds the user watches the tail; keep it in view without scrolling the surrounding page.
     end.current?.scrollIntoView({ block: "nearest" });
   }, [lines]);
 

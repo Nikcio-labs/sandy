@@ -1,7 +1,4 @@
-// The Tauri CLI refuses to build when the npm and Rust sides of Tauri are on
-// different major/minor releases — a failure that otherwise only shows up in
-// the release build. This check reads the same resolved versions from the
-// lockfiles so the drift fails CI at pull-request time.
+// The Tauri CLI refuses to build when the npm and Rust sides of Tauri are on different major/minor releases — a failure that otherwise only shows up in the release build. This check reads the same resolved versions from the lockfiles so the drift fails CI at pull-request time.
 import { readFileSync } from "node:fs";
 
 /** @type {unknown} */
@@ -22,9 +19,7 @@ if (
 const apiVersion = manifest.version;
 
 const cargoLock = readFileSync(new URL("../src-tauri/Cargo.lock", import.meta.url), "utf8");
-// The name and version lines sit together inside the crate's [[package]]
-// block; anchoring on the quoted name keeps tauri-build and tauri-plugin-*
-// entries from matching.
+// The name and version lines sit together inside the crate's [[package]] block; anchoring on the quoted name keeps tauri-build and tauri-plugin-* entries from matching.
 const crateMatch = cargoLock.match(/\[\[package\]\]\s+name = "tauri"\s+version = "([^"]+)"/);
 if (!crateMatch) {
   console.error("Could not find the tauri crate version in src-tauri/Cargo.lock");

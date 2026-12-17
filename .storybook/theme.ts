@@ -1,7 +1,6 @@
 import { create } from "storybook/theming";
 
-// Values mirror src/styles/theme.css so the Storybook shell and docs pages
-// share the app's warm paper, ink, and clay palette.
+// Values mirror src/styles/theme.css so the Storybook shell and docs pages share the app's warm paper, ink, and clay palette.
 export const sandyPalette = {
   paper: "#faf9f6",
   surface: "#ffffff",
@@ -34,8 +33,7 @@ export const sandyTheme = create({
   appHoverBg: sandyPalette.surfaceSunken,
   appBorderColor: sandyPalette.line,
   appBorderRadius: 6,
-  // Gabarito is loaded by the preview stylesheet; the manager falls back to
-  // the system stack because it does not import the app styles.
+  // Gabarito is loaded by the preview stylesheet; the manager falls back to the system stack because it does not import the app styles.
   fontBase: '"Gabarito", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   fontCode: 'ui-monospace, "SFMono-Regular", Consolas, monospace',
   textColor: sandyPalette.ink,

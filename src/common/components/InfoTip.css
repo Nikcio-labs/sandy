@@ -1,8 +1,4 @@
-/*
- * Hover/focus explanation attached to an inline icon. The bubble is portaled
- * to the body and positioned against the trigger, so neighboring cards and
- * scroll containers cannot cover it.
- */
+/* Hover/focus explanation attached to an inline icon. The bubble is portaled to the body and positioned against the trigger, so neighboring cards and scroll containers cannot cover it. */
 
 .infotip {
   display: inline-flex;

@@ -1,10 +1,4 @@
-/**
- * The dashboard inspector's MCP gateway section reads one sandbox's mode and
- * attachments, loads host registrations into a running sandbox, and unloads
- * them again. These tests drive the real dashboard through the mocked bridge:
- * reads stay scoped to the selected sandbox, a failed refresh keeps the last
- * successful snapshot, and failed mutations stay retryable.
- */
+/** The dashboard inspector's MCP gateway section reads one sandbox's mode and attachments, loads host registrations into a running sandbox, and unloads them again. These tests drive the real dashboard through the mocked bridge: reads stay scoped to the selected sandbox, a failed refresh keeps the last successful snapshot, and failed mutations stay retryable. */
 
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
@@ -72,11 +66,7 @@ const defaultStates = (): Record<string, GatewayState> => ({
   experiments: { mode: null, servers: null },
 });
 
-/**
- * A stateful gateway on top of the shared fixtures. Load and unload mutate the
- * selected sandbox's attachment list, while every MCP invocation is recorded
- * so tests can assert both the command surface and its arguments.
- */
+/** A stateful gateway on top of the shared fixtures. Load and unload mutate the selected sandbox's attachment list, while every MCP invocation is recorded so tests can assert both the command surface and its arguments. */
 const gatewayHarness = ({
   states = defaultStates(),
   sandboxes = sandboxRows,

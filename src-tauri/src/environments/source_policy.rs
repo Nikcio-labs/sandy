@@ -1,6 +1,4 @@
-//! Source trust: reading and extending the sbx `kit.allowedSources` list.
-//! Provider enablement only controls discovery; launching a template checks
-//! this trust list instead, so disabling a provider never revokes access.
+//! Source trust: reading and extending the sbx `kit.allowedSources` list. Provider enablement only controls discovery; launching a template checks this trust list instead, so disabling a provider never revokes access.
 
 use crate::catalog::github_repository;
 use sandy_external::environment::{AllowedSources, SourceList};
@@ -39,8 +37,7 @@ pub(super) fn prefix_matches(prefix: &str, source: &str) -> bool {
         || source.starts_with(&format!("{}/", prefix.trim_end_matches('/')))
 }
 
-/// Cover both canonical spellings of a repository, without granting the
-/// entire owner's repositories. sbx releases may retain or strip `.git`.
+/// Cover both canonical spellings of a repository, without granting the entire owner's repositories. sbx releases may retain or strip `.git`.
 fn spellings(repository: &str) -> Result<[String; 2], String> {
     let repository = github_repository(repository)?;
     let prefix = format!("github.com/{repository}");

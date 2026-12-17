@@ -1,11 +1,7 @@
 /**
- * App-level accessibility scans: the full shell with real pages mounted and
- * every Tauri command answered by fixtures, so axe judges what a user runs —
- * the dashboard, templates, settings, and the modal dialogs layered over
- * them — against WCAG 2.1 AA.
+ * App-level accessibility scans: the full shell with real pages mounted and every Tauri command answered by fixtures, so axe judges what a user runs — the dashboard, templates, settings, and the modal dialogs layered over them — against WCAG 2.1 AA.
  *
- * Zero violations is the bar. A failure lists every node per rule, sorted by
- * impact, so the output reads as a fix list.
+ * Zero violations is the bar. A failure lists every node per rule, sorted by impact, so the output reads as a fix list.
  */
 
 import { expect, describe, it, beforeAll, afterAll } from "vite-plus/test";

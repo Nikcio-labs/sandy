@@ -13,11 +13,7 @@ export function getRowValue(rows: SecretRow[], key: string): string {
   return rows.find((row) => sameKey(row.key, key))?.value ?? "";
 }
 
-/**
- * Keep a catalog-managed setting in sync with the Advanced rows list.
- * Updates the first matching row in place to preserve row identity and order,
- * appends when newly set, and removes the row when cleared.
- */
+/** Keep a catalog-managed setting in sync with the Advanced rows list. Updates the first matching row in place to preserve row identity and order, appends when newly set, and removes the row when cleared. */
 export function setRowValue(rows: SecretRow[], key: string, value: string): SecretRow[] {
   const index = rows.findIndex((row) => sameKey(row.key, key));
   if (!value) {

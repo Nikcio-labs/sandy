@@ -1,8 +1,4 @@
-/*
- * Select field: a button-shaped control and a custom listbox so the dropdown
- * uses the app surface, radius, and accent instead of the webview's native
- * option chrome. The real <select> stays in the form for submission.
- */
+/* Select field: a button-shaped control and a custom listbox so the dropdown uses the app surface, radius, and accent instead of the webview's native option chrome. The real <select> stays in the form for submission. */
 
 .selectfield {
   position: relative;

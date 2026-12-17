@@ -31,8 +31,7 @@ export function FinishedPanel({
   onClose: () => void;
   onLaunched?: (sandbox: string) => void;
 }) {
-  // The backend's summary is authoritative about creating versus resuming, so
-  // it trails the streamed CLI output as the final line.
+  // The backend's summary is authoritative about creating versus resuming, so it trails the streamed CLI output as the final line.
   const lines = useMemo(
     () => (launchSummary ? [...launchLines, launchSummary] : launchLines),
     [launchLines, launchSummary],

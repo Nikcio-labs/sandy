@@ -1,8 +1,4 @@
-/**
- * Raw IPC responses for the browser test bridge, shaped exactly like the
- * backend's serialized command results. Tests mount the real app, so these
- * fixtures exercise the same domain mappings as the desktop client.
- */
+/** Raw IPC responses for the browser test bridge, shaped exactly like the backend's serialized command results. Tests mount the real app, so these fixtures exercise the same domain mappings as the desktop client. */
 
 import { parse as parseYaml } from "yaml";
 import type { DebugLogEntry } from "../domain/diagnostics";
@@ -83,10 +79,7 @@ export const providerTags = [
 export const latestProviderReference = providerTags[0];
 export const previousProviderReference = providerTags[1];
 
-/**
- * Discovery resolves a provider reference to a commit and pins every kit
- * source to it. Commits match the real tags on `nikcio/docker-sandboxing`.
- */
+/** Discovery resolves a provider reference to a commit and pins every kit source to it. Commits match the real tags on `nikcio/docker-sandboxing`. */
 export const providerCommits: Record<(typeof providerTags)[number], string> = {
   "v4.0.0": "0bdc64f6485b5d4aa492e34519f3bce5585443bc",
   "v3.1.3": "36fd09d430297d7d1da3a4130c3ee958eabae8c4",
@@ -127,9 +120,7 @@ function resolveProviderReference(reference?: string | null): CommitReference {
       reference: requested,
     };
   }
-  // An unpinned provider or a manual branch/commit resolves to the newest
-  // fixture release. A raw commit keeps itself as the reference, like the
-  // backend's manual-reference discovery.
+  // An unpinned provider or a manual branch/commit resolves to the newest fixture release. A raw commit keeps itself as the reference, like the backend's manual-reference discovery.
   return {
     commit:
       requested && /^[0-9a-f]{7,40}$/i.test(requested)
@@ -156,11 +147,7 @@ const kitOption = (
   };
 };
 
-/**
- * Discovery output for one provider reference: all mixins discovered in
- * `nikcio/docker-sandboxing` (both v2 and v3 schemas) followed by every
- * built-in v3 agent from `src-tauri/src/catalog/mod.rs`.
- */
+/** Discovery output for one provider reference: all mixins discovered in `nikcio/docker-sandboxing` (both v2 and v3 schemas) followed by every built-in v3 agent from `src-tauri/src/catalog/mod.rs`. */
 export function providerCatalog(reference?: string | null): CatalogDto {
   const resolved = resolveProviderReference(reference);
   return {
@@ -225,17 +212,11 @@ const plainScalar = (value: string) =>
   !/^[-?:,[\]{}#&*!|>'"%@`]/.test(value) &&
   !/: | #/.test(value);
 
-// serde_yaml emits plain scalars unless quoting is required. Fixture values are
-// synthetic and simple, so the fallback only covers empty or hostile input.
+// serde_yaml emits plain scalars unless quoting is required. Fixture values are synthetic and simple, so the fallback only covers empty or hostile input.
 const quote = (value: string) => (plainScalar(value) ? value : JSON.stringify(value));
 const escape = (value: string) => value.replace(/\$\{\{/g, () => "$${{");
 
-/**
- * Mirror the backend's environment rendering: the agent's kit line first,
- * then each mixin in selection order, sorted arguments, and a version comment
- * after every sha-pinned source. A raw-commit reference repeats the sha, so
- * it is omitted just like the backend's renderer.
- */
+/** Mirror the backend's environment rendering: the agent's kit line first, then each mixin in selection order, sorted arguments, and a version comment after every sha-pinned source. A raw-commit reference repeats the sha, so it is omitted just like the backend's renderer. */
 export function templateYaml({
   name,
   agent,
@@ -574,8 +555,7 @@ export function applyTemplateYaml(existing: SavedTemplateDto, content: string): 
   };
 }
 
-// Only the checked-in fixture expressions are JS-compatible. Never compile
-// patterns supplied through testing-mode overrides in the browser.
+// Only the checked-in fixture expressions are JS-compatible. Never compile patterns supplied through testing-mode overrides in the browser.
 const fixturePatterns = new Map<string, RegExp>();
 for (const kit of NIKCIO_PROVIDER_KITS) {
   for (const { pattern } of kit.arguments) {

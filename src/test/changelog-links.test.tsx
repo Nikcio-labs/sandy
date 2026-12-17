@@ -1,10 +1,4 @@
-/**
- * Release notes are unsigned manifest metadata, so the changelog dialog has to
- * assume any markdown link can be hostile: every anchor must be intercepted
- * before the webview acts on it, and only absolute http(s) targets may leave
- * for the system browser. A relative, protocol-relative, fragment, or mailto
- * link that keeps its default action replaces the running app window.
- */
+/** Release notes are unsigned manifest metadata, so the changelog dialog has to assume any markdown link can be hostile: every anchor must be intercepted before the webview acts on it, and only absolute http(s) targets may leave for the system browser. A relative, protocol-relative, fragment, or mailto link that keeps its default action replaces the running app window. */
 
 import { expect, describe, it, beforeAll, afterAll } from "vite-plus/test";
 import { act } from "react";
@@ -60,10 +54,7 @@ describe("ChangelogDialog link handling", () => {
     ]);
 
     const clicks: { href: string | null; defaultPrevented: boolean }[] = [];
-    // The component's React handler runs before this document-level listener.
-    // Record whether it prevented the click, then stop any surviving default
-    // action so a regression fails the assertion instead of reloading the test
-    // page through an empty or relative link.
+    // The component's React handler runs before this document-level listener. Record whether it prevented the click, then stop any surviving default action so a regression fails the assertion instead of reloading the test page through an empty or relative link.
     const stopNavigation = (event: MouseEvent) => {
       const anchor = (event.target as HTMLElement).closest("a");
       if (!anchor) return;

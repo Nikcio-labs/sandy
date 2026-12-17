@@ -22,8 +22,7 @@ export const azureCredentials: Field[] = [
   { key: "AZURE_CLIENT_SECRET", label: "Client secret", masked: true },
 ];
 
-// These presets run on stdio. HTTP listener and session-server options do not
-// apply to a process connected to the gateway through its standard streams.
+// These presets run on stdio. HTTP listener and session-server options do not apply to a process connected to the gateway through its standard streams.
 export const optionGroups: Record<string, Group[]> = {
   playwright: [
     {

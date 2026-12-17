@@ -1,9 +1,4 @@
-/*
- * The connect dialog and its parts: method option cards, editor steps, and
- * SSH server information. Dialog chrome comes from the shared .appdialog;
- * this file owns the connect-specific layout (pinned footer over a scrolling
- * body) and detail panels.
- */
+/* The connect dialog and its parts: method option cards, editor steps, and SSH server information. Dialog chrome comes from the shared .appdialog; this file owns the connect-specific layout (pinned footer over a scrolling body) and detail panels. */
 
 /* Two classes to out-rank the shared .appdialog chrome: bundling can emit
    that rule after this file regardless of import order. */

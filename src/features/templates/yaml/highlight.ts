@@ -1,10 +1,7 @@
 /**
  * Pure, CSP-safe syntax highlighter for `sbxenv.yaml`.
  *
- * Produces per-line token spans styled solely via static CSS classes in
- * `YamlEditor.css` (zero inline `style` attributes), with first-class
- * highlighting for `${{ env.* }}` expressions, escaped `$${{ ... }}`
- * literals, and `$SBX_*` lifecycle variables.
+ * Produces per-line token spans styled solely via static CSS classes in `YamlEditor.css` (zero inline `style` attributes), with first-class highlighting for `${{ env.* }}` expressions, escaped `$${{ ... }}` literals, and `$SBX_*` lifecycle variables.
  */
 
 export type YamlTokenKind =

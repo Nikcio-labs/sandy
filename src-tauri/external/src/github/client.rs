@@ -18,8 +18,7 @@ pub struct Github {
 }
 
 impl Github {
-    /// The public, unauthenticated GitHub endpoints, sharing the process-wide
-    /// response cache across commands.
+    /// The public, unauthenticated GitHub endpoints, sharing the process-wide response cache across commands.
     pub fn public() -> Result<Self> {
         Ok(Self {
             http: Http::shared()?,
@@ -28,8 +27,7 @@ impl Github {
         })
     }
 
-    /// A client against alternate base URLs, such as GitHub Enterprise or a
-    /// fixture server, with its own response cache.
+    /// A client against alternate base URLs, such as GitHub Enterprise or a fixture server, with its own response cache.
     pub fn new(api: impl Into<String>, raw: impl Into<String>) -> Result<Self> {
         Ok(Self {
             http: Http::new()?,
@@ -38,9 +36,7 @@ impl Github {
         })
     }
 
-    /// Every tag, newest first, following GitHub's 100-per-page pagination.
-    /// GitHub has no cursor beyond the page number, so the 10,000-tag ceiling
-    /// is where discovery asks for an explicit reference instead.
+    /// Every tag, newest first, following GitHub's 100-per-page pagination. GitHub has no cursor beyond the page number, so the 10,000-tag ceiling is where discovery asks for an explicit reference instead.
     pub fn tags(&self, repository: &str) -> Result<Vec<Tag>> {
         let mut tags = Vec::new();
         for page in 1..=100 {
@@ -82,9 +78,7 @@ impl Github {
         ))
     }
 
-    /// A raw descriptor. Each path segment is encoded separately so the
-    /// repository layout's slashes survive while spaces and reserved
-    /// characters do not split the URL.
+    /// A raw descriptor. Each path segment is encoded separately so the repository layout's slashes survive while spaces and reserved characters do not split the URL.
     pub fn file(&self, repository: &str, commit: &str, path: &str) -> Result<String> {
         let path = path
             .split('/')
@@ -96,8 +90,7 @@ impl Github {
     }
 }
 
-/// The `git+https` source sbx accepts for a kit directory in a GitHub
-/// repository.
+/// The `git+https` source sbx accepts for a kit directory in a GitHub repository.
 pub fn git_source(repository: &str, commit: &str, directory: &str) -> String {
     format!(
         "git+https://github.com/{repository}.git#ref={}&dir={}",
@@ -112,9 +105,7 @@ pub fn source_repository(source: &str) -> Option<&str> {
 }
 
 fn encoded(value: &str) -> String {
-    // Form encoding is also the documented encoding of the Git fragment's ref/dir pairs.
-    // The URL is a compile-time constant, so parse/query can't actually fail;
-    // fall back to the raw value (safe, just unencoded) if it somehow did.
+    // Form encoding is also the documented encoding of the Git fragment's ref/dir pairs. The URL is a compile-time constant, so parse/query can't actually fail; fall back to the raw value (safe, just unencoded) if it somehow did.
     Url::parse_with_params("https://sandy.invalid", &[("v", value)])
         .map(|url| {
             url.query()

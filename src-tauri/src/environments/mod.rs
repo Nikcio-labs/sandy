@@ -1,16 +1,8 @@
-//! Persisted environment library. All paths are supplied by the caller (Tauri's
-//! AppHandle.path().app_data_dir()); tests use isolated temporary directories.
-//! `launch_template` creates when needed, then starts the sandbox without attaching.
+//! Persisted environment library. All paths are supplied by the caller (Tauri's AppHandle.path().app_data_dir()); tests use isolated temporary directories. `launch_template` creates when needed, then starts the sandbox without attaching.
 //!
-//! The environment schema remains "1" for both kit generations. Custom v2
-//! agents and v3 workloads register their name via kits; built-in shortcuts
-//! (published v3 kits since sbx v0.51.0) need only agent=name. See Docker's
-//! configuration/environment-files reference.
-//! `sbx env create --help` verifies --force, --name, and file PATH support;
-//! it explicitly directs callers to env run to attach afterward.
+//! The environment schema remains "1" for both kit generations. Custom v2 agents and v3 workloads register their name via kits; built-in shortcuts (published v3 kits since sbx v0.51.0) need only agent=name. See Docker's configuration/environment-files reference. `sbx env create --help` verifies --force, --name, and file PATH support; it explicitly directs callers to env run to attach afterward.
 //!
-//! Templates may omit the workspace entirely: the sandbox is then mountless,
-//! with no host bind mount, isolated from the host file system.
+//! Templates may omit the workspace entirely: the sandbox is then mountless, with no host bind mount, isolated from the host file system.
 
 mod launch;
 mod library;
@@ -38,14 +30,12 @@ use self::validation::{path_string, strip_verbatim};
 static LIBRARY: Mutex<()> = Mutex::new(());
 static SOURCE_POLICY: Mutex<()> = Mutex::new(());
 
-/// The sandbox's trusted kit sources (`kit.allowedSources`). Settings compares
-/// these prefixes with each provider's repository to suggest trust.
+/// The sandbox's trusted kit sources (`kit.allowedSources`). Settings compares these prefixes with each provider's repository to suggest trust.
 pub fn trusted_sources() -> Result<Vec<String>, String> {
     source_policy::trusted_sources_with(&mut |args| crate::sbx::run_capture_read(args))
 }
 
-/// Add a repository to the trusted list. Existing entries are preserved and
-/// disabling a provider never calls this with a removal.
+/// Add a repository to the trusted list. Existing entries are preserved and disabling a provider never calls this with a removal.
 pub fn trust_source(repository: &str) -> Result<String, String> {
     source_policy::trust_source_with(repository, &mut |args| crate::sbx::run_capture(args))
 }

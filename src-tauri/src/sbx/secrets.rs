@@ -1,16 +1,11 @@
 //! Secrets: list and set `sbx`-stored credentials (`sbx secret`).
 //!
-//! Names, scopes, and presence always come from the CLI's `secret ls --json`
-//! output — Sandy maintains no service list. Secret values are write-only:
-//! the CLI reports only masked previews (`"(stored)"`, `"abc1****"`), and
-//! Sandy never reads or logs a stored value.
+//! Names, scopes, and presence always come from the CLI's `secret ls --json` output — Sandy maintains no service list. Secret values are write-only: the CLI reports only masked previews (`"(stored)"`, `"abc1****"`), and Sandy never reads or logs a stored value.
 
 use sandy_external::sbx::{commands, wire};
 use serde::Serialize;
 
-/// Where the CLI scopes one secret. `host-only` belongs to registry
-/// credentials and is never a sandbox name; passing it as one sends a
-/// service-secret mutation to a sandbox that does not exist.
+/// Where the CLI scopes one secret. `host-only` belongs to registry credentials and is never a sandbox name; passing it as one sends a service-secret mutation to a sandbox that does not exist.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SecretScopeKind {
@@ -20,9 +15,7 @@ pub enum SecretScopeKind {
 }
 
 impl SecretScopeKind {
-    /// The catch-all is a sandbox name on purpose: only a service secret can
-    /// reach a mutation, and a service secret's scope is `global` or a sandbox
-    /// name by definition. Registry credentials never get that far.
+    /// The catch-all is a sandbox name on purpose: only a service secret can reach a mutation, and a service secret's scope is `global` or a sandbox name by definition. Registry credentials never get that far.
     fn of(scope: &str) -> Self {
         match scope {
             "global" => Self::Global,
@@ -32,9 +25,7 @@ impl SecretScopeKind {
     }
 }
 
-/// One secret from `sbx secret ls --json`, including registry pull
-/// credentials. `scope` is `global`, `host-only`, or a sandbox name; `secret`
-/// is the CLI's masked preview of the stored value.
+/// One secret from `sbx secret ls --json`, including registry pull credentials. `scope` is `global`, `host-only`, or a sandbox name; `secret` is the CLI's masked preview of the stored value.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SecretRecord {
@@ -46,10 +37,7 @@ pub struct SecretRecord {
     pub secret: String,
 }
 
-/// The parsed `secret ls --json` payload. `shadowedServices` names services
-/// whose stored value is ignored at runtime (e.g. an OAuth token wins over an
-/// API key); `envOnlyCount` counts host env vars `sbx secret import` could
-/// pick up.
+/// The parsed `secret ls --json` payload. `shadowedServices` names services whose stored value is ignored at runtime (e.g. an OAuth token wins over an API key); `envOnlyCount` counts host env vars `sbx secret import` could pick up.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SecretList {
@@ -134,17 +122,9 @@ fn parse_secret_list(out: &str) -> Result<SecretList, String> {
     SecretList::try_from(parsed)
 }
 
-/// Secret names become positional CLI operands: a name starting with `-`
-/// would be reparsed as a flag and reach a different parameter than the one
-/// the user typed. Secret names are also not sandbox names: the CLI's own
-/// identifier grammar allows `:`, and it reports MCP gateway credentials as
-/// `mcp:<server>:header-<header>:endpoint` or `mcp:<server>:client_secret`.
-/// Rejecting those would leave real credentials unmanageable in Settings.
+/// Secret names become positional CLI operands: a name starting with `-` would be reparsed as a flag and reach a different parameter than the one the user typed. Secret names are also not sandbox names: the CLI's own identifier grammar allows `:`, and it reports MCP gateway credentials as `mcp:<server>:header-<header>:endpoint` or `mcp:<server>:client_secret`. Rejecting those would leave real credentials unmanageable in Settings.
 ///
-/// Everything else the CLI's stored identifiers accept (`/`, for nested
-/// segments) stays out: it has not appeared in `secret ls` output, and a
-/// listed name that fails this rule is surfaced read-only by the UI rather
-/// than sent to a CLI that panics on non-identifier operands.
+/// Everything else the CLI's stored identifiers accept (`/`, for nested segments) stays out: it has not appeared in `secret ls` output, and a listed name that fails this rule is surfaced read-only by the UI rather than sent to a CLI that panics on non-identifier operands.
 pub(crate) fn validate_secret_name(name: &str) -> Result<(), String> {
     if !name
         .as_bytes()
@@ -162,9 +142,7 @@ pub(crate) fn validate_secret_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The `type` the CLI reports for a service secret. Registry credentials use
-/// `registry` and have their own CLI flags (`--registry`, `--all-sandboxes`)
-/// that the service-secret form cannot address.
+/// The `type` the CLI reports for a service secret. Registry credentials use `registry` and have their own CLI flags (`--registry`, `--all-sandboxes`) that the service-secret form cannot address.
 const SERVICE_SECRET_TYPE: &str = "service";
 
 fn ensure_service_secret(secret_type: &str) -> Result<(), String> {
@@ -184,8 +162,7 @@ fn ensure_service_secret(secret_type: &str) -> Result<(), String> {
     ))
 }
 
-/// The `--sandbox` value a service secret needs, or `None` for global.
-/// `host-only` is rejected instead of being forwarded as a sandbox name.
+/// The `--sandbox` value a service secret needs, or `None` for global. `host-only` is rejected instead of being forwarded as a sandbox name.
 fn service_scope(scope: &str) -> Result<Option<&str>, String> {
     match scope {
         "global" => Ok(None),
@@ -201,13 +178,9 @@ fn service_scope(scope: &str) -> Result<Option<&str>, String> {
     }
 }
 
-/// Store a new value for one service secret. The value travels over stdin
-/// (with a newline so interactive parsers see a complete line): `sbx secret
-/// set` accepts it non-interactively, and argv/logging never see the value.
+/// Store a new value for one service secret. The value travels over stdin (with a newline so interactive parsers see a complete line): `sbx secret set` accepts it non-interactively, and argv/logging never see the value.
 ///
-/// `-f` skips the CLI's overwrite confirmation, which cannot be answered
-/// here: the prompt reads the terminal, not our piped stdin, so storing over
-/// an existing secret would always fail with "stdin is not a terminal".
+/// `-f` skips the CLI's overwrite confirmation, which cannot be answered here: the prompt reads the terminal, not our piped stdin, so storing over an existing secret would always fail with "stdin is not a terminal".
 pub fn set_secret(
     secret_type: &str,
     scope: &str,
@@ -216,8 +189,7 @@ pub fn set_secret(
 ) -> Result<String, String> {
     ensure_service_secret(secret_type)?;
     validate_secret_name(name)?;
-    // The value rides one stdin line; embedded line breaks would end it early
-    // and feed the remainder to whatever the CLI prompts for next.
+    // The value rides one stdin line; embedded line breaks would end it early and feed the remainder to whatever the CLI prompts for next.
     if value.contains(['\n', '\r']) {
         return Err("Secret values cannot contain line breaks".to_string());
     }
@@ -247,8 +219,7 @@ mod tests {
 
     #[test]
     fn secret_names_cannot_escape_their_operand_position() {
-        // The CLI's own identifier grammar allows ':' for MCP gateway
-        // credentials, both the CLI-reported and Sandy-created shapes.
+        // The CLI's own identifier grammar allows ':' for MCP gateway credentials, both the CLI-reported and Sandy-created shapes.
         assert!(validate_secret_name("github").is_ok());
         assert!(validate_secret_name("my.secret_1-x").is_ok());
         assert!(validate_secret_name("ghcr.io").is_ok());
@@ -263,8 +234,7 @@ mod tests {
         assert!(validate_secret_name("-f").is_err());
         assert!(validate_secret_name("-").is_err());
         assert!(validate_secret_name("").is_err());
-        // Whitespace, control characters, shell metacharacters and non-ASCII
-        // make the CLI panic instead of reporting a bad name.
+        // Whitespace, control characters, shell metacharacters and non-ASCII make the CLI panic instead of reporting a bad name.
         assert!(validate_secret_name("a b").is_err());
         assert!(validate_secret_name("a\tb").is_err());
         assert!(validate_secret_name("a\nb").is_err());

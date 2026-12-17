@@ -1,12 +1,8 @@
-//! Application logging. All diagnostics flow through the `log` facade; the
-//! Tauri log plugin (registered in `lib.rs`) fans each record out to stdout
-//! and to the diagnostic file shown in Settings → Advanced.
+//! Application logging. All diagnostics flow through the `log` facade; the Tauri log plugin (registered in `lib.rs`) fans each record out to stdout and to the diagnostic file shown in Settings → Advanced.
 //!
-//! The diagnostic file holds one JSON object per line so the frontend viewer
-//! can parse entries individually; `file_line` produces those lines.
+//! The diagnostic file holds one JSON object per line so the frontend viewer can parse entries individually; `file_line` produces those lines.
 //!
-//! Sensitive values never reach the log: values typed into input fields are
-//! redacted and `sbx secret` output is withheld (see [`cli_call`]).
+//! Sensitive values never reach the log: values typed into input fields are redacted and `sbx secret` output is withheld (see [`cli_call`]).
 
 mod file;
 
@@ -23,17 +19,14 @@ use tauri_plugin_log::log;
 
 pub(crate) use file::{DiagnosticLogFile, MAX_LOG_BYTES, clear_path};
 
-/// File name (without extension) the plugin's log target writes to. The
-/// read/clear commands share it so they never disagree with the target on
-/// the file's location.
+/// File name (without extension) the plugin's log target writes to. The read/clear commands share it so they never disagree with the target on the file's location.
 pub(crate) const LOG_STEM: &str = "sandy-debug";
 
 pub(crate) fn log_path(root: &Path) -> PathBuf {
     root.join(LOG_STEM).with_extension("log")
 }
 
-/// One JSON line in the diagnostic log; mirrors `DebugLogEntry` in
-/// `src/domain/catalog.ts`.
+/// One JSON line in the diagnostic log; mirrors `DebugLogEntry` in `src/domain/catalog.ts`.
 #[derive(Debug, Clone, serde::Serialize)]
 struct LogRecord<'a> {
     /// RFC 3339 UTC timestamp, e.g. `2026-10-18T12:34:56.789Z`.
@@ -50,12 +43,7 @@ struct LogRecord<'a> {
     outcome: Option<&'static str>,
 }
 
-/// Milliseconds since the Unix epoch, formatted as RFC 3339 UTC. The `time`
-/// crate is already in the dependency tree via Tauri, but its formatting
-/// features are not enabled, so the timestamp is composed from the epoch
-/// duration directly (no timezone math beyond the UTC offset of zero).
-/// The current time as RFC 3339 UTC, shared with caches that stamp when a
-/// payload was fetched.
+/// Milliseconds since the Unix epoch, formatted as RFC 3339 UTC. The `time` crate is already in the dependency tree via Tauri, but its formatting features are not enabled, so the timestamp is composed from the epoch duration directly (no timezone math beyond the UTC offset of zero). The current time as RFC 3339 UTC, shared with caches that stamp when a payload was fetched.
 pub(crate) fn now_rfc3339() -> String {
     rfc3339_now()
 }
@@ -77,8 +65,7 @@ fn rfc3339_now() -> String {
     )
 }
 
-/// Howard Hinnant's days-to-civil algorithm: convert days since the Unix
-/// epoch into a (year, month, day) UTC date.
+/// Howard Hinnant's days-to-civil algorithm: convert days since the Unix epoch into a (year, month, day) UTC date.
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -92,9 +79,7 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m as u32, d as u32)
 }
 
-/// Serialize one record as a JSON line for the diagnostic file target. The
-/// message's first line becomes the summary; the rest becomes the expandable
-/// detail shown by the viewer.
+/// Serialize one record as a JSON line for the diagnostic file target. The message's first line becomes the summary; the rest becomes the expandable detail shown by the viewer.
 pub(crate) fn file_line(level: log::Level, target: &str, message: &str) -> String {
     let (summary, detail) = match message.split_once('\n') {
         Some((summary, detail)) => (sanitize(summary, 400), Some(sanitize(detail, 4000))),
@@ -111,9 +96,7 @@ pub(crate) fn file_line(level: log::Level, target: &str, message: &str) -> Strin
     serde_json::to_string(&line).unwrap_or_default()
 }
 
-/// Sanitize a message part: control characters (except tab and newline)
-/// become spaces, and very long parts are cut to a bounded tail so a chatty
-/// command cannot dominate the log.
+/// Sanitize a message part: control characters (except tab and newline) become spaces, and very long parts are cut to a bounded tail so a chatty command cannot dominate the log.
 fn sanitize(text: &str, max_bytes: usize) -> String {
     let cleaned: String = text
         .chars()
@@ -137,25 +120,18 @@ fn sanitize(text: &str, max_bytes: usize) -> String {
     truncated.trim().to_string()
 }
 
-/// Placeholder written wherever the diagnostic log must not carry a value
-/// the user typed into an input field.
+/// Placeholder written wherever the diagnostic log must not carry a value the user typed into an input field.
 pub(crate) const REDACTED: &str = "[redacted]";
 
-/// Replaces the withheld output of commands whose stdout can contain secret
-/// material (`sbx secret` reports masked previews plus an opaque
-/// `custom_secrets` payload whose schema the CLI owns, so there is nothing
-/// to redact against).
+/// Replaces the withheld output of commands whose stdout can contain secret material (`sbx secret` reports masked previews plus an opaque `custom_secrets` payload whose schema the CLI owns, so there is nothing to redact against).
 const WITHHELD: &str = "(output withheld)";
 
-/// True when the argument list carries a user-typed value: the raw value of
-/// `settings set <key> <value>` is the fourth argument. Secret values never
-/// reach argv at all — they travel over stdin (see `run_capture_stdin`).
+/// True when the argument list carries a user-typed value: the raw value of `settings set <key> <value>` is the fourth argument. Secret values never reach argv at all — they travel over stdin (see `run_capture_stdin`).
 fn carries_input_value(args: &[&str]) -> bool {
     args.len() >= 4 && args[0] == "settings" && args[1] == "set"
 }
 
-/// Arguments as they may appear in the log: the value of
-/// `settings set <key> <value>` becomes [`REDACTED`].
+/// Arguments as they may appear in the log: the value of `settings set <key> <value>` becomes [`REDACTED`].
 pub(crate) fn redact_args<'a>(args: &[&'a str]) -> Vec<&'a str> {
     let mut redacted = args.to_vec();
     if carries_input_value(args) {
@@ -164,9 +140,7 @@ pub(crate) fn redact_args<'a>(args: &[&'a str]) -> Vec<&'a str> {
     redacted
 }
 
-/// Copy of CLI output or error text safe for the log: the CLI (or a failure
-/// message built from the command line) can echo the `settings set` value
-/// back, so every occurrence of it is replaced with [`REDACTED`].
+/// Copy of CLI output or error text safe for the log: the CLI (or a failure message built from the command line) can echo the `settings set` value back, so every occurrence of it is replaced with [`REDACTED`].
 pub(crate) fn redact_text(args: &[&str], text: &str) -> String {
     if carries_input_value(args) && !args[3].is_empty() {
         text.replace(args[3], REDACTED)
@@ -175,8 +149,7 @@ pub(crate) fn redact_text(args: &[&str], text: &str) -> String {
     }
 }
 
-/// True when the command's captured output must not reach the log even
-/// redacted.
+/// True when the command's captured output must not reach the log even redacted.
 fn withholds_output(args: &[&str]) -> bool {
     args.first() == Some(&"secret")
 }
@@ -186,12 +159,7 @@ fn is_settings_command(args: &[&str]) -> bool {
     args.first() == Some(&"settings")
 }
 
-/// Body of a command that exited nonzero. The CLI's stderr is its diagnostic
-/// and is used whenever it has any text. With nothing on stderr, stdout is the
-/// only body, but for `sbx secret` it is withheld even on success and for
-/// `sbx settings` it is the value-bearing listing rather than a diagnostic, so
-/// neither may become an error message. Ordinary commands keep the stdout
-/// fallback: there it is the CLI's only explanation of the failure.
+/// Body of a command that exited nonzero. The CLI's stderr is its diagnostic and is used whenever it has any text. With nothing on stderr, stdout is the only body, but for `sbx secret` it is withheld even on success and for `sbx settings` it is the value-bearing listing rather than a diagnostic, so neither may become an error message. Ordinary commands keep the stdout fallback: there it is the CLI's only explanation of the failure.
 pub(crate) fn failure_body(args: &[&str], stderr: &str, stdout: &str) -> String {
     let body = if stderr.trim().is_empty() {
         if withholds_output(args) || is_settings_command(args) {
@@ -209,10 +177,7 @@ pub(crate) fn failure_body(args: &[&str], stderr: &str, stdout: &str) -> String 
     }
 }
 
-/// `settings ls/get --json` echoes the values set through the Settings page
-/// (API keys, endpoints, ...) back to Sandy. Redact every `value` field in
-/// the logged copy; output that does not parse as JSON is a failure path and
-/// is left to [`redact_text`].
+/// `settings ls/get --json` echoes the values set through the Settings page (API keys, endpoints, ...) back to Sandy. Redact every `value` field in the logged copy; output that does not parse as JSON is a failure path and is left to [`redact_text`].
 fn redact_setting_values(text: &str) -> String {
     let Ok(mut json) = serde_json::from_str::<serde_json::Value>(text) else {
         return text.to_string();
@@ -243,12 +208,7 @@ fn redact_json_field(json: &mut serde_json::Value, field: &str) {
     }
 }
 
-/// Record a CLI invocation and its result. Redacted output and error text
-/// become the detail part of the entry; nothing a user typed into an input
-/// field, no `sbx secret` success output, and no stdout-derived failure body
-/// of a withheld or value-bearing command reaches the log. A `sbx secret`
-/// failure's stderr is kept: the CLI reads secret values from stdin, so its
-/// errors do not echo them.
+/// Record a CLI invocation and its result. Redacted output and error text become the detail part of the entry; nothing a user typed into an input field, no `sbx secret` success output, and no stdout-derived failure body of a withheld or value-bearing command reaches the log. A `sbx secret` failure's stderr is kept: the CLI reads secret values from stdin, so its errors do not echo them.
 pub(crate) fn cli_call(args: &[&str], result: &Result<String, String>) {
     let summary = format!("sbx {}", redact_args(args).join(" "));
     match result {
@@ -268,14 +228,12 @@ pub(crate) fn cli_call(args: &[&str], result: &Result<String, String>) {
     }
 }
 
-/// Record a CLI invocation whose result carries a non-string payload: the
-/// payload shape is summarized, errors are logged in full.
+/// Record a CLI invocation whose result carries a non-string payload: the payload shape is summarized, errors are logged in full.
 pub(crate) fn cli_call_with<E>(args: &[&str], result: &Result<impl Sized, E>)
 where
     E: std::fmt::Display,
 {
-    // Redaction keeps the scheme intact if a future caller passes a
-    // value-bearing command line.
+    // Redaction keeps the scheme intact if a future caller passes a value-bearing command line.
     let summary = format!("sbx {}", redact_args(args).join(" "));
     match result {
         Ok(_) => log::info!(target: "cli", "{summary}"),

@@ -1,7 +1,4 @@
-/*
- * Step tabs: the numbered horizontal step navigation shared by the setup
- * wizard and the create flow, with current/complete states.
- */
+/* Step tabs: the numbered horizontal step navigation shared by the setup wizard and the create flow, with current/complete states. */
 
 .steps {
   display: grid;

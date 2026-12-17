@@ -1,9 +1,6 @@
 import type { ReactNode } from "react";
 
-/**
- * The repeating error banner: a bold heading, body content, and an optional
- * retry action, styled by the shared `.banner.error` component class.
- */
+/** The repeating error banner: a bold heading, body content, and an optional retry action, styled by the shared `.banner.error` component class. */
 export function ErrorBanner({
   title,
   children,

@@ -11,11 +11,7 @@ const RailSlotContext = createContext<RailSlotContextValue>({
   setSlot: () => {},
 });
 
-/**
- * Connects the app shell's left rail to an active multi-step workflow pane so
- * step progression can sit vertically in the rail on wide viewports without
- * coupling feature slices to AppShell.
- */
+/** Connects the app shell's left rail to an active multi-step workflow pane so step progression can sit vertically in the rail on wide viewports without coupling feature slices to AppShell. */
 export function RailSlotProvider({ children }: { children: ReactNode }) {
   const [slot, setSlotState] = useState<HTMLElement | null>(null);
   const setSlot = useCallback((node: HTMLElement | null) => {

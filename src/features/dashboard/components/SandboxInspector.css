@@ -49,9 +49,7 @@
 
 .inshead h2 {
   flex: 1;
-  /* One line only: a long name must not triple the header height and push the
-     actions and MCP servers down the pane. The full name stays in the text and
-     the title tooltip. */
+  /* One line only: a long name must not triple the header height and push the actions and MCP servers down the pane. The full name stays in the text and the title tooltip. */
   min-width: 0;
   font-size: 21px;
   white-space: nowrap;
