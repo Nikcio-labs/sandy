@@ -1,6 +1,7 @@
 import type { Preview } from "@storybook/react-vite";
 import { STORY_FINISHED } from "storybook/internal/core-events";
 import { addons } from "storybook/preview-api";
+import DocsPage from "./DocsPage";
 import { sandyPalette, sandyTheme } from "./theme";
 import { windows } from "./viewports";
 import "../src/styles/index.css";
@@ -84,6 +85,7 @@ export default {
     },
     docs: {
       theme: sandyTheme,
+      page: DocsPage,
     },
   },
 } satisfies Preview;

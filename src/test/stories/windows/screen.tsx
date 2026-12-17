@@ -26,10 +26,14 @@ export function screen(
   actions: Action[],
   ready: RegExp,
   configure?: (mock: TauriMock) => void,
+  description?: string,
 ): StoryObj<typeof App> {
   const label = defaultWindow(preset);
   return {
     globals: label === "setup" ? { viewport: { value: "setup" } } : {},
+    ...(description
+      ? { parameters: { docs: { description: { story: description } } } }
+      : {}),
     beforeEach() {
       const mock = installTauriMock(label);
       for (const [command, handler] of Object.entries(defaultHandlers))

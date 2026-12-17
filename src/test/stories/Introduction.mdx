@@ -12,16 +12,16 @@ Sandy Storybook is a live catalogue of the app's visual language, shared control
 
 Foundations documents the visual system the rest of the app is built from:
 
-- **Palette** shows every colour token from `src/styles/theme.css` as a swatch with its resolved value, including the warm neutrals, clay brand accent, status colours, and sunrise illustration colours.
-- **Design Tokens** lists the non-colour tokens with visual specimens for radii, shadows, spacing, and the focus ring, while type and motion tokens are listed with their values. Token names are read from `src/styles/theme.css`, so new tokens appear here automatically.
-- **Typography** shows the display, heading, body, help, and monospace styles in context.
-- **Icons** renders every icon from the registry in `src/common/components/Icon.tsx`.
+- **Palette** shows every colour token from `src/styles/theme.css` grouped into **Neutrals & surfaces**, **Brand & accents**, and **Status & feedback**, with swatches and resolved values; new tokens appear automatically in a fallback group.
+- **Design Tokens** groups non-colour tokens into **Typography**, **Spacing**, **Radii**, **Shadows**, **Motion**, **Focus**, and **Other tokens**, with live specimens and resolved values; new tokens appear automatically with a fallback for unrecognised names.
+- **Typography** presents labeled specimen rows naming each style, selector, and token or value for the page title, headings, body copy, action label, help text, meta label, inline code, code block, and link.
+- **Icons** shows a caption with the icon count and source registry above a tile grid of every icon with its name.
 
 Start with [Palette](?path=/story/foundations--palette) when choosing a colour or checking contrast.
 
 ### Components
 
-Components shows shared controls from `src/common/components` in isolation: buttons, avatars, badges, state pills, fields and validation states, selects, comboboxes, search, option cards, checkboxes, radios, switches, banners, status strips, information tips, notifications, progress, page headings, panes, the launch console, SandboxSunrise, and the splash screen. Use this section for visual review and for trying interaction states without walking through a full flow. Stories with editable args expose them in the Controls panel, and the Components and Foundations sections each open with an auto-generated Docs page.
+Components shows shared controls from `src/common/components` in isolation: buttons, avatars, badges, state pills, fields and validation states, selects, comboboxes, search, option cards, checkboxes, radios, switches, banners, status strips, information tips, notifications, progress, page headings, panes, the launch console, SandboxSunrise, and the splash screen. Every story uses labeled demo cards or demo sections that name the variant, CSS class, state, and intended use, including the Splash screen in a bounded 300×300 preview card, and each story has a Docs description. The examples cover every button and badge variant (including success Recommended and danger Required), controlled avatar and state-pill samples with full grids, interactive validation states (valid, invalid, required, URL, JSON, pattern, select, and a quiet prefilled field) with markers after the first edit or blur or immediately when `showValidation` is set, the compact list-header search pill and wide toolbar/grid search field, and notifications that distinguish inline success `Toast` from error `ToastHost` in a bounded demo frame (fixed bottom-right in the app) with dismiss/restore controls; status strips include disabled/retrying states and wire **Try again** to Actions. Use this section for visual review and for trying interaction states without walking through a full flow. Stories with editable args expose them in the Controls panel, and the Components and Foundations sections each open with an auto-generated Docs page.
 
 See [Buttons](?path=/story/components--buttons) for the button and icon-button styles.
 
@@ -36,11 +36,11 @@ Windows renders real Sandy feature UI end to end against the same in-memory test
 | Create | Template creation from discovery through agents, tools and mixins, MCP servers, project details, review, saving, and launch. |
 | Connect | Opening a sandbox in a terminal, an editor over SSH, or OpenCode Desktop, including compact layouts. |
 | Templates | Template library, inspector, advanced YAML sidebar, launch, edit, and delete flows. |
-| MCP servers | Catalog, custom servers, remote authentication, saved registrations, sign-in, sandbox picker, and template selection. |
+| MCP servers | Catalog, custom servers, remote authentication, saved registrations, sign-in, the saved server **Add to Sandbox** flow (`windows-mcp-servers--sandbox-picker`, display name **Add to Sandbox**, distinct from the Dashboard **Add Server** picker), and template selection. |
 | Settings | Kit providers, secrets, sandbox settings, and diagnostics. |
 | Updates | Available update, download progress, and the changelog dialog. |
 
-Window stories use `play` functions to click through the UI to the state named by the story. Jump to [Dashboard](?path=/story/windows-dashboard--dashboard) to see the main window populated with fixtures.
+Window stories use `play` functions to click through the UI to the state named by the story. Their display names use consistent acronym casing (for example **MCP Servers**, **Azure DevOps**, **GitHub**, **GitHub OAuth**, **MongoDB**, **PostHog**, **Context7**, **Compact VS Code**, and **Compact Add Secret**) while story IDs stay unchanged, and they carry component and story descriptions for future docs even though Windows has no auto-generated Docs pages. Jump to [Dashboard](?path=/story/windows-dashboard--dashboard) to see the main window populated with fixtures.
 
 ## Run locally
 
@@ -57,13 +57,13 @@ Open `http://localhost:6006`. Storybook reloads stories and rendered examples as
 
 | Tool | What it does |
 | --- | --- |
-| Viewport | Previews Sandy's real window sizes from `src-tauri/tauri.conf.json`: **Main window** (1280 × 820), **Compact window** (600 × 480 minimum main window), **Setup window** (720 × 640), and **Splash window** (300 × 300). Responsive is the default; Setup stories select the Setup window automatically, compact variants set the Compact window explicitly, and the Splash story uses the Splash window. |
+| Viewport | Previews Sandy's real window sizes from `src-tauri/tauri.conf.json`: **Main window** (1280 × 820), **Compact window** (600 × 480 minimum main window), **Setup window** (720 × 640), and **Splash window** (300 × 300). Responsive is the default; Setup stories select the Setup window automatically, compact variants set the Compact window explicitly, and the Splash window remains available in the toolbar while the Splash story renders a bounded 300×300 splash preview. |
 | Backgrounds | Changes the canvas background to check surfaces, borders, and contrast. The app's own warm off-white `--paper` surface comes from the shared styles. |
 | Controls | Exposes editable story args, such as avatar names, status copy, and page headings, with color matching and Sandy palette presets configured. Changes are per-story and can be reset from the Controls panel. |
-| Actions | Logs calls to `fn()` callbacks supplied as story args. |
+| Actions | Logs calls to `fn()` callbacks supplied as story args; the StatusStrip retry action is wired this way. |
 | Accessibility | Runs axe against the rendered story for WCAG 2.1 AA issues. The Storybook setup uses `parameters.a11y.test = "error"`, so new violations fail the story test run instead of only appearing as warnings. |
 | Interactions | Shows the steps and timing of a story's `play` function, including the Windows flows, and lets you step through or replay them. |
-| Docs | Opens the documentation view for a story or MDX page. Stories tagged with `autodocs` get an auto-generated Docs page; this Introduction page is a standalone MDX docs page. |
+| Docs | Opens the documentation view for a story or MDX page. Autodocs pages show the title, subtitle, component description, and each story once with its description and canvas; this Introduction page is a standalone MDX docs page. |
 
 ## Checks
 
@@ -90,8 +90,8 @@ pnpm storybook
 Add named stories under `src/test/stories/`, following the existing files: shared controls in `Components.stories.tsx`, tokens and icons in `Foundations.stories.tsx`, and window flows grouped under `src/test/stories/windows/`.
 
 - **Use real UI.** Render the actual component or feature screen rather than a look-alike. Use shared components from `src/common/components` and shared styles rather than local copies.
-- **Cover visible states.** Add a named export for each state worth reviewing, including loading, empty, error, disabled, open dialogs, and compact-window variants for window-level changes. Keep story names descriptive because they become the labels in the sidebar.
-- **Keep story IDs stable.** Storybook derives an ID from the title and export name: `Components` + `Buttons` becomes `components--buttons`, and `Windows/Dashboard` + `Dashboard` becomes `windows-dashboard--dashboard`. Renaming a group title or export changes its URL and breaks links; update any references in the same change.
+- **Cover visible states.** Add a named export for each state worth reviewing, including loading, empty, error, disabled, open dialogs, and compact-window variants for window-level changes. Keep story names descriptive because they become the labels in the sidebar, and give each story a docs description when using `autodocs`.
+- **Keep story IDs stable.** Storybook derives an ID from the title and export name: `Components` + `Buttons` becomes `components--buttons`, and `Windows/Dashboard` + `Dashboard` becomes `windows-dashboard--dashboard`. A story's display `name` changes only its sidebar label; renaming a group title or export changes its URL and breaks links, so update any references in the same change.
 - **Drive with `play` and assert.** Use `play` with `userEvent` and `within` from `storybook/test` to reach the intended UI and assert what the user should see. Do not rely on a fixed delay. If a target is in a scrollable dialog or pane, scroll it into view before interacting, and remember dialogs can render in a portal outside the canvas element.
 - **Use synthetic data only.** Never put real credentials, tokens, personal data, private hostnames, or real user paths in stories, fixtures, overrides, or screenshots. Reuse and extend the synthetic fixtures in `src/test/mode` and `src/test/fixtures`.
 - **Account for TypeScript 7 docgen.** Automatic prop extraction is disabled (`typescript.reactDocgen: false` and `features.docgenServer: false`) because TypeScript 7 does not expose the compiler API Storybook's docgen needs. Props tables will not be generated from component types, so document component props through story `args` and `argTypes`, or describe them manually in MDX.

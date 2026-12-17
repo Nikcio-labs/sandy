@@ -7,6 +7,14 @@ import { screen } from "./screen";
 export default {
   title: "Windows/Updates",
   component: App,
+  parameters: {
+    docs: {
+      description: {
+        component:
+          "Settings Updates card covering an available update, the release-notes changelog dialog, and deterministic download progress.",
+      },
+    },
+  },
 } satisfies Meta<typeof App>;
 
 type PlayContext = Parameters<NonNullable<StoryObj<typeof App>["play"]>>[0];
@@ -47,6 +55,14 @@ async function openUpdate(context: PlayContext) {
 export const Update: StoryObj<typeof App> = {
   ...updatesBase,
   name: "Update Available",
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Settings Updates card showing Sandy 0.2.0 is available with Download update, See changes, and Not now actions.",
+      },
+    },
+  },
   async play(context) {
     await openUpdate(context);
     const canvas = within(context.canvasElement.ownerDocument.body);
@@ -56,6 +72,14 @@ export const Update: StoryObj<typeof App> = {
 
 export const Changelog: StoryObj<typeof App> = {
   ...updatesBase,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Changelog dialog opened from the Sandy 0.2.0 update offer, rendering the sanitized release notes.",
+      },
+    },
+  },
   async play(context) {
     await openUpdate(context);
     const canvas = within(context.canvasElement.ownerDocument.body);
@@ -85,6 +109,14 @@ const downloadProgress = screen(
 export const DownloadProgress: StoryObj<typeof App> = {
   ...downloadProgress,
   name: "Download Progress",
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Updates card during the Sandy 0.2.0 download, showing the deterministic 50% Downloading label and native Update download progress bar.",
+      },
+    },
+  },
   async play(context) {
     await downloadProgress.play?.(context);
     await ensureUpdateOffer(context);
