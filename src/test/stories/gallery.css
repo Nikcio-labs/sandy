@@ -123,15 +123,15 @@
 
 .demo-caption {
   margin: 0;
-  max-width: 68ch;
+  max-width: none;
   color: var(--muted);
   font-size: var(--type-meta);
   line-height: 1.55;
 }
 
-.demo-note {
+.behavior-rules {
   display: grid;
-  gap: 3px;
+  gap: 8px;
   margin: 0;
   padding: 12px 14px;
   border: 1px solid var(--brand-border);
@@ -142,9 +142,29 @@
   line-height: 1.55;
 }
 
-.demo-note strong {
+.behavior-rules-title {
+  margin: 0;
   color: var(--brand-dark);
+  font-family: var(--display);
+  font-size: 14px;
   font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+.behavior-rules-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.behavior-rules-list li {
+  padding-left: 2px;
+}
+
+.behavior-rules-list li::marker {
+  color: var(--brand-dark);
 }
 
 .demo-card .field,

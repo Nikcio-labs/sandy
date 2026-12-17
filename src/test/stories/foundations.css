@@ -7,10 +7,10 @@
 
 .foundations-caption {
   margin: 0;
+  max-width: none;
   color: var(--muted);
   font-size: 14px;
   line-height: 1.6;
-  max-width: 76ch;
 }
 
 .foundations-group {
@@ -41,10 +41,10 @@
 
 .foundations-group-description {
   margin: 0;
+  max-width: none;
   color: var(--muted);
   font-size: 14px;
   line-height: 1.5;
-  max-width: 76ch;
 }
 
 .foundations-grid {

@@ -5,6 +5,7 @@ import DocsPage from "./DocsPage";
 import { sandyPalette, sandyTheme } from "./theme";
 import { windows } from "./viewports";
 import "../src/styles/index.css";
+import "./preview.css";
 
 function viewport(name: string, { width, height }: { width: number; height: number }) {
   return {

@@ -31,6 +31,7 @@ import {
   urlCheck,
   validateWith,
 } from "../../common/lib/validation";
+import { BehaviorRules, storyRules } from "./behavior";
 import "./gallery.css";
 
 function DemoCard({
@@ -208,7 +209,7 @@ export const Avatars: StoryObj<typeof Avatar> = {
     docs: {
       description: {
         story:
-          "Name-derived sandbox avatars. Each name hashes deterministically to one of 25 glyphs and eight tints and nothing is stored, so renaming changes the tile. Edit the controlled name in Controls and compare it with the labeled sample grid.",
+          "Name-derived sandbox avatars: a controlled `args.name` specimen and a labeled grid of sample names. Edit `name` in Controls.",
       },
     },
   },
@@ -216,10 +217,11 @@ export const Avatars: StoryObj<typeof Avatar> = {
     const { glyph, palette } = avatarStyle(name);
     return (
       <div className="demo-stack">
+        <BehaviorRules rules={storyRules.avatars} />
         <DemoCard
           title="Controlled sample"
           code="args.name"
-          caption="Edit name in Controls. The glyph and tint are hashed from the name; renaming changes the tile."
+          caption="Edit `name` in Controls to preview the tile and its metadata."
         >
           <div className="avatar-featured">
             <Avatar name={name} />
@@ -235,7 +237,7 @@ export const Avatars: StoryObj<typeof Avatar> = {
           title="Deterministic name grid"
           code="25 sample names"
           stack
-          caption="Each tile is labeled with the exact name that produces its glyph and tint. A grid keeps 25+ names legible while wrapping responsively."
+          caption="25 sample names, each labeled with the exact name used for its tile."
         >
           <div className="avatar-specimen-grid">
             {avatarSamples.map((sample) => (
@@ -257,48 +259,33 @@ export const StatePills: StoryObj<typeof StatePill> = {
     docs: {
       description: {
         story:
-          "Sandbox lifecycle pills. Every pill always carries a text label; color and the status dot only reinforce it. The top card follows `state` from Controls, while the grid below shows every canonical state including empty/Unknown.",
+          "Sandbox lifecycle pills: a controlled `state` specimen plus the canonical running, stopped, starting, and empty/Unknown states.",
       },
     },
   },
   render: ({ state }) => (
     <div className="demo-stack">
+      <BehaviorRules rules={storyRules.statePills} />
       <DemoCard
         title="Controlled sample"
         code={`state=${JSON.stringify(state)}`}
-        caption="Follows the state arg from Controls. Any string renders with its own text label; an empty value renders Unknown."
+        caption="Follows the `state` arg from Controls."
       >
         <StatePill state={state} />
       </DemoCard>
       <div className="demo-section">
         <h3 className="demo-section-title">All states</h3>
         <div className="demo-grid state-grid">
-          <DemoCard
-            title="Running"
-            code={`state="running"`}
-            caption="Green tint reinforces the Running text."
-          >
+          <DemoCard title="Running" code={`state="running"`} caption="Running variant.">
             <StatePill state="running" />
           </DemoCard>
-          <DemoCard
-            title="Stopped"
-            code={`state="stopped"`}
-            caption="Neutral tint; the label names the state."
-          >
+          <DemoCard title="Stopped" code={`state="stopped"`} caption="Stopped variant.">
             <StatePill state="stopped" />
           </DemoCard>
-          <DemoCard
-            title="Starting"
-            code={`state="starting"`}
-            caption="Warm sand tint while the CLI reports a transition."
-          >
+          <DemoCard title="Starting" code={`state="starting"`} caption="Starting variant.">
             <StatePill state="starting" />
           </DemoCard>
-          <DemoCard
-            title="Unknown / empty"
-            code={`state=""`}
-            caption="Empty or unknown values render Unknown."
-          >
+          <DemoCard title="Unknown / empty" code={`state=""`} caption="Empty value variant.">
             <StatePill state="" />
           </DemoCard>
         </div>
@@ -320,17 +307,18 @@ export const StatusStrip: StoryObj<typeof StatusStripComponent> = {
     docs: {
       description: {
         story:
-          "Error strips for background failures: error with detail and a mocked retry action, error without an action, the disabled Retrying… state shown while a refresh is in flight, and the empty reserved slot that keeps layout stable. Clicking Try again records one call in Actions.",
+          "Background-failure strips: error with detail and retry, error without an action, a disabled Retrying… state, and the empty reserved slot. Clicking Try again records one call in Actions.",
       },
     },
   },
   render: (args) => (
     <div className="demo-stack">
+      <BehaviorRules rules={storyRules.statusStrip} />
       <DemoCard
         title="Error with detail and retry"
         code="StatusStrip + actionLabel"
         stack
-        caption="Shows the sentence, clamped detail, and retry button. Clicking Try again calls onAction, logged to Actions."
+        caption="Retry button calls `onAction`, logged to Actions."
       >
         <StatusStripComponent {...args} />
       </DemoCard>
@@ -338,7 +326,7 @@ export const StatusStrip: StoryObj<typeof StatusStripComponent> = {
         title="Error without action"
         code="StatusStrip (no action)"
         stack
-        caption="Detail is clamped to one line; the full text is available in the title attribute on hover."
+        caption="Strip with sentence and detail only."
       >
         <StatusStripComponent detail="Timed out while stopping web.">
           Couldn’t stop web.
@@ -348,7 +336,7 @@ export const StatusStrip: StoryObj<typeof StatusStripComponent> = {
         title="Retrying"
         code="StatusStrip disabled"
         stack
-        caption="While a refresh is in flight, the action reads Retrying… and stays disabled until the read finishes."
+        caption="Disabled action labeled Retrying…."
       >
         <StatusStripComponent actionLabel="Retrying…" disabled onAction={() => {}}>
           Couldn’t refresh your sandboxes.
@@ -358,7 +346,7 @@ export const StatusStrip: StoryObj<typeof StatusStripComponent> = {
         title="Empty reserved slot"
         code="StatusStrip (no children)"
         stack
-        caption="Renders only the 36px reserved slot (outlined here) so content below never shifts when a strip appears or clears."
+        caption="Empty render with a dashed outline for visibility."
       >
         <div className="strip-empty-demo">
           <StatusStripComponent />
@@ -376,6 +364,7 @@ function SandboxSunriseSample() {
   const [awake, setAwake] = useState(true);
   return (
     <div className="sunrise-sample">
+      <BehaviorRules rules={storyRules.sandboxSunrise} />
       <DemoCard title="Dunes" code="<Dunes awake={awake} />" stack>
         <div className="sunrise-preview">
           <Dunes awake={awake} />
@@ -385,7 +374,7 @@ function SandboxSunriseSample() {
         title="State pill and toggle"
         code="StatePill · .btn.small"
         stack
-        caption="Running keeps the sun above the ridge; Stop lowers it below the dunes and updates the StatePill. The transition is removed when prefers-reduced-motion is set."
+        caption="StatePill and toggle button controlled by the same awake state."
       >
         <div className="actions sunrise-actions">
           <StatePill state={awake ? "running" : "stopped"} />
@@ -408,8 +397,7 @@ export const SandboxSunrise: StoryObj = {
   parameters: {
     docs: {
       description: {
-        story:
-          "Interactive Dunes sunrise paired with a StatePill and Stop/Start toggle. Running keeps the sun above the ridge; stopped lowers it below the dunes. Reduced-motion settings remove the sun transition.",
+        story: "Interactive Dunes sunrise paired with a StatePill and a Stop/Start button.",
       },
     },
   },
@@ -481,174 +469,177 @@ function FieldsSample() {
   const [search, setSearch] = useState("");
 
   return (
-    <div className="field-demo-grid">
-      <DemoCard
-        title="Text field"
-        code="TextField"
-        stack
-        caption="Validates live after the first edit; prefilled values stay calm until touched."
-      >
-        <TextField
-          label="Sandbox name"
-          value={name}
-          placeholder="Sandbox name"
-          validate={validateWith(cliNameCheck)}
-          onChange={(event) => setName(event.target.value)}
-          help="Start with a letter or number. Dots, underscores, and hyphens are allowed."
-        />
-      </DemoCard>
-      <DemoCard
-        title="Select field"
-        code="SelectField"
-        stack
-        caption="App-styled listbox; the native select stays in the form for labels, submission, and automation."
-      >
-        <SelectField
-          label="Agent"
-          value={agent}
-          onChange={(event) => setAgent(event.target.value)}
+    <div className="demo-stack">
+      <BehaviorRules rules={storyRules.fields} />
+      <div className="field-demo-grid">
+        <DemoCard
+          title="Text field"
+          code="TextField"
+          stack
+          caption="Labeled text input with help text and cliNameCheck validation."
         >
-          <option value="shell">Shell</option>
-          <option value="claude-code">Claude Code</option>
-          <option value="codex">Codex</option>
-        </SelectField>
-      </DemoCard>
-      <DemoCard
-        title="Text area"
-        code="TextAreaField"
-        stack
-        caption="Multi-line field with a fixed row count and vertical resize."
-      >
-        <TextAreaField
-          label="Notes"
-          rows={3}
-          value={note}
-          placeholder="Optional launch notes"
-          onChange={(event) => setNote(event.target.value)}
-        />
-      </DemoCard>
-      <DemoCard
-        title="Auto-growing JSON"
-        code="TextAreaField autoGrow mono maxRows={10}"
-        stack
-        caption="Grows with content up to ten rows, then scrolls; monospace styling and validation run on edit."
-      >
-        <TextAreaField
-          label="Kit sources (JSON)"
-          rows={3}
-          maxRows={10}
-          autoGrow
-          mono
-          value={sources}
-          validate={validateWith((value) => {
-            try {
-              JSON.parse(value);
-              return null;
-            } catch {
-              return "Enter valid JSON.";
-            }
-          })}
-          help="Grows with the value and scrolls after ten rows."
-          onChange={(event) => setSources(event.target.value)}
-        />
-      </DemoCard>
-      <DemoCard
-        title="Path field"
-        code="PathField"
-        stack
-        caption="Text input paired with a caller-supplied Browse picker button in one baseline. The native folder picker is omitted in this browser-only Storybook demo."
-      >
-        <PathField
-          label="Workspace folder"
-          value={workspace}
-          onChange={(event) => setWorkspace(event.target.value)}
-          onBrowse={() => {}}
-        />
-      </DemoCard>
-      <DemoCard
-        title="Checkbox field"
-        code="CheckboxField"
-        stack
-        caption="Boolean option backed by a native checkbox input."
-      >
-        <CheckboxField
-          label="Clone mode"
-          checked={checked}
-          onChange={(event) => setChecked(event.target.checked)}
-        />
-      </DemoCard>
-      <DemoCard
-        title="Radio field"
-        code="RadioField"
-        stack
-        caption="Single choice in a group; give related radios the same name."
-      >
-        <RadioField
-          name="fields-example"
-          label="Read-only"
-          checked={readOnly}
-          onChange={(event) => setReadOnly(event.target.checked)}
-        />
-      </DemoCard>
-      <DemoCard
-        title="Switch field"
-        code="SwitchField"
-        stack
-        caption="Immediate on/off toggle rendered as a button with role=switch."
-      >
-        <SwitchField
-          label="Enabled"
-          checked={enabled}
-          onChange={setEnabled}
-          className="provider-toggle"
-        />
-      </DemoCard>
-      <DemoCard
-        title="Secret field"
-        code="SecretField"
-        stack
-        caption="Masked secret field with a reveal toggle; saved credentials remain write-only in your OS credential manager."
-      >
-        <SecretField
-          label="API key"
-          value={secret}
-          onChange={(event) => setSecret(event.target.value)}
-          help="Stored in your operating system’s credential manager."
-        />
-      </DemoCard>
-      <DemoCard
-        title="Combobox"
-        code="Combobox"
-        stack
-        caption="Type to filter the options or accept a custom value; click or focus to open the app-styled popup."
-      >
-        <div className="field">
-          <label htmlFor="fields-scope">Scope</label>
-          <Combobox
-            id="fields-scope"
-            value={scope}
-            onChange={setScope}
-            options={["global", "web", "experiments"]}
-            placeholder="global or a sandbox name"
-            label="Scope"
+          <TextField
+            label="Sandbox name"
+            value={name}
+            placeholder="Sandbox name"
+            validate={validateWith(cliNameCheck)}
+            onChange={(event) => setName(event.target.value)}
+            help="Displayed as the sandbox name in lists and the inspector."
           />
-        </div>
-      </DemoCard>
-      <DemoCard
-        title="Search field"
-        code="SearchField wide"
-        stack
-        wide
-        caption="Full-width search input with a leading magnifier and an accessible label."
-      >
-        <SearchField
-          value={search}
-          onChange={setSearch}
-          placeholder="Search sandboxes…"
-          label="Search sandboxes"
+        </DemoCard>
+        <DemoCard
+          title="Select field"
+          code="SelectField"
+          stack
+          caption="App-styled select inside the labeled field layout."
+        >
+          <SelectField
+            label="Agent"
+            value={agent}
+            onChange={(event) => setAgent(event.target.value)}
+          >
+            <option value="shell">Shell</option>
+            <option value="claude-code">Claude Code</option>
+            <option value="codex">Codex</option>
+          </SelectField>
+        </DemoCard>
+        <DemoCard
+          title="Text area"
+          code="TextAreaField"
+          stack
+          caption="Multi-line field with a fixed row count and vertical resize."
+        >
+          <TextAreaField
+            label="Notes"
+            rows={3}
+            value={note}
+            placeholder="Optional launch notes"
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </DemoCard>
+        <DemoCard
+          title="Auto-growing JSON"
+          code="TextAreaField autoGrow mono maxRows={10}"
+          stack
+          caption="Monospaced auto-growing JSON textarea."
+        >
+          <TextAreaField
+            label="Kit sources (JSON)"
+            rows={3}
+            maxRows={10}
+            autoGrow
+            mono
+            value={sources}
+            validate={validateWith((value) => {
+              try {
+                JSON.parse(value);
+                return null;
+              } catch {
+                return "Enter valid JSON.";
+              }
+            })}
+            help="JSON array of trusted kit source prefixes."
+            onChange={(event) => setSources(event.target.value)}
+          />
+        </DemoCard>
+        <DemoCard
+          title="Path field"
+          code="PathField"
+          stack
+          caption="Path row with Browse button; the native picker is omitted in browser Storybook."
+        >
+          <PathField
+            label="Workspace folder"
+            value={workspace}
+            onChange={(event) => setWorkspace(event.target.value)}
+            onBrowse={() => {}}
+          />
+        </DemoCard>
+        <DemoCard
+          title="Checkbox field"
+          code="CheckboxField"
+          stack
+          caption="Native checkbox row with a label."
+        >
+          <CheckboxField
+            label="Clone mode"
+            checked={checked}
+            onChange={(event) => setChecked(event.target.checked)}
+          />
+        </DemoCard>
+        <DemoCard
+          title="Radio field"
+          code="RadioField"
+          stack
+          caption="Native radio row with a label."
+        >
+          <RadioField
+            name="fields-example"
+            label="Read-only"
+            checked={readOnly}
+            onChange={(event) => setReadOnly(event.target.checked)}
+          />
+        </DemoCard>
+        <DemoCard
+          title="Switch field"
+          code="SwitchField"
+          stack
+          caption="Toggle row with a visible label."
+        >
+          <SwitchField
+            label="Enabled"
+            checked={enabled}
+            onChange={setEnabled}
+            className="provider-toggle"
+          />
+        </DemoCard>
+        <DemoCard
+          title="Secret field"
+          code="SecretField"
+          stack
+          caption="Masked API key input with the reveal toggle."
+        >
+          <SecretField
+            label="API key"
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+            help="Used to authenticate with the provider."
+          />
+        </DemoCard>
+        <DemoCard
+          title="Combobox"
+          code="Combobox"
+          stack
+          caption="Combobox inside a labeled field layout."
+        >
+          <div className="field">
+            <label htmlFor="fields-scope">Scope</label>
+            <Combobox
+              id="fields-scope"
+              value={scope}
+              onChange={setScope}
+              options={["global", "web", "experiments"]}
+              placeholder="global or a sandbox name"
+              label="Scope"
+            />
+          </div>
+        </DemoCard>
+        <DemoCard
+          title="Search field"
+          code="SearchField wide"
+          stack
           wide
-        />
-      </DemoCard>
+          caption="Full-width wide search field."
+        >
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder="Search sandboxes…"
+            label="Search sandboxes"
+            wide
+          />
+        </DemoCard>
+      </div>
     </div>
   );
 }
@@ -659,7 +650,7 @@ export const Fields: StoryObj = {
     docs: {
       description: {
         story:
-          "The field control set: validation-aware text fields, app-styled select, text areas, auto-growing monospaced JSON, path picker, checkbox, radio, switch, masked secret, combobox, and wide search. All controls are interactive and labels stay associated with each control.",
+          "The field control set: labeled text and textarea fields, auto-growing JSON, path picker, select, checkbox, radio, switch, secret, combobox, and wide search, all interactive with their variants labeled.",
       },
     },
   },
@@ -677,22 +668,13 @@ function ValidationStatesSample() {
 
   return (
     <div className="demo-stack">
-      <div className="demo-note">
-        <strong>How validation appears</strong>
-        <span>
-          Validation-aware fields (text, textarea, select, combobox, path, and secret) show markers
-          after the first edit or blur, or immediately when showValidation is set (for example after
-          a submit attempt). A provided validation object displays immediately; fields using
-          validate without showValidation stay quiet until edited or blurred. Checkbox, radio, and
-          switch fields do not participate in validation.
-        </span>
-      </div>
+      <BehaviorRules rules={storyRules.validationStates} />
       <div className="field-demo-grid">
         <DemoCard
           title="Green border"
           code="valid"
           stack
-          caption="Live cliNameCheck validation with showValidation renders the valid border immediately; typing an invalid name switches to the alert message."
+          caption="Live cliNameCheck validation with showValidation."
         >
           <TextField
             label="Valid name"
@@ -706,7 +688,7 @@ function ValidationStatesSample() {
           title="Range check"
           code="invalid"
           stack
-          caption="portCheck rejects values outside 1–65535 with an alert message; edit the value to see the state update live."
+          caption="Out-of-range port specimen checked by portCheck."
         >
           <TextField
             label="Invalid port"
@@ -720,7 +702,7 @@ function ValidationStatesSample() {
           title="Required"
           code="invalid"
           stack
-          caption="requiredValue flags an empty field with the Enter a value message; entering text clears it."
+          caption="Empty required field specimen."
         >
           <TextField
             label="Required value"
@@ -734,7 +716,7 @@ function ValidationStatesSample() {
           title="URL format"
           code="invalid"
           stack
-          caption="urlCheck requires a complete http:// or https:// URL; edit the value to see it validate live."
+          caption="Incomplete URL specimen checked by urlCheck."
         >
           <TextField
             label="Invalid URL"
@@ -748,7 +730,7 @@ function ValidationStatesSample() {
           title="JSON syntax"
           code="invalid"
           stack
-          caption="A custom validator reports JSON.parse failures; edit the textarea to see live feedback."
+          caption="Malformed JSON textarea specimen."
         >
           <TextAreaField
             label="Invalid JSON"
@@ -770,7 +752,7 @@ function ValidationStatesSample() {
           title="Pattern with help"
           code="invalid + help"
           stack
-          caption="A live validator shows the pattern message beside the help text; enter v1.2.3 to turn the field valid."
+          caption="Kit pattern validator shown with help text."
         >
           <TextField
             label="Kit pattern"
@@ -789,7 +771,7 @@ function ValidationStatesSample() {
           title="Required select"
           code="invalid"
           stack
-          caption="Validation applies to the custom select trigger with the same feedback line; choose Shell to clear the error."
+          caption="Required SelectField with an inline message."
         >
           <SelectField
             label="Required choice"
@@ -806,13 +788,13 @@ function ValidationStatesSample() {
           title="Quiet before edit"
           code="showValidation omitted"
           stack
-          caption="A prefilled field without showValidation stays calm: no border tint or message until the first edit or blur; edit or blur it to see validation appear."
+          caption="Prefilled field without showValidation."
         >
           <TextField
             label="Quiet prefilled name"
             value={quietName}
             validate={validateWith(cliNameCheck)}
-            help="Prefilled as web-app; edit or blur the field to see validation appear."
+            help="Prefilled as web-app."
             onChange={(event) => setQuietName(event.target.value)}
           />
         </DemoCard>
@@ -827,7 +809,7 @@ export const ValidationStates: StoryObj = {
     docs: {
       description: {
         story:
-          "Interactive valid, invalid, required, URL, JSON, pattern, and select validation states shown via `showValidation` or live validators, plus a quiet prefilled field that stays calm until edited or blurred. A provided validation object displays immediately, while fields using validate without showValidation wait for interaction.",
+          "Interactive valid, invalid, required, URL, JSON, pattern, select, and quiet prefilled validation states, each with its field type and feedback labeled.",
       },
     },
   },
@@ -837,17 +819,18 @@ function OpenSelectSample() {
   const [agent, setAgent] = useState("shell");
   return (
     <div className="demo-stack">
+      <BehaviorRules rules={storyRules.openSelect} />
       <DemoCard
         title="Custom select"
         code="SelectField"
         stack
-        caption="The visible listbox opens in a portal using Sandy’s surface, radius, and accent instead of native browser chrome. A hidden native select remains for form submission, labels, and automation."
+        caption="Custom SelectField with help text and the listbox closed."
       >
         <SelectField
           label="Agent"
           value={agent}
           onChange={(event) => setAgent(event.target.value)}
-          help="The open dropdown uses the app surface, radius, and accent instead of native browser chrome."
+          help="Choose which agent runs inside the sandbox."
         >
           <option value="shell">Shell</option>
           <option value="claude-code">Claude Code</option>
@@ -864,7 +847,7 @@ export const OpenSelect: StoryObj = {
     docs: {
       description: {
         story:
-          "Shows the portaled custom SelectField listbox opening from its trigger. The play function checks the expanded state, option count, and selected option. Use a plain native select when no app styling, help text, or validation feedback is needed.",
+          "Shows the custom SelectField listbox opening from its trigger. The play function verifies the expanded state, option count, and selected option.",
       },
     },
   },
@@ -893,15 +876,13 @@ function ChoiceCardsSample() {
     );
   return (
     <div className="demo-stack">
+      <BehaviorRules rules={storyRules.choiceCards} />
       <section className="demo-section" aria-labelledby="choice-kind-title">
         <div className="demo-section-head">
           <h3 className="demo-section-title" id="choice-kind-title">
             Kit kind
           </h3>
-          <p className="demo-caption">
-            Radio cards (role radiogroup): choosing Agent deselects Mixin. The selected card shows
-            the clay border and check mark while the native input stays in the DOM.
-          </p>
+          <p className="demo-caption">Radio cards for choosing one kit kind.</p>
         </div>
         <div className="options" role="radiogroup" aria-label="Kit kind">
           <OptionCard
@@ -929,10 +910,7 @@ function ChoiceCardsSample() {
           <h3 className="demo-section-title" id="choice-tools-title">
             Additional tools
           </h3>
-          <p className="demo-caption">
-            Checkbox card: Playwright toggles independently while keyboard focus and selected
-            styling follow the shared option pattern.
-          </p>
+          <p className="demo-caption">Checkbox card for toggling an additional tool.</p>
         </div>
         <div
           className="options choice-tool-options"
@@ -958,7 +936,7 @@ export const ChoiceCards: StoryObj = {
     docs: {
       description: {
         story:
-          "Selectable option cards backed by hidden native radio and checkbox inputs. The radio group chooses one kit kind; the checkbox card toggles independently and keeps focus, hover, and selected styles.",
+          "Selectable option cards showing a radio group for kit kind and a checkbox card for an additional tool.",
       },
     },
   },
@@ -973,7 +951,7 @@ function SearchSample() {
         title="Compact search"
         code="SearchField"
         stack
-        caption="Default search pill used in list headers: SandboxList, TemplatesPage, McpServersPage, and the MixinStep tool picker. The magnifier is decorative and the input carries an accessible label."
+        caption="Default compact pill used in list headers such as SandboxList, TemplatesPage, and McpServersPage."
       >
         <SearchField
           value={compact}
@@ -986,7 +964,7 @@ function SearchSample() {
         title="Wide search"
         code="SearchField wide"
         stack
-        caption="Full-width search input used in catalog, toolbar, pane, and dialog headers: AgentStep, McpCatalog, Secrets, SandboxSettings, and AddSandboxMcpDialog. The pill shows focus via :focus-within."
+        caption="Full-width `wide` variant used in catalog, toolbar, pane, and dialog headers."
       >
         <SearchField
           value={wide}
@@ -1006,24 +984,28 @@ export const Search: StoryObj = {
     docs: {
       description: {
         story:
-          "Both SearchField layouts: the default compact pill for list headers and `wide` for catalog, toolbar, pane, and dialog filters. The magnifier is decorative; each input carries an accessible label and shows focus on the pill.",
+          "Both SearchField layouts: the default compact pill for list headers and `wide` for catalog, toolbar, pane, and dialog filters.",
       },
     },
   },
 };
 
-function ScopeComboboxSample({ caption }: { caption?: string }) {
+function ScopeComboboxSample({
+  rules,
+  caption,
+}: {
+  rules: readonly string[];
+  caption?: string;
+}) {
   const [value, setValue] = useState("");
   return (
     <div className="demo-stack">
+      <BehaviorRules rules={rules} />
       <DemoCard
         title="Filterable combobox"
         code="Combobox"
         stack
-        caption={
-          caption ??
-          "Filterable combobox shown closed. Click or focus to open the option popup; type to filter the list or enter a custom scope."
-        }
+        caption={caption ?? "Filterable combobox with the app-styled popup closed."}
       >
         <Combobox
           value={value}
@@ -1038,12 +1020,13 @@ function ScopeComboboxSample({ caption }: { caption?: string }) {
 }
 
 export const ScopeCombobox: StoryObj = {
-  render: () => <ScopeComboboxSample />,
+  name: "Combobox",
+  render: () => <ScopeComboboxSample rules={storyRules.comboboxClosed} />,
   parameters: {
     docs: {
       description: {
         story:
-          "Filterable Combobox in its closed state. Click or focus to open the options, type to filter, or accept a custom value.",
+          "The filterable Combobox in its closed state, showing the app-styled input and chevron.",
       },
     },
   },
@@ -1053,14 +1036,15 @@ export const OpenCombobox: StoryObj = {
   // Render through an inline arrow so Storybook does not treat this story as an alias of the exported ScopeCombobox story.
   render: () => (
     <ScopeComboboxSample
-      caption="The play function clicks the input to open the portaled option list. Type to filter; arrow keys move, Enter picks, and Escape closes."
+      rules={storyRules.comboboxOpen}
+      caption="The play function opens the option list."
     />
   ),
   parameters: {
     docs: {
       description: {
         story:
-          "Shows the portaled option list opening from the closed combobox. The play function opens it and checks the options; arrow keys move, Enter chooses, and Escape closes.",
+          "The play function opens the combobox and checks that all three options render in the listbox.",
       },
     },
   },
@@ -1081,21 +1065,19 @@ export const OpenCombobox: StoryObj = {
 };
 
 export const InformationTip: StoryObj = {
+  name: "Info Tip",
   parameters: {
     docs: {
       description: {
         story:
-          "Info icon tooltip shown on hover or keyboard focus. The bubble is portaled to the document body so it is not clipped; the play function focuses the trigger and checks the bubble.",
+          "An inline InfoTip specimen; the play function focuses the trigger and checks the visible bubble.",
       },
     },
   },
   render: () => (
     <div className="demo-stack">
-      <DemoCard
-        title="Inline explanation"
-        code="InfoTip"
-        caption="Hover or focus the info icon to open the portaled bubble. Escape closes it, and the bubble is mounted on document.body so cards and scroll containers cannot clip it."
-      >
+      <BehaviorRules rules={storyRules.infoTip} />
+      <DemoCard title="Inline explanation" code="InfoTip" caption="Info icon beside a label.">
         <span>Recommended</span>
         <InfoTip label="Shell lets you choose the tools for your environment." />
       </DemoCard>
@@ -1152,25 +1134,28 @@ export const Banners: StoryObj = {
 };
 
 export const Console: StoryObj<typeof LaunchConsole> = {
-  name: "Launch console",
+  name: "Launch Console",
   args: { phase: { kind: "starting" }, lines: ["Preparing web", "Starting sandbox…"] },
   parameters: {
     docs: {
       description: {
         story:
-          "LaunchConsole with a phase status line and streamed sbx output. Use Controls to change phase or lines; the phase line hides for output or null and the console follows its tail.",
+          "LaunchConsole with a phase status line and sample streamed sbx output. Use Controls to change phase or lines.",
       },
     },
   },
   render: (args) => (
-    <DemoCard
-      title="Phase header and streamed log"
-      code="LaunchConsole"
-      stack
-      caption="The status line shows the current launch phase with a spinner until ready; the log streams lines and scrolls to the newest output. Change phase or lines in Controls."
-    >
-      <LaunchConsole {...args} />
-    </DemoCard>
+    <div className="demo-stack">
+      <BehaviorRules rules={storyRules.launchConsole} />
+      <DemoCard
+        title="Phase header and streamed log"
+        code="LaunchConsole"
+        stack
+        caption="Phase header and sample streamed log; change phase or lines in Controls."
+      >
+        <LaunchConsole {...args} />
+      </DemoCard>
+    </div>
   ),
 };
 
@@ -1227,11 +1212,12 @@ function NotificationsSample() {
   const [error, setError] = useState(true);
   return (
     <div className="demo-stack">
+      <BehaviorRules rules={storyRules.notifications} />
       <div className="demo-grid">
         <DemoCard
           title="Success toast"
           code="Toast"
-          caption="Inline success notice with role=status and a Dismiss notification close button."
+          caption="Inline Toast specimen with dismiss control."
         >
           {success ? (
             <Toast
@@ -1246,7 +1232,7 @@ function NotificationsSample() {
           title="Error toast host"
           code="ToastHost"
           stack
-          caption="Bounded preview of the error toast (role=alert) rendered through ToastHost. In the real app the shared ToastHost is fixed to the window’s bottom-right."
+          caption="ToastHost inside a bounded preview stage."
         >
           <div className="notification-stage">
             {error ? (
@@ -1260,11 +1246,6 @@ function NotificationsSample() {
           </div>
         </DemoCard>
       </div>
-      <p className="demo-caption">
-        Notifications remain visible until the user dismisses them or a newer notice replaces them;
-        dismissal plays the shared exit transition and persists in this story until you restore it.
-        Every close button is labeled Dismiss notification.
-      </p>
       {(!success || !error) && (
         <div className="actions">
           <button
@@ -1289,7 +1270,7 @@ export const Notifications: StoryObj = {
     docs: {
       description: {
         story:
-          "Success Toast rendered inline and an error toast rendered through ToastHost inside a bounded preview stage; in the app ToastHost is fixed to the window’s bottom-right. Notifications stay until dismissed or replaced; each close button is labeled Dismiss notification and the story offers Show notifications again after dismissal.",
+          "Inline success Toast and error Toast through ToastHost in a bounded preview stage, with dismiss and Show notifications again controls.",
       },
     },
   },
@@ -1329,37 +1310,40 @@ export const DetailPane: StoryObj = {
     docs: {
       description: {
         story:
-          "Full-window Pane pattern shown in a framed stage: pinned header with back link, title, and Edit action above scrollable label/value details. The heading receives focus when the pane mounts.",
+          "Full-window Pane shown inside a framed stage with header, back link, Edit action, and label/value details.",
       },
     },
   },
   render: () => (
-    <DemoCard
-      title="Detail pane"
-      code="Pane"
-      stack
-      caption="Header: back link (Templates), title (Web app), and trailing Edit action. Body: scrollable label/value details below the pinned pane header."
-    >
-      <div className="pane-demo">
-        <Pane
-          label="Web app"
-          backLabel="Templates"
-          onBack={() => {}}
-          actions={<button type="button" className="btn">Edit</button>}
-        >
-          <dl className="details">
-            <dt>Agent</dt>
-            <dd>claude</dd>
-            <dt>Workspace</dt>
-            <dd>
-              <code>/home/user/projects/web</code>
-            </dd>
-            <dt>State</dt>
-            <dd>Running</dd>
-          </dl>
-        </Pane>
-      </div>
-    </DemoCard>
+    <div className="demo-stack">
+      <BehaviorRules rules={storyRules.detailPane} />
+      <DemoCard
+        title="Detail pane"
+        code="Pane"
+        stack
+        caption="Header: back link (Templates), title (Web app), and trailing Edit action; body: label/value details."
+      >
+        <div className="pane-demo">
+          <Pane
+            label="Web app"
+            backLabel="Templates"
+            onBack={() => {}}
+            actions={<button type="button" className="btn">Edit</button>}
+          >
+            <dl className="details">
+              <dt>Agent</dt>
+              <dd>claude</dd>
+              <dt>Workspace</dt>
+              <dd>
+                <code>/home/user/projects/web</code>
+              </dd>
+              <dt>State</dt>
+              <dd>Running</dd>
+            </dl>
+          </Pane>
+        </div>
+      </DemoCard>
+    </div>
   ),
 };
 
@@ -1368,20 +1352,23 @@ export const Splash: StoryObj = {
     docs: {
       description: {
         story:
-          "Bounded 300×300 preview of the boot splash inside a labeled demo card. The animated sunrise is decorative while the status text announces startup; reduced-motion settings stop the animation. The real app shows the splash full-window during startup.",
+          "A bounded 300×300 preview of BootSplash inside a demo card; the real app shows the splash full-window during startup.",
       },
     },
   },
   render: () => (
-    <DemoCard
-      title="Boot splash"
-      code="BootSplash"
-      stack
-      caption="Animated sunrise and status text shown in a bounded 300×300 preview. The sunrise is decorative while the status text announces startup; reduced-motion settings stop the animation. The real app shows BootSplash full-window during startup."
-    >
-      <div className="splash-preview">
-        <BootSplash />
-      </div>
-    </DemoCard>
+    <div className="demo-stack">
+      <BehaviorRules rules={storyRules.splash} />
+      <DemoCard
+        title="Boot splash"
+        code="BootSplash"
+        stack
+        caption="Bounded 300×300 preview of the startup graphic and status text."
+      >
+        <div className="splash-preview">
+          <BootSplash />
+        </div>
+      </DemoCard>
+    </div>
   ),
 };

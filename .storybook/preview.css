@@ -1,0 +1,11 @@
+/* Storybook docs already constrain the reading column; let docs prose use that width instead of the app's 76ch body measure without changing paragraphs inside story demos. */
+.sbdocs-content > :is(p, li, blockquote),
+.sbdocs-content > :is(ul, ol) > li,
+.sbdocs-content > :is(ul, ol) > li > p,
+.sbdocs-content > blockquote > p,
+.sbdocs-content > .sb-anchor > :is(p, blockquote),
+.sbdocs-content > .sb-anchor > :is(ul, ol) > li,
+.sbdocs-content > .sb-anchor > :is(ul, ol) > li > p,
+.sbdocs-content > .sb-anchor > blockquote > p {
+  max-width: none;
+}
