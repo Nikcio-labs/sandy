@@ -1,5 +1,4 @@
-//! Create wizard: provider configuration, kit discovery, and the workspace
-//! and template-file pickers.
+//! Create wizard: provider configuration, kit discovery, and the workspace and template-file pickers.
 
 use crate::{catalog, environments};
 

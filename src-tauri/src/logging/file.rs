@@ -1,15 +1,8 @@
 //! Shared diagnostic log file owned by Sandy.
 //!
-//! `tauri-plugin-log`'s built-in `TargetKind::Folder` keeps a private file
-//! handle and size counter inside `RotatingFile`. Removing the file behind its
-//! back leaves it writing to an unlinked inode (Unix) or delete-pending handle
-//! (Windows) until a 10 MiB rotation reopens the path, hiding all new records
-//! from Settings → Advanced.
+//! `tauri-plugin-log`'s built-in `TargetKind::Folder` keeps a private file handle and size counter inside `RotatingFile`. Removing the file behind its back leaves it writing to an unlinked inode (Unix) or delete-pending handle (Windows) until a 10 MiB rotation reopens the path, hiding all new records from Settings → Advanced.
 //!
-//! Owning the handle here lets the logger target and `clear_debug_log` share
-//! one synchronized `File`: clearing truncates in place without orphaning the
-//! descriptor, rotation stays accurate, and external deletions are detected
-//! and reopened on the next write.
+//! Owning the handle here lets the logger target and `clear_debug_log` share one synchronized `File`: clearing truncates in place without orphaning the descriptor, rotation stays accurate, and external deletions are detected and reopened on the next write.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
@@ -20,8 +13,7 @@ use tauri_plugin_log::fern;
 
 use super::file_line;
 
-/// Maximum size of the diagnostic log file before it wraps to keep the newest
-/// records.
+/// Maximum size of the diagnostic log file before it wraps to keep the newest records.
 pub(crate) const MAX_LOG_BYTES: u64 = 10 * 1024 * 1024;
 
 pub(crate) struct DiagnosticLogFile {
@@ -31,8 +23,7 @@ pub(crate) struct DiagnosticLogFile {
 }
 
 impl DiagnosticLogFile {
-    /// Open or create the diagnostic log file at `path`. If an existing file
-    /// already exceeds `cap`, it is truncated before the first write.
+    /// Open or create the diagnostic log file at `path`. If an existing file already exceeds `cap`, it is truncated before the first write.
     pub(crate) fn open(path: PathBuf, cap: u64) -> io::Result<Arc<Self>> {
         let mut file = open_writable(&path)?;
         if file.metadata()?.len() > cap {
@@ -46,9 +37,7 @@ impl DiagnosticLogFile {
         }))
     }
 
-    /// Build a `fern::Dispatch` that formats each record as a single JSON line
-    /// and writes the complete record plus trailing newline atomically under
-    /// the shared mutex.
+    /// Build a `fern::Dispatch` that formats each record as a single JSON line and writes the complete record plus trailing newline atomically under the shared mutex.
     pub(crate) fn dispatch(self: &Arc<Self>) -> fern::Dispatch {
         let sink = Arc::clone(self);
         fern::Dispatch::new().chain(fern::Output::call(move |record| {
@@ -59,8 +48,7 @@ impl DiagnosticLogFile {
         }))
     }
 
-    /// Append one pre-formatted JSON line (adding a trailing `\n`) as a single
-    /// atomic locked write, truncating first if appending would exceed `cap`.
+    /// Append one pre-formatted JSON line (adding a trailing `\n`) as a single atomic locked write, truncating first if appending would exceed `cap`.
     pub(crate) fn write_record(&self, line: &str) -> io::Result<()> {
         let mut guard = self
             .handle
@@ -82,8 +70,7 @@ impl DiagnosticLogFile {
         file.flush()
     }
 
-    /// Clear the diagnostic log in place under the same mutex used for writes,
-    /// keeping the shared handle attached so subsequent records stay visible.
+    /// Clear the diagnostic log in place under the same mutex used for writes, keeping the shared handle attached so subsequent records stay visible.
     pub(crate) fn clear(&self) -> Result<(), String> {
         let mut guard = self
             .handle
@@ -99,8 +86,7 @@ impl DiagnosticLogFile {
     }
 }
 
-/// Truncate an existing log file at `path` when no managed handle is active.
-/// A missing file is already empty.
+/// Truncate an existing log file at `path` when no managed handle is active. A missing file is already empty.
 pub(crate) fn clear_path(path: &Path) -> Result<(), String> {
     match OpenOptions::new().write(true).open(path) {
         Ok(mut file) => truncate_handle(&mut file, path),
@@ -120,10 +106,7 @@ fn open_writable(path: &Path) -> io::Result<File> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    // Open with `.write(true)` without `.append(true)`: on Windows,
-    // `append(true)` omits `FILE_WRITE_DATA`, causing `set_len(0)` to fail
-    // with `ERROR_ACCESS_DENIED`. Seeking under the mutex gives identical
-    // append + truncate semantics on every platform.
+    // Open with `.write(true)` without `.append(true)`: on Windows, `append(true)` omits `FILE_WRITE_DATA`, causing `set_len(0)` to fail with `ERROR_ACCESS_DENIED`. Seeking under the mutex gives identical append + truncate semantics on every platform.
     OpenOptions::new()
         .create(true)
         .write(true)
@@ -142,9 +125,7 @@ fn ensure_open<'a>(path: &Path, slot: &'a mut Option<File>) -> io::Result<&'a mu
     }
 }
 
-/// Returns true when `file` still points to the file currently at `path`.
-/// Detects external unlinks or replacements (for example when the user deletes
-/// the file from the file manager) so the next write reopens it cleanly.
+/// Returns true when `file` still points to the file currently at `path`. Detects external unlinks or replacements (for example when the user deletes the file from the file manager) so the next write reopens it cleanly.
 #[cfg(unix)]
 fn matches_path(file: &File, path: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;

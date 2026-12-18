@@ -1,7 +1,4 @@
-/*
- * Dedicated MCP servers step: saved registrations and catalog entry point
- * above the pinned wizard action bar.
- */
+/* Dedicated MCP servers step: saved registrations and catalog entry point above the pinned wizard action bar. */
 
 .catalog-mcp {
   display: flex;

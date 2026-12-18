@@ -14,11 +14,7 @@ import { useSandboxMcp } from "../hooks/useSandboxMcp";
 import { AddSandboxMcpDialog } from "./AddSandboxMcpDialog";
 import "./SandboxMcp.css";
 
-/**
- * The selected sandbox's MCP servers: the registrations added to it and
- * direct add/remove controls. Changing the list is a running-only action; the
- * read itself also works while stopped.
- */
+/** The selected sandbox's MCP servers: the registrations added to it and direct add/remove controls. Changing the list is a running-only action; the read itself also works while stopped. */
 export function SandboxMcpSection({
   sandbox,
   running,

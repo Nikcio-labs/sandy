@@ -1,5 +1,4 @@
-//! Shared HTTP client for the public discovery APIs, with a bounded response
-//! cache and size limit.
+//! Shared HTTP client for the public discovery APIs, with a bounded response cache and size limit.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -12,9 +11,7 @@ use serde::de::DeserializeOwned;
 const MAX_BODY: u64 = 12 * 1024 * 1024;
 const CACHE_TTL: Duration = Duration::from_secs(300);
 const CACHE_ENTRIES: usize = 1024;
-/// A single repository can advertise hundreds of unique descriptor URLs, so the
-/// entry cap alone would let one discovery pin gigabytes of raw text for the
-/// whole TTL.
+/// A single repository can advertise hundreds of unique descriptor URLs, so the entry cap alone would let one discovery pin gigabytes of raw text for the whole TTL.
 pub(super) const CACHE_BYTES: usize = 64 * 1024 * 1024;
 
 type CacheMap = HashMap<String, (Instant, String)>;
@@ -28,8 +25,7 @@ pub(crate) struct Http {
 }
 
 impl Http {
-    /// A client with its own cache. Alternate endpoints and fixture servers
-    /// must not share the public endpoints' cached responses.
+    /// A client with its own cache. Alternate endpoints and fixture servers must not share the public endpoints' cached responses.
     pub(crate) fn new() -> Result<Self, String> {
         Ok(Self {
             client: client()?,
@@ -72,8 +68,7 @@ impl Http {
         Ok(body)
     }
 
-    /// Retained body bytes, so tests can assert the cache budget instead of
-    /// measuring process memory.
+    /// Retained body bytes, so tests can assert the cache budget instead of measuring process memory.
     #[cfg(test)]
     pub(crate) fn retained_bytes(&self) -> usize {
         self.cache
@@ -109,9 +104,7 @@ impl Http {
     }
 }
 
-/// Expired entries are dead weight, so drop them first; then evict the oldest
-/// responses until both the entry and byte caps hold. The newest response is
-/// kept unless it alone exceeds the byte budget.
+/// Expired entries are dead weight, so drop them first; then evict the oldest responses until both the entry and byte caps hold. The newest response is kept unless it alone exceeds the byte budget.
 fn enforce_limits(entries: &mut CacheMap) {
     entries.retain(|_, (at, _)| at.elapsed() < CACHE_TTL);
     let mut bytes: usize = entries.values().map(|(_, body)| body.len()).sum();

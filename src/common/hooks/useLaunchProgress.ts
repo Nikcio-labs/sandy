@@ -52,10 +52,7 @@ export function sanitizeConsoleLine(raw: string): string {
   return `${clean.slice(0, half)}…${clean.slice(clean.length - half)}`;
 }
 
-/**
- * Single-pass O(K + M) ring-buffer append: sanitizes `incoming`, concatenates
- * onto `existing`, and retains at most `limit` newest lines.
- */
+/** Single-pass O(K + M) ring-buffer append: sanitizes `incoming`, concatenates onto `existing`, and retains at most `limit` newest lines. */
 export function appendConsoleLines(
   existing: readonly string[],
   incoming: readonly string[],
@@ -70,13 +67,7 @@ export function appendConsoleLines(
   return existing.slice(existing.length - keepExisting).concat(sanitized);
 }
 
-/**
- * Shared progress state for a launch. Coalesces streamed lines into a bounded
- * ring buffer so verbose builds stay responsive without dropping the live
- * tail. The CLI keeps running when a deadline expires or a retry starts, so
- * callbacks from an older attempt are dropped instead of overwriting the
- * current retry's status and output.
- */
+/** Shared progress state for a launch. Coalesces streamed lines into a bounded ring buffer so verbose builds stay responsive without dropping the live tail. The CLI keeps running when a deadline expires or a retry starts, so callbacks from an older attempt are dropped instead of overwriting the current retry's status and output. */
 export function useLaunchProgress() {
   const mounted = useMountedRef();
   const attempt = useRef(0);
@@ -147,8 +138,7 @@ export function useLaunchProgress() {
       attempt.current += 1;
       return result;
     } catch (failure) {
-      // The command cannot be cancelled; invalidate its callbacks before the
-      // caller shows the retry.
+      // The command cannot be cancelled; invalidate its callbacks before the caller shows the retry.
       if (attempt.current === current) {
         flushPending();
         attempt.current += 1;

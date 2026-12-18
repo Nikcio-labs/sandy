@@ -371,8 +371,7 @@ describe("prototype-colliding argument names", () => {
   });
 
   it("keeps an explicitly entered value for a colliding name", () => {
-    // Object.fromEntries defines own properties for these keys, which is how
-    // JSON.parse represents a saved template's arguments.
+    // Object.fromEntries defines own properties for these keys, which is how JSON.parse represents a saved template's arguments.
     const values = {
       [hostile.id]: Object.fromEntries([
         ["model", "gpt"],
@@ -387,8 +386,7 @@ describe("prototype-colliding argument names", () => {
   it("validates and previews without turning inherited members into answers", () => {
     const values = { [hostile.id]: { model: "gpt" } };
     expect(() => validateKitInputs([hostile], values, new Map())).not.toThrow();
-    // The required constructor has no own answer, so the step stays invalid
-    // instead of accepting the inherited function.
+    // The required constructor has no own answer, so the step stays invalid instead of accepting the inherited function.
     expect(validateKitInputs([hostile], values, new Map()).inputValid).toBe(false);
     const resolved = resolvedArguments([hostile], values);
     expect(resolved[hostile.id]).toEqual({ model: "gpt", constructor: "" });

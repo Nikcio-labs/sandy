@@ -1,11 +1,4 @@
-/**
- * The rail foot is bottom-anchored, so the Settings button above it inherits
- * every height change the foot makes. The version read and the update probe
- * resolve at unrelated times (the probe can land seconds after the window
- * looks settled), which used to insert the whole foot and move Settings up by
- * up to 42px. Sample the button while both reads are pending and after each
- * one settles: it must not move at all.
- */
+/** The rail foot is bottom-anchored, so the Settings button above it inherits every height change the foot makes. The version read and the update probe resolve at unrelated times (the probe can land seconds after the window looks settled), which used to insert the whole foot and move Settings up by up to 42px. Sample the button while both reads are pending and after each one settles: it must not move at all. */
 
 import { describe, expect, it } from "vite-plus/test";
 import { act } from "react";
@@ -35,8 +28,7 @@ describe("Rail foot keeps the Settings button in place", () => {
       const mock = installTauri();
       let settleVersion!: (value: string) => void;
       let settleUpdate!: (value: unknown) => void;
-      // Both reads are IPC/network round trips in the real app; holding them
-      // open is the only way to sample the layout before they arrive.
+      // Both reads are IPC/network round trips in the real app; holding them open is the only way to sample the layout before they arrive.
       mock.handle(
         "plugin:app|version",
         () => new Promise<string>((resolve) => (settleVersion = resolve)),

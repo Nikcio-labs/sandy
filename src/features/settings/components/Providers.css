@@ -1,9 +1,4 @@
-/*
- * Settings → Kit providers: clean stacked cards without notched fieldsets.
- * Each card puts identity, type badge, enable switch, and remove action in one
- * header row, followed by a single aligned field row (Repository + combined
- * Version combobox for GitHub, or full-width Kit folder + Browse for local).
- */
+/* Settings → Kit providers: clean stacked cards without notched fieldsets. Each card puts identity, type badge, enable switch, and remove action in one header row, followed by a single aligned field row (Repository + combined Version combobox for GitHub, or full-width Kit folder + Browse for local). */
 
 .providers-toolbar {
   display: flex;

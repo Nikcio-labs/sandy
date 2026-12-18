@@ -33,8 +33,7 @@ jobs:
   build:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
-    # The build workflow uploads and publishes the release with the default
-    # GITHUB_TOKEN, so it needs more than the workflow-level read grant.
+    # The build workflow uploads and publishes the release with the default GITHUB_TOKEN, so it needs more than the workflow-level read grant.
     permissions:
       contents: write
     uses: ./.github/workflows/release-build.yml

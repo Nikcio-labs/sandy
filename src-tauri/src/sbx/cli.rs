@@ -1,8 +1,6 @@
 //! Discovery of the `sbx` executable and the shared command runner.
 //!
-//! The generic mechanics live in `sandy_external::sbx`; this module applies
-//! Sandy's logging and redaction policy to each invocation and turns CLI
-//! output into the `Result<String, String>` shape the rest of the app uses.
+//! The generic mechanics live in `sandy_external::sbx`; this module applies Sandy's logging and redaction policy to each invocation and turns CLI output into the `Result<String, String>` shape the rest of the app uses.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -28,16 +26,14 @@ pub fn setup_ssh() -> Result<String, String> {
     run_capture(&command.arg_refs())
 }
 
-/// Run `sbx` with args, capturing stdout (stderr is merged into the error
-/// path only, so progress noise never pollutes parsed output).
+/// Run `sbx` with args, capturing stdout (stderr is merged into the error path only, so progress noise never pollutes parsed output).
 pub fn run_capture(args: &[&str]) -> Result<String, String> {
     let result = run_capture_inner(args);
     crate::logging::cli_call(args, &result);
     result
 }
 
-/// Run a read-only `sbx` command under the default read deadline so a wedged
-/// CLI cannot hang startup or block retries indefinitely.
+/// Run a read-only `sbx` command under the default read deadline so a wedged CLI cannot hang startup or block retries indefinitely.
 pub fn run_capture_read(args: &[&str]) -> Result<String, String> {
     run_capture_within(args, sandy_external::sbx::cli::READ_DEADLINE)
 }
@@ -57,13 +53,7 @@ fn run_capture_inner(args: &[&str]) -> Result<String, String> {
         .and_then(|captured| finish_capture(args, captured))
 }
 
-/// Interpret a finished child's output: stdout on success, stderr (or stdout)
-/// with the exit code on failure. Both the command line and the CLI's stderr
-/// in the failure message are redacted: these strings are logged again by
-/// `command_call` when a command wraps them, and the log must not carry
-/// user-typed setting values. A stdout-only failure body goes through the
-/// command's output policy in [`crate::logging::failure_body`], so withheld
-/// secret reports and value-bearing settings payloads never become an error.
+/// Interpret a finished child's output: stdout on success, stderr (or stdout) with the exit code on failure. Both the command line and the CLI's stderr in the failure message are redacted: these strings are logged again by `command_call` when a command wraps them, and the log must not carry user-typed setting values. A stdout-only failure body goes through the command's output policy in [`crate::logging::failure_body`], so withheld secret reports and value-bearing settings payloads never become an error.
 fn finish_capture(args: &[&str], captured: Captured) -> Result<String, String> {
     let text = captured.stdout;
     if !captured.status.success() {
@@ -79,8 +69,7 @@ fn finish_capture(args: &[&str], captured: Captured) -> Result<String, String> {
     Ok(text.trim().to_string())
 }
 
-/// Run `sbx` with args and `stdin` piped to the process, capturing stdout.
-/// Values that must not become CLI arguments (secret values) travel this way.
+/// Run `sbx` with args and `stdin` piped to the process, capturing stdout. Values that must not become CLI arguments (secret values) travel this way.
 pub(crate) fn run_capture_stdin(args: &[&str], stdin: &str) -> Result<String, String> {
     // Both command errors and successful output can echo a rejected credential.
     let input = stdin.trim_end_matches('\n');
@@ -97,8 +86,7 @@ pub(crate) fn run_capture_stdin(args: &[&str], stdin: &str) -> Result<String, St
     result
 }
 
-/// Run `sbx` with args, streaming each output line as it is printed to a
-/// callback, and returning the full stdout like [`run_capture`] does.
+/// Run `sbx` with args, streaming each output line as it is printed to a callback, and returning the full stdout like [`run_capture`] does.
 pub fn run_capture_lines(args: &[&str], line: &mut dyn FnMut(&str)) -> Result<String, String> {
     let outcome = sandy_external::sbx::cli::capture_lines(args, line)
         .map_err(|error| cli_error(args, error))
@@ -107,9 +95,7 @@ pub fn run_capture_lines(args: &[&str], line: &mut dyn FnMut(&str)) -> Result<St
     outcome
 }
 
-/// Turn a process-level runner error into the message Sandy shows. Reading
-/// and waiting failures during streaming include the CLI's stderr tail, which
-/// has already been drained by the runner.
+/// Turn a process-level runner error into the message Sandy shows. Reading and waiting failures during streaming include the CLI's stderr tail, which has already been drained by the runner.
 fn cli_error(args: &[&str], error: CliError) -> String {
     let context = || {
         format!(

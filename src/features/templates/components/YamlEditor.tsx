@@ -103,8 +103,7 @@ export function YamlEditor({
   const [formatError, setFormatError] = useState<string | null>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
-  // The editor speaks LF internally (DOM offsets, transforms, analysis), so a
-  // CRLF value from a caller is normalized here rather than at each call site.
+  // The editor speaks LF internally (DOM offsets, transforms, analysis), so a CRLF value from a caller is normalized here rather than at each call site.
   const text = normalizeLineEndings(value);
   const savedText = normalizeLineEndings(savedValue);
 

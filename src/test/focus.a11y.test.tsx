@@ -1,10 +1,4 @@
-/**
- * Focused-state accessibility: keyboard focus must remain visible on every
- * interactive surface (WCAG 2.4.7), including the custom focus treatments
- * (search pill, option cards) that suppress the native ring. These checks
- * tab through the live page and assert the focused element paints a
- * distinguishable indicator.
- */
+/** Focused-state accessibility: keyboard focus must remain visible on every interactive surface (WCAG 2.4.7), including the custom focus treatments (search pill, option cards) that suppress the native ring. These checks tab through the live page and assert the focused element paints a distinguishable indicator. */
 
 import { expect, describe, it, beforeAll, afterAll } from "vite-plus/test";
 import { act } from "react";

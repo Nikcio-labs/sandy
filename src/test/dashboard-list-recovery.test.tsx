@@ -1,8 +1,4 @@
-/**
- * A failed list read leaves a status strip whose retry is the only working
- * control. The five-second poll must pause while that failure stands, or the
- * next tick starts a read that disables the retry again.
- */
+/** A failed list read leaves a status strip whose retry is the only working control. The five-second poll must pause while that failure stands, or the next tick starts a read that disables the retry again. */
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { act } from "react";
@@ -61,13 +57,11 @@ describe("dashboard list failure", () => {
     expect(reads, "the poll attempts a read").toBe(2);
     expect(strip()?.textContent).toContain("Couldn’t refresh your sandboxes.");
     expect(strip()?.textContent).toContain("the sandbox daemon is not reachable");
-    // A rejected IPC read is an Error; the strip shows its message, not the
-    // class name a local read guard would add.
+    // A rejected IPC read is an Error; the strip shows its message, not the class name a local read guard would add.
     expect(strip()?.textContent).not.toContain("ReadTimeoutError");
     expect(button("Try again")?.disabled, "Try again is reachable").toBe(false);
 
-    // Three poll intervals with the failure standing: the strip owns the next
-    // read, so nothing starts behind it.
+    // Three poll intervals with the failure standing: the strip owns the next read, so nothing starts behind it.
     await advance(15_000);
     expect(reads, "the poll is paused while the last read failed").toBe(2);
     expect(button("Try again")?.disabled).toBe(false);

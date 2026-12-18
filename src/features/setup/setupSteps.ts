@@ -6,11 +6,7 @@ export interface SetupStep {
   label: string;
   title: string;
   description: string;
-  /**
-   * Short what-to-do lines shown while the step runs outside Sandy (the
-   * terminal install). Kept to three short lines so the window never
-   * scrolls.
-   */
+  /** Short what-to-do lines shown while the step runs outside Sandy (the terminal install). Kept to three short lines so the window never scrolls. */
   guide?: string[];
   action: string;
   isDone: (status: SetupStatus | null) => boolean;
@@ -30,8 +26,7 @@ export const SETUP_STEPS: SetupStep[] = [
     ],
     action: "Install sbx",
     isDone: (status) => !!status?.sbxInstalled,
-    // The install runs in a visible terminal: sudo and winget prompts need a
-    // real console the user can answer, so Sandy cannot capture it.
+    // The install runs in a visible terminal: sudo and winget prompts need a real console the user can answer, so Sandy cannot capture it.
     run: openInstallerTerminal,
   },
   {

@@ -116,8 +116,7 @@ describe("sandbox settings edits", () => {
     const ratio = control("daemon.log.sampleRatio")!;
     const backups = control("daemon.log.maxBackups")!;
 
-    // Chromium empties a number input whose text is non-finite; the shared
-    // validator must reject that blank rather than let Apply coerce it.
+    // Chromium empties a number input whose text is non-finite; the shared validator must reject that blank rather than let Apply coerce it.
     await setValue(ratio, "1e999");
     expect(ratio.value).toBe("");
     expect(feedback("daemon.log.sampleRatio")).toContain("Enter a number");
@@ -166,8 +165,7 @@ describe("sandbox settings re-read after a write", () => {
       reads += 1;
       if (reads === 1) return structuredClone(settings);
       const snapshot = structuredClone(settings);
-      // The pre-write manual refresh answers from its older snapshot on a cold
-      // read; the post-write read is warm. The slower read must not win.
+      // The pre-write manual refresh answers from its older snapshot on a cold read; the post-write read is warm. The slower read must not win.
       const delay = reads === 2 ? 500 : 10;
       return new Promise((resolve) => setTimeout(() => resolve(snapshot), delay));
     });
@@ -214,8 +212,7 @@ describe("sandbox settings re-read after a write", () => {
     mounted = mountApp(<SandboxSettings />, mock);
     await waitFor(() => switchFor("claude.chrome") !== null);
 
-    // Another surface starts a list read; pressing Refresh must join it rather
-    // than spawn a second CLI run.
+    // Another surface starts a list read; pressing Refresh must join it rather than spawn a second CLI run.
     const overlapping = listSettings();
     await click(paneButton("Refresh"), "Refresh");
     expect(reads).toBe(2);
@@ -392,8 +389,7 @@ describe("add secret names", () => {
     );
 
   const fillAddDialog = async (name: string) => {
-    // A just-closed dialog can still be in the DOM, so target the pane's
-    // toolbar button rather than the first "Add secret" anywhere.
+    // A just-closed dialog can still be in the DOM, so target the pane's toolbar button rather than the first "Add secret" anywhere.
     const open = toolbarButton("Add secret");
     expect(open, "no Add secret button").toBeDefined();
     await act(async () => {

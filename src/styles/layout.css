@@ -1,9 +1,4 @@
-/*
- * Layout helpers shared by feature markup: .split (space-between row),
- * .actions (button row), .help (muted helper text), .sectionhead (panel
- * section heading), .actionbar (form footer actions), and .statusline
- * (icon + inline status text).
- */
+/* Layout helpers shared by feature markup: .split (space-between row), .actions (button row), .help (muted helper text), .sectionhead (panel section heading), .actionbar (form footer actions), and .statusline (icon + inline status text). */
 
 .split {
   display: flex;

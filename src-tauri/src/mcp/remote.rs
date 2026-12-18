@@ -118,8 +118,7 @@ pub(super) fn register(input: &Input) -> Result<(), String> {
     )
 }
 
-// sbx may need the credentials during discovery. Only undo successful creates:
-// a failed write may mean the user already owns that key.
+// sbx may need the credentials during discovery. Only undo successful creates: a failed write may mean the user already owns that key.
 fn register_with_secrets(
     secrets: &[(String, &str)],
     create: impl Fn(&str, &str) -> Result<(), String>,

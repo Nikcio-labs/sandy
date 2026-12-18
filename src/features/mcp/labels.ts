@@ -13,10 +13,7 @@ const ACRONYMS: Record<string, string> = {
 
 const words = (value: string) => value.replace(/[_-]+/g, " ").trim().split(/\s+/).filter(Boolean);
 
-/**
- * Status strings come from the CLI and may be renamed by its releases, so the
- * page presents them as reported instead of mapping them to a fixed list.
- */
+/** Status strings come from the CLI and may be renamed by its releases, so the page presents them as reported instead of mapping them to a fixed list. */
 export function statusLabel(status: string): string {
   if (status === "needs-auth") return "Sign-in needed";
   const parts = words(status);
@@ -41,11 +38,7 @@ export function statusTone(status: string): McpStatusTone {
   return "neutral";
 }
 
-/**
- * Transport names are the only kind signal the CLI list exposes. Unknown
- * values fall back to a local process, because offering a browser sign-in
- * flow for a server that does not speak HTTP would be misleading.
- */
+/** Transport names are the only kind signal the CLI list exposes. Unknown values fall back to a local process, because offering a browser sign-in flow for a server that does not speak HTTP would be misleading. */
 export function serverKind(server: McpServer): McpServerKind {
   const transport = server.transport.toLowerCase();
   if (/manifest/.test(transport)) return "manifest";

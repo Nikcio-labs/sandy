@@ -1,8 +1,4 @@
-/**
- * Interactive checks for the Create wizard's Review step: live template name
- * validation, default mountless workspaces with optional main + additional
- * workspace mounts, and the right-hand slide-over Advanced options sidebar.
- */
+/** Interactive checks for the Create wizard's Review step: live template name validation, default mountless workspaces with optional main + additional workspace mounts, and the right-hand slide-over Advanced options sidebar. */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -174,8 +170,7 @@ describe("Create wizard review step", () => {
     expect(drawer.getAttribute("aria-modal")).toBe("true");
     expect(drawer.contains(document.activeElement)).toBe(true);
 
-    // Tabbing past either end of the drawer wraps instead of reaching the
-    // form hidden behind the backdrop.
+    // Tabbing past either end of the drawer wraps instead of reaching the form hidden behind the backdrop.
     const focusables = [
       ...drawer.querySelectorAll<HTMLElement>(
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -196,12 +191,19 @@ describe("Create wizard review step", () => {
     });
     expect(document.activeElement).toBe(focusables[focusables.length - 1]);
 
-    const yaml = document.querySelector("pre.catalog-yaml")?.textContent ?? "";
+    const preview = document.querySelector<HTMLElement>(
+      'pre[aria-label="Environment YAML preview"]',
+    )!;
+    expect(preview).not.toBeNull();
+    const yaml = preview.textContent ?? "";
     expect(yaml).toContain('path: "/home/user/projects/web"');
     expect(yaml).toContain("clone: true");
     expect(yaml).toContain("additionalWorkspaces:");
     expect(yaml).toContain('target: "/workspace/libs"');
     expect(yaml).toContain("readOnly: true");
+    expect(preview.tabIndex).toBe(0);
+    preview.focus();
+    expect(document.activeElement).toBe(preview);
 
     const savePathInput = document.querySelector<HTMLInputElement>(
       'input[placeholder="Sandy’s default location"]',
@@ -231,6 +233,14 @@ describe("Create wizard review step", () => {
       },
     ]);
     expect(capturedRequest!.save_path).toBe("/home/user/templates/multi-repo.yaml");
+    const savedYaml = document.querySelector<HTMLElement>('pre[aria-label="Saved template YAML"]');
+    expect(savedYaml).not.toBeNull();
+    expect(savedYaml?.tabIndex).toBe(0);
+    const savedYamlDetails = savedYaml?.closest("details");
+    expect(savedYamlDetails).not.toBeNull();
+    savedYamlDetails!.open = true;
+    savedYaml?.focus();
+    expect(document.activeElement).toBe(savedYaml);
   }, 90_000);
 
   it("blocks saving additional workspaces without a main workspace", async () => {
@@ -259,8 +269,7 @@ describe("Create wizard review step", () => {
     )!;
     await setInputValue(targetInput, "/workspace/libs");
 
-    // sbx rejects the shape, so Save and Save & launch stay disabled with an
-    // inline explanation instead of dropping the configured folder.
+    // sbx rejects the shape, so Save and Save & launch stay disabled with an inline explanation instead of dropping the configured folder.
     expect(document.querySelector(".review-field-error")?.textContent).toMatch(
       /requires a main workspace/,
     );

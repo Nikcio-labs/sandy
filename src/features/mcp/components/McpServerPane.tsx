@@ -111,8 +111,7 @@ export function McpServerPane({
     (attachments.value?.sandboxes ?? []).map((sandbox) => sandbox.name),
   );
   const available = running.filter((sandbox) => !attachedNames.has(sandbox.name));
-  // A refreshed list or new attachment may drop the chosen sandbox; pick the
-  // first remaining running sandbox without an effect lagging a render behind.
+  // A refreshed list or new attachment may drop the chosen sandbox; pick the first remaining running sandbox without an effect lagging a render behind.
   const sandboxName = available.some((sandbox) => sandbox.name === chosenSandbox)
     ? chosenSandbox
     : (available[0]?.name ?? "");

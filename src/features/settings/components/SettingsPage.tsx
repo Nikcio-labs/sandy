@@ -56,11 +56,7 @@ const PANES: {
   },
 ];
 
-/**
- * The Settings area: updates and nested panes (home list → back-navigated
- * pane). First-run setup lives in its own window; the setup lifecycle stays
- * in the setup feature and reaches this page through props.
- */
+/** The Settings area: updates and nested panes (home list → back-navigated pane). First-run setup lives in its own window; the setup lifecycle stays in the setup feature and reaches this page through props. */
 export default function SettingsPage({
   status,
   statusError,

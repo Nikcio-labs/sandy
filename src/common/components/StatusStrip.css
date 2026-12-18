@@ -1,9 +1,4 @@
-/*
- * Status strip: a compact failure notice that lives in a slot whose height is
- * reserved in every state. It exists so a background failure can appear and
- * clear without reflowing the page, which CSS-only transitions cannot do for
- * content in normal flow. Rendered by the StatusStrip component.
- */
+/* Status strip: a compact failure notice that lives in a slot whose height is reserved in every state. It exists so a background failure can appear and clear without reflowing the page, which CSS-only transitions cannot do for content in normal flow. Rendered by the StatusStrip component. */
 
 .status-slot {
   height: 36px;

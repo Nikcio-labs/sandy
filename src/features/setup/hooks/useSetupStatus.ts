@@ -7,22 +7,11 @@ export interface SetupStatusState {
   statusError: string | null;
   /** True until the first setup check resolves. */
   loading: boolean;
-  /**
-   * Run the setup check (a full `sbx` diagnostics batch). Only call this
-   * where the answer can change: after a setup action, or on an explicit
-   * user request. The sandbox list polls `sbx ls` on its own.
-   */
+  /** Run the setup check (a full `sbx` diagnostics batch). Only call this where the answer can change: after a setup action, or on an explicit user request. The sandbox list polls `sbx ls` on its own. */
   checkSetup: () => Promise<SetupStatus | null>;
 }
 
-/**
- * The setup-status state machine: one setup check at startup decides whether
- * the main window can reveal (incomplete setup hands the screen to the
- * dedicated setup window), and later checks run only when setup-relevant
- * actions run — the setup wizard's steps and the Settings "check again"
- * buttons. Nothing polls: setup state only changes through setup actions,
- * and the sandbox list has its own `sbx ls` refresh.
- */
+/** The setup-status state machine: one setup check at startup decides whether the main window can reveal (incomplete setup hands the screen to the dedicated setup window), and later checks run only when setup-relevant actions run — the setup wizard's steps and the Settings "check again" buttons. Nothing polls: setup state only changes through setup actions, and the sandbox list has its own `sbx ls` refresh. */
 export function useSetupStatus(): SetupStatusState {
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);

@@ -13,10 +13,7 @@ export type SwitchFieldProps = {
   "aria-label"?: string;
 };
 
-/**
- * The app's switch control. A button with `role="switch"` keeps the thumb
- * animation and pressed semantics consistent with the rest of the app.
- */
+/** The app's switch control. A button with `role="switch"` keeps the thumb animation and pressed semantics consistent with the rest of the app. */
 export function SwitchField({
   id: providedId,
   label,

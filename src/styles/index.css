@@ -1,9 +1,7 @@
 /*
- * The app's global stylesheets, in cascade order: design tokens, element
- * baselines, then the shared component stylesheets.
+ * The app's global stylesheets, in cascade order: design tokens, element baselines, then the shared component stylesheets.
  *
- * One import list for every window (main, splash, setup) and the browser
- * test harness, so the cascade cannot drift between them.
+ * One import list for every window (main, splash, setup) and the browser test harness, so the cascade cannot drift between them.
  */
 
 @import "./theme.css";

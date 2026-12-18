@@ -1,10 +1,6 @@
-//! Persistent discovery cache: catalogs and version lists keyed by the
-//! provider configuration that produced them, stored in the app data dir.
+//! Persistent discovery cache: catalogs and version lists keyed by the provider configuration that produced them, stored in the app data dir.
 //!
-//! Policy: cache-first. Discovery and version fetches serve the cached
-//! result whenever one exists for the current configuration and never touch
-//! the network; callers must pass `refresh` to bypass it. This keeps GitHub
-//! out of the loop entirely until the user asks for fresh data.
+//! Policy: cache-first. Discovery and version fetches serve the cached result whenever one exists for the current configuration and never touch the network; callers must pass `refresh` to bypass it. This keeps GitHub out of the loop entirely until the user asks for fresh data.
 
 use std::path::{Path, PathBuf};
 
@@ -14,8 +10,7 @@ use tauri_plugin_log::log;
 use super::types::{Catalog, Provider};
 use crate::storage::write_json;
 
-/// Cache files live in their own directory, matching the `templates/`
-/// precedent for app-data subdirectories.
+/// Cache files live in their own directory, matching the `templates/` precedent for app-data subdirectories.
 fn cache_dir(root: &Path) -> PathBuf {
     root.join("cache")
 }
@@ -28,30 +23,20 @@ fn versions_path(root: &Path) -> PathBuf {
     cache_dir(root).join("versions.json")
 }
 
-/// Bumped whenever the shape or post-processing of a cached catalog changes,
-/// so entries written by older builds are never served. v6 caps retained kit
-/// metadata during discovery so stale oversized caches are discarded before
-/// parsing; v5 adds kit argument patterns; v4 adds the resolved kit reference;
-/// v3 reflected sbx v0.51.0 resolving built-in agent names to published v3 kits.
+/// Bumped whenever the shape or post-processing of a cached catalog changes, so entries written by older builds are never served. v6 caps retained kit metadata during discovery so stale oversized caches are discarded before parsing; v5 adds kit argument patterns; v4 adds the resolved kit reference; v3 reflected sbx v0.51.0 resolving built-in agent names to published v3 kits.
 const CATALOG_CACHE_VERSION: u32 = 6;
 
-/// Reject any cached catalog file larger than twice the assembled catalog
-/// budget before reading it into memory, so an oversized cache left by an older
-/// build or external edit cannot be materialized just to discover it is stale.
+/// Reject any cached catalog file larger than twice the assembled catalog budget before reading it into memory, so an oversized cache left by an older build or external edit cannot be materialized just to discover it is stale.
 const MAX_CACHED_BYTES: u64 = (super::CATALOG_METADATA_BUDGET as u64) * 2;
 
-/// A stable fingerprint of the provider configuration: the cache must only
-/// serve results that were produced by exactly this configuration.
+/// A stable fingerprint of the provider configuration: the cache must only serve results that were produced by exactly this configuration.
 fn fingerprint(providers: &[Provider]) -> String {
-    // The Provider fields are plain strings/bools, so the JSON round-trip is
-    // deterministic; vector order is under the caller's control.
+    // The Provider fields are plain strings/bools, so the JSON round-trip is deterministic; vector order is under the caller's control.
     let providers = serde_json::to_string(providers).unwrap_or_default();
     format!("{CATALOG_CACHE_VERSION}:{providers}")
 }
 
-/// A cached payload plus the configuration fingerprint that produced it. A
-/// fingerprint mismatch (providers edited) is a miss even when the file
-/// exists.
+/// A cached payload plus the configuration fingerprint that produced it. A fingerprint mismatch (providers edited) is a miss even when the file exists.
 #[derive(Serialize, Deserialize)]
 struct Cached<T> {
     fingerprint: String,
@@ -76,8 +61,7 @@ pub fn write_catalog(root: &Path, providers: &[Provider], catalog: &Catalog) {
     }
 }
 
-/// A per-provider version list keyed by provider identity, so unrelated
-/// providers' cached lists can coexist in one file.
+/// A per-provider version list keyed by provider identity, so unrelated providers' cached lists can coexist in one file.
 #[derive(Serialize, Deserialize, Default)]
 struct VersionCache {
     entries: Vec<CachedVersion>,
@@ -138,8 +122,7 @@ fn read_cached<T: for<'de> Deserialize<'de>>(path: &Path, fingerprint: &str) -> 
         return None;
     }
     let bytes = std::fs::read(path).ok()?;
-    // A cache we cannot parse is as good as absent; the next successful
-    // refresh rewrites it.
+    // A cache we cannot parse is as good as absent; the next successful refresh rewrites it.
     match serde_json::from_slice::<Cached<T>>(&bytes) {
         Ok(cached) if cached.fingerprint == fingerprint => Some(cached.value),
         _ => None,

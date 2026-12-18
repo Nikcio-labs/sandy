@@ -1,5 +1,4 @@
-//! Connect: opening a terminal into a sandbox and reading its connection
-//! details.
+//! Connect: opening a terminal into a sandbox and reading its connection details.
 
 use crate::sbx;
 

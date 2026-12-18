@@ -25,10 +25,7 @@ export type PathFieldProps = NativeInputProps & {
   feedbackClassName?: string;
 };
 
-/**
- * A text field paired with a picker button. The button is deliberately part
- * of the field so the row keeps one baseline and one validation message.
- */
+/** A text field paired with a picker button. The button is deliberately part of the field so the row keeps one baseline and one validation message. */
 export function PathField({
   id: providedId,
   label,

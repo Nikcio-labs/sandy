@@ -5,13 +5,7 @@ type UpdateProbe = { version: string };
 
 const UpdateContext = createContext<UpdateProbe | null>(null);
 
-/**
- * A quiet background update probe for the rail's version badge. The Settings
- * card runs the interactive download flow with its own updater state; this
- * probe only records that a newer version exists so the rail can show its
- * update marker. Failures are silent: the badge is informational and the
- * Settings check remains the recoverable path.
- */
+/** A quiet background update probe for the rail's version badge. The Settings card runs the interactive download flow with its own updater state; this probe only records that a newer version exists so the rail can show its update marker. Failures are silent: the badge is informational and the Settings check remains the recoverable path. */
 export function UpdateProvider({ children }: { children: ReactNode }) {
   const [probe, setProbe] = useState<UpdateProbe | null>(null);
 

@@ -1,10 +1,4 @@
-/**
- * Dashboard geometry guards: the first paint must already reserve the final
- * horizontal layout and the status slot, so the arrival of rows, an empty list,
- * a failed first load, or a failed background poll moves nothing. Such a shift
- * is invisible to a screenshot but moves the heading, the call to action, and
- * every row while the user is aiming at them.
- */
+/** Dashboard geometry guards: the first paint must already reserve the final horizontal layout and the status slot, so the arrival of rows, an empty list, a failed first load, or a failed background poll moves nothing. Such a shift is invisible to a screenshot but moves the heading, the call to action, and every row while the user is aiming at them. */
 
 import { afterAll, beforeAll, afterEach, describe, expect, it } from "vite-plus/test";
 import { act } from "react";

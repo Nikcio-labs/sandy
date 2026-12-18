@@ -1,11 +1,7 @@
 import type { ReactNode } from "react";
 import "./StatusStrip.css";
 
-/**
- * A one-line status strip for failures that arrive without user input, such as
- * a failed background poll. The slot is rendered in every state so the strip
- * can appear and clear without moving the content below it.
- */
+/** A one-line status strip for failures that arrive without user input, such as a failed background poll. The slot is rendered in every state so the strip can appear and clear without moving the content below it. */
 export function StatusStrip({
   tone = "error",
   children,

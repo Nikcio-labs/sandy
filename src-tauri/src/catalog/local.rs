@@ -1,6 +1,4 @@
-//! Local folder kit discovery: scans a single kit/mixin folder or a parent
-//! folder containing multiple kits/mixins using the same descriptor validation
-//! rules as GitHub discovery.
+//! Local folder kit discovery: scans a single kit/mixin folder or a parent folder containing multiple kits/mixins using the same descriptor validation rules as GitHub discovery.
 
 use std::path::{Path, PathBuf};
 

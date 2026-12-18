@@ -1,8 +1,4 @@
-/*
- * The create wizard's finished and launch screen. Once a launch starts,
- * template metadata is omitted and the CLI console stretches to fill the
- * remaining pane space.
- */
+/* The create wizard's finished and launch screen. Once a launch starts, template metadata is omitted and the CLI console stretches to fill the remaining pane space. */
 
 .catalog-page .catalog-finished-launch > .launch-console {
   flex: 1 1 0;

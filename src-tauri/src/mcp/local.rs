@@ -22,8 +22,7 @@ pub(super) fn launch() -> Result<i32, String> {
         .nth(2)
         .and_then(|value| value.to_str().and_then(|s| Uuid::parse_str(s).ok()))
         .ok_or("Missing launcher ID")?;
-    // Keep the command and its environment in one credential. Editing a
-    // registration or wrapper must never redirect secrets to another program.
+    // Keep the command and its environment in one credential. Editing a registration or wrapper must never redirect secrets to another program.
     let launch: Launch = serde_json::from_str(&launcher::read(&id.to_string())?)
         .map_err(|_| "Invalid launcher credential")?;
     launcher::run(
@@ -50,8 +49,7 @@ pub(super) fn cleanup(root: &Path, name: &str) -> Result<(), String> {
         .ok()
         .and_then(|value| Uuid::parse_str(&value).ok())
     else {
-        // Preserve the damaged record for manual keyring recovery, without
-        // permanently blocking this name or guessing which credential to erase.
+        // Preserve the damaged record for manual keyring recovery, without permanently blocking this name or guessing which credential to erase.
         fs::rename(
             &path,
             path.with_file_name(format!("{}.invalid", Uuid::new_v4())),
@@ -68,8 +66,7 @@ fn wrapper(executable: &str, id: &str) -> (String, Vec<String>) {
         // Avoid cmd.exe expansion and PowerShell execution policy on Windows.
         (executable.into(), vec!["--sandy-mcp".into(), id.into()])
     } else {
-        // Keep the gateway's pipes intact. The script is a single fixed
-        // argument; neither the executable path nor the ID is shell source.
+        // Keep the gateway's pipes intact. The script is a single fixed argument; neither the executable path nor the ID is shell source.
         (
             "/bin/sh".into(),
             vec![
@@ -94,8 +91,7 @@ fn launcher_path() -> Result<PathBuf, String> {
             "Move Sandy to Applications and reopen it before saving a local server.".into(),
         );
     }
-    // AppImage mounts disappear on exit. Register the persistent image rather
-    // than a path that stops working as soon as the user closes Sandy.
+    // AppImage mounts disappear on exit. Register the persistent image rather than a path that stops working as soon as the user closes Sandy.
     #[cfg(target_os = "linux")]
     if let (Some(mount), Some(image)) = (std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE"))
         && Path::new(&mount).is_absolute()

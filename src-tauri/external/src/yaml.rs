@@ -1,12 +1,6 @@
-//! Shared pre-parse and alias-expansion guards for YAML documents parsed with
-//! `serde_yaml_ng` (libyaml).
+//! Shared pre-parse and alias-expansion guards for YAML documents parsed with `serde_yaml_ng` (libyaml).
 //!
-//! libyaml's scanner walks its simple-key stack for every token and grows that
-//! stack with open flow collections (`{` / `[`), making deeply nested flow
-//! documents quadratic in time. YAML anchors and aliases can also multiply a
-//! small document into gigabytes of nodes or scalar text during typed
-//! deserialization. Both kit descriptors and saved environment templates pass
-//! through these checks before materializing a document.
+//! libyaml's scanner walks its simple-key stack for every token and grows that stack with open flow collections (`{` / `[`), making deeply nested flow documents quadratic in time. YAML anchors and aliases can also multiply a small document into gigabytes of nodes or scalar text during typed deserialization. Both kit descriptors and saved environment templates pass through these checks before materializing a document.
 
 use std::cell::Cell;
 use std::fmt;
@@ -24,8 +18,7 @@ pub struct YamlLimits {
     pub max_bytes: usize,
     /// Optional cap on raw `*` bytes before alias expansion checks run.
     pub max_asterisks: Option<usize>,
-    /// Maximum raw `{` and `[` bytes (counted everywhere, including quotes and
-    /// comments, so a scanner mismatch cannot become a bypass).
+    /// Maximum raw `{` and `[` bytes (counted everywhere, including quotes and comments, so a scanner mismatch cannot become a bypass).
     pub max_flow_openers: usize,
     /// Maximum expanded YAML nodes when aliases may be present.
     pub max_nodes: usize,
@@ -33,20 +26,17 @@ pub struct YamlLimits {
     pub max_expanded_bytes: usize,
 }
 
-/// Validate raw text bounds and, if the document contains `*`, validate its
-/// expanded node and scalar-byte budgets without retaining any parsed values.
+/// Validate raw text bounds and, if the document contains `*`, validate its expanded node and scalar-byte budgets without retaining any parsed values.
 pub fn check_yaml(text: &str, limits: &YamlLimits) -> Result<(), String> {
     check_text(text, limits)?;
-    // Without an asterisk there can be no YAML alias, so ordinary documents
-    // keep the single-parse path.
+    // Without an asterisk there can be no YAML alias, so ordinary documents keep the single-parse path.
     if text.contains('*') {
         check_expanded_size(text, limits)?;
     }
     Ok(())
 }
 
-/// Validate raw input size, optional asterisk count, and flow-collection opener
-/// count before handing `text` to libyaml.
+/// Validate raw input size, optional asterisk count, and flow-collection opener count before handing `text` to libyaml.
 pub fn check_text(text: &str, limits: &YamlLimits) -> Result<(), String> {
     if text.len() > limits.max_bytes {
         return Err(format!(
@@ -78,8 +68,7 @@ pub fn check_text(text: &str, limits: &YamlLimits) -> Result<(), String> {
     Ok(())
 }
 
-/// Stream-deserialize `text` into a discarding visitor that counts expanded
-/// YAML nodes and scalar bytes, aborting as soon as either cap is crossed.
+/// Stream-deserialize `text` into a discarding visitor that counts expanded YAML nodes and scalar bytes, aborting as soon as either cap is crossed.
 pub fn check_expanded_size(text: &str, limits: &YamlLimits) -> Result<(), String> {
     let remaining = Cell::new(limits.max_nodes);
     let bytes = Cell::new(0);

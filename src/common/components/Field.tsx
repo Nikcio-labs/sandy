@@ -4,11 +4,7 @@ import type { FieldValidation, FieldValidator } from "../lib/validation";
 
 export type { FieldValidation } from "../lib/validation";
 
-/**
- * Validation is live from the first edit, and on mount only when the caller
- * opts in (for example after a submit attempt). That keeps prefilled forms
- * calm while still flagging every change as the user makes it.
- */
+/** Validation is live from the first edit, and on mount only when the caller opts in (for example after a submit attempt). That keeps prefilled forms calm while still flagging every change as the user makes it. */
 export function useFieldValidation(
   value: string,
   validate: FieldValidator | undefined,
@@ -22,10 +18,7 @@ export function useFieldValidation(
   };
 }
 
-/**
- * The status line under a field. Invalid values announce immediately (they
- * block the form), while a valid value is only a quiet confirmation.
- */
+/** The status line under a field. Invalid values announce immediately (they block the form), while a valid value is only a quiet confirmation. */
 export function FieldFeedback({
   id,
   validation,
@@ -36,8 +29,7 @@ export function FieldFeedback({
   className?: string;
 }) {
   if (!validation || validation.state === "neutral") return null;
-  // A valid value is already visible as the green border; only an explicit
-  // success message earns a line of text. Errors always explain themselves.
+  // A valid value is already visible as the green border; only an explicit success message earns a line of text. Errors always explain themselves.
   if (validation.state === "valid" && !validation.message) return null;
   const message =
     validation.message ?? (validation.state === "valid" ? "Valid" : "Enter a valid value.");

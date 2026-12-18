@@ -1,8 +1,4 @@
-/**
- * Releasing the row before the follow-up read makes a second click possible
- * while that read is still in flight. That duplicate action must behave like
- * any other action: no unhandled rejection, and the list read still lands.
- */
+/** Releasing the row before the follow-up read makes a second click possible while that read is still in flight. That duplicate action must behave like any other action: no unhandled rejection, and the list read still lands. */
 
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";

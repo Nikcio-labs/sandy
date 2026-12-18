@@ -25,17 +25,10 @@ const settingsNavigation: {
   label: string;
 } = { id: "settings", icon: "settings", label: "Settings" };
 
-/**
- * The window has no OS decorations, so the custom buttons must cover
- * minimize, maximize-restore, and close. Without OS decorations there is
- * no native close-requested flow to interrupt, so closing directly is the
- * whole behavior; nothing in the app listens for close requests.
- */
+/** The window has no OS decorations, so the custom buttons must cover minimize, maximize-restore, and close. Without OS decorations there is no native close-requested flow to interrupt, so closing directly is the whole behavior; nothing in the app listens for close requests. */
 function WindowControls() {
   const window = getCurrentWindow();
-  // Rejections only occur if the capability grants are removed; they are
-  // swallowed to avoid unhandled rejections, matching the splash close in
-  // App.tsx.
+  // Rejections only occur if the capability grants are removed; they are swallowed to avoid unhandled rejections, matching the splash close in App.tsx.
   const controls: { label: string; action: () => void; icon: React.ReactNode }[] = [
     {
       label: "Minimize window",
@@ -78,11 +71,7 @@ function WindowControls() {
 
 export function Titlebar() {
   return (
-    // Draggable title bar. The "deep" value makes every non-interactive part
-    // of the subtree draggable; interactive children (buttons) stay clickable
-    // and double-click on the bar still toggles maximize (Tauri drag-region
-    // script). Elements carrying the attribute must remain hit-testable, so
-    // the bar itself never sets pointer-events: none.
+    // Draggable title bar. The "deep" value makes every non-interactive part of the subtree draggable; interactive children (buttons) stay clickable and double-click on the bar still toggles maximize (Tauri drag-region script). Elements carrying the attribute must remain hit-testable, so the bar itself never sets pointer-events: none.
     <header className="titlebar" data-tauri-drag-region="deep">
       <div className="titlebrand">
         <img src={logo} alt="" />
@@ -112,9 +101,7 @@ export function Rail({
 
   const renderNavButton = (item: { id: View; icon: IconName; label: string }) => {
     const active = view === item.id;
-    // The name must contain the button's rendered text, count badge
-    // included — an accessible name that omits visible text is worse
-    // than none for speech-interaction users.
+    // The name must contain the button's rendered text, count badge included — an accessible name that omits visible text is worse than none for speech-interaction users.
     const name =
       item.id === "sandboxes" && count !== null
         ? `${item.label}, ${count} sandboxes`
@@ -132,8 +119,7 @@ export function Rail({
         <Icon name={item.icon} />
         <span>{item.label}</span>
         {item.id === "sandboxes" && count !== null && (
-          // Without the separating space the rendered text is
-          // "Sandboxes2", one token the accessible name cannot match.
+          // Without the separating space the rendered text is "Sandboxes2", one token the accessible name cannot match.
           <>
             {" "}
             <span className="badge railcount">{count}</span>

@@ -1,9 +1,4 @@
-/*
- * Form primitives: .field (labeled input), .fieldcontrol (bare input with
- * the field chrome, for inputs outside a labeled .field), .fields
- * (two-column grid), .check (checkbox row), .path-row (input + browse
- * button), and .fieldset (framed group with a notched legend).
- */
+/* Form primitives: .field (labeled input), .fieldcontrol (bare input with the field chrome, for inputs outside a labeled .field), .fields (two-column grid), .check (checkbox row), .path-row (input + browse button), and .fieldset (framed group with a notched legend). */
 
 .field {
   display: flex;
@@ -31,9 +26,7 @@
   width: 100%;
   max-width: none;
   min-width: 0;
-  /* Selects arrive with a fixed 35px height from the base stylesheet; left
-     alone it would clamp the content box below this rule's vertical padding
-     and crop the option text, so fields size selects to their content. */
+  /* Selects arrive with a fixed 35px height from the base stylesheet; left alone it would clamp the content box below this rule's vertical padding and crop the option text, so fields size selects to their content. */
   height: auto;
   padding: 9px 10px;
   font: inherit;
@@ -108,9 +101,7 @@
   color: var(--muted);
 }
 
-/* Live validation: the border carries the state at a glance, and the message
-   below explains it without requiring a submit. Invalid fields keep the same
-   contrast as a focused control; valid ones stay quiet until the user edits. */
+/* Live validation: the border carries the state at a glance, and the message below explains it without requiring a submit. Invalid fields keep the same contrast as a focused control; valid ones stay quiet until the user edits. */
 .field.is-invalid input,
 .field.is-invalid select,
 .field.is-invalid textarea,
@@ -224,9 +215,7 @@ textarea.is-valid {
   max-width: 100%;
 }
 
-/* A framed group box around related fields, with its label notched into the
-   top border. The top padding leaves room for the notched legend so the
-   first heading never touches the border. */
+/* A framed group box around related fields, with its label notched into the top border. The top padding leaves room for the notched legend so the first heading never touches the border. */
 .fieldset {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);

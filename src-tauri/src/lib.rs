@@ -16,13 +16,11 @@ use time::OffsetDateTime;
 use time::format_description::FormatItem;
 use time::macros::format_description;
 
-// Mirrors the plugin's default desktop timestamp format so the stdout
-// target keeps its shape after `clear_format()` below.
+// Mirrors the plugin's default desktop timestamp format so the stdout target keeps its shape after `clear_format()` below.
 const STDOUT_TIME_FORMAT: &[FormatItem<'static>] =
     format_description!("[[[year]-[month]-[day]][[[hour]:[minute]:[second]]");
 
-// App entry point: there is no caller to return an error to, so a fatal
-// startup failure may panic.
+// App entry point: there is no caller to return an error to, so a fatal startup failure may panic.
 #[allow(clippy::expect_used, clippy::panic)]
 pub fn run() {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--sandy-mcp")) {
@@ -39,15 +37,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(commands::handlers())
-        // The main window is created hidden and revealed from React after the
-        // splash is dismissed (or by the setup window after first-run setup);
-        // the plugin's VISIBLE flag would show() it as
-        // soon as its state restores, so visibility stays under the
-        // frontend's control while size and position still restore. The
-        // splash is denylisted: its geometry is hardcoded and it must stay
-        // centered and out of the persisted state file. The setup window
-        // joins it: a modal first-run screen, not a workspace the user
-        // arranges.
+        // The main window is created hidden and revealed from React after the splash is dismissed (or by the setup window after first-run setup); the plugin's VISIBLE flag would show() it as soon as its state restores, so visibility stays under the frontend's control while size and position still restore. The splash is denylisted: its geometry is hardcoded and it must stay centered and out of the persisted state file. The setup window joins it: a modal first-run screen, not a workspace the user arranges.
         .plugin(
             WindowStateBuilder::new()
                 .with_denylist(&["splash", "setup"])
@@ -55,15 +45,7 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
-            // The plugin is registered here instead of via the builder's
-            // `.plugin()` chain because attaching the global logger needs the
-            // app handle, and a logging failure must degrade to stdout-only
-            // rather than abort startup the way `plugin()` propagation would.
-            // The diagnostic file target must match `read_debug_log` and
-            // `clear_debug_log`, which resolve the app data dir themselves:
-            // the plugin's own LogDir lives elsewhere (and differs per OS),
-            // so the file is pinned here next to providers.json and the
-            // template library.
+            // The plugin is registered here instead of via the builder's `.plugin()` chain because attaching the global logger needs the app handle, and a logging failure must degrade to stdout-only rather than abort startup the way `plugin()` propagation would. The diagnostic file target must match `read_debug_log` and `clear_debug_log`, which resolve the app data dir themselves: the plugin's own LogDir lives elsewhere (and differs per OS), so the file is pinned here next to providers.json and the template library.
             let file_targets = match app.path().app_data_dir() {
                 Ok(root) => match logging::DiagnosticLogFile::open(
                     logging::log_path(&root),
@@ -93,20 +75,15 @@ pub fn run() {
             targets.extend(file_targets);
             let log_builder = tauri_plugin_log::Builder::new()
                 .targets(targets)
-                // Dependency crates (reqwest, hyper, ...) log at Info and
-                // would bury the app's own records without this.
+                // Dependency crates (reqwest, hyper, ...) log at Info and would bury the app's own records without this.
                 .level(log::LevelFilter::Info)
-                // The plugin formats each record once at the builder level,
-                // prefix included, so every target's formatter would receive
-                // the prose header instead of the raw message.
+                // The plugin formats each record once at the builder level, prefix included, so every target's formatter would receive the prose header instead of the raw message.
                 .clear_format();
             if let Ok((plugin, max_level, logger)) = log_builder.split(app.handle()) {
                 app.handle().plugin(plugin).ok();
                 let _ = tauri_plugin_log::attach_logger(max_level, logger);
             }
-            // Only after the logger is attached can a warning reach stdout;
-            // release builds on Windows have no console, so it may still be
-            // invisible there.
+            // Only after the logger is attached can a warning reach stdout; release builds on Windows have no console, so it may still be invisible there.
             if app.path().app_data_dir().is_err() {
                 log::warn!("app data dir unavailable; diagnostic log disabled");
             }
@@ -114,9 +91,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // The setup window is the only thing on screen during first-run
-            // setup; if the user closes it anyway (Alt+F4, taskbar), the
-            // app must not stay hidden behind it.
+            // The setup window is the only thing on screen during first-run setup; if the user closes it anyway (Alt+F4, taskbar), the app must not stay hidden behind it.
             if window.label() != "setup" || !matches!(event, tauri::WindowEvent::Destroyed) {
                 return;
             }
@@ -129,8 +104,7 @@ pub fn run() {
                 let _ = splash.close();
             }
         })
-        // `run()` returns () and there is nowhere left to report a fatal
-        // startup error; exiting with the message is the only option here.
+        // `run()` returns () and there is nowhere left to report a fatal startup error; exiting with the message is the only option here.
         .run(tauri::generate_context!())
         .expect("error while running Sandy");
 }
@@ -138,11 +112,7 @@ pub fn run() {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    // The manifest is fetched over TLS but not signed, so its `version` only
-    // proves which release was announced, not which artifact the `url` and
-    // `signature` point at. Requiring the signed version makes the plugin
-    // compare the two; without it a crafted manifest can pair a newer version
-    // with an older, genuinely signed installer and force a downgrade.
+    // The manifest is fetched over TLS but not signed, so its `version` only proves which release was announced, not which artifact the `url` and `signature` point at. Requiring the signed version makes the plugin compare the two; without it a crafted manifest can pair a newer version with an older, genuinely signed installer and force a downgrade.
     #[test]
     fn updater_requires_the_manifest_version_to_match_the_signed_version() {
         let config: serde_json::Value =

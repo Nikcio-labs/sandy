@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { trustSource, trustedSources } from "../../domain/settings";
 
-/**
- * The sandbox's `kit.allowedSources` trust list. Provider enablement controls
- * discovery only; this list is what launch checks, so enabling a provider that
- * is missing here offers an explicit trust action instead of rewriting policy
- * behind the user's back.
- */
+/** The sandbox's `kit.allowedSources` trust list. Provider enablement controls discovery only; this list is what launch checks, so enabling a provider that is missing here offers an explicit trust action instead of rewriting policy behind the user's back. */
 export function useTrustedProviders() {
   const [trusted, setTrusted] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -24,8 +19,7 @@ export function useTrustedProviders() {
         setError(null);
       })
       .catch((failure) => {
-        // An unreadable trust list is not "nothing trusted": leave it unknown
-        // so no row claims to be trusted or untrusted.
+        // An unreadable trust list is not "nothing trusted": leave it unknown so no row claims to be trusted or untrusted.
         if (active) {
           setTrusted(null);
           setError(String(failure));

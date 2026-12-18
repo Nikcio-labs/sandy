@@ -1,5 +1,4 @@
-//! Fixture tests for the GitHub client: endpoints, pagination, encoding,
-//! transport caching, and wire-to-DTO tolerance.
+//! Fixture tests for the GitHub client: endpoints, pagination, encoding, transport caching, and wire-to-DTO tolerance.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -125,9 +124,7 @@ fn commit_references_and_file_paths_are_encoded_per_segment() {
 
 #[test]
 fn successful_responses_are_cached_between_calls() {
-    // Isolated clients keep the cache local to this test. The worker serves
-    // exactly one request: a second uncached call would fail against the
-    // now-closed listener.
+    // Isolated clients keep the cache local to this test. The worker serves exactly one request: a second uncached call would fail against the now-closed listener.
     let (github, worker) = fixture(vec![(
         "/repos/team/kits".into(),
         200,
@@ -218,8 +215,7 @@ fn cache_evicts_old_responses_to_stay_within_its_byte_budget() {
         );
     }
 
-    // The fixture has stopped listening, so this can only succeed from the
-    // cache: evicting the newest response would fail with a transport error.
+    // The fixture has stopped listening, so this can only succeed from the cache: evicting the newest response would fail with a transport error.
     assert_eq!(http.text(&format!("{base}/f79")).unwrap().len(), MIB);
     worker.join().unwrap();
 }
@@ -236,8 +232,7 @@ fn a_max_size_response_cannot_push_retained_bytes_over_the_budget() {
     }
     assert_eq!(http.retained_bytes(), 60 * MIB);
 
-    // A response at the per-response maximum is accepted, and evicting older
-    // entries must make room for it.
+    // A response at the per-response maximum is accepted, and evicting older entries must make room for it.
     assert_eq!(http.text(&format!("{base}/huge")).unwrap().len(), 12 * MIB);
     assert!(
         http.retained_bytes() <= super::http::CACHE_BYTES,

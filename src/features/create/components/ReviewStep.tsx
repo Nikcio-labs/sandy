@@ -112,8 +112,7 @@ export function ReviewStep({
 
   useEffect(() => {
     if (!advancedOpen) return;
-    // The drawer covers the pane, so keyboard focus stays inside it until it
-    // closes instead of walking into the form behind the backdrop.
+    // The drawer covers the pane, so keyboard focus stays inside it until it closes instead of walking into the form behind the backdrop.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -158,8 +157,7 @@ export function ReviewStep({
       validateAdditionalWorkspaceTarget(mount.target) === null,
   );
 
-  // sbx rejects additional workspaces without a main workspace. Do not drop
-  // them automatically: the user either adds a main workspace or removes them.
+  // sbx rejects additional workspaces without a main workspace. Do not drop them automatically: the user either adds a main workspace or removes them.
   const extraOnly = !hasWorkspace && additionalWorkspaces.length > 0;
 
   const canSubmit = nameValid && !mainPathError && additionalValid && !extraOnly;
@@ -492,8 +490,7 @@ export function ReviewStep({
                     })}
                     onChange={(event) => onSavePath(event.target.value)}
                     onKeyDown={(event) => {
-                      // The drawer lives inside the review form; Enter here
-                      // must not trigger Save template behind the backdrop.
+                      // The drawer lives inside the review form; Enter here must not trigger Save template behind the backdrop.
                       if (event.key === "Enter") event.preventDefault();
                     }}
                     onBrowse={() => onBrowse("path")}
@@ -516,7 +513,7 @@ export function ReviewStep({
 
               <section className="review-advanced-section" aria-labelledby={`${id}-env-title`}>
                 <h3 id={`${id}-env-title`}>Environment file</h3>
-                <pre className="catalog-yaml" aria-label="Environment YAML preview">
+                <pre className="catalog-yaml" aria-label="Environment YAML preview" tabIndex={0}>
                   <code>{previewTemplate(request)}</code>
                 </pre>
                 <p className="help">The real file and final path appear after saving.</p>

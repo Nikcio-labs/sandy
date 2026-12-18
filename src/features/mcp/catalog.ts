@@ -190,10 +190,7 @@ function matchesUrl(candidate: string, expectedUrl: string, presetId: string): b
   return actual === base || actual.startsWith(`${base}/`);
 }
 
-/**
- * Identify a catalog preset from `sbx mcp inspect` metadata (never by server
- * name alone). Returns null when the registration is custom or unrecognized.
- */
+/** Identify a catalog preset from `sbx mcp inspect` metadata (never by server name alone). Returns null when the registration is custom or unrecognized. */
 export function matchCatalogPreset(details: McpServerDetails): Preset | null {
   for (const preset of catalog) {
     if (preset.kind === "remote") {

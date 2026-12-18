@@ -83,8 +83,7 @@ fn settings_set_value_is_redacted_from_the_command_line() {
         redact_args(&args),
         vec!["settings", "set", "proxy", REDACTED]
     );
-    // Other commands keep their arguments: secret names and selectors are
-    // not sensitive, and secret values never appear in argv at all.
+    // Other commands keep their arguments: secret names and selectors are not sensitive, and secret values never appear in argv at all.
     assert_eq!(
         redact_args(&["secret", "set", "github", "-f", "--sandbox", "box"]),
         vec!["secret", "set", "github", "-f", "--sandbox", "box"]
@@ -129,8 +128,7 @@ fn failure_bodies_do_not_echo_withheld_or_value_bearing_stdout() {
         r#"[{"key":"proxy","value":"http://p:1"}]"#,
     );
     assert!(!settings.contains("http://p:1"), "{settings}");
-    // A CLI diagnostic on stderr is still the failure body, and keys stay
-    // readable while values are redacted.
+    // A CLI diagnostic on stderr is still the failure body, and keys stay readable while values are redacted.
     let stderr = failure_body(
         &["settings", "get", "proxy", "--json"],
         r#"{"key":"proxy","value":"http://p:1"}"#,
@@ -219,8 +217,7 @@ fn log_rotates_within_cap_and_preserves_exact_boundary_records() {
     let contents = std::fs::read_to_string(&path).unwrap();
     assert_eq!(contents, format!("{first}\n"));
 
-    // Writing a second record exceeds exact_cap, so the file resets cleanly and
-    // keeps the new record intact (never leaving a bare newline behind).
+    // Writing a second record exceeds exact_cap, so the file resets cleanly and keeps the new record intact (never leaving a bare newline behind).
     let second = file_line(log::Level::Info, "app", "second");
     log_file.write_record(&second).unwrap();
     let contents = std::fs::read_to_string(&path).unwrap();
@@ -231,8 +228,7 @@ fn log_rotates_within_cap_and_preserves_exact_boundary_records() {
 fn fern_dispatch_writes_complete_json_records_atomically() {
     let dir = TempDir::new("fern-dispatch");
     let path = log_path(&dir.0);
-    // Size cap to hold one JSON record cleanly; a split write of line + "\n"
-    // would truncate away the record that was just written.
+    // Size cap to hold one JSON record cleanly; a split write of line + "\n" would truncate away the record that was just written.
     let sample = file_line(log::Level::Info, "app", "boundary");
     let log_file = DiagnosticLogFile::open(path.clone(), (sample.len() + 1) as u64).unwrap();
     let (_, logger) = log_file.dispatch().into_log();

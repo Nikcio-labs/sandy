@@ -1,10 +1,4 @@
-/**
- * Combobox popups are portaled and placed against their field. At the app's
- * minimum window the Kit providers version list used to render in flow below
- * the input, clipped by the scrolling pane; these tests pin the placement,
- * the dialog portal host, the outside-click guard for the portaled list, and
- * the keyboard highlight staying inside the menu.
- */
+/** Combobox popups are portaled and placed against their field. At the app's minimum window the Kit providers version list used to render in flow below the input, clipped by the scrolling pane; these tests pin the placement, the dialog portal host, the outside-click guard for the portaled list, and the keyboard highlight staying inside the menu. */
 
 import { afterAll, afterEach, describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -138,8 +132,7 @@ describe("combobox placement", () => {
     expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
     expect(selected(list).map((option) => option.textContent)).toEqual(VERSIONS);
 
-    // Every option lays out inside the window; the menu itself scrolls so the
-    // last one can be brought fully into view and clicked.
+    // Every option lays out inside the window; the menu itself scrolls so the last one can be brought fully into view and clicked.
     for (const option of selected(list)) {
       const rect = option.getBoundingClientRect();
       expect(rect.top, `${option.textContent} top`).toBeGreaterThanOrEqual(0);
@@ -204,8 +197,7 @@ describe("combobox placement", () => {
     const input = document.querySelector<HTMLInputElement>(
       'input[role="combobox"][aria-label="Scope"]',
     )!;
-    // Autofocus already opened the menu during the entrance; reopen it now that
-    // the dialog's transform has finished so placement is against final geometry.
+    // Autofocus already opened the menu during the entrance; reopen it now that the dialog's transform has finished so placement is against final geometry.
     await pressKey(input, "Escape");
     await waitFor(() => document.querySelector(".comboboxlist") === null);
     const list = await openCombobox(input);
@@ -220,8 +212,7 @@ describe("combobox placement", () => {
     expect(bounds.left).toBeGreaterThanOrEqual(dialogBounds.left);
     expect(bounds.right).toBeLessThanOrEqual(dialogBounds.right);
 
-    // The list is outside the field's root once portaled; a pointerdown on its
-    // background or scrollbar must not count as an outside click.
+    // The list is outside the field's root once portaled; a pointerdown on its background or scrollbar must not count as an outside click.
     await act(async () => {
       list.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
       await settle(50);

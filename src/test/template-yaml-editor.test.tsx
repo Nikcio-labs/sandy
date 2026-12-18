@@ -265,16 +265,14 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     expect(area.value).toBe(base);
     expect(area.selectionStart).toBe(base.indexOf("agent: claude") + "agent: claude".length);
 
-    // Inside an existing key there is nothing to accept: key snippets carry
-    // their own `: `, so the popup stays closed and Enter only indents.
+    // Inside an existing key there is nothing to accept: key snippets carry their own `: `, so the popup stays closed and Enter only indents.
     const keyDoc = 'schemaVersion: "1"\nname: draft\n';
     const keyCaret = keyDoc.indexOf("name") + 2;
     await setTextareaValue(area, keyDoc, keyCaret);
     await press(" ", { code: "Space", ctrlKey: true });
     expect(document.querySelector('[role="listbox"]')).toBeNull();
     await press("Enter");
-    // Enter falls through to smart indent, so only a newline is added; no key
-    // snippet (which would have produced `name: me: draft`) is accepted.
+    // Enter falls through to smart indent, so only a newline is added; no key snippet (which would have produced `name: me: draft`) is accepted.
     expect(area.value).toBe(`${keyDoc.slice(0, keyCaret)}\n${keyDoc.slice(keyCaret)}`);
   }, 60_000);
 
@@ -557,8 +555,7 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     expect(payloads[1].content).toBe(secondLf.replace(/\n/g, "\r\n"));
     await waitFor(() => !document.body.innerText.includes("Unsaved changes"));
 
-    // An external reload while clean still replaces the draft even though the
-    // editor holds LF and the new file content is raw CRLF.
+    // An external reload while clean still replaces the draft even though the editor holds LF and the new file content is raw CRLF.
     templates = [
       {
         ...templates[0],

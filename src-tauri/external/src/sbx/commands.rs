@@ -1,10 +1,8 @@
 //! Argument lists for the `sbx` subcommands Sandy invokes.
 //!
-//! Constructors only describe the CLI surface; they do not validate operands,
-//! decide when to run, or execute. Those are application concerns.
+//! Constructors only describe the CLI surface; they do not validate operands, decide when to run, or execute. Those are application concerns.
 
-/// One `sbx` invocation, kept as owned strings so callers can build it from
-/// runtime values and hand it to [`crate::sbx::cli`].
+/// One `sbx` invocation, kept as owned strings so callers can build it from runtime values and hand it to [`crate::sbx::cli`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandLine {
     args: Vec<String>,
@@ -43,10 +41,7 @@ pub fn create_environment(name: &str, path: &str) -> CommandLine {
     create_environment_files(name, &[path])
 }
 
-/// Pass one or more environment files to `sbx env create`. Multiple paths
-/// deep-merge in order so an overlay file can override fields like `workspace`
-/// while every relative path in the base file still resolves against its own
-/// directory.
+/// Pass one or more environment files to `sbx env create`. Multiple paths deep-merge in order so an overlay file can override fields like `workspace` while every relative path in the base file still resolves against its own directory.
 pub fn create_environment_files(name: &str, paths: &[&str]) -> CommandLine {
     let mut args = vec!["env", "create", "--force", "--name", name];
     args.extend(paths);
@@ -123,8 +118,7 @@ pub fn mcp_header_key(header: &str) -> String {
     format!("header-{}", header.to_ascii_lowercase())
 }
 
-/// A pre-existing MCP secret may belong to another client. Piped stdin cannot
-/// confirm replacement, so omit the force flag used by explicit secret edits.
+/// A pre-existing MCP secret may belong to another client. Piped stdin cannot confirm replacement, so omit the force flag used by explicit secret edits.
 pub fn mcp_secret_create(name: &str, key: &str) -> CommandLine {
     CommandLine::new(["secret", "set", &format!("mcp:{name}:{key}")])
 }
@@ -172,9 +166,7 @@ pub fn mcp_add_url(name: &str, url: &str, remote: Option<&McpRemote<'_>>) -> Com
     command
 }
 
-/// Register a local stdio command. `--args` takes one CSV-encoded value even
-/// when the command has several arguments; passing them as separate argv
-/// elements would make pflag treat all but the first as top-level flags.
+/// Register a local stdio command. `--args` takes one CSV-encoded value even when the command has several arguments; passing them as separate argv elements would make pflag treat all but the first as top-level flags.
 pub fn mcp_add_command(
     name: &str,
     command: &str,
@@ -214,9 +206,7 @@ pub fn sandbox_inspect(name: &str) -> CommandLine {
     CommandLine::new(["inspect", name, "--json"])
 }
 
-/// Encode argv for `--args`, whose pflag `strings` value is parsed as one CSV
-/// record. Quotes, commas, and line breaks inside an argument would otherwise
-/// split it into several arguments.
+/// Encode argv for `--args`, whose pflag `strings` value is parsed as one CSV record. Quotes, commas, and line breaks inside an argument would otherwise split it into several arguments.
 fn csv_args(args: &[String]) -> String {
     let mut encoded = String::new();
     for (index, arg) in args.iter().enumerate() {
@@ -260,8 +250,7 @@ fn secret_mutation(action: &str, name: &str, sandbox: Option<&str>) -> CommandLi
     CommandLine::new(args)
 }
 
-/// `sbx exec -it <sandbox> <program>`: resumes a stopped sandbox and needs no
-/// SSH setup.
+/// `sbx exec -it <sandbox> <program>`: resumes a stopped sandbox and needs no SSH setup.
 pub fn interactive_exec(name: &str, program: &str) -> CommandLine {
     CommandLine::new(["exec", "-it", name, program])
 }

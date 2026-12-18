@@ -1,6 +1,4 @@
-//! GitHub provider discovery: resolving the selected commit, then mapping raw
-//! kit descriptors into catalog entries. GitHub transport and wire types live
-//! in `sandy_external::github`; every filtering and mapping decision stays here.
+//! GitHub provider discovery: resolving the selected commit, then mapping raw kit descriptors into catalog entries. GitHub transport and wire types live in `sandy_external::github`; every filtering and mapping decision stays here.
 
 use sandy_external::github::{Github, Tag, git_source};
 use sandy_external::kit::{Descriptor, comment_descriptor};
@@ -12,9 +10,7 @@ use super::{METADATA_BATCH, ProviderKits, repository_name};
 
 pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Catalog, String> {
     let repository = github_repository(&provider.repository)?;
-    // Stamp the version the commit was resolved from on every kit found, so
-    // callers can rediscover a specific version later instead of guessing it
-    // back from the pinned commit sha.
+    // Stamp the version the commit was resolved from on every kit found, so callers can rediscover a specific version later instead of guessing it back from the pinned commit sha.
     let (commit, reference) = if provider.reference.is_empty() {
         let tags = github.tags(&repository)?;
         if let Some(tag) = tags.first()
@@ -25,8 +21,7 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
                 tag.name.clone().filter(|name| !name.is_empty()),
             )
         } else {
-            // A default-branch fallback is not a tag and no reference was
-            // configured, so the version stays unknown.
+            // A default-branch fallback is not a tag and no reference was configured, so the version stays unknown.
             let metadata = github.repository(&repository)?;
             let branch = metadata
                 .default_branch
@@ -35,8 +30,7 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
             (github_commit(github, &repository, branch)?, None)
         }
     } else {
-        // A manual branch, tag, or commit is independent of tag enumeration.
-        // Resolve it directly even when listing tags is unavailable or rate-limited.
+        // A manual branch, tag, or commit is independent of tag enumeration. Resolve it directly even when listing tags is unavailable or rate-limited.
         (
             github_commit(github, &repository, &provider.reference)?,
             Some(provider.reference.clone()),
@@ -68,9 +62,7 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
         collector.push_warning(format!("{}: repository contains {} possible descriptors; only the first 512 are read (spec.yaml first). Use a focused kit repository for complete discovery", provider.label, candidates.len()));
         candidates.truncate(512);
     }
-    // Fetch raw descriptors in small batches, stopping as soon as the
-    // per-provider metadata budget is reached so remaining candidates are not
-    // fetched or parsed.
+    // Fetch raw descriptors in small batches, stopping as soon as the per-provider metadata budget is reached so remaining candidates are not fetched or parsed.
     let mut processed = 0usize;
     'batches: for chunk in candidates.chunks(METADATA_BATCH) {
         let repository = &repository;
@@ -110,8 +102,7 @@ pub(super) fn discover_github(github: &Github, provider: &Provider) -> Result<Ca
             if !matches!(schema_version(&descriptor), Some(2 | 3)) || descriptor.kind.is_none() {
                 continue;
             }
-            // V2's loader only accepts spec.yaml. Other YAML files may be
-            // documentation examples rather than loadable directory artifacts.
+            // V2's loader only accepts spec.yaml. Other YAML files may be documentation examples rather than loadable directory artifacts.
             if schema_version(&descriptor) == Some(2)
                 && path.rsplit('/').next() != Some("spec.yaml")
             {

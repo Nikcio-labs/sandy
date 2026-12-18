@@ -1,9 +1,4 @@
-/**
- * Stateful browser-mode handlers for the workflows backed by persisted data:
- * templates, launches, settings, secrets, providers, MCP registrations, and
- * the debug log. State lives for the lifetime of the mock, so a browser
- * session behaves like a real one instead of resetting on every read.
- */
+/** Stateful browser-mode handlers for the workflows backed by persisted data: templates, launches, settings, secrets, providers, MCP registrations, and the debug log. State lives for the lifetime of the mock, so a browser session behaves like a real one instead of resetting on every read. */
 
 import type { ProviderDto } from "../../domain/ipc/catalog";
 import type { SandboxInfoDto } from "../../domain/ipc/sandbox";
@@ -234,8 +229,7 @@ export function workflowHandlers(
             workspaces: workspace ? [workspace] : [],
           },
     );
-    // A resume keeps the sandbox's existing gateway attachments. Only a new
-    // sandbox starts with the registrations recorded on its template.
+    // A resume keeps the sandbox's existing gateway attachments. Only a new sandbox starts with the registrations recorded on its template.
     if (!existing && saved.template.mcp_servers !== undefined) {
       mcp.attach(name, saved.template.mcp_servers);
     }

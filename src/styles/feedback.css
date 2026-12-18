@@ -1,8 +1,4 @@
-/*
- * Feedback and result surfaces: .skeleton loading rows, the .console
- * output block, the .command copy row, the .note quiet card, the
- * .warnings disclosure box, and .inline-error.
- */
+/* Feedback and result surfaces: .skeleton loading rows, the .console output block, the .command copy row, the .note quiet card, the .warnings disclosure box, and .inline-error. */
 
 /* Skeleton rows for first list loads. */
 .skeleton {

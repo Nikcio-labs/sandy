@@ -32,8 +32,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
   const allDone = SETUP_STEPS.every(isDone);
   const done = isDone(step);
   const failed = states[step.id] === "error" || errorOutput !== null;
-  // The install step hands off to a terminal and returns immediately, so
-  // its button never reports busy; the check decides when it flips done.
+  // The install step hands off to a terminal and returns immediately, so its button never reports busy; the check decides when it flips done.
   const runsInTerminal = step.id === "install";
   const terminalOpened = states[step.id] === "opened";
   const needsCli = current > 0 && !isDone(SETUP_STEPS[0]);
@@ -56,9 +55,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
     if (busy || checking) return;
     setErrorOutput(null);
     if (runsInTerminal) {
-      // The install runs in a visible terminal: sudo and winget prompts
-      // need a real console the user can answer, so Sandy cannot capture
-      // it. The check decides when the step flips done.
+      // The install runs in a visible terminal: sudo and winget prompts need a real console the user can answer, so Sandy cannot capture it. The check decides when the step flips done.
       try {
         await step.run();
         setStates((previous) => ({ ...previous, [step.id]: "opened" }));
@@ -201,7 +198,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
           {errorOutput && (
             <details className="step-output failure" open>
               <summary>View error details</summary>
-              <pre>{errorOutput}</pre>
+              <pre tabIndex={0}>{errorOutput}</pre>
             </details>
           )}
           <div className="actionbar">

@@ -1,6 +1,5 @@
 /**
- * JSON Schema (Draft 2020-12) and domain metadata for Docker Sandboxes
- * environment files (`sbxenv.yaml`, schemaVersion "1").
+ * JSON Schema (Draft 2020-12) and domain metadata for Docker Sandboxes environment files (`sbxenv.yaml`, schemaVersion "1").
  *
  * Reference: https://docs.docker.com/ai/sandboxes/configuration/environment-files/
  */
@@ -573,10 +572,7 @@ export function derefSchema(node: JsonSchemaNode): JsonSchemaNode {
   };
 }
 
-/**
- * Walk `SBXENV_JSON_SCHEMA` along a YAML path (keys as strings, sequence items
- * as numbers) and return the matching resolved schema node, if any.
- */
+/** Walk `SBXENV_JSON_SCHEMA` along a YAML path (keys as strings, sequence items as numbers) and return the matching resolved schema node, if any. */
 export function resolveSchemaAtPath(path: readonly PathSegment[]): JsonSchemaNode | null {
   let current: JsonSchemaNode = SBXENV_JSON_SCHEMA;
   for (const segment of path) {

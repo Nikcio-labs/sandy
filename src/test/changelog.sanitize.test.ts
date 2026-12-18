@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { renderReleaseNotes } from "../features/updates/releaseNotes";
 
-// Release notes come from the update manifest and are not covered by the
-// installer signature, so this payload is the attacker-controlled case: a
-// password form styled to look like an app prompt, followed by ordinary
-// markdown the dialog still has to render.
+// Release notes come from the update manifest and are not covered by the installer signature, so this payload is the attacker-controlled case: a password form styled to look like an app prompt, followed by ordinary markdown the dialog still has to render.
 const notes = [
   "## Highlights",
   "",
@@ -61,6 +58,7 @@ describe("release notes sanitizer", () => {
     expect(body.querySelector("em")?.textContent).toBe("italic");
     expect(body.querySelector("table th")?.textContent).toBe("Platform");
     expect(body.querySelector("pre code")?.textContent).toContain("sbx version");
+    expect(body.querySelector("pre")?.getAttribute("tabindex")).toBe("0");
     expect(body.querySelector("a")?.getAttribute("href")).toBe(
       "https://example.com/releases",
     );

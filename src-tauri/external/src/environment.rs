@@ -8,15 +8,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::text::without_stream_bom;
 use crate::yaml::{YamlLimits, check_yaml};
 
-/// Maximum size of a template YAML document accepted by Sandy (4 MiB). Far
-/// above ordinary `sbxenv.yaml` files while keeping parallel list/warning
-/// parses and round-trip checks bounded in memory.
+/// Maximum size of a template YAML document accepted by Sandy (4 MiB). Far above ordinary `sbxenv.yaml` files while keeping parallel list/warning parses and round-trip checks bounded in memory.
 pub const MAX_ENVIRONMENT_BYTES: usize = 4 * 1024 * 1024;
 
-/// Maximum raw `{` / `[` flow-collection openers in an environment file.
-/// Libyaml's scanner cost grows with open flow depth, so bounding total openers
-/// keeps parse latency bounded while still allowing hundreds of inline arrays,
-/// maps, or `${{ ... }}` interpolations.
+/// Maximum raw `{` / `[` flow-collection openers in an environment file. Libyaml's scanner cost grows with open flow depth, so bounding total openers keeps parse latency bounded while still allowing hundreds of inline arrays, maps, or `${{ ... }}` interpolations.
 pub const MAX_ENVIRONMENT_FLOW_OPENERS: usize = 2_048;
 
 /// Maximum expanded YAML nodes and scalar bytes when aliases are present.
@@ -85,8 +80,7 @@ pub struct Environment {
     #[serde(default)]
     pub name: String,
     pub agent: String,
-    /// Omitted for mountless sandboxes: no host directory is bound into the
-    /// sandbox, isolating it from the host file system.
+    /// Omitted for mountless sandboxes: no host directory is bound into the sandbox, isolating it from the host file system.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<Workspace>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -100,8 +94,7 @@ pub struct Environment {
 }
 
 impl Environment {
-    /// Validate size, flow-collection opener count, and alias expansion bounds
-    /// before handing template YAML to `serde_yaml_ng`.
+    /// Validate size, flow-collection opener count, and alias expansion bounds before handing template YAML to `serde_yaml_ng`.
     pub fn check_yaml(content: &str) -> Result<(), String> {
         check_yaml(without_stream_bom(content), &ENVIRONMENT_LIMITS)
     }
@@ -128,9 +121,7 @@ impl Environment {
         serde_yaml_ng::to_value(self).is_ok_and(|generated| generated == original)
     }
 
-    /// The `agent:` field with the interpolation escape removed; every field
-    /// sbx re-parses round-trips through `escape`/`unescape` (see
-    /// `Workspace::path` and `KitEntry::arguments`).
+    /// The `agent:` field with the interpolation escape removed; every field sbx re-parses round-trips through `escape`/`unescape` (see `Workspace::path` and `KitEntry::arguments`).
     pub fn agent_name(&self) -> String {
         unescape(&self.agent)
     }
@@ -139,17 +130,14 @@ impl Environment {
         self.mounts.values().map(|path| unescape(path))
     }
 
-    /// `sbx` rejects `additionalWorkspaces` unless the same file declares a
-    /// primary `workspace:`. A blank string, whitespace, `null`, and
-    /// `{ path: "" }` all behave as absent, so they count as no primary.
+    /// `sbx` rejects `additionalWorkspaces` unless the same file declares a primary `workspace:`. A blank string, whitespace, `null`, and `{ path: "" }` all behave as absent, so they count as no primary.
     pub fn ensure_additional_have_primary(&self) -> Result<(), String> {
         self.ensure_additional_have_primary_with(
             self.workspace.as_ref().map(Workspace::path).as_deref(),
         )
     }
 
-    /// Callers pass the primary workspace the generated file will actually
-    /// declare; a blank value counts as absent.
+    /// Callers pass the primary workspace the generated file will actually declare; a blank value counts as absent.
     pub fn ensure_additional_have_primary_with(&self, primary: Option<&str>) -> Result<(), String> {
         if self.additional_workspaces.is_empty()
             || primary.is_some_and(|path| !path.trim().is_empty())
@@ -180,8 +168,7 @@ impl Environment {
     }
 }
 
-/// Docker's lifecycle extension point. `postCreate` runs on the host after a
-/// new sandbox exists and is skipped when attaching to an existing one.
+/// Docker's lifecycle extension point. `postCreate` runs on the host after a new sandbox exists and is skipped when attaching to an existing one.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Lifecycle {
@@ -198,9 +185,7 @@ pub struct LifecycleCommand {
     pub timeout: Option<String>,
 }
 
-/// The lifecycle variable reference that the host shell expands. Commands run
-/// in the platform shell, so Windows uses cmd-style `%NAME%` and Unix uses
-/// `$NAME`.
+/// The lifecycle variable reference that the host shell expands. Commands run in the platform shell, so Windows uses cmd-style `%NAME%` and Unix uses `$NAME`.
 pub fn mcp_sandbox_name_token() -> &'static str {
     if cfg!(windows) {
         "%SBX_SANDBOX_NAME%"
@@ -209,9 +194,7 @@ pub fn mcp_sandbox_name_token() -> &'static str {
     }
 }
 
-/// The hooks that attach registered servers to a newly created sandbox. The
-/// platform's lifecycle token keeps a template portable across launch names;
-/// [`rewrite_yaml`] normalizes older generated hooks to this host's syntax.
+/// The hooks that attach registered servers to a newly created sandbox. The platform's lifecycle token keeps a template portable across launch names; [`rewrite_yaml`] normalizes older generated hooks to this host's syntax.
 pub fn mcp_lifecycle(servers: &[String]) -> Option<Lifecycle> {
     (!servers.is_empty()).then(|| Lifecycle {
         post_create: servers
@@ -228,13 +211,9 @@ pub fn mcp_lifecycle(servers: &[String]) -> Option<Lifecycle> {
     })
 }
 
-/// Patch the document rather than reserializing the known fields: users may
-/// have added other settings, including extra keys on a workspace object.
+/// Patch the document rather than reserializing the known fields: users may have added other settings, including extra keys on a workspace object.
 ///
-/// `drop_additional_workspaces` is the launch caller's explicit mountless
-/// choice. A launch that keeps mounts must first confirm `sbx` accepts the
-/// file (see [`Environment::ensure_additional_have_primary`]); this function
-/// only patches the document.
+/// `drop_additional_workspaces` is the launch caller's explicit mountless choice. A launch that keeps mounts must first confirm `sbx` accepts the file (see [`Environment::ensure_additional_have_primary`]); this function only patches the document.
 pub fn rewrite_yaml(
     content: &str,
     name: &str,
@@ -266,8 +245,7 @@ pub fn rewrite_yaml(
     serde_yaml_ng::to_string(&document).map_err(|e| e.to_string())
 }
 
-/// Normalize the generated post-create commands to this host's lifecycle token.
-/// Other lifecycle commands are left byte-for-byte.
+/// Normalize the generated post-create commands to this host's lifecycle token. Other lifecycle commands are left byte-for-byte.
 fn rewrite_mcp_hooks(document: &mut serde_yaml_ng::Value) {
     use serde_yaml_ng::Value;
     let token = mcp_sandbox_name_token();
@@ -386,10 +364,7 @@ pub fn is_relative_local_path(value: &str) -> bool {
         || (!Path::new(value).is_absolute() && !value.contains("://") && value.ends_with(".zip"))
 }
 
-/// Build a minimal `sbxenv.yaml` overlay that overrides only `workspace`.
-/// Passing the original local file followed by this overlay to `sbx env create`
-/// keeps every relative path in the original file resolving against its own
-/// directory without editing the original file.
+/// Build a minimal `sbxenv.yaml` overlay that overrides only `workspace`. Passing the original local file followed by this overlay to `sbx env create` keeps every relative path in the original file resolving against its own directory without editing the original file.
 pub fn workspace_override_yaml(original_content: &str, workspace: &str) -> Result<String, String> {
     use serde_yaml_ng::{Mapping, Value};
     let document: Value =
@@ -410,12 +385,7 @@ pub fn workspace_override_yaml(original_content: &str, workspace: &str) -> Resul
     serde_yaml_ng::to_string(&Value::Mapping(overlay)).map_err(|e| e.to_string())
 }
 
-/// Prepare a mountless launch snapshot from a local environment file without
-/// editing the original file. Because `sbx` multi-file merge cannot remove
-/// `workspace:` or clear `additionalWorkspaces:`, this strips both mount keys
-/// and resolves relative kit paths and `${{ env.fileDir }}` /
-/// `${{ env.projectDir }}` references against `base_dir` so the snapshot works
-/// from Sandy's launch directory.
+/// Prepare a mountless launch snapshot from a local environment file without editing the original file. Because `sbx` multi-file merge cannot remove `workspace:` or clear `additionalWorkspaces:`, this strips both mount keys and resolves relative kit paths and `${{ env.fileDir }}` / `${{ env.projectDir }}` references against `base_dir` so the snapshot works from Sandy's launch directory.
 pub fn rewrite_local_mountless_yaml(
     content: &str,
     name: &str,
@@ -425,8 +395,7 @@ pub fn rewrite_local_mountless_yaml(
     resolve_snapshot_paths(&stripped, base_dir)
 }
 
-/// A snapshot lives in a different directory. Resolve paths before validation
-/// so Sandy checks the same directories that sbx will actually receive.
+/// A snapshot lives in a different directory. Resolve paths before validation so Sandy checks the same directories that sbx will actually receive.
 pub fn resolve_snapshot_paths(content: &str, base_dir: &Path) -> Result<String, String> {
     use serde_yaml_ng::Value;
     let mut document: Value =
@@ -548,9 +517,7 @@ fn replace_env_dir_in_value(value: &mut serde_yaml_ng::Value, base_dir: &str) {
     }
 }
 
-/// Replace unescaped `${{ env.fileDir }}` and `${{ env.projectDir }}`
-/// interpolations with the escaped original directory while leaving literal
-/// `$${{ ... }}` escapes untouched.
+/// Replace unescaped `${{ env.fileDir }}` and `${{ env.projectDir }}` interpolations with the escaped original directory while leaving literal `$${{ ... }}` escapes untouched.
 fn replace_unescaped_env_dir(text: &str, base_dir: &str) -> String {
     if !text.contains("${{") {
         return text.to_string();
@@ -629,9 +596,7 @@ mod tests {
         assert!(yaml.get("workspace").is_none());
         assert!(yaml.get("additionalWorkspaces").is_none());
 
-        // The patcher keeps or drops `additionalWorkspaces` exactly as the
-        // caller asks; launch validation decides whether the resulting file is
-        // acceptable to sbx.
+        // The patcher keeps or drops `additionalWorkspaces` exactly as the caller asks; launch validation decides whether the resulting file is acceptable to sbx.
         let additional_only =
             "name: extra-only\nadditionalWorkspaces:\n  - path: /extra\n    readOnly: true\n";
         let preserved =
@@ -880,8 +845,7 @@ mod tests {
                 .expect("quoted");
         assert_eq!(quoted.name, "\u{feff}probe");
 
-        // A BOM is a stream signature, not whitespace: after another key it
-        // stays an error, and only one is legal.
+        // A BOM is a stream signature, not whitespace: after another key it stays an error, and only one is legal.
         assert!(
             Environment::from_yaml("schemaVersion: '1'\nagent: shell\n\u{feff}name: probe\n")
                 .is_err()
@@ -947,8 +911,7 @@ mod tests {
     #[test]
     #[allow(clippy::expect_used)]
     fn from_yaml_allows_large_pinned_json_arguments_within_limits() {
-        // A 512 KiB JSON string with 50 inline braces is well within both the
-        // 4 MiB size limit and the 2,048 flow-opener limit.
+        // A 512 KiB JSON string with 50 inline braces is well within both the 4 MiB size limit and the 2,048 flow-opener limit.
         let json_payload = format!(
             "{{\"items\":[{}],\"blob\":\"{}\"}}",
             (0..40)

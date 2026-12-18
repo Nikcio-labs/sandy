@@ -8,8 +8,7 @@
 //! - [`terminal`]: native terminal selection, launching, and platform quoting
 //! - [`wire`]: JSON payloads printed by `sbx`, without domain defaults
 //!
-//! Validation, logging and redaction, workflows, and conversions into Sandy's
-//! own types stay in the application.
+//! Validation, logging and redaction, workflows, and conversions into Sandy's own types stay in the application.
 
 pub mod cli;
 pub mod commands;

@@ -1,6 +1,4 @@
-//! Sandy-owned preferences: small app decisions that are not `sbx` sandbox
-//! settings. Stored in preferences.json next to providers.json in the app
-//! data directory.
+//! Sandy-owned preferences: small app decisions that are not `sbx` sandbox settings. Stored in preferences.json next to providers.json in the app data directory.
 
 use std::path::Path;
 
@@ -22,8 +20,7 @@ pub fn load(root: &Path) -> Preferences {
         Ok(text) => match serde_json::from_str(&text) {
             Ok(preferences) => preferences,
             Err(error) => {
-                // A corrupt file must not break the window that reads it; the
-                // next save rewrites it from the defaults.
+                // A corrupt file must not break the window that reads it; the next save rewrites it from the defaults.
                 log::warn!("ignoring unreadable {}: {error}", path.display());
                 Preferences::default()
             }
@@ -37,9 +34,7 @@ pub fn load(root: &Path) -> Preferences {
 }
 
 pub fn dismiss_clipboard_tip(root: &Path) -> Result<Preferences, String> {
-    // The store is read-modify-written; every current writer sets the same
-    // boolean, so concurrent dismissals cannot lose unrelated state. Add a
-    // single writer or a lock before introducing fields updated independently.
+    // The store is read-modify-written; every current writer sets the same boolean, so concurrent dismissals cannot lose unrelated state. Add a single writer or a lock before introducing fields updated independently.
     let mut preferences = load(root);
     preferences.clipboard_tip_dismissed = true;
     crate::storage::write_json(&root.join(FILE), &preferences)?;

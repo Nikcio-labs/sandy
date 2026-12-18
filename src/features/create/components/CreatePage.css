@@ -1,9 +1,4 @@
-/*
- * The create wizard full-pane view: frameless edge-to-edge layout with
- * pinned pane header, rail or horizontal step bar, scrollable stage, and
- * pinned action bar. Shared stylesheets cover .pane, .panehead, .steps,
- * fields, option cards, and action bars.
- */
+/* The create wizard full-pane view: frameless edge-to-edge layout with pinned pane header, rail or horizontal step bar, scrollable stage, and pinned action bar. Shared stylesheets cover .pane, .panehead, .steps, fields, option cards, and action bars. */
 
 .catalog-page {
   --wizard-pad: var(--pane-pad-x);
@@ -131,9 +126,7 @@
   margin-bottom: 14px;
 }
 
-/* Inside the frameless pane, inner step wrappers drop their redundant panel
-   chrome so the warm --paper canvas shows through while stretching the action
-   bar to the bottom. */
+/* Inside the frameless pane, inner step wrappers drop their redundant panel chrome so the warm --paper canvas shows through while stretching the action bar to the bottom. */
 .catalog-page .catalog-panel {
   flex: 1 0 auto;
   display: flex;
@@ -153,9 +146,7 @@
   flex-direction: column;
 }
 
-/* Keep form-heavy steps (providers, review, saved summary) at a comfortable
-   reading measure while letting the launch console and action bar span the
-   full stage width. */
+/* Keep form-heavy steps (providers, review, saved summary) at a comfortable reading measure while letting the launch console and action bar span the full stage width. */
 .catalog-page .provider-sources,
 .catalog-page .catalog-finished:not(.catalog-finished-launch) > :not(.actionbar),
 .catalog-page .catalog-panel > fieldset.catalog-unframed > :not(.actionbar):not(.options) {
@@ -187,9 +178,7 @@
   margin-right: auto;
 }
 
-/* On desktop, lock the Tools step to the pane height so the catalog grid and
-   the selected-tools details pane scroll independently while the header, step
-   bar, and action bar stay pinned in view. */
+/* On desktop, lock the Tools step to the pane height so the catalog grid and the selected-tools details pane scroll independently while the header, step bar, and action bar stay pinned in view. */
 @media (min-width: 900px) and (min-height: 560px) {
   .catalog-page .wizard-stage:has(> .tools-step) {
     overflow: hidden;
@@ -287,9 +276,7 @@
   margin-bottom: 12px;
 }
 
-/* Pin the recommendation icon to the card corner so it does not crowd the
-   name and badges; the title reserves the icon's width so they never run
-   into each other. */
+/* Pin the recommendation icon to the card corner so it does not crowd the name and badges; the title reserves the icon's width so they never run into each other. */
 .option > .option-infotip {
   position: absolute;
   top: 13px;

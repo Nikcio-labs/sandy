@@ -10,11 +10,7 @@ const repositoryName = (repository: string) =>
     .replace(/^https:\/\/github\.com\//, "")
     .replace(/\.git$/, "");
 
-/**
- * Step 1's provider selection and discovery actions. Toggles start from the
- * saved Settings state and only affect this wizard; discovery and per-provider
- * refreshes read exactly the selected sources.
- */
+/** Step 1's provider selection and discovery actions. Toggles start from the saved Settings state and only affect this wizard; discovery and per-provider refreshes read exactly the selected sources. */
 export function DiscoveryStep({
   providers,
   selection,

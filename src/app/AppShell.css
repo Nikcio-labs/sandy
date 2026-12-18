@@ -52,9 +52,7 @@
   transition:
     background-color var(--hover) var(--out),
     color var(--hover) var(--out);
-  /* Grid centering keeps the plain-geometry glyphs (minimize/maximize)
-     optically centered like the SVG close glyph, which inline layout
-     left-aligned. */
+  /* Grid centering keeps the plain-geometry glyphs (minimize/maximize) optically centered like the SVG close glyph, which inline layout left-aligned. */
   display: grid;
   place-items: center;
   padding: 0;
@@ -158,9 +156,7 @@
   display: contents;
 }
 
-/* When an active workflow pane portals content into .rail-slot (e.g. the
-   Create wizard on wide viewports), it takes over the full rail height and
-   hides the default app navigation and footer chrome. */
+/* When an active workflow pane portals content into .rail-slot (e.g. the Create wizard on wide viewports), it takes over the full rail height and hides the default app navigation and footer chrome. */
 .rail:has(> .rail-slot:not(:empty)) {
   padding: 0;
   gap: 0;
@@ -189,12 +185,7 @@
   font-size: var(--type-meta);
 }
 
-/* The foot is bottom-anchored, so every height it gains moves the Settings
-   button above it. The version read and the quiet update probe settle at
-   unrelated times, so reserve the taller state (the shortcut row) from first
-   paint: the strip is then identical whether it is empty, a plain label, or a
-   shortcut, and nothing above it moves. `--railfoot-row` ties the reservation
-   to the row box the label and the shortcut share. */
+/* The foot is bottom-anchored, so every height it gains moves the Settings button above it. The version read and the quiet update probe settle at unrelated times, so reserve the taller state (the shortcut row) from first paint: the strip is then identical whether it is empty, a plain label, or a shortcut, and nothing above it moves. `--railfoot-row` ties the reservation to the row box the label and the shortcut share. */
 .rail .railfoot {
   --railfoot-row: 36px;
   border-top: 1px solid var(--line);
@@ -221,9 +212,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* With an update waiting, the version label becomes the shortcut to the
-   Settings card that installs it. It fills the footer so the whole strip
-   under the rule responds, including the space around the label. */
+/* With an update waiting, the version label becomes the shortcut to the Settings card that installs it. It fills the footer so the whole strip under the rule responds, including the space around the label. */
 .rail button.railversion-link {
   display: flex;
   align-items: center;
@@ -263,9 +252,7 @@
   margin-inline: auto;
 }
 
-/* A page wrapper that must fill the main area (a full-window pane):
-   flex column so the pane host's flex: 1 resolves against the real
-   window height, not a content-sized block. */
+/* A page wrapper that must fill the main area (a full-window pane): flex column so the pane host's flex: 1 resolves against the real window height, not a content-sized block. */
 .main:has(.pane-open),
 .pagehost {
   display: flex;
@@ -334,9 +321,7 @@
     display: none;
   }
 
-  /* The compact rail keeps the reserved strip (Settings must not move when an
-     update marker appears) but drops the rule until there is something under
-     it, so an empty footer does not read as a separator. */
+  /* The compact rail keeps the reserved strip (Settings must not move when an update marker appears) but drops the rule until there is something under it, so an empty footer does not read as a separator. */
   .rail .railfoot {
     min-height: calc(var(--railfoot-row) + 1px);
     padding: 0;

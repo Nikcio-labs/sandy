@@ -82,13 +82,7 @@ function collectOptions(children: ReactNode): SelectOption[] {
   return options;
 }
 
-/**
- * A select-shaped control with an app-styled listbox. The native `<select>`
- * stays in the form for submission, labels, and automation, but is hidden from
- * pointer and assistive-technology users so the visible popup is the one they
- * see. That keeps the dropdown consistent with the custom combobox instead of
- * showing the webview's own option chrome.
- */
+/** A select-shaped control with an app-styled listbox. The visible trigger carries the label and combobox semantics; the native `<select>` stays in the form for submission and change propagation but is hidden from pointer and assistive-technology users so the visible popup is the one they see. That keeps the dropdown consistent with the custom combobox instead of showing the webview's own option chrome. */
 export function SelectField({
   id: providedId,
   label,

@@ -1,9 +1,4 @@
-/*
- * Small shared primitives without a dedicated owning component:
- * .spinner (busy indicator), .progress-track (determinate bar),
- * .eyebrow (small caps label), .sr-only (visually hidden), and
- * .details (definition-list grid for label/value pairs).
- */
+/* Small shared primitives without a dedicated owning component: .spinner (busy indicator), .progress-track (determinate bar), .eyebrow (small caps label), .sr-only (visually hidden), and .details (definition-list grid for label/value pairs). */
 
 .spinner {
   width: 12px;
@@ -22,10 +17,7 @@
   }
 }
 
-/*
- * Native <progress> bar: the value is an attribute, so the fill survives the
- * app's `style-src 'self'` CSP, which blocks inline style attributes.
- */
+/* Native <progress> bar: the value is an attribute, so the fill survives the app's `style-src 'self'` CSP, which blocks inline style attributes. */
 .progress-track {
   display: block;
   width: 100%;

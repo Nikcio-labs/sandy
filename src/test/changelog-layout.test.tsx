@@ -1,9 +1,4 @@
-/**
- * The changelog dialog renders inside the Updates card. The card's heading
- * rules would reach the dialog's chrome because the native dialog is still a
- * DOM child of the card, so the close control must float in the panel's
- * top-right corner rather than sit in the card-style heading row.
- */
+/** The changelog dialog renders inside the Updates card. The card's heading rules would reach the dialog's chrome because the native dialog is still a DOM child of the card, so the close control must float in the panel's top-right corner rather than sit in the card-style heading row. */
 
 import { expect, describe, it, beforeAll, afterAll } from "vite-plus/test";
 import { act } from "react";

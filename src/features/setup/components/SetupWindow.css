@@ -1,8 +1,4 @@
-/*
- * The first-run setup window: a frameless window with its own draggable
- * brand bar and the setup wizard filling the body. Its look borrows the
- * splash card: the app paper background fills the frame edge-to-edge.
- */
+/* The first-run setup window: a frameless window with its own draggable brand bar and the setup wizard filling the body. Its look borrows the splash card: the app paper background fills the frame edge-to-edge. */
 
 .setupwindow {
   display: flex;

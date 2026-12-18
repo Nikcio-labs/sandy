@@ -19,10 +19,7 @@ fn fixture(routes: Vec<(&str, &str)>) -> (Github, std::thread::JoinHandle<()>) {
         .map(|(p, b)| (p.to_string(), b.to_string()))
         .collect();
     let worker = std::thread::spawn(move || {
-        // Descriptor raw files are fetched in parallel, so requests arrive in
-        // batches and their order is not deterministic. Every expected path
-        // must still be requested; an unexpected one panics this worker,
-        // leaving the client with a failed request.
+        // Descriptor raw files are fetched in parallel, so requests arrive in batches and their order is not deterministic. Every expected path must still be requested; an unexpected one panics this worker, leaving the client with a failed request.
         for _ in 0..expected {
             let (mut stream, _) = listener.accept().unwrap();
             let mut request = [0; 4096];
@@ -86,8 +83,7 @@ fn github_api_resolves_selected_tag_and_discovers_descriptor() {
 #[test]
 fn manual_github_branch_and_commit_do_not_list_tags() {
     for (reference, encoded) in [("feature/next", "feature%2Fnext"), ("abc123", "abc123")] {
-        // The fixture has no tag endpoint. An attempt to list tags fails
-        // the expected-request assertion instead of masking the bug.
+        // The fixture has no tag endpoint. An attempt to list tags fails the expected-request assertion instead of masking the bug.
         let commit_path = format!("/repos/team/kits/commits/{encoded}");
         let (api, worker) = fixture(vec![
             (&commit_path, r#"{"sha":"abc123"}"#),
@@ -282,8 +278,7 @@ fn descriptor_mapping_applies_defaults_to_malformed_optional_data() {
     .unwrap();
     assert_eq!(kit.name, "fallback");
     assert_eq!(kit.reference.as_deref(), Some("v2.0.0"));
-    // A mixin's displayName labels it in the wizard; the malformed description
-    // stays empty instead of borrowing the label.
+    // A mixin's displayName labels it in the wizard; the malformed description stays empty instead of borrowing the label.
     assert_eq!(kit.display_name.as_deref(), Some("Friendly"));
     assert_eq!(kit.description, "");
     assert_eq!(kit.required_agent, None);
@@ -440,8 +435,7 @@ fn discovery_merges_builtins_before_caching_so_hits_match_fresh_results() {
         id: "p".into(),
         label: "P".into(),
         kind: "github".into(),
-        // No fixture server: the provider discovery fails (with a warning),
-        // which is exactly the path where the built-ins matter most.
+        // No fixture server: the provider discovery fails (with a warning), which is exactly the path where the built-ins matter most.
         repository: "team/kits".into(),
         reference: String::new(),
         enabled: true,
@@ -463,9 +457,7 @@ fn discovery_merges_builtins_before_caching_so_hits_match_fresh_results() {
             .all(|kit| kit.reference.is_none()),
         "built-in shortcuts have no GitHub reference",
     );
-    // The cache must hold the same catalog a fresh discovery produces; a
-    // catalog cached without the built-ins made every later discovery fall
-    // back to the frontend's unverified-copy warning.
+    // The cache must hold the same catalog a fresh discovery produces; a catalog cached without the built-ins made every later discovery fall back to the frontend's unverified-copy warning.
     let cached = super::cache::read_catalog(&root, &providers).expect("cached catalog");
     assert_eq!(cached.kits, fresh.kits);
     // And a cache hit returns them too.
@@ -497,8 +489,7 @@ fn ad_hoc_version_lookup_does_not_replace_the_configured_catalog_cache() {
 
     let mut ad_hoc = configured[0].clone();
     ad_hoc.reference = "v2.0.0".into();
-    // A disabled provider needs no network; built-ins still make the lookup
-    // successful and exercise the cache-write path.
+    // A disabled provider needs no network; built-ins still make the lookup successful and exercise the cache-write path.
     ad_hoc.enabled = false;
     let result = super::discover_kits(&root, vec![ad_hoc.clone()], true).unwrap();
     assert!(result.kits.iter().any(|kit| kit.provider_id == "builtin"));
@@ -511,9 +502,7 @@ fn ad_hoc_version_lookup_does_not_replace_the_configured_catalog_cache() {
 
 #[test]
 fn optional_kit_metadata_defaults_for_legacy_records() {
-    // Templates saved before kit.reference existed must keep decoding, and
-    // their unknown version must stay null rather than becoming an empty tag.
-    // The same holds for display names recorded only after they became labels.
+    // Templates saved before kit.reference existed must keep decoding, and their unknown version must stay null rather than becoming an empty tag. The same holds for display names recorded only after they became labels.
     let kit: KitOption = serde_json::from_value(serde_json::json!({
         "id": "provider:kits/tool",
         "name": "tool",
@@ -538,8 +527,7 @@ fn optional_kit_metadata_defaults_for_legacy_records() {
     let encoded = serde_json::to_value(&kit).unwrap();
     assert_eq!(encoded["reference"], serde_json::Value::Null);
 
-    // A resolved tag and a provider label survive the template library's
-    // save/read round-trip.
+    // A resolved tag and a provider label survive the template library's save/read round-trip.
     let mut resolved = kit;
     resolved.reference = Some("v1.2.3".into());
     resolved.display_name = Some("Node.js / PNPM".into());
@@ -601,8 +589,7 @@ fn discovery_cache_serves_same_configuration_and_misses_on_change() {
     changed.reference = "v9.9.9".into();
     assert!(super::cache::read_catalog(&root, std::slice::from_ref(&changed)).is_none());
 
-    // A v4 entry matches this provider configuration but predates kit argument
-    // patterns, so decoding it would hide every provider pattern.
+    // A v4 entry matches this provider configuration but predates kit argument patterns, so decoding it would hide every provider pattern.
     let path = root.join("cache").join("catalog.json");
     let mut entry: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
@@ -644,9 +631,7 @@ fn version_cache_keeps_entries_per_provider_and_misses_on_change() {
     );
     assert_eq!(super::cache::read_versions(&root, &other).unwrap(), ["x"]);
 
-    // A changed reference invalidates the entry: the fingerprint is
-    // deliberately per-configuration, so a stale list can never mask a
-    // reference switch.
+    // A changed reference invalidates the entry: the fingerprint is deliberately per-configuration, so a stale list can never mask a reference switch.
     let mut changed = provider.clone();
     changed.reference = "v1.0".into();
     assert!(super::cache::read_versions(&root, &changed).is_none());
@@ -977,8 +962,7 @@ fn bound_catalog_caps_total_metadata_while_preserving_builtins() {
 fn local_discovery_stops_reading_once_provider_metadata_budget_is_reached() {
     let root = std::env::temp_dir().join(format!("sandy-local-budget-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&root).unwrap();
-    // Build a valid descriptor whose expanded JSON size is ~350 KiB (within
-    // the 512 KiB expanded scalar cap), repeated across 16 directories (>4 MiB).
+    // Build a valid descriptor whose expanded JSON size is ~350 KiB (within the 512 KiB expanded scalar cap), repeated across 16 directories (>4 MiB).
     let leaf = "a".repeat(32 * 1024);
     let descriptor = format!(
         "schemaVersion: '3'\nkind: mixin\nname: big\ndescription: &d \"{leaf}\"\nargs:\n  a1:\n    description: *d\n  a2:\n    description: *d\n  a3:\n    description: *d\n  a4:\n    description: *d\n  a5:\n    description: *d\n  a6:\n    description: *d\n  a7:\n    description: *d\n  a8:\n    description: *d\n  a9:\n    description: *d\n  a10:\n    description: *d\n"
@@ -1019,8 +1003,7 @@ fn oversized_cached_catalog_is_ignored_without_deserializing() {
     let cache_dir = root.join("cache");
     std::fs::create_dir_all(&cache_dir).unwrap();
     let cache_file = cache_dir.join("catalog.json");
-    // Sparse file larger than 2 * CATALOG_METADATA_BUDGET with invalid JSON:
-    // read_catalog must reject it from metadata length without reading/parsing.
+    // Sparse file larger than 2 * CATALOG_METADATA_BUDGET with invalid JSON: read_catalog must reject it from metadata length without reading/parsing.
     let file = std::fs::File::create(&cache_file).unwrap();
     file.set_len((super::CATALOG_METADATA_BUDGET as u64) * 2 + 1)
         .unwrap();
@@ -1031,8 +1014,7 @@ fn oversized_cached_catalog_is_ignored_without_deserializing() {
 
 #[test]
 fn descriptor_accepts_every_argument_name_sbx_accepts() {
-    // `sbx kit validate` accepts these, including names that are also
-    // Object.prototype members, so discovery must not exclude such kits.
+    // `sbx kit validate` accepts these, including names that are also Object.prototype members, so discovery must not exclude such kits.
     let descriptor = Descriptor::parse(
         "schemaVersion: '2'\nkind: mixin\nname: names\nargs:\n  constructor: {}\n  __proto__: {}\n  toString: {}\n  API_KEY: {}\n  _private: {}\n  region2: {}\n  api-key: {}\n  two--hyphens: {}\n",
     )
@@ -1060,8 +1042,7 @@ fn descriptor_accepts_every_argument_name_sbx_accepts() {
 
 #[test]
 fn descriptor_rejects_argument_names_outside_the_schema_v2_grammar() {
-    // `sbx kit validate` reports each of these as an invalid argument name, so
-    // a discovered kit using one would fail at launch.
+    // `sbx kit validate` reports each of these as an invalid argument name, so a discovered kit using one would fail at launch.
     for name in ["", "1abc", "-abc", "a.b", "api key", "api:key", "naïve"] {
         let descriptor = Descriptor::parse(&format!(
             "schemaVersion: '2'\nkind: mixin\nname: bad\nargs:\n  \"{name}\": {{}}\n"
