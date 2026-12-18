@@ -1,9 +1,4 @@
-/**
- * Accessibility scans for the create wizard's later steps (agent choice,
- * mixins, review), the settings panes, and the rail's update shortcut —
- * surfaces with option cards, switch controls, dense forms, and navigation
- * the step-1 dialog scan cannot reach.
- */
+/** Accessibility scans for the create wizard's later steps (agent choice, mixins, review), the settings panes, and the rail's update shortcut — surfaces with option cards, switch controls, dense forms, and navigation the step-1 dialog scan cannot reach. */
 
 import { expect, describe, it, beforeAll, afterAll } from "vite-plus/test";
 import { act } from "react";
@@ -110,10 +105,20 @@ describe("Create wizard steps", () => {
     await expectNoViolations("create wizard mixin step");
   }, 90_000);
 
+  it("MCP step has no violations", async () => {
+    await openAgentStep();
+    await chooseAgent("claude");
+    await clickButton("Choose tools");
+    await clickButton("Choose MCP servers");
+    await waitFor(() => document.querySelector(".catalog-mcp") !== null);
+    await expectNoViolations("create wizard MCP servers step");
+  }, 90_000);
+
   it("review step has no violations", async () => {
     await openAgentStep();
     await chooseAgent("claude");
     await clickButton("Choose tools");
+    await clickButton("Choose MCP servers");
     await clickButton("Review template");
     await waitFor(() => document.querySelector(".review-step") !== null);
     await expectNoViolations("create wizard review step");
@@ -161,10 +166,7 @@ describe("Settings panes", () => {
 
   it("update changelog dialog has no violations", async () => {
     mounted?.unmount();
-    // An announced update carries its release notes as the manifest body.
-    // The fixture mixes markdown the dialog must render with hostile markup
-    // the sanitizer must strip: the notes are unsigned manifest metadata, so
-    // this is the behavior the dialog's safety rests on.
+    // An announced update carries its release notes as the manifest body. The fixture mixes markdown the dialog must render with hostile markup the sanitizer must strip: the notes are unsigned manifest metadata, so this is the behavior the dialog's safety rests on.
     tauri.handle("plugin:updater|check", () => ({
       rid: 1,
       currentVersion: "0.1.0",
@@ -184,9 +186,7 @@ describe("Settings panes", () => {
     try {
       await waitFor(() => document.querySelector(".rail button") !== null);
       await clickButton("Settings");
-      // The card auto-checks once per app session: in a fresh page the offer
-      // appears on its own, in a warm one (earlier tests already checked) the
-      // manual check button drives the same flow.
+      // The card auto-checks once per app session: in a fresh page the offer appears on its own, in a warm one (earlier tests already checked) the manual check button drives the same flow.
       await waitFor(
         () =>
           document.querySelector(".update-offer") !== null ||
@@ -205,8 +205,7 @@ describe("Settings panes", () => {
       }
       await clickButton("See changes");
       await waitFor(() => document.querySelector(".changelog-body h2") !== null);
-      // Real Chromium page, so this is the production sanitizer behavior:
-      // markdown renders, active content and script URIs do not survive.
+      // Real Chromium page, so this is the production sanitizer behavior: markdown renders, active content and script URIs do not survive.
       const body = document.querySelector(".changelog-body")!;
       expect(body.querySelector("script")).toBeNull();
       expect(body.querySelector("img[onerror]")).toBeNull();
@@ -244,8 +243,7 @@ describe("Rail update shortcut", () => {
 
       const foot = document.querySelector(".railfoot")!;
       const box = foot.getBoundingClientRect();
-      // The whole strip under the rule must hit the shortcut, so the space
-      // around the small version label stays clickable.
+      // The whole strip under the rule must hit the shortcut, so the space around the small version label stays clickable.
       const corners: [number, number][] = [
         [box.left + 2, box.top + 3],
         [box.right - 2, box.bottom - 2],

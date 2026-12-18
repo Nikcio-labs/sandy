@@ -1,0 +1,109 @@
+---
+const slides = [
+  {
+    image: "dashboard",
+    label: "Sandboxes",
+    alt: "Sandy dashboard showing five local sandboxes, their agents, workspaces and running status",
+    caption: "Start, stop and inspect your sandboxes. Jump into a running project from your terminal or editor.",
+  },
+  {
+    image: "agents",
+    label: "Agents",
+    alt: "Sandy’s agent picker offering Claude, Codex, Gemini, OpenCode, a plain shell and more",
+    caption: "Pick an agent like Claude Code or Codex, or start with a shell and build your own setup.",
+  },
+  {
+    image: "tools",
+    label: "Tools",
+    alt: "Sandy’s tool picker for configuring a Claude sandbox with development tools",
+    caption: "Add tools like Node.js or Go. Save the whole setup as a template to reuse on your next project.",
+  },
+  {
+    image: "mcp",
+    label: "MCP servers",
+    alt: "Sandy’s MCP catalog with Linear, GitHub, Figma and other integrations",
+    caption: "Give your agent access to the services it needs. Pick MCP servers for each sandbox.",
+  },
+];
+---
+
+<section id="features" aria-label="Explore Sandy’s features">
+  {slides.map(({ image, label, alt, caption }, i) => (
+    <div>
+      <label>
+        <input type="radio" name="feature" checked={i === 0}/>
+        {label}
+      </label>
+      <a href={`${import.meta.env.BASE_URL}${image}.webp`} target="_blank" rel="noopener" title="Open full-size preview">
+        <img src={`${import.meta.env.BASE_URL}${image}.webp`} width="2560" height="1640"
+          loading={i === 0 ? "eager" : "lazy"} alt={alt} />
+      </a>
+      <p>{caption}</p>
+    </div>
+  ))}
+</section>
+
+<style>
+  section {
+    position: relative;
+    width: min(84%, 1024px);
+    margin: 0 auto;
+    display: grid;
+    justify-items: center;
+    grid-template-columns: 1fr repeat(4, auto) 1fr;
+    text-align: center;
+    scroll-margin-top: 3vh;
+  }
+  div { display: contents; }
+  label {
+    position: relative;
+    grid-row: 2;
+    padding: .8em 1.15em;
+    border-radius: 2em;
+    font-weight: 600;
+    font-size: clamp(.85rem, 1.4vw, 1.1rem);
+    cursor: pointer;
+    transition: background .2s, color .2s;
+  }
+  section::before { content: ""; grid-row: 2; }
+  label:hover { background: #ffe8c9; }
+  label:has(:checked) { background: var(--ink); color: white; }
+  label:focus-within { outline: 3px solid #0972c2; outline-offset: 3px; }
+  input { position: absolute; opacity: 0; }
+  a, p { display: none; grid-column: 1 / -1; }
+  div:has(:checked) :is(a, p) { display: block; }
+  a {
+    grid-row: 1;
+    width: 100%;
+    cursor: zoom-in;
+    border-radius: 24px;
+    padding: clamp(5px, .7vw, 10px);
+    background: #fff8e971;
+    border: 1px solid #fff9ebd9;
+    box-shadow: 0 30px 60px -16px #83370838, 0 6px 12px #692a0a13;
+    margin-bottom: clamp(28px, 3.8vw, 54px);
+  }
+  img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 15px;
+    box-shadow: 0 2px 6px #642e102b;
+  }
+  p {
+    grid-row: 3;
+    margin: 1em auto 0;
+    max-width: 49ch;
+    min-height: 3lh;
+    font-size: clamp(1.05rem, 1.65vw, 1.32rem);
+    text-wrap: balance;
+    line-height: 1.45;
+  }
+  @media (max-width: 700px) {
+    section { width: 94%; }
+    a { border-radius: 13px; }
+    img { border-radius: 8px; }
+    label { padding: 1em 1.7vw; font-size: clamp(.74rem, 3.65vw, 1rem); }
+    p { padding-inline: 1rem; }
+  }
+</style>

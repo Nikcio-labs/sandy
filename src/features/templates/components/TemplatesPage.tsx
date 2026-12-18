@@ -27,8 +27,7 @@ export interface TemplatesPageProps {
   onEdit?: (templateId: string) => void;
   /** Opens the launch pane for this template. */
   onLaunch: (template: SavedTemplate) => void;
-  /** Bumped by the host when templates changed outside this page, e.g. the
-   * create wizard saved one while this page stayed mounted under the pane. */
+  /** Bumped by the host when templates changed outside this page, e.g. the create wizard saved one while this page stayed mounted under the pane. */
   revision?: number;
 }
 
@@ -95,8 +94,7 @@ export default function TemplatesPage({
     return () => {
       generation.current += 1;
     };
-    // `revision` re-runs the initial load: the page stays mounted while the
-    // create wizard pane is open, so it cannot reload by remounting.
+    // `revision` re-runs the initial load: the page stays mounted while the create wizard pane is open, so it cannot reload by remounting.
   }, [refresh, revision]);
 
   const visible = (templates ?? []).filter((template) =>
@@ -381,8 +379,7 @@ export default function TemplatesPage({
           }}
           onClose={() => {
             setDeleting(null);
-            // A delete from the pane unmounts its trigger button together
-            // with the pane; focus lands on the template's row instead.
+            // A delete from the pane unmounts its trigger button together with the pane; focus lands on the template's row instead.
             if (returnFocus.current?.isConnected) {
               returnFocus.current.focus();
             } else {

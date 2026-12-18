@@ -1,8 +1,4 @@
-/*
- * Review step: focused form for template name (with live validation) and
- * optional host workspaces, paired with a slide-over Advanced options sidebar
- * anchored to the right edge of the wizard pane.
- */
+/* Review step: focused form for template name (with live validation) and optional host workspaces, paired with a slide-over Advanced options sidebar anchored to the right edge of the wizard pane. */
 
 .review-step {
   display: flex;
@@ -65,34 +61,12 @@
 
 /* ---- Workspaces section ---- */
 
-.review-workspaces,
-.catalog-mcp {
+.review-workspaces {
   display: flex;
   flex-direction: column;
   gap: 10px;
   max-width: 760px;
   margin-bottom: 24px;
-}
-
-.catalog-mcp .review-section-head .btn {
-  margin-left: auto;
-}
-
-.review-step .catalog-mcp .options {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-}
-
-.catalog-mcp .help {
-  margin: 0;
-}
-
-.catalog-mcp .option-body {
-  gap: 3px;
-}
-
-.catalog-mcp .option {
-  align-items: center;
-  padding: 10px 12px;
 }
 
 .review-section-head {

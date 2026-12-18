@@ -10,11 +10,7 @@ export interface UpdaterHook {
   dismiss: () => void;
 }
 
-/**
- * The Settings update flow. State is kept in a ref so progress events can be
- * coalesced per animation frame: the download emits many small `Progress`
- * chunks and each one must not trigger a React render on its own.
- */
+/** The Settings update flow. State is kept in a ref so progress events can be coalesced per animation frame: the download emits many small `Progress` chunks and each one must not trigger a React render on its own. */
 export function useUpdater(): UpdaterHook {
   const [state, setState] = useState<UpdateState>({ step: "idle" });
   const [error, setError] = useState<UpdateError | null>(null);
@@ -31,10 +27,7 @@ export function useUpdater(): UpdaterHook {
     });
   }, []);
 
-  // Dropping the card mid-download must not leave a queued rAF updating
-  // state after unmount; the download itself keeps running by design, since
-  // there is no cancel API and interrupting an install would leave a
-  // half-applied update.
+  // Dropping the card mid-download must not leave a queued rAF updating state after unmount; the download itself keeps running by design, since there is no cancel API and interrupting an install would leave a half-applied update.
   useEffect(
     () => () => {
       if (frame.current !== null) cancelAnimationFrame(frame.current);

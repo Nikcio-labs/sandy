@@ -8,17 +8,12 @@ import {
 } from "../../../common/lib/actionTimeout";
 
 const POLL_INTERVAL_MS = 10_000;
-// Focus can fire repeatedly while the user moves between windows; a read
-// younger than this is fresh enough to reuse.
+// Focus can fire repeatedly while the user moves between windows; a read younger than this is fresh enough to reuse.
 const MIN_READ_GAP_MS = 5_000;
 
 type InFlight = { sandbox: string; promise: Promise<void> };
 
-/**
- * Reads one sandbox's MCP gateway state. The inspector is the only caller, so
- * the hook keeps the last successful snapshot while a refresh is running or
- * failing, and never lets a response from another sandbox or mount apply.
- */
+/** Reads one sandbox's MCP gateway state. The inspector is the only caller, so the hook keeps the last successful snapshot while a refresh is running or failing, and never lets a response from another sandbox or mount apply. */
 export function useSandboxMcp({
   sandbox,
   installed,
@@ -28,9 +23,7 @@ export function useSandboxMcp({
   installed: boolean;
   running: boolean;
 }) {
-  // The stored value keeps the sandbox it belongs to. Even if a caller does
-  // not remount this hook when the selection changes, the render for the new
-  // sandbox cannot show the previous sandbox's gateway state.
+  // The stored value keeps the sandbox it belongs to. Even if a caller does not remount this hook when the selection changes, the render for the new sandbox cannot show the previous sandbox's gateway state.
   const [stored, setStored] = useState<{ sandbox: string; value: SandboxMcp } | null>(null);
   const [loading, setLoading] = useState(installed);
   const [error, setError] = useState<string | null>(null);
@@ -95,8 +88,7 @@ export function useSandboxMcp({
   useEffect(() => {
     if (previousRunning.current === running) return;
     previousRunning.current = running;
-    // A gateway starts and stops with the sandbox, so its attachment state may
-    // differ from the snapshot read before the lifecycle change.
+    // A gateway starts and stops with the sandbox, so its attachment state may differ from the snapshot read before the lifecycle change.
     void refresh(true);
   }, [running, refresh]);
 

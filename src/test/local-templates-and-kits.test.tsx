@@ -253,7 +253,7 @@ describe("local kit providers and local template files", () => {
     });
     mock.handle("launch_template", (args) => {
       launches.push(args);
-      return "ok";
+      return { resumed: false, summary: "" };
     });
     mock.handle("delete_template", (args) => {
       deleted.push(String(args.id));
@@ -300,8 +300,7 @@ describe("local kit providers and local template files", () => {
     expect(button("Edit")).toBeUndefined();
     expect(button("Remove")).toBeDefined();
 
-    // Launch with the relative workspace unchanged: workspace override is omitted
-    // so the backend invokes sbx directly on the original environment file.
+    // Launch with the relative workspace unchanged: workspace override is omitted so the backend invokes sbx directly on the original environment file.
     await click(button("Launch"), "Launch");
     await waitFor(() => document.querySelector(".launch-page") !== null);
     const wsInput = document.querySelector<HTMLInputElement>(

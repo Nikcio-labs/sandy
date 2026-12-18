@@ -1,6 +1,5 @@
 /**
- * JSON Schema (Draft 2020-12) and domain metadata for Docker Sandboxes
- * environment files (`sbxenv.yaml`, schemaVersion "1").
+ * JSON Schema (Draft 2020-12) and domain metadata for Docker Sandboxes environment files (`sbxenv.yaml`, schemaVersion "1").
  *
  * Reference: https://docs.docker.com/ai/sandboxes/configuration/environment-files/
  */
@@ -143,7 +142,7 @@ export const SBXENV_JSON_SCHEMA: JsonSchemaNode = {
     },
     workspace: {
       description:
-        "Primary host directory mounted into the sandbox. Omit for a mountless sandbox, pass a path string, or use `{ path, clone }` for clone mode.",
+        "Primary host directory mounted into the sandbox. Required when `additionalWorkspaces` is declared; omit only for a mountless sandbox, pass a path string, or use `{ path, clone }` for clone mode.",
       oneOf: [
         {
           type: "string",
@@ -172,7 +171,8 @@ export const SBXENV_JSON_SCHEMA: JsonSchemaNode = {
     },
     additionalWorkspaces: {
       type: "array",
-      description: "Extra host directories mounted alongside the primary workspace.",
+      description:
+        "Extra host directories mounted alongside the primary workspace. Requires a `workspace:` in the same file; Docker Sandboxes rejects additional workspaces without one.",
       items: {
         type: "object",
         required: ["path"],
@@ -572,10 +572,7 @@ export function derefSchema(node: JsonSchemaNode): JsonSchemaNode {
   };
 }
 
-/**
- * Walk `SBXENV_JSON_SCHEMA` along a YAML path (keys as strings, sequence items
- * as numbers) and return the matching resolved schema node, if any.
- */
+/** Walk `SBXENV_JSON_SCHEMA` along a YAML path (keys as strings, sequence items as numbers) and return the matching resolved schema node, if any. */
 export function resolveSchemaAtPath(path: readonly PathSegment[]): JsonSchemaNode | null {
   let current: JsonSchemaNode = SBXENV_JSON_SCHEMA;
   for (const segment of path) {

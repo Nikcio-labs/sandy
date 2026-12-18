@@ -1,9 +1,7 @@
 /*
  * Global element styles: typography, forms, focus, and motion defaults.
  *
- * These rules apply by element selector so page markup needs no utility
- * classes for baseline appearance. Component-level styles live in the
- * shared stylesheets next to this file and in feature stylesheets.
+ * These rules apply by element selector so page markup needs no utility classes for baseline appearance. Component-level styles live in the shared stylesheets next to this file and in feature stylesheets.
  */
 
 html {
@@ -134,9 +132,7 @@ button:disabled {
   }
 }
 
-/* Bordered controls place the ring on their border so it traces one edge
-   instead of drawing a second outline; text-level elements keep the ring
-   clear of their glyphs. */
+/* Bordered controls place the ring on their border so it traces one edge instead of drawing a second outline; text-level elements keep the ring clear of their glyphs. */
 :where(button, input, select, textarea) {
   outline-offset: var(--focus-ring-offset);
 }

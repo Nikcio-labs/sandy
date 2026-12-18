@@ -1,8 +1,6 @@
 //! Launch progress reporting from the blocking `sbx` workers to the frontend.
 //!
-//! Tauri channels are the supported way to push data from commands while they
-//! run. Phases tell the dialog which step is active; `Output` carries a raw
-//! console line from `sbx env create` or the `sbx run` startup for the live log.
+//! Tauri channels are the supported way to push data from commands while they run. Phases tell the dialog which step is active; `Output` carries a raw console line from `sbx env create` or the `sbx run` startup for the live log.
 
 use serde::Serialize;
 

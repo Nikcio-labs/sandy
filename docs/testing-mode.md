@@ -27,7 +27,7 @@ The `testing` query parameter selects a preset and is required; without it the n
 | `restart` | An `sbx` upgrade left the previous daemon running, so the main window shows a restart error with a **Restart service** action. |
 | `clipboard` | Setup complete, with clipboard image pasting off, so the main window shows the one-time tip. |
 | `update` | Setup complete, with version 0.2.0 available from the updater. |
-| `error` | Setup complete, but the sandbox list rejects, so the dashboard shows its error banner. |
+| `error` | Setup complete, but the sandbox list rejects, so the dashboard shows its load error in the status strip. |
 
 The setup and login presets open the setup window by default. Every other preset opens the main window. The presets can be walked forward: installing from the setup window makes the fixture CLI appear, restarting the service clears the daemon mismatch, signing in makes it signed in, lifecycle buttons change the in-memory sandbox states, and downloading the fake update moves it through progress to ready. The templates library, settings, secrets, provider configuration, and one-time tip dismissal are stateful too, so their dialogs and flows can be exercised.
 
@@ -86,7 +86,7 @@ Use the backend's command names, such as `sandboxes`, `check_setup`, or `start_s
 window.sandyTesting.setOverrides({ sandboxes: { error: "offline" } })
 ```
 
-Press the sandbox list's refresh control: the request fails, and the dashboard keeps its last known rows with the refresh error above them — a quick way to inspect the stale-rows state. Each call replaces the whole override map rather than merging with it. It only changes future calls: it does not touch the URL, reload the page, or reset state already rendered.
+Press the sandbox list's refresh control: the request fails, and the dashboard keeps its last known rows with the refresh notice in the fixed-height strip below the page head. The rows, board, and inspector stay where they are — a quick way to inspect the stale-rows state. Each call replaces the whole override map rather than merging with it. It only changes future calls: it does not touch the URL, reload the page, or reset state already rendered.
 
 ```js
 window.sandyTesting.setOverrides({})

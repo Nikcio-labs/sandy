@@ -1,7 +1,4 @@
-/**
- * Real catalog definitions captured from `nikcio/docker-sandboxing` (v4.0.0)
- * and the built-in agents in `src-tauri/src/catalog/mod.rs`.
- */
+/** Real catalog definitions captured from `nikcio/docker-sandboxing` (v4.0.0) and the built-in agents in `src-tauri/src/catalog/mod.rs`. */
 
 import type { KitOptionDto } from "../domain/ipc/catalog";
 

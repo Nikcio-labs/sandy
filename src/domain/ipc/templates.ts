@@ -70,6 +70,11 @@ export interface LaunchTemplateRequestDto {
   workspace?: string;
 }
 
+export interface LaunchOutcomeDto {
+  resumed: boolean;
+  summary: string;
+}
+
 export const checkKitPatterns = (checks: [pattern: string, value: string][]) =>
   invoke<boolean[]>("check_kit_patterns", { checks });
 export const saveTemplate = (request: SaveTemplateRequestDto) =>
@@ -93,5 +98,5 @@ export const launchTemplate = (
 ) => {
   const channel = new Channel<LaunchProgressDto>();
   channel.onmessage = onProgress;
-  return invoke<string>("launch_template", { ...request, onProgress: channel });
+  return invoke<LaunchOutcomeDto>("launch_template", { ...request, onProgress: channel });
 };

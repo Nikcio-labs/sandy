@@ -1,9 +1,7 @@
 /**
  * Schema-driven autocomplete & cursor field inspector for `sbxenv.yaml`.
  *
- * Determines the exact YAML path at the cursor by scanning indentation frames,
- * then resolves allowed keys, enum/boolean/preset values, `${{ env.* }}`
- * expressions (including live declared `args`), and `$SBX_*` lifecycle variables.
+ * Determines the exact YAML path at the cursor by scanning indentation frames, then resolves allowed keys, enum/boolean/preset values, `${{ env.* }}` expressions (including live declared `args`), and `$SBX_*` lifecycle variables.
  */
 
 import type { DeclaredArg } from "./analyze";
@@ -136,10 +134,7 @@ function findKeyColon(segment: string): number {
   return -1;
 }
 
-/**
- * Compute the YAML path of the container holding `lineIndex` at `targetIndent`,
- * plus the set of sibling keys already defined in that mapping.
- */
+/** Compute the YAML path of the container holding `lineIndex` at `targetIndent`, plus the set of sibling keys already defined in that mapping. */
 function resolveContainerContext(
   lines: readonly string[],
   lineIndex: number,
@@ -234,6 +229,30 @@ function getLineInfoAtOffset(source: string, offset: number) {
     running = lineEnd + 1;
   }
   return { lines, lineIndex: 0, lineText: "", lineStart: 0, col: 0 };
+}
+
+/** End column (exclusive) of the scalar starting at `startCol`. Accepting a completion must replace the whole token, otherwise a caret inside the token duplicates the text after it (`agent: cla|ude` -> `agent: claudeude`). Quoted scalars consume through the closing quote (or line end when unclosed), and plain scalars stop at whitespace so a trailing ` # comment` survives. An `${{ ... }}` value is one token despite its spaces, so it consumes through its closing braces. */
+function valueTokenEnd(lineText: string, startCol: number): number {
+  if (lineText.startsWith("${{", startCol)) {
+    const closeIdx = lineText.indexOf("}}", startCol + 3);
+    if (closeIdx !== -1) return closeIdx + 2;
+  }
+  const quote = lineText[startCol];
+  let i = startCol;
+  if (quote === '"' || quote === "'") {
+    i += 1;
+    while (i < lineText.length) {
+      if (quote === '"' && lineText[i] === "\\") {
+        i += 2;
+        continue;
+      }
+      if (lineText[i] === quote) return i + 1;
+      i += 1;
+    }
+    return lineText.length;
+  }
+  while (i < lineText.length && !/\s/.test(lineText[i])) i += 1;
+  return i;
 }
 
 /** Build a smart key completion snippet depending on the property's schema type. */
@@ -427,10 +446,12 @@ export function getYamlCompletions(
 
       const typed = exprMatch[1].trimStart().toLowerCase();
       const replaceFrom = lineStart + openPos;
-      // If closing `}}` already sits right after cursor, replace through it.
-      const afterCursor = lineText.slice(col);
-      const closingAhead = /^\s*\}\}/.exec(afterCursor)?.[0].length ?? 0;
-      const replaceTo = cursorOffset + closingAhead;
+      // Replace through the first closing `}}` at or after the caret so completing mid-expression does not duplicate the remainder, while text after it (`/sub`, ` # note`) is preserved.
+      const closeIdx = lineText.indexOf("}}", col);
+      const replaceTo =
+        closeIdx === -1
+          ? lineStart + Math.max(col, lineText.trimEnd().length)
+          : lineStart + closeIdx + 2;
 
       const candidates: CompletionItem[] = [
         {
@@ -486,7 +507,12 @@ export function getYamlCompletions(
         }),
       );
       if (items.length) {
-        return { items, replaceFrom, replaceTo: cursorOffset, trigger: "envvar" };
+        // Consume the rest of the variable name so `$SBX_SAN|D_NAME` completes to `$SBX_SANDBOX_NAME` instead of appending a duplicate tail.
+        let endCol = col;
+        while (endCol < lineText.length && /[A-Za-z0-9_]/.test(lineText[endCol])) {
+          endCol += 1;
+        }
+        return { items, replaceFrom, replaceTo: lineStart + endCol, trigger: "envvar" };
       }
     }
   }
@@ -500,6 +526,7 @@ export function getYamlCompletions(
     const key = withoutDash.slice(0, colonIdx).trim();
     const afterColon = withoutDash.slice(colonIdx + 1);
     const valPrefix = afterColon.trimStart();
+    const valueStartCol = col - valPrefix.length;
     const replaceFrom = cursorOffset - valPrefix.length;
 
     const { path } = resolveContainerContext(lines, lineIndex, leadingIndent, isSeqLine);
@@ -565,11 +592,18 @@ export function getYamlCompletions(
       : unique;
 
     return filtered.length
-      ? { items: filtered, replaceFrom, replaceTo: cursorOffset, trigger: "value" }
+      ? {
+          items: filtered,
+          replaceFrom,
+          replaceTo: lineStart + valueTokenEnd(lineText, valueStartCol),
+          trigger: "value",
+        }
       : null;
   }
 
-  // 4. KEY position (or array item value position like `kits:\n  - ...`)
+  // 4. KEY position (or array item value position like `kits:\n  - ...`) Key snippets already carry their `: ` separator (and sometimes a value), and extending a key range would leave the original colon behind. Decline unless the caret sits at a word boundary instead of rewriting the token under it.
+  if (col < lineText.length && !/[\s#]/.test(lineText[col])) return null;
+
   const keyPrefix = withoutDash;
   const replaceFrom = cursorOffset - keyPrefix.length;
   const { path, siblingKeys } = resolveContainerContext(lines, lineIndex, leadingIndent, isSeqLine);
@@ -612,9 +646,7 @@ export function getYamlCompletions(
     : null;
 }
 
-/**
- * Inspect the schema field at the cursor for the live Field Inspector footer bar.
- */
+/** Inspect the schema field at the cursor for the live Field Inspector footer bar. */
 export function getCursorFieldInfo(source: string, cursorOffset: number): CursorFieldInfo | null {
   const { lines, lineIndex, lineText } = getLineInfoAtOffset(source, cursorOffset);
   const meta = parseLineMeta(lineText);

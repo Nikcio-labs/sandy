@@ -30,10 +30,7 @@ export interface KitArgument {
 export interface KitOption {
   id: string;
   name: string;
-  /**
-   * The provider's label for a mixin; null when it declares none. Identity and
-   * generated YAML always use `name`.
-   */
+  /** The provider's label for a mixin; null when it declares none. Identity and generated YAML always use `name`. */
   displayName: string | null;
   description: string;
   source: string;
@@ -112,10 +109,7 @@ const toKitArgumentDto = (argument: KitArgument): KitArgumentDto => ({
   pattern: argument.pattern,
 });
 
-/**
- * Reject metadata the create wizard cannot render instead of failing the
- * whole catalog. One malformed provider entry must not hide every other kit.
- */
+/** Reject metadata the create wizard cannot render instead of failing the whole catalog. One malformed provider entry must not hide every other kit. */
 export function toKitOption(dto: KitOptionDto): KitOption | null {
   if (typeof dto !== "object" || dto === null) return null;
   if (!isNonEmptyString(dto.id) || !isNonEmptyString(dto.name)) return null;
@@ -129,8 +123,7 @@ export function toKitOption(dto: KitOptionDto): KitOption | null {
     (dto.schema_version === 3 && dto.kind === "workload");
   if (!kindMatchesVersion) return null;
   if (dto.required_agent !== null && typeof dto.required_agent !== "string") return null;
-  // Older template records predate reference; only a present non-null value
-  // must be a string, so those records keep decoding with an unknown version.
+  // Older template records predate reference; only a present non-null value must be a string, so those records keep decoding with an unknown version.
   if (dto.reference !== undefined && dto.reference !== null && typeof dto.reference !== "string") {
     return null;
   }
@@ -217,10 +210,10 @@ export function toCatalog(dto: CatalogDto): Catalog {
   };
 }
 
-// Same dedupe as sandbox.ts's checkSetup: StrictMode double mounts must not
-// read the provider store twice.
-export const getProviders = shareInFlight(async () =>
-  (await catalogIpc.getProviders()).map(toProvider),
+// Same dedupe as sandbox.ts's checkSetup: StrictMode double mounts must not read the provider store twice.
+export const getProviders = shareInFlight(
+  async () => (await catalogIpc.getProviders()).map(toProvider),
+  { timeoutMessage: "Could not read the saved kit providers in time." },
 );
 export const saveProviders = async (providers: Provider[]) =>
   (await catalogIpc.saveProviders(providers.map(toProviderDto))).map(toProvider);

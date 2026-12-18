@@ -1,7 +1,4 @@
-/*
- * Toast notifications: the stacked container and the individual toast card
- * with entry/exit motion, rendered by the Toast component.
- */
+/* Toast notifications: the stacked container and the individual toast card with entry/exit motion, rendered by the Toast component. */
 
 .toasts {
   position: fixed;
@@ -43,9 +40,7 @@
   color: var(--red);
 }
 
-/* Exit is faster than entry (asymmetric timing): dismissal is the system
-   responding, so it should not linger. The unmount timeout in Toast.tsx
-   matches the exit duration. */
+/* Exit is faster than entry (asymmetric timing): dismissal is the system responding, so it should not linger. The unmount timeout in Toast.tsx matches the exit duration. */
 .toast.leaving {
   opacity: 0;
   transform: translateY(7px);

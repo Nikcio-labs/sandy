@@ -1,8 +1,4 @@
-/**
- * A hung CLI call must not leave a surface locked: the busy state deliberately
- * disables every control, so it needs a deadline that gives the user a retry
- * instead of trapping them until the app is killed.
- */
+/** A hung CLI call must not leave a surface locked: the busy state deliberately disables every control, so it needs a deadline that gives the user a retry instead of trapping them until the app is killed. */
 
 import { describe, expect, it, vi, afterEach } from "vite-plus/test";
 import { act } from "react";
@@ -135,14 +131,14 @@ describe("surfaces waiting on a hung CLI call", () => {
   it("keeps a streaming launch alive while progress keeps arriving", async () => {
     vi.useFakeTimers();
     const mock = installTauri();
-    let finish: (name: string) => void = () => {};
+    let finish: (outcome: { resumed: boolean; summary: string }) => void = () => {};
     let report: (progress: unknown) => void = () => {};
     mock.handle("launch_template", (args) => {
       report = (progress) => {
         const channel = args.onProgress as { onmessage?: (value: unknown) => void };
         channel.onmessage?.(progress);
       };
-      return new Promise<string>((resolve) => {
+      return new Promise<{ resumed: boolean; summary: string }>((resolve) => {
         finish = resolve;
       });
     });
@@ -176,7 +172,7 @@ describe("surfaces waiting on a hung CLI call", () => {
     ).not.toContain("stopped reporting progress");
 
     await act(async () => {
-      finish("Created");
+      finish({ resumed: false, summary: "Created" });
     });
     await flush();
     expect(launched).not.toHaveBeenCalled();

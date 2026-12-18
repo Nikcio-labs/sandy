@@ -1,5 +1,4 @@
-//! The provider catalog data model: providers, kit options, and the catalog
-//! returned by discovery.
+//! The provider catalog data model: providers, kit options, and the catalog returned by discovery.
 
 use std::io;
 
@@ -23,8 +22,7 @@ pub struct KitArgument {
     pub required: bool,
     pub default: Option<String>,
     pub choices: Vec<String>,
-    /// Provider-declared RE2 expression the resolved value must match. Older
-    /// template records predate the field.
+    /// Provider-declared RE2 expression the resolved value must match. Older template records predate the field.
     #[serde(default)]
     pub pattern: Option<String>,
 }
@@ -33,8 +31,7 @@ pub struct KitArgument {
 pub struct KitOption {
     pub id: String,
     pub name: String,
-    /// Provider-declared label for mixins, shown instead of the kit name.
-    /// The name stays authoritative for identity and generated template files.
+    /// Provider-declared label for mixins, shown instead of the kit name. The name stays authoritative for identity and generated template files.
     #[serde(default)]
     pub display_name: Option<String>,
     pub description: String,
@@ -43,10 +40,7 @@ pub struct KitOption {
     pub kind: String,
     pub provider_id: String,
     pub required_agent: Option<String>,
-    /// The GitHub tag or configured provider reference the pinned source
-    /// commit was resolved from. `None` for built-in shortcuts and when an
-    /// unconfigured provider could only fall back to its default branch, so
-    /// callers never mistake an unknown version for a resolved one.
+    /// The GitHub tag or configured provider reference the pinned source commit was resolved from. `None` for built-in shortcuts and when an unconfigured provider could only fall back to its default branch, so callers never mistake an unknown version for a resolved one.
     #[serde(default)]
     pub reference: Option<String>,
     #[serde(default)]
@@ -59,9 +53,7 @@ pub struct Catalog {
     pub warnings: Vec<String>,
 }
 
-/// Zero-allocation byte counter for measuring serialized `KitOption` size.
-/// Measuring through `Serialize` ensures every field added to `KitOption` is
-/// accounted for automatically without allocating a temporary `Vec<u8>`.
+/// Zero-allocation byte counter for measuring serialized `KitOption` size. Measuring through `Serialize` ensures every field added to `KitOption` is accounted for automatically without allocating a temporary `Vec<u8>`.
 struct CountingWriter(usize);
 
 impl io::Write for CountingWriter {
@@ -76,8 +68,7 @@ impl io::Write for CountingWriter {
 }
 
 impl KitOption {
-    /// Serialized JSON byte size of this kit option, computed without
-    /// allocating an intermediate buffer.
+    /// Serialized JSON byte size of this kit option, computed without allocating an intermediate buffer.
     pub(super) fn retained_bytes(&self) -> usize {
         let mut counter = CountingWriter(0);
         if serde_json::to_writer(&mut counter, self).is_ok() {

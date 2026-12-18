@@ -1,6 +1,4 @@
-/*
- * State pills: the CLI state signal rendered by the StatePill component.
- */
+/* State pills: the CLI state signal rendered by the StatePill component. */
 
 .state {
   display: inline-flex;

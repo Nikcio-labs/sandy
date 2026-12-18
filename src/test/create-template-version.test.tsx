@@ -1,7 +1,4 @@
-/**
- * Editing a template saved before kit references existed must still name the
- * release when discovery resolves the same pinned commit.
- */
+/** Editing a template saved before kit references existed must still name the release when discovery resolves the same pinned commit. */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import CreatePage from "../features/create/components/CreatePage";

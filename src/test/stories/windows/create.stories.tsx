@@ -5,11 +5,31 @@ import { compact, screen, type Action } from "./screen";
 export default {
   title: "Windows/Create",
   component: App,
+  parameters: {
+    docs: {
+      description: {
+        component:
+          "Guided sandbox and template creation wizard covering provider discovery, agent choice, tools and mixins, MCP servers, review, saving, and launch.",
+      },
+    },
+  },
 } satisfies Meta<typeof App>;
 
 const create = ["Create sandbox"];
-export const Discovery = screen("ready", create, /nikcio\/docker-sandboxing/);
-export const Agents = screen("ready", [...create, "Next"], /Recommended/);
+export const Discovery = screen(
+  "ready",
+  create,
+  /nikcio\/docker-sandboxing/,
+  undefined,
+  "Create wizard's Providers step with the synthetic GitHub kit provider enabled and Next available to discover its kits.",
+);
+export const Agents = screen(
+  "ready",
+  [...create, "Next"],
+  /Recommended/,
+  undefined,
+  "Create wizard's Agent step after provider discovery, showing built-in agents and workloads with shell marked Recommended.",
+);
 const mixins: Action[] = [
   ...create,
   "Next",
@@ -17,7 +37,8 @@ const mixins: Action[] = [
   "Choose tools",
   { role: "checkbox", name: /^Node\.js \/ PNPM/ },
 ];
-const review: Action[] = [...mixins, "Review template", { project: "web-tools" }];
+const mcp: Action[] = [...mixins, "Choose MCP servers"];
+const review: Action[] = [...mcp, "Review template", { project: "web-tools" }];
 export const Mixins = screen(
   "ready",
   [
@@ -26,28 +47,112 @@ export const Mixins = screen(
     { role: "checkbox", name: /^GitHub git identity/ },
   ],
   /nodeVersion: lts/,
+  undefined,
+  "Create wizard's Tools step with shell selected and Node.js / PNPM, Rust / cargo, and GitHub git identity mixins chosen, showing the minimized Node.js / PNPM settings summary.",
 );
-export const CompactMixins = { ...Mixins, globals: compact };
+export const CompactMixins = {
+  ...Mixins,
+  globals: compact,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Compact-window Tools step with shell selected and the Node.js / PNPM, Rust / cargo, and GitHub git identity mixins chosen.",
+      },
+    },
+  },
+};
 export const MixinVersion = screen(
   "ready",
   [...mixins, { select: { name: /Node\.js \/ PNPM version/i, value: "v3.1.3" } }],
   /Update to v4\.0\.0/,
+  undefined,
+  "Tools step with Node.js / PNPM switched to release v3.1.3, revealing the Update to v4.0.0 action in its version picker.",
 );
 export const ToolSettings = screen(
   "ready",
   [...mixins, { role: "checkbox", name: /^Rust \/ cargo/ }, /^Rust \/ cargo$/],
   /rustVersion/,
+  undefined,
+  "Tools step with the Rust / cargo settings expanded, showing its rustVersion input alongside the selected Node.js / PNPM tool.",
 );
-export const ProjectDetails = screen("ready", review, /Save template/);
-export const ProjectReview = screen("ready", [...review, "Advanced"], /Advanced options/);
-export const CompactAgents = { ...Agents, globals: compact };
-export const CompactReview = { ...ProjectDetails, globals: compact };
+export const McpServers = {
+  ...screen(
+    "ready",
+    mcp,
+    /notion/,
+    undefined,
+    "Create wizard's MCP servers step listing saved registrations (notion, linear, and filesystem) with Browse catalog and Review template actions.",
+  ),
+  name: "MCP Servers",
+};
+export const ProjectDetails = screen(
+  "ready",
+  review,
+  /Save template/,
+  undefined,
+  "Review template step named web-tools with no host workspace, showing Save template and Save & launch actions.",
+);
+export const ProjectReview = screen(
+  "ready",
+  [...review, "Advanced"],
+  /Advanced options/,
+  undefined,
+  "Review template step for web-tools with the Advanced sidebar open, showing save location, live environment file preview, and technical details.",
+);
+export const CompactAgents = {
+  ...Agents,
+  globals: compact,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Compact-window Agent step after provider discovery, showing the built-in agents and shell marked Recommended.",
+      },
+    },
+  },
+};
+export const CompactReview = {
+  ...ProjectDetails,
+  globals: compact,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Compact-window Review template step named web-tools, showing the template details form and pinned save actions.",
+      },
+    },
+  },
+};
 export const Finished = {
-  ...screen("ready", [...review, "Save template"], /Template saved/),
+  ...screen(
+    "ready",
+    [...review, "Save template"],
+    /Template saved/,
+    undefined,
+    "Finished panel after saving the web-tools template, showing the saved template summary, saved YAML disclosure, and Launch sandbox action.",
+  ),
   name: "Template Saved",
 };
 export const Launched = {
-  ...screen("ready", [...review, "Save & launch"], /Sandbox launched/),
+  ...screen(
+    "ready",
+    [...review, "Save & launch"],
+    /Sandbox launched/,
+    undefined,
+    "Launch screen after saving and launching the web-tools template, showing Sandbox launched, the CLI console, and View sandbox and Done actions.",
+  ),
   name: "Sandbox Launched",
 };
-export const CompactLaunched = { ...Launched, globals: compact };
+export const CompactLaunched = {
+  ...Launched,
+  globals: compact,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Compact-window launch screen after saving and launching the web-tools template, showing the Sandbox launched status and CLI console.",
+      },
+    },
+  },
+};

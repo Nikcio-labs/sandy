@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SandboxInfo } from "../../../domain/sandbox";
 import { listSandboxes } from "../../../domain/sandbox";
+import { actionErrorMessage } from "../../../common/lib/actionTimeout";
 import { SandboxActions } from "../sandboxActions";
 import type { ActionSource, PendingAction, SandboxAction } from "../sandboxActions";
 
@@ -11,10 +12,7 @@ const successLabels: Record<SandboxAction, string> = {
   terminal: "Opened a terminal for",
 };
 
-/**
- * The sandbox list data engine: periodic refresh with in-flight dedup, and
- * running per-sandbox actions with toasts. The page component only renders.
- */
+/** The sandbox list data engine: periodic refresh with in-flight dedup, and running per-sandbox actions with toasts. The page component only renders. */
 export function useSandboxDashboard({
   installed,
   onCount,
@@ -33,6 +31,8 @@ export function useSandboxDashboard({
     promise: Promise<void>;
   } | null>(null);
   const generation = useRef(0);
+  // A failed read shows a banner; polling it again would start a fresh read that keeps that banner's retry disabled. Retry and window focus still read.
+  const failing = useRef(false);
 
   const refresh = useCallback(
     async (afterAction = false): Promise<void> => {
@@ -55,11 +55,15 @@ export function useSandboxDashboard({
         try {
           const list = await listSandboxes();
           if (requestGeneration !== generation.current) return;
+          failing.current = false;
           setSandboxes(list);
           onCount(list.length);
           setError(null);
         } catch (failure) {
-          if (requestGeneration === generation.current) setError(String(failure));
+          if (requestGeneration === generation.current) {
+            failing.current = true;
+            setError(actionErrorMessage(failure));
+          }
         } finally {
           if (inFlight.current === request) {
             inFlight.current = null;
@@ -83,7 +87,10 @@ export function useSandboxDashboard({
 
   useEffect(() => {
     if (!installed) return;
-    const timer = setInterval(() => void refresh(), 5000);
+    const timer = setInterval(() => {
+      // While the last read failed the banner owns the next attempt, so the poll must not start a read that disables its retry.
+      if (!failing.current) void refresh();
+    }, 5000);
     const onFocus = () => void refresh(true);
     window.addEventListener("focus", onFocus);
     return () => {
@@ -114,7 +121,7 @@ export function useSandboxDashboard({
       }
       throw failure;
     } finally {
-      if (actionGeneration === generation.current) await refresh(true);
+      // The toast (or the action's own error) already reports the outcome; the follow-up read must land whenever the CLI answers, without holding the row's controls. Some list readers are slow or wedged.
       busySandboxes.current.delete(name);
       if (actionGeneration === generation.current) {
         setPending((current) => {
@@ -122,6 +129,7 @@ export function useSandboxDashboard({
           next.delete(name);
           return next;
         });
+        void refresh(true);
       }
     }
   };

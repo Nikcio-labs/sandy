@@ -119,14 +119,12 @@ struct RegistrationLock(fs::File);
 
 impl Drop for RegistrationLock {
     fn drop(&mut self) {
-        // A concurrent fork can briefly hold a copy of the descriptor until
-        // exec. Release explicitly rather than waiting for its last close.
+        // A concurrent fork can briefly hold a copy of the descriptor until exec. Release explicitly rather than waiting for its last close.
         let _ = self.0.unlock();
     }
 }
 
-// sbx add replaces existing registrations. Keep the existence check and
-// credential bookkeeping serialized even across separate Sandy instances.
+// sbx add replaces existing registrations. Keep the existence check and credential bookkeeping serialized even across separate Sandy instances.
 fn lock(root: &Path) -> Result<RegistrationLock, String> {
     let dir = root.join("mcp");
     fs::create_dir_all(&dir).map_err(|_| "Cannot create the MCP data directory.")?;
@@ -213,21 +211,25 @@ pub(crate) fn inspect(sandbox: &str) -> Result<SandboxMcp, String> {
     sandbox_mcp(gateway::inspect_sandbox(sandbox)?)
 }
 
-/// Find the local sandboxes whose gateway currently has this registration
-/// attached. `sbx mcp ls` only reports host registrations, so attachment state
-/// has to come from each sandbox's summary. Stopped sandboxes that cannot be
-/// checked are counted separately from unreadable running sandboxes.
+/// Find the local sandboxes whose gateway currently has this registration attached. `sbx mcp ls` only reports host registrations, so attachment state has to come from each sandbox's summary. Stopped sandboxes that cannot be checked are counted separately from unreadable running sandboxes.
 pub(crate) fn attachments(name: &str) -> Result<ServerAttachments, String> {
     validate_name(name)?;
+    let deadline = std::time::Instant::now() + sandy_external::sbx::cli::COMPOSITE_READ_DEADLINE;
+    let remaining = || deadline.saturating_duration_since(std::time::Instant::now());
     let mut sandboxes = Vec::new();
     let mut stopped = 0u32;
     let mut unchecked = 0u32;
-    for sandbox in crate::sbx::list_sandboxes()? {
-        match gateway::inspect_sandbox(&sandbox.name)
-            .and_then(sandbox_mcp)
-            .ok()
-            .and_then(|state| state.servers)
-        {
+    for sandbox in crate::sbx::list_sandboxes_within(remaining())? {
+        let budget = remaining();
+        let state = if budget.is_zero() {
+            None
+        } else {
+            gateway::inspect_sandbox_within(&sandbox.name, budget)
+                .and_then(sandbox_mcp)
+                .ok()
+                .and_then(|state| state.servers)
+        };
+        match state {
             Some(servers) if servers.iter().any(|server| server == name) => {
                 sandboxes.push(AttachedSandbox {
                     name: sandbox.name,
@@ -236,8 +238,7 @@ pub(crate) fn attachments(name: &str) -> Result<ServerAttachments, String> {
             }
             Some(_) => {}
             None if is_stopped(&sandbox.state) => stopped += 1,
-            // Missing MCP fields or an unreadable summary cannot prove the
-            // server is absent from this sandbox.
+            // Missing MCP fields or an unreadable summary cannot prove the server is absent from this sandbox.
             None => unchecked += 1,
         }
     }
@@ -263,8 +264,7 @@ fn sandbox_mcp(summary: sandy_external::sbx::wire::SandboxSummary) -> Result<San
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         ),
-        // A reported gateway flag is enough to know there are no attachments;
-        // an older CLI that omits every MCP field cannot answer at all.
+        // A reported gateway flag is enough to know there are no attachments; an older CLI that omits every MCP field cannot answer at all.
         None if summary.mcp_gateway == Some(false) => Some(Vec::new()),
         None => None,
     };

@@ -1,8 +1,7 @@
-//! The persisted template library: saving, listing, and validating
-//! environment templates against their selected kits.
+//! The persisted template library: saving, listing, and validating environment templates against their selected kits.
 
 use std::collections::BTreeMap;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -17,7 +16,8 @@ use super::validation::{
     validate_selection, workspace_path,
 };
 use sandy_external::environment::{
-    AdditionalWorkspace, Environment, KitEntry, Workspace, escape, mcp_lifecycle,
+    AdditionalWorkspace, Environment, KitEntry, MAX_ENVIRONMENT_BYTES, Workspace, escape,
+    mcp_lifecycle,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,8 +104,7 @@ pub struct UpdateTemplateRequest {
     pub mcp_servers: Vec<String>,
 }
 
-/// Everything the editor needs to prefill the wizard: the saved summary, the
-/// full kit metadata behind it, and the arguments already pinned in the file.
+/// Everything the editor needs to prefill the wizard: the saved summary, the full kit metadata behind it, and the arguments already pinned in the file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TemplateDetails {
     pub template: SavedTemplate,
@@ -133,9 +132,7 @@ pub(super) fn records(root: &Path) -> Result<Vec<TemplateRecord>, String> {
         Ok(bytes) => {
             let mut library: Vec<TemplateRecord> = serde_json::from_slice(&bytes)
                 .map_err(|e| format!("Cannot read template library {}: {e}", path.display()))?;
-            // The single read path upgrades pre-sbx-0.51.0 built-in records
-            // in memory: templates.json is left untouched, and the rest of
-            // the library only ever sees v3 built-ins.
+            // The single read path upgrades pre-sbx-0.51.0 built-in records in memory: templates.json is left untouched, and the rest of the library only ever sees v3 built-ins.
             for record in &mut library {
                 if let Some(agent) = &record.agent {
                     record.agent = Some(upgrade_legacy_builtin(agent));
@@ -198,9 +195,7 @@ fn ensure_outside_all(
 
 pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedTemplate, String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
-    // An empty workspace means a mountless sandbox, isolated from the host
-    // file system. Library-owned files live in Sandy's app-data directory, so
-    // the outside-workspace checks only apply to real workspace mounts.
+    // An empty workspace means a mountless sandbox, isolated from the host file system. Library-owned files live in Sandy's app-data directory, so the outside-workspace checks only apply to real workspace mounts.
     let workspace = if request.workspace.trim().is_empty() {
         None
     } else {
@@ -208,9 +203,12 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
     };
     let additional = resolve_additional_workspaces(&request.additional_workspaces)?;
     let environment = build_environment(&request, workspace.as_deref(), &additional)?;
+    // Sandy writes the file the CLI will launch, so it never saves a shape sbx rejects. Hand-written extra-only files can still be linked and launched mountless; the launch guard explains that path.
+    environment.ensure_additional_have_primary()?;
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
+    Environment::check_yaml(&content).map_err(|e| format!("Template cannot be saved: {e}"))?;
     let id = unique_id();
     let mut library = records(root)?;
     let path = if let Some(path) = &request.save_path {
@@ -273,9 +271,7 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
     Ok(summary(&record, &environment, content))
 }
 
-/// Link an existing local `sbxenv.yaml` file into the templates library without
-/// copying or editing the file. Relative paths inside the file stay intact and
-/// resolve against the file's directory when launched.
+/// Link an existing local `sbxenv.yaml` file into the templates library without copying or editing the file. Relative paths inside the file stay intact and resolve against the file's directory when launched.
 pub fn add_local_template(root: &Path, path: &str) -> Result<SavedTemplate, String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
     let trimmed = path.trim();
@@ -301,8 +297,7 @@ pub fn add_local_template(root: &Path, path: &str) -> Result<SavedTemplate, Stri
             canonical.display()
         ));
     }
-    let content =
-        std::fs::read_to_string(&canonical).map_err(|e| format!("{}: {e}", canonical.display()))?;
+    let content = read_template_file(&canonical)?;
     let environment = Environment::from_yaml(&content)
         .map_err(|e| format!("{}: invalid environment YAML: {e}", canonical.display()))?;
     validate_local_environment(&canonical, &environment)?;
@@ -339,8 +334,7 @@ fn validate_local_environment(path: &Path, environment: &Environment) -> Result<
     Ok(())
 }
 
-/// Derive a valid default template/sandbox name when a user-authored local
-/// environment file omits `name:`, matching `sbx`'s `<agent>-<directory>` rule.
+/// Derive a valid default template/sandbox name when a user-authored local environment file omits `name:`, matching `sbx`'s `<agent>-<directory>` rule.
 fn derived_template_name(environment: &Environment, path: &Path) -> String {
     if !environment.name.trim().is_empty() {
         return environment.name.trim().to_string();
@@ -424,15 +418,37 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
     }
 }
 
-/// Reads the saved file and decodes it without checking it against the
-/// recorded kits: the templates list must show manually edited files instead
-/// of hiding them as warnings. Launch and editing go through read_template,
-/// which validates the decoded environment strictly.
+/// Reads a template file up to `MAX_ENVIRONMENT_BYTES`, rejecting oversized files via metadata before allocating and capping the stream read with `take(cap + 1)` so a file growing concurrently cannot bypass the limit.
+pub(super) fn read_template_file(path: &Path) -> Result<String, String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let metadata = file
+        .metadata()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if metadata.len() > MAX_ENVIRONMENT_BYTES as u64 {
+        return Err(format!(
+            "{}: template YAML is {} bytes; the limit is {MAX_ENVIRONMENT_BYTES} bytes",
+            path.display(),
+            metadata.len()
+        ));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_ENVIRONMENT_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if bytes.len() > MAX_ENVIRONMENT_BYTES {
+        return Err(format!(
+            "{}: template YAML exceeds the {MAX_ENVIRONMENT_BYTES}-byte limit",
+            path.display()
+        ));
+    }
+    String::from_utf8(bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Reads the saved file and decodes it without checking it against the recorded kits: the templates list must show manually edited files instead of hiding them as warnings. Launch and editing go through read_template, which validates the decoded environment strictly.
 pub(super) fn parse_template(
     record: &TemplateRecord,
 ) -> Result<(SavedTemplate, Environment), String> {
-    let content =
-        std::fs::read_to_string(&record.path).map_err(|e| format!("{}: {e}", record.path))?;
+    let content = read_template_file(Path::new(&record.path))?;
     let environment = Environment::from_yaml(&content)
         .map_err(|e| format!("{}: invalid environment YAML: {e}", record.path))?;
     Ok((summary(record, &environment, content), environment))
@@ -480,11 +496,7 @@ pub fn list_templates(root: &Path) -> Result<Vec<SavedTemplate>, String> {
     read_library(root).map(|(templates, _)| templates)
 }
 
-/// Everything the edit wizard needs: the template's summary plus the exact
-/// kit metadata (arguments, descriptions, compatibility) recorded at save
-/// time, matched against the YAML's kit sources. Unlike the templates list,
-/// editing validates the file strictly: the wizard cannot prefill from a
-/// file whose kits no longer match the recorded metadata.
+/// Everything the edit wizard needs: the template's summary plus the exact kit metadata (arguments, descriptions, compatibility) recorded at save time, matched against the YAML's kit sources. Unlike the templates list, editing validates the file strictly: the wizard cannot prefill from a file whose kits no longer match the recorded metadata.
 pub fn read_template_details(root: &Path, id: &str) -> Result<TemplateDetails, String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
     let library = records(root)?;
@@ -517,11 +529,7 @@ pub fn read_template_details(root: &Path, id: &str) -> Result<TemplateDetails, S
     })
 }
 
-/// Resolves the template file without following a final symlink. A link's
-/// name can sit outside the workspace while its target is anywhere, so an
-/// updated template is refused rather than followed or replaced. Canonicalizing
-/// the parent makes both the workspace check and the later rename use the
-/// directory that really holds the file.
+/// Resolves the template file without following a final symlink. A link's name can sit outside the workspace while its target is anywhere, so an updated template is refused rather than followed or replaced. Canonicalizing the parent makes both the workspace check and the later rename use the directory that really holds the file.
 fn update_path(path: &Path) -> Result<(PathBuf, std::fs::Permissions), String> {
     let metadata = std::fs::symlink_metadata(path)
         .map_err(|e| format!("Cannot update {}: {e}", path.display()))?;
@@ -548,8 +556,7 @@ fn update_path(path: &Path) -> Result<(PathBuf, std::fs::Permissions), String> {
     Ok((parent.join(name), metadata.permissions()))
 }
 
-/// Starts the temporary template owner-only, so a briefly existing empty file
-/// is never readable by other users while its recorded mode is applied.
+/// Starts the temporary template owner-only, so a briefly existing empty file is never readable by other users while its recorded mode is applied.
 fn create_private(options: &mut std::fs::OpenOptions) {
     #[cfg(unix)]
     {
@@ -560,11 +567,7 @@ fn create_private(options: &mut std::fs::OpenOptions) {
     let _ = options;
 }
 
-/// Writes through a same-directory temporary file and renames over `path`. A
-/// rename replaces the directory entry itself, so it can never truncate a
-/// target reached through a link planted after the caller's checks. The
-/// recorded mode is applied through the open handle: a path-based chmod could
-/// follow a symlink planted at the temporary name.
+/// Writes through a same-directory temporary file and renames over `path`. A rename replaces the directory entry itself, so it can never truncate a target reached through a link planted after the caller's checks. The recorded mode is applied through the open handle: a path-based chmod could follow a symlink planted at the temporary name.
 pub(super) fn write_template(
     path: &Path,
     content: &str,
@@ -600,9 +603,7 @@ pub(super) fn write_template(
     result
 }
 
-/// Rewrites the saved file and its library record in place. The file location
-/// never moves: launches may have written snapshots next to it, and moving a
-/// custom-located file out from under the user would be surprising.
+/// Rewrites the saved file and its library record in place. The file location never moves: launches may have written snapshots next to it, and moving a custom-located file out from under the user would be surprising.
 pub fn update_template(
     root: &Path,
     id: &str,
@@ -630,8 +631,7 @@ pub fn update_template(
         agent: request.agent,
         mixins: request.mixins,
         arguments: request.arguments,
-        // Only file placement uses save_path; updating rewrites the existing
-        // file via its record instead.
+        // Only file placement uses save_path; updating rewrites the existing file via its record instead.
         save_path: None,
     };
     let workspace = if save.workspace.trim().is_empty() {
@@ -641,10 +641,7 @@ pub fn update_template(
     };
     let additional = resolve_additional_workspaces(&save.additional_workspaces)?;
     let (path, permissions) = update_path(Path::new(&record.path))?;
-    // A new workspace must not swallow the existing template file, exactly
-    // like saving a template into a workspace. Check the resolved path: a
-    // symlinked parent directory can point into a workspace while the
-    // recorded path string stays outside it.
+    // A new workspace must not swallow the existing template file, exactly like saving a template into a workspace. Check the resolved path: a symlinked parent directory can point into a workspace while the recorded path string stays outside it.
     ensure_outside_all(&path, workspace.as_deref(), &additional)?;
     // The file may have gained advanced settings since the wizard opened.
     let (previous, _) = read_template(&record)?;
@@ -652,9 +649,11 @@ pub fn update_template(
         return Err("This template has custom YAML settings. Edit it in Advanced.".into());
     }
     let environment = build_environment(&save, workspace.as_deref(), &additional)?;
+    environment.ensure_additional_have_primary()?;
     let content = environment
         .to_yaml()
         .map_err(|e| format!("Cannot encode environment YAML: {e}"))?;
+    Environment::check_yaml(&content).map_err(|e| format!("Template cannot be saved: {e}"))?;
     write_template(&path, &content, permissions, &previous.content)?;
     let updated = TemplateRecord {
         id: record.id,
@@ -705,11 +704,7 @@ fn ensure_outside_existing_workspace(template_path: &Path, candidate: &str) -> R
     Ok(())
 }
 
-/// Persists direct YAML edits in place for either a managed template or a
-/// linked local environment file, refusing symlinks and writing atomically.
-/// When a managed template's `agent` or `kits` diverge from the wizard's
-/// recorded metadata, the stale wizard metadata is cleared so launching uses
-/// the edited YAML directly instead of failing with a drift error.
+/// Persists direct YAML edits in place for either a managed template or a linked local environment file, refusing symlinks and writing atomically. When a managed template's `agent` or `kits` diverge from the wizard's recorded metadata, the stale wizard metadata is cleared so launching uses the edited YAML directly instead of failing with a drift error.
 pub fn update_template_yaml(
     root: &Path,
     id: &str,
@@ -756,10 +751,7 @@ pub fn update_template_yaml(
     Ok(summary(&record, &environment, content.to_string()))
 }
 
-/// Removes a saved template: its file and the library record for managed
-/// templates, or only the library record for linked local environment files
-/// (leaving the user's file untouched on disk). Sandboxes created from the
-/// template keep their own copies of the environment.
+/// Removes a saved template: its file and the library record for managed templates, or only the library record for linked local environment files (leaving the user's file untouched on disk). Sandboxes created from the template keep their own copies of the environment.
 pub fn delete_template(root: &Path, id: &str) -> Result<(), String> {
     let _guard = LIBRARY.lock().map_err(|e| e.to_string())?;
     let mut library = records(root)?;
@@ -769,12 +761,10 @@ pub fn delete_template(root: &Path, id: &str) -> Result<(), String> {
         .ok_or("Unknown saved template")?;
     let record = library.remove(index);
     if record.source == TemplateSource::Managed {
-        // The template file is deleted wherever it lives. A missing file is
-        // already gone: deleting the stale record still helps.
+        // The template file is deleted wherever it lives. A missing file is already gone: deleting the stale record still helps.
         match std::fs::remove_file(&record.path) {
             Ok(()) => {
-                // Library-owned templates live in an empty templates/<id>/ folder;
-                // custom locations never have one, and remove_dir keeps files.
+                // Library-owned templates live in an empty templates/<id>/ folder; custom locations never have one, and remove_dir keeps files.
                 let _ = std::fs::remove_dir(root.join("templates").join(&record.id));
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -798,9 +788,7 @@ fn read_library(root: &Path) -> Result<(Vec<SavedTemplate>, Vec<String>), String
     let mut templates = Vec::new();
     let mut warnings = Vec::new();
     for record in records {
-        // Only a file that cannot be read or decoded is a warning. An edited
-        // but valid environment stays listed; launch and editing surface any
-        // drift from the recorded kits when the template is actually used.
+        // Only a file that cannot be read or decoded is a warning. An edited but valid environment stays listed; launch and editing surface any drift from the recorded kits when the template is actually used.
         match parse_template(&record) {
             Ok((template, _)) => templates.push(template),
             Err(error) => warnings.push(error),
@@ -854,8 +842,7 @@ fn build_environment(
             }
         })
         .collect();
-    // Custom v2 agents register their descriptor name from kits, just like v3 workloads.
-    // An absent workspace creates a mountless sandbox, isolated from the host.
+    // Custom v2 agents register their descriptor name from kits, just like v3 workloads. An absent workspace creates a mountless sandbox, isolated from the host.
     let workspace = match workspace {
         Some(workspace) => {
             let escaped = escape(&path_string(workspace)?);
@@ -880,11 +867,7 @@ fn build_environment(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    // Agent names and kit sources can come from remote kit descriptors, and
-    // `sbx` interpolates `${{ … }}` in the values of an environment file, so
-    // those fields get the same escape as workspace paths and kit arguments.
-    // Argument names are interleaved with values in YAML and are not
-    // interpolated by sbx, so they stay raw.
+    // Agent names and kit sources can come from remote kit descriptors, and `sbx` interpolates `${{ … }}` in the values of an environment file, so those fields get the same escape as workspace paths and kit arguments. Argument names are interleaved with values in YAML and are not interpolated by sbx, so they stay raw.
     Ok(Environment {
         schema_version: "1".into(),
         name: request.name.clone(),

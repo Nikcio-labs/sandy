@@ -9,12 +9,7 @@ import { isSetupComplete } from "../setupSteps";
 import SetupWizard from "./SetupWizard";
 import "./SetupWindow.css";
 
-/**
- * The dedicated first-run setup window: after the splash, the check decides
- * between handing off to the main window and showing the wizard. It starts
- * hidden and shows itself only when setup work is found; reopened later
- * (sandboxes banner), the focus listener re-runs the check.
- */
+/** The dedicated first-run setup window: after the splash, the check decides between handing off to the main window and showing the wizard. It starts hidden and shows itself only when setup work is found; reopened later (sandboxes banner), the focus listener re-runs the check. */
 export default function SetupWindow() {
   /** The check has not answered yet: show nothing (the splash still covers). */
   const [decided, setDecided] = useState(false);
@@ -27,9 +22,7 @@ export default function SetupWindow() {
   const handOff = useCallback((announce: boolean) => {
     setHandedOff(true);
     const reveal = revealMain().catch(() => {});
-    // A wizard pass may have changed CLI state; the main window's copy of
-    // the status is stale until it re-checks, which the event tells it to
-    // do. A plain boot handoff changed nothing — skip the extra check.
+    // A wizard pass may have changed CLI state; the main window's copy of the status is stale until it re-checks, which the event tells it to do. A plain boot handoff changed nothing — skip the extra check.
     if (announce) void reveal.then(() => announceSetupDone().catch(() => {}));
     void reveal.then(() => getCurrentWindow().hide());
   }, []);
@@ -39,17 +32,12 @@ export default function SetupWindow() {
       setStatus(next);
       setDecided(true);
       if (next && isSetupComplete(next)) {
-        // A boot check with nothing to do hands off silently. A later check
-        // (the window was reopened) announces so the main window refreshes a
-        // status it may have copied at boot. Once the wizard is on screen,
-        // its Finish setup or Set up later action owns the handoff: taking
-        // over here would skip the summary.
+        // A boot check with nothing to do hands off silently. A later check (the window was reopened) announces so the main window refreshes a status it may have copied at boot. Once the wizard is on screen, its Finish setup or Set up later action owns the handoff: taking over here would skip the summary.
         if (!wizardShown.current) handOff(announce);
         return;
       }
       wizardShown.current = true;
-      // First run: drop the splash (always-on-top, it would cover the
-      // wizard) and step forward. Reopened later: already visible.
+      // First run: drop the splash (always-on-top, it would cover the wizard) and step forward. Reopened later: already visible.
       void closeSplash()
         .catch(() => {})
         .then(() => getCurrentWindow().show());
@@ -64,8 +52,7 @@ export default function SetupWindow() {
         if (active) decide(next, false);
       })
       .catch(() => {
-        // The check failed (e.g. a CLI crash): let the main window's error
-        // handling take over instead of trapping the user in setup.
+        // The check failed (e.g. a CLI crash): let the main window's error handling take over instead of trapping the user in setup.
         if (active) handOff(false);
       });
     return () => {
@@ -73,15 +60,13 @@ export default function SetupWindow() {
     };
   }, [decide, handOff]);
 
-  // The window stays mounted after first-run setup; when the sandboxes
-  // banner reopens it, refresh the verdict instead of replaying stale state.
+  // The window stays mounted after first-run setup; when the sandboxes banner reopens it, refresh the verdict instead of replaying stale state.
   useEffect(() => {
     const window = getCurrentWindow();
     const registered = window.onFocusChanged(({ payload: focused }) => {
       if (!focused || document.visibilityState !== "visible") return;
       setHandedOff(false);
-      // Time has passed since the last verdict (the user may have run setup
-      // commands themselves); always re-check on focus.
+      // Time has passed since the last verdict (the user may have run setup commands themselves); always re-check on focus.
       void checkSetup().then((next) => decide(next, true)).catch(() => handOff(true));
     });
     void registered.catch(() => {});

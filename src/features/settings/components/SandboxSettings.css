@@ -1,8 +1,4 @@
-/*
- * Settings → Sandbox settings: the CLI-true settings editor. Rows use a
- * two-column setting grid: description and metadata badges on the left,
- * typed control and apply/reset actions on the right.
- */
+/* Settings → Sandbox settings: the CLI-true settings editor. Rows use a two-column setting grid: description and metadata badges on the left, typed control and apply/reset actions on the right. */
 
 .pane-section {
   min-width: 0;
@@ -13,16 +9,12 @@
   flex-wrap: wrap;
 }
 
-/* The toolbar's search box is 35px tall (6px padding + a 21px input line);
-   .btn.small's 30px cap leaves it floating above the row's centerline, so
-   toolbar buttons stretch to match. */
+/* The toolbar's search box is 35px tall (6px padding + a 21px input line); .btn.small's 30px cap leaves it floating above the row's centerline, so toolbar buttons stretch to match. */
 .pane-toolbar .btn.small {
   min-height: 35px;
 }
 
-/* .search.wide's 16px bottom margin (a two-class rule that also out-ranks
-   the one-class .pane-search reset) shifts the search box up inside this
-   centered row; three classes win it back at any bundle order. */
+/* .search.wide's 16px bottom margin (a two-class rule that also out-ranks the one-class .pane-search reset) shifts the search box up inside this centered row; three classes win it back at any bundle order. */
 .pane-toolbar .search.wide {
   margin: 0;
 }

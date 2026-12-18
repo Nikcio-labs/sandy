@@ -1,9 +1,4 @@
-/*
- * The template launch pane: the same frameless full-pane canvas as the create
- * wizard, with a pinned pane header, a scrollable stage, and a launch action
- * bar pinned to the bottom. While the CLI runs and after it succeeds the
- * console takes the remaining height, matching the wizard's launch screen.
- */
+/* The template launch pane: the same frameless full-pane canvas as the create wizard, with a pinned pane header, a scrollable stage, and a launch action bar pinned to the bottom. While the CLI runs and after it succeeds the console takes the remaining height, matching the wizard's launch screen. */
 
 .launch-page {
   --launch-pad-y: var(--pane-pad-y);
@@ -106,8 +101,7 @@
   margin-top: 3px;
 }
 
-/* Additional host mounts stay attached to a launch unless the user chooses a
-   mountless launch, so the pane lists exactly what will be shared. */
+/* Additional host mounts stay attached to a launch unless the user chooses a mountless launch, so the pane lists exactly what will be shared. Extra-only templates list them as unlaunchable instead of promising an attachment. */
 .launch-mounts {
   list-style: none;
   margin: 6px 0 10px;

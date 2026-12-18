@@ -1,8 +1,4 @@
-/**
- * The update download bar must reflect partial progress without relying on an
- * inline style: the desktop build serves `style-src 'self'`, which blocks
- * style attributes, so the old transform-driven fill always rendered full.
- */
+/** The update download bar must reflect partial progress without relying on an inline style: the desktop build serves `style-src 'self'`, which blocks style attributes, so the old transform-driven fill always rendered full. */
 
 import { describe, expect, it } from "vite-plus/test";
 import { act } from "react";
@@ -20,11 +16,7 @@ interface UpdateChannel {
   ) => void;
 }
 
-/**
- * Install an updater whose download reports the given bytes and then stays in
- * flight, so the assertions observe the same partial state a user sees while
- * chunks are still arriving.
- */
+/** Install an updater whose download reports the given bytes and then stays in flight, so the assertions observe the same partial state a user sees while chunks are still arriving. */
 function updateMock(contentLength: number | undefined, chunkLength: number): TauriMock {
   const mock = installTauri();
   mock.handle("plugin:updater|check", () => ({
@@ -53,10 +45,7 @@ const click = async (label: string) => {
   });
 };
 
-/**
- * The card checks once per app session, and test files share one page, so a
- * later test may mount with the automatic check already spent.
- */
+/** The card checks once per app session, and test files share one page, so a later test may mount with the automatic check already spent. */
 async function startDownload(): Promise<Mounted> {
   const mounted = mountApp(<Updates />, updateMock(1000, 420));
   await waitFor(() => document.querySelector("button") !== null);
@@ -83,11 +72,11 @@ describe("update download progress", () => {
       const bar = document.querySelector<HTMLProgressElement>(".update-progress .progress-track")!;
       expect(bar.tagName).toBe("PROGRESS");
       expect(bar.getAttribute("role")).toBe("progressbar");
+      expect(bar.getAttribute("aria-label")).toBe("Update download progress");
       expect(bar.max).toBe(100);
       expect(bar.value).toBe(42);
       expect(bar.getAttribute("aria-valuenow")).toBe("42");
-      // The old markup drove the fill with style={{ transform: ... }}, which
-      // the packaged CSP blocks. Nothing in this block may set a style attribute.
+      // The old markup drove the fill with style={{ transform: ... }}, which the packaged CSP blocks. Nothing in this block may set a style attribute.
       expect(document.querySelector(".update-progress [style]")).toBeNull();
     } finally {
       mounted.unmount();

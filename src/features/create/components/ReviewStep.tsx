@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { FormEvent, ReactNode, RefObject } from "react";
+import type { FormEvent, RefObject } from "react";
 import type { AdditionalWorkspaceDraft, KitOption } from "../kit";
 import {
   kitLabel,
@@ -30,7 +30,6 @@ const FOCUSABLE_SELECTOR = [
 ].join(",");
 
 export function ReviewStep({
-  mcp,
   agent,
   mixins,
   selectedKits,
@@ -60,7 +59,6 @@ export function ReviewStep({
   onBrowse,
   onBack,
 }: {
-  mcp: ReactNode;
   agent: KitOption;
   mixins: KitOption[];
   selectedKits: KitOption[];
@@ -114,8 +112,7 @@ export function ReviewStep({
 
   useEffect(() => {
     if (!advancedOpen) return;
-    // The drawer covers the pane, so keyboard focus stays inside it until it
-    // closes instead of walking into the form behind the backdrop.
+    // The drawer covers the pane, so keyboard focus stays inside it until it closes instead of walking into the form behind the backdrop.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -160,7 +157,10 @@ export function ReviewStep({
       validateAdditionalWorkspaceTarget(mount.target) === null,
   );
 
-  const canSubmit = nameValid && !mainPathError && additionalValid;
+  // sbx rejects additional workspaces without a main workspace. Do not drop them automatically: the user either adds a main workspace or removes them.
+  const extraOnly = !hasWorkspace && additionalWorkspaces.length > 0;
+
+  const canSubmit = nameValid && !mainPathError && additionalValid && !extraOnly;
 
   const workspaceCount = (hasWorkspace ? 1 : 0) + additionalWorkspaces.length;
 
@@ -409,11 +409,15 @@ export function ReviewStep({
                   <Icon name="plus" size={14} /> Add additional workspace
                 </button>
               </div>
+              {extraOnly && (
+                <p className="review-field-error" role="alert">
+                  Docker Sandboxes requires a main workspace for additional workspaces. Add a
+                  main workspace, or remove the additional workspaces.
+                </p>
+              )}
             </>
           )}
         </section>
-
-        {mcp}
 
         <div className="actionbar">
           <button type="button" className="btn wizard-back" onClick={onBack}>
@@ -486,8 +490,7 @@ export function ReviewStep({
                     })}
                     onChange={(event) => onSavePath(event.target.value)}
                     onKeyDown={(event) => {
-                      // The drawer lives inside the review form; Enter here
-                      // must not trigger Save template behind the backdrop.
+                      // The drawer lives inside the review form; Enter here must not trigger Save template behind the backdrop.
                       if (event.key === "Enter") event.preventDefault();
                     }}
                     onBrowse={() => onBrowse("path")}
@@ -510,7 +513,7 @@ export function ReviewStep({
 
               <section className="review-advanced-section" aria-labelledby={`${id}-env-title`}>
                 <h3 id={`${id}-env-title`}>Environment file</h3>
-                <pre className="catalog-yaml" aria-label="Environment YAML preview">
+                <pre className="catalog-yaml" aria-label="Environment YAML preview" tabIndex={0}>
                   <code>{previewTemplate(request)}</code>
                 </pre>
                 <p className="help">The real file and final path appear after saving.</p>

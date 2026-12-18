@@ -82,6 +82,8 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedTemplate | null>(null);
   const [launched, setLaunched] = useState(false);
+  const [resumed, setResumed] = useState(false);
+  const [launchSummary, setLaunchSummary] = useState<string | null>(null);
   const [copyNotice, setCopyNotice] = useState("");
   const lock = useRef(false);
   const editingId = templateId;
@@ -89,9 +91,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const manualDiscovery = useRef(false);
   const discoveryCache = useRef(new Map<string, Catalog>());
 
-  // Step 0 edits the provider selection for this wizard only. Load the saved
-  // configuration up front so the toggles default to Settings; a load failure
-  // is retried from the error banner.
+  // Step 0 edits the provider selection for this wizard only. Load the saved configuration up front so the toggles default to Settings; a load failure is retried from the error banner.
   useEffect(() => {
     let active = true;
     setProvidersLoading(true);
@@ -116,8 +116,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     };
   }, [providersRevision]);
 
-  // MCP selection is optional, so a failed listing stays separate from the
-  // wizard's blocking error and never clears saved selections.
+  // MCP selection is optional, so a failed listing stays separate from the wizard's blocking error and never clears saved selections.
   useEffect(() => {
     let active = true;
     setMcpServersLoading(true);
@@ -174,8 +173,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     };
   }, [templateId]);
 
-  // Editing saved pins must work offline. A manual refresh takes precedence
-  // over this background lookup, even if the lookup finishes last.
+  // Editing saved pins must work offline. A manual refresh takes precedence over this background lookup, even if the lookup finishes last.
   useEffect(() => {
     if (!loaded || !providers) return;
     let active = true;
@@ -204,8 +202,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   });
 
   const selectedKits = useMemo(() => agent ? [agent, ...mixins] : [], [agent, mixins]);
-  // Discovery describes the configured releases. A template may pin a different
-  // release for each selection, even after an explicit refresh.
+  // Discovery describes the configured releases. A template may pin a different release for each selection, even after an explicit refresh.
   const kits = [...(catalog?.kits ?? [])];
   for (const selected of selectedKits) {
     if (!kits.some((kit) => kit.id === selected.id)) kits.push(selected);
@@ -266,8 +263,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
 
   const moveTo = (next: number) => {
     setError(null);
-    // Later steps render from the discovery snapshot; without one, send the
-    // user back to the provider step instead of showing a blank page.
+    // Later steps render from the discovery snapshot; without one, send the user back to the provider step instead of showing a blank page.
     if (next > 0 && !catalog) {
       setStep(0);
       return;
@@ -300,8 +296,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     setFreshProvider(provider.id);
     setError(null);
     try {
-      // Discover one provider so its refreshed kits can replace the cached
-      // snapshot for that source without refetching the others.
+      // Discover one provider so its refreshed kits can replace the cached snapshot for that source without refetching the others.
       const result = await discoverKits([{ ...provider, enabled: true }], true);
       if (!mounted.current) return;
       setFreshCatalogs((previous) => ({
@@ -327,8 +322,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     setBusy("discover");
     setError(null);
     try {
-      // Keep the saved list shape and only replace each enabled flag so a
-      // selection that matches Settings still hits the stored catalog.
+      // Keep the saved list shape and only replace each enabled flag so a selection that matches Settings still hits the stored catalog.
       const discoveryProviders = providers.map((provider) => ({
         ...provider,
         enabled: providerEnabled(provider),
@@ -411,20 +405,23 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   };
 
   const launch = async (template: SavedTemplate) => {
+    setResumed(false);
+    setLaunchSummary(null);
     // Always pass the saved configuration's name, not a generated launch label.
-    await launchProgress.run((onProgress) =>
+    const outcome = await launchProgress.run((onProgress) =>
       launchTemplate(
         {
           id: template.id,
           name: template.name,
-          // Omitting an empty workspace keeps a template that has only
-          // additional mounts attached; an empty override would drop them.
+          // Omit the override when the template has no workspace so the saved configuration applies; an empty override would turn the launch mountless and drop the template's mounts.
           ...(template.workspace ? { workspace: template.workspace } : {}),
         },
         onProgress,
       ),
     );
     if (!mounted.current) return;
+    setResumed(outcome.resumed);
+    setLaunchSummary(outcome.summary || null);
     setLaunched(true);
   };
 
@@ -437,17 +434,22 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
         validateWorkspaceHostPath(mount.path) === null &&
         validateAdditionalWorkspaceTarget(mount.target) === null,
     );
+    // Save and Save & launch are both blocked: the wizard only writes environments sbx can launch, and it never drops configured folders.
+    const extraOnly = !hasWorkspace && additionalWorkspaces.length > 0;
     if (
       !validation.inputValid ||
       nameError !== null ||
       mainError !== null ||
       !additionalValid ||
+      extraOnly ||
       !mixins.every((kit) => isCompatibleMixin(kit, request.agent))
     ) {
       setError(
-        nameError ??
-          mainError ??
-          "Choose a compatible agent and tools, complete required inputs, and fix any workspace validation issues.",
+        extraOnly
+          ? "Docker Sandboxes requires a main workspace for additional workspaces. Add one, or remove the additional workspaces."
+          : (nameError ??
+              mainError ??
+              "Choose a compatible agent and tools, complete required inputs, and fix any workspace validation issues."),
       );
       return;
     }
@@ -641,6 +643,8 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     browse,
     saved,
     launched,
+    resumed,
+    launchSummary,
     launchPhase: launchProgress.phase,
     launchLines: launchProgress.lines,
     copyNotice,

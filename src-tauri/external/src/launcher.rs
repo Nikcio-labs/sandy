@@ -1,17 +1,13 @@
-//! Native process launching and the OS credential vault used by launcher
-//! processes.
+//! Native process launching and the OS credential vault used by launcher processes.
 //!
-//! The commands, their arguments, and the meaning of a stored secret belong to
-//! the caller. This module only provides the platform mechanics: a shell-free
-//! process launcher and a keyring entry per caller-supplied id.
+//! The commands, their arguments, and the meaning of a stored secret belong to the caller. This module only provides the platform mechanics: a shell-free process launcher and a keyring entry per caller-supplied id.
 
 use std::process::{Command, Stdio};
 
 #[cfg(windows)]
 use std::path::{Path, PathBuf};
 
-/// Keychain service / Windows credential target for launch secrets. The
-/// caller's id is the keyring user, so each launcher gets its own entry.
+/// Keychain service / Windows credential target for launch secrets. The caller's id is the keyring user, so each launcher gets its own entry.
 const CREDENTIAL_SERVICE: &str = "com.nikcio.sandy.launcher";
 
 const VAULT_UNAVAILABLE: &str = "secure credential storage is unavailable";
@@ -25,8 +21,7 @@ fn entry(id: &str) -> Result<keyring::Entry, String> {
 
 /// Store a launch secret, replacing any value previously stored for `id`.
 ///
-/// Errors intentionally omit the keyring's platform message so a failed
-/// operation cannot echo stored data or host details to the caller.
+/// Errors intentionally omit the keyring's platform message so a failed operation cannot echo stored data or host details to the caller.
 pub fn store(id: &str, payload: &str) -> Result<(), String> {
     entry(id)?
         .set_password(payload)
@@ -41,8 +36,7 @@ pub fn read(id: &str) -> Result<String, String> {
     })
 }
 
-/// Remove the launch secret for `id`. A missing secret is already the desired
-/// end state, so callers can repeat cleanup without a special case.
+/// Remove the launch secret for `id`. A missing secret is already the desired end state, so callers can repeat cleanup without a special case.
 pub fn delete(id: &str) -> Result<(), String> {
     match entry(id)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -54,12 +48,7 @@ pub fn delete(id: &str) -> Result<(), String> {
 
 /// Run a native executable without a shell.
 ///
-/// On Unix this replaces the current process, so a successful call does not
-/// return. On Windows it waits for the child and returns its exit code; the
-/// launcher and child share a kill-on-close job, so the child does not survive
-/// the launcher. Arguments, environment pairs, and the optional working
-/// directory are passed through verbatim; stdin, stdout, and stderr stay
-/// attached to the caller.
+/// On Unix this replaces the current process, so a successful call does not return. On Windows it waits for the child and returns its exit code; the launcher and child share a kill-on-close job, so the child does not survive the launcher. Arguments, environment pairs, and the optional working directory are passed through verbatim; stdin, stdout, and stderr stay attached to the caller.
 pub fn run(
     command: &str,
     args: &[String],
@@ -94,21 +83,14 @@ pub fn run(
     {
         use crate::sbx::cli::HideConsole;
 
-        // The launcher runs windowless in release builds. A console-subsystem
-        // tool would otherwise allocate its own console window on every start.
+        // The launcher runs windowless in release builds. A console-subsystem tool would otherwise allocate its own console window on every start.
         process.hide_console();
 
-        // Windows does not terminate children with their parent. Assigning the
-        // launcher itself to a kill-on-close job before spawning makes the tool
-        // inherit the job, so it dies with the launcher the way an exec'd child
-        // does on Unix. Starting it unmanaged would let it outlive the
-        // launcher, so job setup failure fails the launch.
+        // Windows does not terminate children with their parent. Assigning the launcher itself to a kill-on-close job before spawning makes the tool inherit the job, so it dies with the launcher the way an exec'd child does on Unix. Starting it unmanaged would let it outlive the launcher, so job setup failure fails the launch.
         let job = kill_on_close_job()
             .map_err(|error| format!("could not set up the launcher job: {error}"))?;
 
-        // Closing the last job handle terminates every process in the job,
-        // including this launcher. Keep the handle open until the process exits;
-        // the OS then closes it and takes the child down with the launcher.
+        // Closing the last job handle terminates every process in the job, including this launcher. Keep the handle open until the process exits; the OS then closes it and takes the child down with the launcher.
         std::mem::forget(job);
 
         let status = process
@@ -124,9 +106,7 @@ pub fn run(
     }
 }
 
-/// Build the process for a registered command. Windows package runners such
-/// as `npx` are `.cmd` shims; resolve them through PATH/PATHEXT first, then let
-/// Rust's process builder apply its hardened batch-file invocation.
+/// Build the process for a registered command. Windows package runners such as `npx` are `.cmd` shims; resolve them through PATH/PATHEXT first, then let Rust's process builder apply its hardened batch-file invocation.
 #[cfg(not(windows))]
 fn launcher_process(command: &str, args: &[String], _dir: Option<&str>) -> Command {
     let mut process = Command::new(command);
@@ -136,10 +116,7 @@ fn launcher_process(command: &str, args: &[String], _dir: Option<&str>) -> Comma
 
 #[cfg(windows)]
 fn launcher_process(command: &str, args: &[String], dir: Option<&str>) -> Command {
-    // Rust's Windows process builder recognizes an absolute .cmd/.bat path and
-    // routes it through cmd.exe with hardened argument quoting. Resolve package
-    // runner shims first so the child cannot pick a same-named file from the
-    // sandbox's working directory instead of PATH.
+    // Rust's Windows process builder recognizes an absolute .cmd/.bat path and routes it through cmd.exe with hardened argument quoting. Resolve package runner shims first so the child cannot pick a same-named file from the sandbox's working directory instead of PATH.
     let program = windows_command_path(command, dir).map_or_else(
         || command.to_string(),
         |path| path.to_string_lossy().into_owned(),
@@ -207,9 +184,7 @@ fn windows_command_path(command: &str, dir: Option<&str>) -> Option<PathBuf> {
     None
 }
 
-/// Create a job whose last handle closing terminates every associated process,
-/// then associate the current process with it. Children spawned afterwards
-/// inherit the job, so they also die when the launcher exits.
+/// Create a job whose last handle closing terminates every associated process, then associate the current process with it. Children spawned afterwards inherit the job, so they also die when the launcher exits.
 #[cfg(windows)]
 fn kill_on_close_job() -> std::io::Result<win32job::Job> {
     use win32job::{ExtendedLimitInfo, Job};

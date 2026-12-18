@@ -1,5 +1,4 @@
-//! First-run setup: the setup window lifecycle, status checks, and the
-//! individual setup actions (installer, login, SSH).
+//! First-run setup: the setup window lifecycle, status checks, and the individual setup actions (installer, login, SSH).
 
 use tauri::Manager;
 
@@ -15,10 +14,7 @@ pub(super) async fn check_setup() -> Result<app_setup::SetupStatus, String> {
     .await
 }
 
-/// Reveal the main window after first-run setup. Called from the setup
-/// window, which would otherwise leave the app invisible behind its own
-/// close; the splash is closed here too because the setup window may
-/// finish without ever having shown itself (setup already complete).
+/// Reveal the main window after first-run setup. Called from the setup window, which would otherwise leave the app invisible behind its own close; the splash is closed here too because the setup window may finish without ever having shown itself (setup already complete).
 #[tauri::command]
 pub(super) async fn reveal_main(app: tauri::AppHandle) -> Result<(), String> {
     logged("reveal_main", async move {
@@ -35,9 +31,7 @@ pub(super) async fn reveal_main(app: tauri::AppHandle) -> Result<(), String> {
     .await
 }
 
-/// Close the boot splash. The setup window calls this before showing the
-/// wizard: the splash is always-on-top and would cover it, and the setup
-/// window's capability does not grant closing other windows.
+/// Close the boot splash. The setup window calls this before showing the wizard: the splash is always-on-top and would cover it, and the setup window's capability does not grant closing other windows.
 #[tauri::command]
 pub(super) async fn close_splash(app: tauri::AppHandle) -> Result<(), String> {
     logged("close_splash", async move {
@@ -49,9 +43,7 @@ pub(super) async fn close_splash(app: tauri::AppHandle) -> Result<(), String> {
     .await
 }
 
-/// Reopen the setup window from the main window (e.g. the sandboxes page's
-/// setup banner after the user skipped first-run setup). The setup window
-/// re-runs its check when focused.
+/// Reopen the setup window from the main window (e.g. the sandboxes page's setup banner after the user skipped first-run setup). The setup window re-runs its check when focused.
 #[tauri::command]
 pub(super) async fn open_setup_window(app: tauri::AppHandle) -> Result<(), String> {
     logged("open_setup_window", async move {
@@ -64,9 +56,7 @@ pub(super) async fn open_setup_window(app: tauri::AppHandle) -> Result<(), Strin
     .await
 }
 
-/// Quit the app from the setup window's close button. Closing the window
-/// alone would reveal the main window (the destroyed-window fallback), so
-/// quitting must exit the whole process.
+/// Quit the app from the setup window's close button. Closing the window alone would reveal the main window (the destroyed-window fallback), so quitting must exit the whole process.
 #[tauri::command]
 pub(super) async fn quit_app(app: tauri::AppHandle) -> Result<(), String> {
     logged("quit_app", async move {

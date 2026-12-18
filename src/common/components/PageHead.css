@@ -1,7 +1,4 @@
-/*
- * Page head: the per-page title block with its optional action button.
- * Rendered by the PageHead component.
- */
+/* Page head: the per-page title block with its optional action button. Rendered by the PageHead component. */
 
 .pagehead {
   display: flex;

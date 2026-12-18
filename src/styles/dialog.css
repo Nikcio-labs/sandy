@@ -1,9 +1,4 @@
-/*
- * Dialogs: .appdialog (native <dialog> chrome shared by every modal) with
- * its floating .dialogclose button. Dialogs that need different dimensions
- * add a second class and override with the two-class selector, because
- * bundling can emit this rule after their own stylesheet.
- */
+/* Dialogs: .appdialog (native <dialog> chrome shared by every modal) with its floating .dialogclose button. Dialogs that need different dimensions add a second class and override with the two-class selector, because bundling can emit this rule after their own stylesheet. */
 
 /* Native <dialog> chrome shared by every modal: panel surface, floating
    close button, and a dimmed blurred backdrop. */

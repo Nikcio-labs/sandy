@@ -15,6 +15,21 @@ export interface EditTransformResult {
   selectionEnd: number;
 }
 
+/** The `<textarea>` API exposes and indexes an LF-only string: it rewrites both CRLF and lone CR. Every offset helper here works on `\n`, so callers must normalize before mixing DOM offsets with content. */
+export function normalizeLineEndings(text: string): string {
+  return text.replace(/\r\n?/g, "\n");
+}
+
+/** The line ending a file already uses, so a save can write the same style back instead of silently reformatting a linked Windows file. Mixed content unifies on CRLF because a single CRLF is enough evidence of a Windows file. */
+export function detectLineEnding(text: string): "\r\n" | "\n" {
+  return text.includes("\r\n") ? "\r\n" : "\n";
+}
+
+export function applyLineEnding(text: string, eol: "\r\n" | "\n"): string {
+  const normalized = normalizeLineEndings(text);
+  return eol === "\n" ? normalized : normalized.replace(/\n/g, "\r\n");
+}
+
 export interface SnippetDefinition {
   id: string;
   group: "Workspace & Mounts" | "Kits & Runtime" | "Parameters" | "Credentials & Security" | "MCP & Lifecycle";
@@ -254,11 +269,7 @@ function selectInsertedToken(content: string, insertedAt: number, insertedText: 
   return { content, selectionStart: end, selectionEnd: end };
 }
 
-/**
- * Insert a schema snippet cleanly into the document. If the target section
- * already exists and supports appending items, merges the new item into that
- * section; otherwise appends a new top-level block (or focuses the existing one).
- */
+/** Insert a schema snippet cleanly into the document. If the target section already exists and supports appending items, merges the new item into that section; otherwise appends a new top-level block (or focuses the existing one). */
 export function insertSbxSnippet(source: string, snippetId: string): EditTransformResult | null {
   const snippet = SBXENV_SNIPPETS.find((item) => item.id === snippetId);
   if (!snippet) return null;
@@ -330,10 +341,7 @@ export function insertSbxSnippet(source: string, snippetId: string): EditTransfo
   return selectInsertedToken(next, prefix.length, snippet.fullBlock, snippet.selectToken);
 }
 
-/**
- * Toggle `workspace` between shorthand string (`workspace: ./app`) and clone-mode
- * object (`workspace:\n  path: ./app\n  clone: true`).
- */
+/** Toggle `workspace` between shorthand string (`workspace: ./app`) and clone-mode object (`workspace:\n  path: ./app\n  clone: true`). */
 export function toggleWorkspaceCloneMode(source: string): EditTransformResult | null {
   const doc = parseDocument(source, { keepSourceTokens: true });
   if (doc.errors.length > 0 || !isMap(doc.contents)) return null;
@@ -381,10 +389,7 @@ export function toggleWorkspaceCloneMode(source: string): EditTransformResult | 
   return { content, selectionStart: offset, selectionEnd: offset + replacement.length };
 }
 
-/**
- * Format `sbxenv.yaml` with consistent 2-space indentation and canonical
- * top-level key ordering while preserving comments.
- */
+/** Format `sbxenv.yaml` with consistent 2-space indentation and canonical top-level key ordering while preserving comments. */
 export function formatSbxEnvYaml(source: string): { content: string } | { error: string } {
   const doc = parseDocument(source, { keepSourceTokens: true });
   if (doc.errors.length > 0) {

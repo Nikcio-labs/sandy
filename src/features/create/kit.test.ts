@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Catalog, Provider } from "../../domain/catalog";
+import { toKitOption, type Catalog, type Provider } from "../../domain/catalog";
 import { mixinVersionLabel } from "./components/MixinVersionPicker";
 import {
   applyProviderRefreshes,
+  argumentValue,
   isCompatibleMixin,
   isRecommendedAgent,
   kitLabel,
@@ -329,5 +330,114 @@ describe("review validation and YAML preview", () => {
     expect(extraOnly).toContain(
       'additionalWorkspaces:\n  - path: "/home/user/shared"\n    target: "/workspace/libs"\n    readOnly: true\n',
     );
+  });
+});
+
+const argument = (name: string, required = false, defaultValue: string | null = null) => ({
+  name,
+  description: "",
+  required,
+  default: defaultValue,
+  choices: [],
+});
+
+const hostile = toKitOption({
+  id: "provider:github.com/acme/kits/browser",
+  name: "Browser",
+  display_name: null,
+  description: "",
+  source: "github.com/acme/kits/browser",
+  schema_version: 3,
+  kind: "workload",
+  provider_id: "provider",
+  required_agent: null,
+  arguments: [
+    argument("model", true),
+    argument("constructor", true),
+    argument("__proto__"),
+    argument("toString"),
+  ],
+})!;
+
+const hostileArgument = (name: string) => hostile.arguments.find((entry) => entry.name === name)!;
+
+describe("prototype-colliding argument names", () => {
+  it("reads only own answers, never inherited Object.prototype members", () => {
+    const values = { [hostile.id]: { model: "gpt" } };
+    expect(argumentValue(values, hostile, hostileArgument("model"))).toBe("gpt");
+    for (const name of ["constructor", "__proto__", "toString"]) {
+      expect(argumentValue(values, hostile, hostileArgument(name))).toBe("");
+    }
+  });
+
+  it("keeps an explicitly entered value for a colliding name", () => {
+    // Object.fromEntries defines own properties for these keys, which is how JSON.parse represents a saved template's arguments.
+    const values = {
+      [hostile.id]: Object.fromEntries([
+        ["model", "gpt"],
+        ["constructor", "typed"],
+        ["__proto__", "entered"],
+      ]),
+    };
+    expect(argumentValue(values, hostile, hostileArgument("constructor"))).toBe("typed");
+    expect(argumentValue(values, hostile, hostileArgument("__proto__"))).toBe("entered");
+  });
+
+  it("validates and previews without turning inherited members into answers", () => {
+    const values = { [hostile.id]: { model: "gpt" } };
+    expect(() => validateKitInputs([hostile], values, new Map())).not.toThrow();
+    // The required constructor has no own answer, so the step stays invalid instead of accepting the inherited function.
+    expect(validateKitInputs([hostile], values, new Map()).inputValid).toBe(false);
+    const resolved = resolvedArguments([hostile], values);
+    expect(resolved[hostile.id]).toEqual({ model: "gpt", constructor: "" });
+    const preview = previewTemplate({
+      name: "demo",
+      workspace: "",
+      agent: hostile,
+      mixins: [],
+      arguments: resolved,
+    });
+    expect(preview).toContain('"model": "gpt"');
+    expect(preview).not.toContain("[object Object]");
+    expect(preview).not.toContain("function");
+  });
+
+  it("carries only own answers when switching kit versions", () => {
+    const values = { [hostile.id]: { model: "gpt" } };
+    const next = transferInputs(values, hostile, { ...hostile, id: "browser-2" });
+    expect(next["browser-2"]).toEqual({ model: "gpt" });
+  });
+});
+
+describe("schema-v2 argument names", () => {
+  const hyphenated = toKitOption({
+    id: "provider:github.com/acme/kits/hyphenated",
+    name: "Hyphenated",
+    display_name: null,
+    description: "",
+    source: "github.com/acme/kits/hyphenated",
+    schema_version: 2,
+    kind: "mixin",
+    provider_id: "provider",
+    required_agent: null,
+    arguments: [
+      argument("api-key", true),
+      argument("two--hyphens", false, "x"),
+    ],
+  })!;
+
+  it("validates and previews names the schema-v2 grammar allows", () => {
+    const values = { [hyphenated.id]: { "api-key": "secret" } };
+    expect(argumentValue(values, hyphenated, hyphenated.arguments[0])).toBe("secret");
+    expect(validateKitInputs([hyphenated], values, new Map()).inputValid).toBe(true);
+    const preview = previewTemplate({
+      name: "demo",
+      workspace: "",
+      agent: hyphenated,
+      mixins: [],
+      arguments: resolvedArguments([hyphenated], values),
+    });
+    expect(preview).toContain('"api-key": "secret"');
+    expect(preview).toContain('"two--hyphens": "x"');
   });
 });

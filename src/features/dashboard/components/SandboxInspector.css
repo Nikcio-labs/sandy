@@ -49,9 +49,18 @@
 
 .inshead h2 {
   flex: 1;
-  min-width: 90px;
+  /* One line only: a long name must not triple the header height and push the actions and MCP servers down the pane. The full name stays in the text and the title tooltip. */
+  min-width: 0;
   font-size: 21px;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The heading can now shrink to zero, which would otherwise let the pill be
+   the only flexible sibling and wrap its label. */
+.inshead > .state {
+  flex-shrink: 0;
 }
 
 .insclose {

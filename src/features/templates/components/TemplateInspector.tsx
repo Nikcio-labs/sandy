@@ -3,6 +3,11 @@ import type { SavedTemplate } from "../../../domain/templates";
 import { Pane } from "../../../common/components/Pane";
 import Icon from "../../../common/components/Icon";
 import { analyzeSbxEnvYaml } from "../yaml/analyze";
+import {
+  applyLineEnding,
+  detectLineEnding,
+  normalizeLineEndings,
+} from "../yaml/utilities";
 import { YamlEditor, type YamlEditorHandle } from "./YamlEditor";
 import "./TemplateInspector.css";
 
@@ -61,21 +66,21 @@ export function TemplateInspector({
   const pendingJumpLine = useRef<number | null>(null);
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [draft, setDraft] = useState(template.content);
+  const [draft, setDraft] = useState(() => normalizeLineEndings(template.content));
   const [lastSyncedContent, setLastSyncedContent] = useState(template.content);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
 
-  // Sync draft when the saved template reloads from an external edit (e.g. wizard).
+  // Sync draft when the saved template reloads from an external edit (e.g. wizard). The draft is LF while `template.content` keeps the file's raw line endings, so both sides compare normalized; a raw comparison never matches and the editor would silently stop tracking external changes.
   if (template.content !== lastSyncedContent) {
     setLastSyncedContent(template.content);
-    if (draft === lastSyncedContent) {
-      setDraft(template.content);
+    if (normalizeLineEndings(draft) === normalizeLineEndings(lastSyncedContent)) {
+      setDraft(normalizeLineEndings(template.content));
     }
   }
 
-  const dirty = draft !== template.content;
+  const dirty = normalizeLineEndings(draft) !== normalizeLineEndings(template.content);
   const analysis = useMemo(() => analyzeSbxEnvYaml(draft), [draft]);
   const live = analysis.summary;
 
@@ -142,7 +147,8 @@ export function TemplateInspector({
     setSaving(true);
     setSaveError(null);
     try {
-      await onSaveYaml(draft);
+      // `template.content` is the raw `expected_content` token, so the file's existing line-ending style is the one to write back.
+      await onSaveYaml(applyLineEnding(draft, detectLineEnding(template.content)));
       setPendingLeave(null);
       return true;
     } catch (error) {
@@ -318,7 +324,7 @@ export function TemplateInspector({
                   className="btn small danger"
                   disabled={saving}
                   onClick={() => {
-                    setDraft(template.content);
+                    setDraft(normalizeLineEndings(template.content));
                     setPendingLeave(null);
                     pendingLeave();
                   }}
@@ -503,18 +509,20 @@ export function TemplateInspector({
                 ref={editorRef}
                 templateName={template.name}
                 value={draft}
-                savedValue={template.content}
+                savedValue={normalizeLineEndings(template.content)}
                 analysis={analysis}
                 saving={saving}
                 saveError={saveError}
                 onChange={(next) => {
                   setDraft(next);
                   if (saveError) setSaveError(null);
-                  if (next === template.content) setPendingLeave(null);
+                  if (normalizeLineEndings(next) === normalizeLineEndings(template.content)) {
+                    setPendingLeave(null);
+                  }
                 }}
                 onSave={() => void handleSave()}
                 onRevert={() => {
-                  setDraft(template.content);
+                  setDraft(normalizeLineEndings(template.content));
                   setSaveError(null);
                   setPendingLeave(null);
                 }}

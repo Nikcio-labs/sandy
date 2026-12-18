@@ -1,8 +1,4 @@
-/**
- * Waiting helpers shared by the accessibility suites. `waitFor` polls until
- * a condition holds instead of sleeping a fixed time: the scanned surface
- * must actually be present before axe runs, whatever the machine's speed.
- */
+/** Waiting helpers shared by the accessibility suites. `waitFor` polls until a condition holds instead of sleeping a fixed time: the scanned surface must actually be present before axe runs, whatever the machine's speed. */
 
 import { expect } from "vite-plus/test";
 import { act } from "react";
@@ -29,12 +25,7 @@ export const settle = async (ms = 250) => {
   });
 };
 
-/**
- * Dialogs and panes fade in over 180ms; axe sampling mid-fade blends text
- * with the backdrop and reports color-contrast failures the settled UI never
- * shows. Yield one tick first so a starting-style transition has registered,
- * then wait until no opacity transition is still running.
- */
+/** Dialogs and panes fade in over 180ms; axe sampling mid-fade blends text with the backdrop and reports color-contrast failures the settled UI never shows. Yield one tick first so a starting-style transition has registered, then wait until no opacity transition is still running. */
 export const waitForEntrance = async (budgetMs = 5_000) => {
   const fading = () =>
     document

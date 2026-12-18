@@ -24,6 +24,7 @@ import {
   applySmartIndent,
   applyTabIndent,
   formatSbxEnvYaml,
+  normalizeLineEndings,
   offsetForLineCol,
   toggleLineComment,
   type EditTransformResult,
@@ -102,14 +103,18 @@ export function YamlEditor({
   const [formatError, setFormatError] = useState<string | null>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
-  const dirty = value !== savedValue;
+  // The editor speaks LF internally (DOM offsets, transforms, analysis), so a CRLF value from a caller is normalized here rather than at each call site.
+  const text = normalizeLineEndings(value);
+  const savedText = normalizeLineEndings(savedValue);
+
+  const dirty = text !== savedText;
   const canSave = dirty && !saving && analysis.errorCount === 0;
 
-  const lines = useMemo(() => value.split("\n"), [value]);
-  const tokenizedLines = useMemo(() => tokenizeYaml(value), [value]);
+  const lines = useMemo(() => text.split("\n"), [text]);
+  const tokenizedLines = useMemo(() => tokenizeYaml(text), [text]);
   const { line: activeLine, col: activeCol } = useMemo(
-    () => lineColAtOffset(value, cursor),
-    [value, cursor],
+    () => lineColAtOffset(text, cursor),
+    [text, cursor],
   );
 
   const lineSeverity = useMemo(() => {
@@ -170,7 +175,7 @@ export function YamlEditor({
 
   const jumpToLine = useCallback(
     (line: number, col = 1) => {
-      const offset = offsetForLineCol(value, line, col);
+      const offset = offsetForLineCol(text, line, col);
       setCursor(offset);
       setCompletion(null);
       requestAnimationFrame(() => {
@@ -184,7 +189,7 @@ export function YamlEditor({
         }
       });
     },
-    [value],
+    [text],
   );
 
   useImperativeHandle(
@@ -237,15 +242,15 @@ export function YamlEditor({
   const acceptCompletion = useCallback(
     (item: CompletionItem) => {
       if (!completion) return;
-      const before = value.slice(0, completion.replaceFrom);
-      const after = value.slice(completion.replaceTo);
+      const before = text.slice(0, completion.replaceFrom);
+      const after = text.slice(completion.replaceTo);
       const nextContent = `${before}${item.insertText}${after}`;
       const caret =
         completion.replaceFrom +
         (item.cursorOffset !== undefined ? item.cursorOffset : item.insertText.length);
       applyTransform({ content: nextContent, selectionStart: caret, selectionEnd: caret });
     },
-    [applyTransform, completion, value],
+    [applyTransform, completion, text],
   );
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -262,14 +267,14 @@ export function YamlEditor({
     // Explicit autocomplete trigger: Ctrl+Space
     if (event.ctrlKey && event.code === "Space") {
       event.preventDefault();
-      refreshCompletions(value, area.selectionStart);
+      refreshCompletions(text, area.selectionStart);
       return;
     }
 
     // Toggle line comment: Ctrl/Cmd+/
     if (mod && event.key === "/") {
       event.preventDefault();
-      applyTransform(toggleLineComment(value, area.selectionStart, area.selectionEnd));
+      applyTransform(toggleLineComment(text, area.selectionStart, area.selectionEnd));
       return;
     }
 
@@ -303,43 +308,44 @@ export function YamlEditor({
     // Tab / Shift+Tab indentation
     if (event.key === "Tab") {
       event.preventDefault();
-      applyTransform(applyTabIndent(value, area.selectionStart, area.selectionEnd, event.shiftKey));
+      applyTransform(applyTabIndent(text, area.selectionStart, area.selectionEnd, event.shiftKey));
       return;
     }
 
     // Smart YAML auto-indent on Enter
     if (event.key === "Enter" && !mod && !event.altKey) {
       event.preventDefault();
-      applyTransform(applySmartIndent(value, area.selectionStart, area.selectionEnd));
+      applyTransform(applySmartIndent(text, area.selectionStart, area.selectionEnd));
     }
   };
 
   const handleChange = (nextValue: string, nextCursor: number) => {
-    onChange(nextValue);
+    const nextText = normalizeLineEndings(nextValue);
+    onChange(nextText);
     setCursor(nextCursor);
     setFormatError(null);
-    const lineStart = nextValue.lastIndexOf("\n", nextCursor - 1) + 1;
-    const before = nextValue.slice(lineStart, nextCursor);
+    const lineStart = nextText.lastIndexOf("\n", nextCursor - 1) + 1;
+    const before = nextText.slice(lineStart, nextCursor);
     const shouldSuggest =
       /\$\{\{[^}]*$/.test(before) ||
       /\$[A-Za-z_]*$/.test(before) ||
       /:\s+\S*$/.test(before) ||
       /^\s*(?:-\s+)?[A-Za-z_][A-Za-z0-9_-]*$/.test(before);
     if (shouldSuggest) {
-      refreshCompletions(nextValue, nextCursor);
+      refreshCompletions(nextText, nextCursor);
     } else {
       setCompletion(null);
     }
   };
 
   const handleFormat = () => {
-    const result = formatSbxEnvYaml(value);
+    const result = formatSbxEnvYaml(text);
     if ("error" in result) {
       setFormatError(result.error);
       return;
     }
     setFormatError(null);
-    if (result.content !== value) {
+    if (result.content !== text) {
       applyTransform({ content: result.content, selectionStart: 0, selectionEnd: 0 });
       requestAnimationFrame(() => {
         if (scrollRef.current) {
@@ -352,7 +358,7 @@ export function YamlEditor({
 
   const handleApplyFix = (diag: YamlDiagnostic) => {
     if (!diag.fix) return;
-    const next = diag.fix.apply(value);
+    const next = diag.fix.apply(text);
     const pos = Math.min(diag.from, next.length);
     applyTransform({ content: next, selectionStart: pos, selectionEnd: pos });
   };
@@ -597,7 +603,7 @@ export function YamlEditor({
                 autoCorrect="off"
                 autoComplete="off"
                 wrap="off"
-                value={value}
+                value={text}
                 onChange={(event) => handleChange(event.target.value, event.target.selectionStart)}
                 onKeyDown={handleKeyDown}
                 onClick={(event) => {
@@ -618,7 +624,7 @@ export function YamlEditor({
               {completion && activeItem && (
                 <div className="yaml-caret-mirror">
                   <span className="yaml-caret-prefix" aria-hidden="true">
-                    {value.slice(0, cursor)}
+                    {text.slice(0, cursor)}
                   </span>
                   <div className="yaml-caret-origin">
                     <div className={popupClasses}>

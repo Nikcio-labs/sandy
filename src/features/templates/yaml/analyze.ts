@@ -1,9 +1,4 @@
-/**
- * Specialized `sbxenv.yaml` analyzer: parses YAML with source line/column
- * ranges, validates against the Draft 2020-12 schema and Docker Sandboxes
- * domain rules, provides one-click quick-fixes, and extracts a live summary
- * for the Template Inspector overview.
- */
+/** Specialized `sbxenv.yaml` analyzer: parses YAML with source line/column ranges, validates against the Draft 2020-12 schema and Docker Sandboxes domain rules, provides one-click quick-fixes, and extracts a live summary for the Template Inspector overview. */
 
 import {
   LineCounter,
@@ -98,16 +93,18 @@ const ARG_NAME_RE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const MEMORY_RE = /^\d+(?:\.\d+)?(?:[kKmMgGtT]i?[bB]?|[bB])$/;
 const DURATION_RE = /^(?:\d+(?:\.\d+)?(?:ns|us|µs|ms|s|m|h))+$/;
 
+/** Legitimate `sbxenv.yaml` documents nest only a handful of levels; the Rust launcher rejects anything this deep. The analyzer walks the parsed tree recursively during render, so an unbounded depth is a stack-overflow and jank vector for a pasted draft. */
+export const MAX_ANALYSIS_DEPTH = 64;
+
+export const ANALYSIS_DEPTH_MESSAGE = `Document is nested more than ${MAX_ANALYSIS_DEPTH} levels deep here; Sandy does not analyze or launch environment files this deep.`;
+
 interface ExtractedExpression {
   raw: string;
   expr: string;
   offsetInString: number;
 }
 
-/**
- * Find every unescaped `${{ ... }}` interpolation in a string, skipping
- * `$${{ ... }}` literal escapes.
- */
+/** Find every unescaped `${{ ... }}` interpolation in a string, skipping `$${{ ... }}` literal escapes. */
 export function extractExpressions(text: string): ExtractedExpression[] {
   const results: ExtractedExpression[] = [];
   let idx = 0;
@@ -241,6 +238,31 @@ function emptySummary(validSyntax: boolean): SbxEnvSummary {
 }
 
 export function analyzeSbxEnvYaml(source: string): SbxEnvAnalysis {
+  try {
+    return analyzeDocument(source);
+  } catch (error) {
+    // Analysis runs synchronously during render and the unsaved draft lives in that same subtree, so a walker bug must degrade to a diagnostic instead of escaping to React. `warning` keeps Save available: a crash in Sandy must not trap the user's draft.
+    const detail = error instanceof Error ? error.message : String(error);
+    return finalize(
+      [
+        {
+          id: "d-analysis-fallback",
+          severity: "warning",
+          message: `Sandy could not finish analyzing this document (${detail}). The draft is unchanged; fix the YAML to resume validation.`,
+          line: 1,
+          col: 1,
+          from: 0,
+          to: 0,
+        },
+      ],
+      [],
+      {},
+      emptySummary(false),
+    );
+  }
+}
+
+function analyzeDocument(source: string): SbxEnvAnalysis {
   const lineCounter = new LineCounter();
   const doc = parseDocument(source, {
     lineCounter,
@@ -339,9 +361,25 @@ export function analyzeSbxEnvYaml(source: string): SbxEnvAnalysis {
   }
   const declaredArgNames = new Set(declaredArgs.map((arg) => arg.name));
 
-  // Validate expressions anywhere in keys or values.
-  const checkExpressions = (node: Node | null | undefined, inArgs: boolean, path: string) => {
-    if (!node) return;
+  let depthExceeded = false;
+  const reportDepthExceeded = (node: Node) => {
+    const [from, to] = nodeRange(node);
+    pushDiag("error", ANALYSIS_DEPTH_MESSAGE, from, to);
+    depthExceeded = true;
+  };
+
+  // Validate expressions anywhere in keys or values. The depth budget bounds both the recursion and the per-level path string.
+  const checkExpressions = (
+    node: Node | null | undefined,
+    inArgs: boolean,
+    path: string,
+    depth: number,
+  ) => {
+    if (!node || depthExceeded) return;
+    if (depth > MAX_ANALYSIS_DEPTH) {
+      reportDepthExceeded(node);
+      return;
+    }
     if (isMap(node)) {
       for (const item of node.items) {
         if (!isPair(item)) continue;
@@ -359,12 +397,17 @@ export function analyzeSbxEnvYaml(source: string): SbxEnvAnalysis {
             );
           }
           const childPath = path ? `${path}.${keyName}` : keyName;
-          checkExpressions(item.value as Node | null, inArgs || childPath === "args", childPath);
+          checkExpressions(
+            item.value as Node | null,
+            inArgs || childPath === "args",
+            childPath,
+            depth + 1,
+          );
         }
       }
     } else if (isSeq(node)) {
       node.items.forEach((entry, index) => {
-        checkExpressions(entry as Node | null, inArgs, `${path}[${index}]`);
+        checkExpressions(entry as Node | null, inArgs, `${path}[${index}]`, depth + 1);
       });
     } else if (isScalar(node) && typeof node.value === "string") {
       const exprs = extractExpressions(node.value);
@@ -412,21 +455,29 @@ export function analyzeSbxEnvYaml(source: string): SbxEnvAnalysis {
       }
     }
   };
-  checkExpressions(root, false, "");
+  checkExpressions(root, false, "", 0);
 
   // Validate against JSON schema recursively.
-  const validateNode = (node: Node | null | undefined, rawSchema: JsonSchemaNode, path: string) => {
+  const validateNode = (
+    node: Node | null | undefined,
+    rawSchema: JsonSchemaNode,
+    path: string,
+    depth: number,
+  ) => {
+    if (!node || depthExceeded) return;
+    if (depth > MAX_ANALYSIS_DEPTH) {
+      reportDepthExceeded(node);
+      return;
+    }
     const schema = derefSchema(rawSchema);
-    if (!node) return;
 
-    // Interpolated scalar expressions (`${{ env.args.cpus }}`) resolve at runtime
-    // to any YAML type, so skip static type checks on interpolated scalars.
+    // Interpolated scalar expressions (`${{ env.args.cpus }}`) resolve at runtime to any YAML type, so skip static type checks on interpolated scalars.
     if (isScalar(node) && isInterpolatedValue(node.value)) {
       return;
     }
 
     if (schema.oneOf && !schema.properties && !schema.type) {
-      validateUnion(node, schema, path);
+      validateUnion(node, schema, path, depth);
       return;
     }
 
@@ -539,7 +590,7 @@ export function analyzeSbxEnvYaml(source: string): SbxEnvAnalysis {
 
     if (isSeq(node) && schema.items) {
       node.items.forEach((item, index) => {
-        validateNode(item as Node | null, schema.items!, `${path}[${index}]`);
+        validateNode(item as Node | null, schema.items!, `${path}[${index}]`, depth + 1);
       });
     }
 
@@ -580,7 +631,7 @@ export function analyzeSbxEnvYaml(source: string): SbxEnvAnalysis {
         }
 
         if (schema.properties && key in schema.properties) {
-          validateNode(pair.value as Node | null, schema.properties[key], childPath);
+          validateNode(pair.value as Node | null, schema.properties[key], childPath, depth + 1);
         } else if (schema.additionalProperties === false) {
           const suggestion = closestKey(key, knownProps);
           const hint = suggestion ? ` Did you mean \`${suggestion}\`?` : "";
@@ -598,27 +649,27 @@ export function analyzeSbxEnvYaml(source: string): SbxEnvAnalysis {
               : undefined,
           );
         } else if (schema.additionalProperties && typeof schema.additionalProperties === "object") {
-          validateNode(pair.value as Node | null, schema.additionalProperties, childPath);
+          validateNode(pair.value as Node | null, schema.additionalProperties, childPath, depth + 1);
         }
       }
     }
   };
 
-  const validateUnion = (node: Node, schema: JsonSchemaNode, path: string) => {
+  const validateUnion = (node: Node, schema: JsonSchemaNode, path: string, depth: number) => {
     const branches = (schema.oneOf ?? []).map(derefSchema);
     if (isScalar(node)) {
       const scalarBranch = branches.find(
         (branch) => branch.type === "string" || branch.type === "number" || branch.type === "boolean",
       );
       if (scalarBranch) {
-        validateNode(node, scalarBranch, path);
+        validateNode(node, scalarBranch, path, depth);
         return;
       }
     }
     if (isMap(node)) {
       const objectBranch = branches.find((branch) => branch.type === "object" || branch.properties);
       if (objectBranch) {
-        validateNode(node, objectBranch, path);
+        validateNode(node, objectBranch, path, depth);
         return;
       }
     }
@@ -627,12 +678,12 @@ export function analyzeSbxEnvYaml(source: string): SbxEnvAnalysis {
     pushDiag("error", `Expected ${expected} at \`${path}\`, got ${yamlNodeType(node)}.`, from, to, path);
   };
 
-  validateNode(root, SBXENV_JSON_SCHEMA, "");
+  validateNode(root, SBXENV_JSON_SCHEMA, "", 0);
 
   // Domain-specific semantic & security rules from the official Docker docs.
   runDomainChecks(rootPairs, referencedArgs, pushDiag);
 
-  const summary = extractSummary(rootPairs, doc.errors.length === 0);
+  const summary = extractSummary(rootPairs, doc.errors.length === 0 && !depthExceeded);
   return finalize(diagnostics, declaredArgs, sectionLines, summary);
 }
 

@@ -9,13 +9,9 @@ const TRIGGER_GAP = 8;
 type Placement = { top: number; left: number };
 
 /**
- * A small info icon whose explanation appears on hover or keyboard focus.
- * The trigger stays a focusable span rather than a button so it can sit
- * inside a clickable option card without nesting one control in another.
+ * A small info icon whose explanation appears on hover or keyboard focus. The trigger stays a focusable span rather than a button so it can sit inside a clickable option card without nesting one control in another.
  *
- * The bubble is portaled to the body because an option card becomes a
- * stacking context on hover and scroll containers clip their descendants,
- * so an in-flow bubble can end up painted underneath neighboring cards.
+ * The bubble is portaled to the body because an option card becomes a stacking context on hover and scroll containers clip their descendants, so an in-flow bubble can end up painted underneath neighboring cards.
  */
 export default function InfoTip({ label, className }: { label: string; className?: string }) {
   const triggerRef = useRef<HTMLSpanElement>(null);

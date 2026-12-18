@@ -47,7 +47,11 @@ export function SandboxList({
   for (const sandbox of sandboxes ?? []) counts[stateKind(sandbox.state)]++;
   const filtered = !!search || filter !== "all";
   return (
-    <section className="panel" aria-label="Local sandboxes" aria-busy={loading || refreshing}>
+    <section
+      className="panel"
+      aria-label="Local sandboxes"
+      aria-busy={refreshing || (loading && installed && !blocked)}
+    >
       <div className="listhead">
         <div className="state-filters" role="group" aria-label="Filter by state">
           {(["all", "running", "stopped", "inactive"] as const).map((kind) =>
@@ -121,8 +125,7 @@ export function SandboxList({
           const running = stateKind(sandbox.state) === "running";
           const pendingAction = pending.get(sandbox.name);
           const busy = !!pendingAction;
-          // Only a start launched from this row spins here; actions started
-          // elsewhere keep the label and just disable the button.
+          // Only a start launched from this row spins here; actions started elsewhere keep the label and just disable the button.
           const starting = pendingAction?.action === "start" && pendingAction.source === "list";
           return (
             <div
@@ -133,6 +136,7 @@ export function SandboxList({
               <button
                 className="rowselect"
                 aria-pressed={selected === sandbox.name}
+                title={sandbox.name}
                 onClick={() => onSelect(selected === sandbox.name ? null : sandbox.name)}
               >
                 <Avatar name={sandbox.name} />

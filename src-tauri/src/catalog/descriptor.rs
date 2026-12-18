@@ -1,5 +1,4 @@
-//! Mapping kit descriptor wire types into catalog options: schema support,
-//! kind classification, defaults, and the source identity presented by Sandy.
+//! Mapping kit descriptor wire types into catalog options: schema support, kind classification, defaults, and the source identity presented by Sandy.
 
 use sandy_external::kit::{Descriptor, SchemaVersion};
 
@@ -41,6 +40,13 @@ pub(super) fn option_from_descriptor(
     if name.is_empty() {
         return Err("Kit has no identity".into());
     }
+    for argument in descriptor.args.keys() {
+        if !valid_argument_name(argument) {
+            return Err(format!(
+                "Kit argument name '{argument}' must start with a letter or underscore, followed by letters, digits, underscores, or hyphens"
+            ));
+        }
+    }
     let arguments = descriptor
         .args
         .iter()
@@ -59,9 +65,7 @@ pub(super) fn option_from_descriptor(
         .map(str::trim)
         .filter(|label| !label.is_empty())
         .map(str::to_owned);
-    // A mixin's displayName becomes its label, so it must not also stand in for
-    // the description. Agent and workload pickers only show the description, so
-    // they keep the fallback until they render a label of their own.
+    // A mixin's displayName becomes its label, so it must not also stand in for the description. Agent and workload pickers only show the description, so they keep the fallback until they render a label of their own.
     let description = match (descriptor.description.clone(), kind) {
         (Some(description), _) => description,
         (None, "mixin") => String::new(),
@@ -83,4 +87,16 @@ pub(super) fn option_from_descriptor(
         reference: reference.map(str::to_owned),
         arguments,
     })
+}
+
+/// `sbx` refuses a kit whose argument name falls outside the schema-v2 grammar (a letter or underscore, then letters, digits, underscores, or hyphens). Discovery mirrors that check so the wizard never offers a kit that the CLI rejects at launch. The grammar is ASCII-only, as `sbx` is.
+fn valid_argument_name(name: &str) -> bool {
+    let mut characters = name.chars();
+    let Some(first) = characters.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == '_')
+        && characters.all(|character| {
+            character.is_ascii_alphanumeric() || character == '_' || character == '-'
+        })
 }

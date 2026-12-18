@@ -1,14 +1,129 @@
-import type { Meta } from "@storybook/react-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import App from "../../../App";
+import type { TauriMock } from "../../tauri-mock";
 import { screen } from "./screen";
 
 export default {
   title: "Windows/Updates",
   component: App,
+  parameters: {
+    docs: {
+      description: {
+        component:
+          "Settings Updates card covering an available update, the release-notes changelog dialog, and deterministic download progress.",
+      },
+    },
+  },
 } satisfies Meta<typeof App>;
 
-export const Update = {
-  ...screen("update", ["Settings"], /Download update/),
+type PlayContext = Parameters<NonNullable<StoryObj<typeof App>["play"]>>[0];
+
+interface UpdateChannel {
+  onmessage?: (
+    event:
+      | { event: "Started"; data: { contentLength: number } }
+      | { event: "Progress"; data: { chunkLength: number } }
+      | { event: "Finished" },
+  ) => void;
+}
+
+// The Updates card auto-checks once per app session, and that module flag survives between stories in the same Storybook page. A warm page shows the manual check button instead of an offer, so each story drives whichever state it lands in to the view it documents.
+async function ensureUpdateOffer(context: PlayContext) {
+  const canvas = within(context.canvasElement.ownerDocument.body);
+  const download = () => canvas.queryByRole("button", { name: "Download update" });
+  if (download()) return;
+  await waitFor(() => {
+    if (download()) return;
+    const check = canvas.queryByRole<HTMLButtonElement>("button", { name: "Check for updates" });
+    if (check && !check.disabled) return;
+    throw new Error("Waiting for the update offer or an enabled check button.");
+  });
+  if (download()) return;
+  const check = canvas.queryByRole<HTMLButtonElement>("button", { name: "Check for updates" });
+  if (check && !check.disabled) await userEvent.click(check);
+  await canvas.findByRole("button", { name: "Download update" });
+}
+
+const updatesBase = screen("update", ["Settings"], /Download update|Check for updates/);
+
+async function openUpdate(context: PlayContext) {
+  await updatesBase.play?.(context);
+  await ensureUpdateOffer(context);
+}
+
+export const Update: StoryObj<typeof App> = {
+  ...updatesBase,
   name: "Update Available",
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Settings Updates card showing Sandy 0.2.0 is available with Download update, See changes, and Not now actions.",
+      },
+    },
+  },
+  async play(context) {
+    await openUpdate(context);
+    const canvas = within(context.canvasElement.ownerDocument.body);
+    await expect(await canvas.findByText("Sandy 0.2.0")).toBeVisible();
+  },
 };
-export const Changelog = screen("update", ["Settings", "See changes"], /Faster sandbox refreshes/);
+
+export const Changelog: StoryObj<typeof App> = {
+  ...updatesBase,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Changelog dialog opened from the Sandy 0.2.0 update offer, rendering the sanitized release notes.",
+      },
+    },
+  },
+  async play(context) {
+    await openUpdate(context);
+    const canvas = within(context.canvasElement.ownerDocument.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "See changes" }));
+    const dialog = await canvas.findByRole("dialog");
+    await expect(within(dialog).getByText("Changes in Sandy 0.2.0")).toBeTruthy();
+    await expect(within(dialog).getByText(/Faster sandbox refreshes/)).toBeTruthy();
+  },
+};
+
+function configureDownloadProgress(mock: TauriMock) {
+  mock.handle("plugin:updater|download_and_install", (args) => {
+    const channel = args.onEvent as UpdateChannel | undefined;
+    channel?.onmessage?.({ event: "Started", data: { contentLength: 1024 } });
+    channel?.onmessage?.({ event: "Progress", data: { chunkLength: 512 } });
+    return new Promise<void>(() => {});
+  });
+}
+
+const downloadProgress = screen(
+  "update",
+  ["Settings"],
+  /Download update|Check for updates/,
+  configureDownloadProgress,
+);
+
+export const DownloadProgress: StoryObj<typeof App> = {
+  ...downloadProgress,
+  name: "Download Progress",
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Updates card during the Sandy 0.2.0 download, showing the deterministic 50% Downloading label and native Update download progress bar.",
+      },
+    },
+  },
+  async play(context) {
+    await downloadProgress.play?.(context);
+    await ensureUpdateOffer(context);
+    const canvas = within(context.canvasElement.ownerDocument.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Download update" }));
+    await expect(await canvas.findByText(/Downloading… 50%/)).toBeVisible();
+    const bar = await canvas.findByRole("progressbar", { name: "Update download progress" });
+    await expect(bar).toHaveAttribute("aria-valuenow", "50");
+  },
+};

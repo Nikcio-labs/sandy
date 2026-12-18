@@ -2,11 +2,7 @@ import { shareInFlight } from "./inFlight";
 import * as settingsIpc from "./ipc/settings";
 import type { SettingRecordDto } from "./ipc/settings";
 
-/**
- * `value`/`default` are raw JSON values; `error` marks a setting the CLI
- * could not read (e.g. an administrator-managed key) — the value is
- * unknown, not false or empty.
- */
+/** `value`/`default` are raw JSON values; `error` marks a setting the CLI could not read (e.g. an administrator-managed key) — the value is unknown, not false or empty. */
 export interface SettingRecord {
   key: string;
   type: string;
@@ -35,11 +31,12 @@ export function toSettingRecord(dto: SettingRecordDto): SettingRecord {
   };
 }
 
-// Same dedupe as sandbox.ts's checkSetup: StrictMode double mounts must not
-// read the whole settings list twice.
-export const listSettings = shareInFlight(async () =>
-  (await settingsIpc.listSettings()).map(toSettingRecord),
-);
+/** The unshared read. A post-write re-read must observe the write, so it cannot join a read that started before it; the pane also drops any response a newer read superseded. */
+export const readSettings = async (): Promise<SettingRecord[]> =>
+  (await settingsIpc.listSettings()).map(toSettingRecord);
+
+// Mount and manual refreshes dedupe onto one CLI run: StrictMode double mounts must not read the whole settings list twice.
+export const listSettings = shareInFlight(readSettings);
 /** Set a user override; the CLI parses the raw JSON value by setting type. */
 export const setSetting = (key: string, value: unknown) => settingsIpc.setSetting(key, value);
 /** Remove a user override; the setting evaluates from env/default again. */

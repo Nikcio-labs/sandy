@@ -1,8 +1,4 @@
-/*
- * Select field: a button-shaped control and a custom listbox so the dropdown
- * uses the app surface, radius, and accent instead of the webview's native
- * option chrome. The real <select> stays in the form for submission.
- */
+/* Select field: a button-shaped control and a custom listbox so the dropdown uses the app surface, radius, and accent instead of the webview's native option chrome. The real <select> stays in the form for submission. */
 
 .selectfield {
   position: relative;
@@ -96,8 +92,7 @@
   box-shadow: var(--shadow-floating);
 }
 
-/* The menu is portaled to the dialog (or body) so scroll containers and
-   stacking contexts cannot clip it. Placement is fixed to the trigger. */
+/* The menu is portaled to the dialog (or body) so scroll containers and stacking contexts cannot clip it. Placement is fixed to the trigger. */
 .select-list-fixed {
   position: fixed;
   top: auto;
@@ -147,12 +142,19 @@
   font-size: 13px;
 }
 
-/* The native control is present for forms and tests but must not intercept
-   pointer input or add a second control to the accessibility tree. */
+/* The native control is present for forms and tests but must not intercept pointer input or add a second control to the accessibility tree. */
 .select-native {
   position: absolute;
   width: 1px;
   height: 1px;
   opacity: 0;
   pointer-events: none;
+}
+
+/* Beat `.field select`'s width/padding so the hidden native control cannot stretch across the viewport and create horizontal overflow. */
+.field .select-native {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
 }

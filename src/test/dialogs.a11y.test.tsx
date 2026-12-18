@@ -1,9 +1,4 @@
-/**
- * Accessibility scans for the templates page and the modal dialogs: the
- * list, the detail pane, the launch pane, and the dialogs opened from the
- * pane's header actions. Each test navigates the real app and scans against
- * WCAG 2.1 AA.
- */
+/** Accessibility scans for the templates page and the modal dialogs: the list, the detail pane, the launch pane, and the dialogs opened from the pane's header actions. Each test navigates the real app and scans against WCAG 2.1 AA. */
 
 import { expect, describe, it, beforeAll, afterAll } from "vite-plus/test";
 import { act } from "react";
@@ -86,8 +81,7 @@ describe("Dialogs", () => {
     await waitFor(() => document.querySelector(".catalog-page") !== null);
     await waitFor(() => document.querySelector(".provider-list") !== null);
     expect(document.querySelector("dialog[open]")).toBeNull();
-    // Providers can be toggled for this wizard, but provider editing lives
-    // only in Settings.
+    // Providers can be toggled for this wizard, but provider editing lives only in Settings.
     expect(document.querySelector(".catalog-page")?.textContent).toContain(
       "nikcio/docker-sandboxing",
     );

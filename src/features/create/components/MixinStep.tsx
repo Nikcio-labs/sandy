@@ -74,8 +74,7 @@ export function MixinStep({
   const [expandedKey, setExpandedKey] = useState<string | null>(firstInvalidKey);
   const [drag, setDrag] = useState<{ fromIndex: number; slot: number } | null>(null);
   const [reorderNotice, setReorderNotice] = useState("");
-  // A failed continue reveals every input error, including pattern mismatches
-  // that otherwise wait for an edit.
+  // A failed continue reveals every input error, including pattern mismatches that otherwise wait for an edit.
   const [showInputValidation, setShowInputValidation] = useState(false);
   const providerVersionsState = useProviderVersions(providers, mixins);
 
@@ -111,7 +110,7 @@ export function MixinStep({
           ? agentConfigured.map((item) => `${item.argument.name}: ${item.value}`).join(" · ")
           : `${agent.arguments.length} optional ${agent.arguments.length === 1 ? "setting" : "settings"}`;
   const missingInputs = firstInvalid && byKit.get(firstInvalid)?.issue === "missing";
-  let actionLabel = "Review template";
+  let actionLabel = "Choose MCP servers";
   if (failed) actionLabel = "Retry validation";
   else if (checking) actionLabel = "Checking inputs…";
   else if (missingInputs) actionLabel = "Complete required inputs";
@@ -125,8 +124,7 @@ export function MixinStep({
     const key = mixinIdentity(kit);
     onToggleMixin(kit, checked);
     if (checked) {
-      // Minimize any open card whenever another tool is selected; only expand
-      // the newly added tool automatically when it has required settings.
+      // Minimize any open card whenever another tool is selected; only expand the newly added tool automatically when it has required settings.
       setExpandedKey(hasRequiredArguments(kit) ? key : null);
       requestAnimationFrame(() => {
         formRef.current
@@ -182,8 +180,7 @@ export function MixinStep({
       if (!cards || !cards.length) return fromIndex;
       for (let i = 0; i < cards.length; i += 1) {
         const rect = cards[i].getBoundingClientRect();
-        // Bias the threshold toward the direction of travel so dragging onto
-        // the center of an adjacent row always moves past it.
+        // Bias the threshold toward the direction of travel so dragging onto the center of an adjacent row always moves past it.
         const factor = i < fromIndex ? 0.6 : i > fromIndex ? 0.4 : 0.5;
         if (clientY < rect.top + rect.height * factor) return i;
       }

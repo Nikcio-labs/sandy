@@ -1,10 +1,6 @@
 import { useEffect, useState } from "react";
 
-/**
- * Tracks a CSS media query reactively so layout decisions that change DOM
- * placement (such as portaling wizard steps into the wide rail vs rendering a
- * compact top bar) stay in sync with window resizes without duplicate landmarks.
- */
+/** Tracks a CSS media query reactively so layout decisions that change DOM placement (such as portaling wizard steps into the wide rail vs rendering a compact top bar) stay in sync with window resizes without duplicate landmarks. */
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"

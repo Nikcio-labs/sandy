@@ -15,7 +15,7 @@ import type { TemplateDetailsDto } from "./ipc/templates";
 import { toMcpServerDetails, toSandboxMcp, toServerSandboxes } from "./mcp";
 import { toPreferences } from "./preferences";
 import { toSandboxInfo, toSetupStatus } from "./sandbox";
-import { toSecretList } from "./secrets";
+import { canManageSecret, toSecretList } from "./secrets";
 import { toSettingRecord } from "./settings";
 import type { SaveTemplateRequest, UpdateTemplateRequest } from "./templates";
 import {
@@ -446,7 +446,22 @@ describe("setup and secret mappings", () => {
 
   it("maps nested secret records and list arrays", () => {
     const dto: SecretListDto = {
-      secrets: [{ scope: "global", type: "service", name: "GitHub", secret: "****" }],
+      secrets: [
+        {
+          scope: "global",
+          scopeKind: "global",
+          type: "service",
+          name: "GitHub",
+          secret: "****",
+        },
+        {
+          scope: "host-only",
+          scopeKind: "hostOnly",
+          type: "registry",
+          name: "ghcr.io",
+          secret: "ghcr****",
+        },
+      ],
       customSecrets: [
         {
           scope: null,
@@ -462,6 +477,9 @@ describe("setup and secret mappings", () => {
     const list = toSecretList(dto);
 
     expect(list.secrets[0].preview).toBe("****");
+    expect(list.secrets[0].scopeKind).toBe("global");
+    expect(list.secrets[1].scopeKind).toBe("hostOnly");
+    expect(list.secrets[1].type).toBe("registry");
     expect(list.customSecrets[0].scope).toBe("global");
     expect(list.customSecrets[0].environmentVariable).toBe("API_KEY");
     expect(list.customSecrets[0].targets).not.toBe(dto.customSecrets[0].targets);
@@ -470,6 +488,54 @@ describe("setup and secret mappings", () => {
 
     list.shadowedServices.push("changed");
     expect(dto.shadowedServices).toEqual(["GitHub"]);
+  });
+
+  it("offers the service-secret actions only for rows they can address", () => {
+    const list = toSecretList({
+      secrets: [
+        {
+          scope: "global",
+          scopeKind: "global",
+          type: "service",
+          name: "github",
+          secret: "(stored)",
+        },
+        {
+          scope: "boxbox",
+          scopeKind: "sandbox",
+          type: "service",
+          name: "github",
+          secret: "(stored)",
+        },
+        {
+          scope: "host-only",
+          scopeKind: "hostOnly",
+          type: "registry",
+          name: "ghcr.io",
+          secret: "ghcr****",
+        },
+        {
+          scope: "global",
+          scopeKind: "global",
+          type: "registry",
+          name: "ghcr.io",
+          secret: "ghcr****",
+        },
+        // The CLI can list a service row in `host-only` (what the old Set path created); it is still not a sandbox name.
+        {
+          scope: "host-only",
+          scopeKind: "hostOnly",
+          type: "service",
+          name: "ghcr.io",
+          secret: "(stored)",
+        },
+      ],
+      customSecrets: [],
+      shadowedServices: [],
+      envOnlyCount: 0,
+    });
+
+    expect(list.secrets.map(canManageSecret)).toEqual([true, true, false, false, false]);
   });
 
   it("preserves absent setting fields and copies options", () => {

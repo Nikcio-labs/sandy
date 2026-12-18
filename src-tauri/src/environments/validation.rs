@@ -18,15 +18,12 @@ pub(super) fn validate_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// MCP names are interpolated into a shell command in the environment file's
-/// lifecycle block, so each one must be safe before it can be written and
-/// later executed by `sbx`.
+/// MCP names are interpolated into a shell command in the environment file's lifecycle block, so each one must be safe before it can be written and later executed by `sbx`.
 pub(super) fn validate_mcp_servers(names: &[String]) -> Result<(), String> {
     let mut seen = HashSet::new();
     for name in names {
         crate::mcp::validate_name(name)?;
-        // The name also becomes a CLI operand in the generated hook; match the
-        // stricter rule used when Sandy registers a server directly.
+        // The name also becomes a CLI operand in the generated hook; match the stricter rule used when Sandy registers a server directly.
         crate::sbx::validate_cli_operand(name, "MCP server name")?;
         if !seen.insert(name) {
             return Err(format!(
@@ -57,9 +54,7 @@ pub(super) fn validate_additional_target(target: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `std::fs::canonicalize` returns Windows verbatim paths (`\\?\C:\...`).
-/// The `sbx` CLI and ordinary users cannot use those, so simplify them back to
-/// regular paths (a no-op on other platforms).
+/// `std::fs::canonicalize` returns Windows verbatim paths (`\\?\C:\...`). The `sbx` CLI and ordinary users cannot use those, so simplify them back to regular paths (a no-op on other platforms).
 pub(super) fn canonicalize(path: impl AsRef<Path>) -> Result<PathBuf, String> {
     dunce::canonicalize(path).map_err(|e| e.to_string())
 }
@@ -70,8 +65,7 @@ pub(super) fn path_string(path: &Path) -> Result<String, String> {
         .ok_or_else(|| format!("Path is not valid Unicode: {}", path.display()))
 }
 
-/// Strip the Windows verbatim prefix (`\\?\C:\...`) that some sources return.
-/// The `sbx` CLI and ordinary users cannot use verbatim paths.
+/// Strip the Windows verbatim prefix (`\\?\C:\...`) that some sources return. The `sbx` CLI and ordinary users cannot use verbatim paths.
 pub(super) fn strip_verbatim(path: &Path) -> PathBuf {
     const PREFIX: &str = r"\\?\";
     path.to_string_lossy()
@@ -91,10 +85,7 @@ pub(super) fn ensure_outside(path: &Path, workspace: &Path) -> Result<(), String
     Ok(())
 }
 
-/// A built-in shortcut selected by the environment file's `agent:` field alone,
-/// with no `kits:` entry. sbx v0.51.0 resolves built-in names to published v3
-/// kits, so every built-in selection is a v3 workload; records carrying v2
-/// metadata are upgraded by [`upgrade_legacy_builtin`] before they get here.
+/// A built-in shortcut selected by the environment file's `agent:` field alone, with no `kits:` entry. sbx v0.51.0 resolves built-in names to published v3 kits, so every built-in selection is a v3 workload; records carrying v2 metadata are upgraded by [`upgrade_legacy_builtin`] before they get here.
 pub(super) fn builtin(agent: &KitOption) -> bool {
     agent.provider_id == "builtin"
         && agent.source == agent.name
@@ -104,10 +95,7 @@ pub(super) fn builtin(agent: &KitOption) -> bool {
         && agent.kind == "workload"
 }
 
-/// Template records saved before sbx v0.51.0 describe built-in shortcuts as
-/// v2 agents. The names now resolve to published v3 kits, so every record is
-/// upgraded whenever the library is read; a saved selection that mixed a
-/// built-in agent with v2 mixins therefore fails the usual version check.
+/// Template records saved before sbx v0.51.0 describe built-in shortcuts as v2 agents. The names now resolve to published v3 kits, so every record is upgraded whenever the library is read; a saved selection that mixed a built-in agent with v2 mixins therefore fails the usual version check.
 pub(super) fn upgrade_legacy_builtin(agent: &KitOption) -> KitOption {
     let legacy = agent.provider_id == "builtin"
         && agent.source == agent.name

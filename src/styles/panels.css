@@ -1,12 +1,4 @@
-/*
- * Panel surfaces and the scaffolding around lists: .panel (rounded card),
- * .listhead (panel header with title, count, search, and actions),
- * .search (bordered search input pill), and .resultcount (list footer).
- * Empty states share the list scaffolding vocabulary. Full-window panes
- * (.pane-open host, frameless .pane with .panehead pinned above .panecontent)
- * replace a page's list edge-to-edge while matching PageHead's typography
- * and horizontal rhythm.
- */
+/* Panel surfaces and the scaffolding around lists: .panel (rounded card), .listhead (panel header with title, count, search, and actions), .search (bordered search input pill), and .resultcount (list footer). Empty states share the list scaffolding vocabulary. Full-window panes (.pane-open host, frameless .pane with .panehead pinned above .panecontent) replace a page's list edge-to-edge while matching PageHead's typography and horizontal rhythm. */
 
 .panel {
   border: 1px solid var(--line);
@@ -34,9 +26,7 @@
   min-height: 0;
   overflow: hidden;
   background: var(--paper);
-  /* Entrance via transition + starting style (not keyframes): a quick
-     back-navigation retargets the running transition instead of restarting
-     it from zero. The base stylesheet's reduced-motion rule strips this. */
+  /* Entrance via transition + starting style (not keyframes): a quick back-navigation retargets the running transition instead of restarting it from zero. The base stylesheet's reduced-motion rule strips this. */
   opacity: 1;
   transform: none;
   transition:
@@ -127,7 +117,9 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  flex: 1 1 auto;
+  /* A zero basis lets the title shrink instead of forcing the action row
+     onto another line at narrow widths when the label is long. */
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -138,8 +130,12 @@
   letter-spacing: -0.035em;
   line-height: 1.16;
   flex: 1 1 auto;
+  /* A long template or sandbox name must not grow the pinned header: clamp it
+     to one line and keep the full name in the text and the title tooltip. */
   min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .panehead .pane-title:focus,
@@ -170,9 +166,7 @@
   margin: 2px 0 0;
 }
 
-/* The content area fills the pane below the header so pane bodies can
-   stretch their own content (e.g. a growing code block); its own overflow
-   keeps the internal scroll here. */
+/* The content area fills the pane below the header so pane bodies can stretch their own content (e.g. a growing code block); its own overflow keeps the internal scroll here. */
 .panecontent {
   flex: 1;
   min-height: 0;
@@ -238,9 +232,7 @@
   }
 }
 
-/* Link rows for home lists (Settings sections, saved templates): a
-   full-width row button with a leading icon, a label plus description,
-   and a trailing chevron, separated by the card's hairlines. */
+/* Link rows for home lists (Settings sections, saved templates): a full-width row button with a leading icon, a label plus description, and a trailing chevron, separated by the card's hairlines. */
 .linkrow {
   width: 100%;
   display: flex;
@@ -349,9 +341,7 @@
   font-size: 14px;
 }
 
-/* Focus is highlighted on the pill via .search:focus-within; the input's
-   own focus ring would draw a second ring inside it. --brand-soft would
-   be near-invisible against the paper background. */
+/* Focus is highlighted on the pill via .search:focus-within; the input's own focus ring would draw a second ring inside it. --brand-soft would be near-invisible against the paper background. */
 .search input:focus-visible {
   outline: none;
 }

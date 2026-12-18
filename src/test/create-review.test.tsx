@@ -1,8 +1,4 @@
-/**
- * Interactive checks for the Create wizard's Review step: live template name
- * validation, default mountless workspaces with optional main + additional
- * workspace mounts, and the right-hand slide-over Advanced options sidebar.
- */
+/** Interactive checks for the Create wizard's Review step: live template name validation, default mountless workspaces with optional main + additional workspace mounts, and the right-hand slide-over Advanced options sidebar. */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -66,6 +62,8 @@ async function openReviewStep() {
   });
   await clickButton("Choose tools");
   await waitFor(() => document.querySelector(".tools-step") !== null);
+  await clickButton("Choose MCP servers");
+  await waitFor(() => document.querySelector(".mcp-step") !== null);
   await clickButton("Review template");
   await waitFor(() => document.querySelector(".review-step") !== null);
   return mock;
@@ -172,8 +170,7 @@ describe("Create wizard review step", () => {
     expect(drawer.getAttribute("aria-modal")).toBe("true");
     expect(drawer.contains(document.activeElement)).toBe(true);
 
-    // Tabbing past either end of the drawer wraps instead of reaching the
-    // form hidden behind the backdrop.
+    // Tabbing past either end of the drawer wraps instead of reaching the form hidden behind the backdrop.
     const focusables = [
       ...drawer.querySelectorAll<HTMLElement>(
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -194,12 +191,19 @@ describe("Create wizard review step", () => {
     });
     expect(document.activeElement).toBe(focusables[focusables.length - 1]);
 
-    const yaml = document.querySelector("pre.catalog-yaml")?.textContent ?? "";
+    const preview = document.querySelector<HTMLElement>(
+      'pre[aria-label="Environment YAML preview"]',
+    )!;
+    expect(preview).not.toBeNull();
+    const yaml = preview.textContent ?? "";
     expect(yaml).toContain('path: "/home/user/projects/web"');
     expect(yaml).toContain("clone: true");
     expect(yaml).toContain("additionalWorkspaces:");
     expect(yaml).toContain('target: "/workspace/libs"');
     expect(yaml).toContain("readOnly: true");
+    expect(preview.tabIndex).toBe(0);
+    preview.focus();
+    expect(document.activeElement).toBe(preview);
 
     const savePathInput = document.querySelector<HTMLInputElement>(
       'input[placeholder="Sandy’s default location"]',
@@ -229,14 +233,22 @@ describe("Create wizard review step", () => {
       },
     ]);
     expect(capturedRequest!.save_path).toBe("/home/user/templates/multi-repo.yaml");
+    const savedYaml = document.querySelector<HTMLElement>('pre[aria-label="Saved template YAML"]');
+    expect(savedYaml).not.toBeNull();
+    expect(savedYaml?.tabIndex).toBe(0);
+    const savedYamlDetails = savedYaml?.closest("details");
+    expect(savedYamlDetails).not.toBeNull();
+    savedYamlDetails!.open = true;
+    savedYaml?.focus();
+    expect(document.activeElement).toBe(savedYaml);
   }, 90_000);
 
-  it("allows adding and saving additional workspaces without a main workspace", async () => {
+  it("blocks saving additional workspaces without a main workspace", async () => {
     const mock = await openReviewStep();
-    let capturedRequest: SaveTemplateRequestDto | null = null;
+    let savedCount = 0;
     const defaultSave = mock.handlers.get("save_template")!;
     mock.handle("save_template", (args) => {
-      capturedRequest = args.request as SaveTemplateRequestDto;
+      savedCount += 1;
       return defaultSave(args);
     });
 
@@ -256,36 +268,32 @@ describe("Create wizard review step", () => {
       'input[placeholder*="Same as host path"]',
     )!;
     await setInputValue(targetInput, "/workspace/libs");
-    const roToggle = [...document.querySelectorAll<HTMLLabelElement>("label.check")].find((el) =>
-      el.textContent?.includes("Read-only"),
-    )!;
+
+    // sbx rejects the shape, so Save and Save & launch stay disabled with an inline explanation instead of dropping the configured folder.
+    expect(document.querySelector(".review-field-error")?.textContent).toMatch(
+      /requires a main workspace/,
+    );
+    expect(findButton("Save template")!.disabled).toBe(true);
+    expect(findButton("Save & launch")!.disabled).toBe(true);
+    const form = document.querySelector<HTMLFormElement>(".review-step")!;
     await act(async () => {
-      roToggle.querySelector("input")!.click();
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       await settle();
     });
+    expect(savedCount).toBe(0);
 
-    // Live YAML preview emits additionalWorkspaces without workspace.
-    await clickButton("Advanced");
-    await waitFor(() => document.querySelector(".review-advanced-drawer") !== null);
-    const yaml = document.querySelector("pre.catalog-yaml")?.textContent ?? "";
-    expect(yaml).not.toMatch(/^workspace:/m);
-    expect(yaml).toContain("additionalWorkspaces:");
-    expect(yaml).toContain('path: "/home/user/projects/shared-libs"');
-    await clickButton("Close advanced options");
+    // Adding a main workspace clears the block and keeps the extra folder.
+    await clickButton("Add main workspace");
+    const mainInput = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Absolute folder path"]',
+    )!;
+    await setInputValue(mainInput, "/home/user/projects/web");
+    expect(document.querySelector(".review-field-error")).toBeNull();
+    expect(findButton("Save template")!.disabled).toBe(false);
 
     await clickButton("Save template");
     await waitFor(() => document.body.innerText.includes("Template saved"));
-    expect(capturedRequest).not.toBeNull();
-    expect(capturedRequest!.workspace).toBe("");
-    expect(capturedRequest!.additional_workspaces).toEqual([
-      {
-        path: "/home/user/projects/shared-libs",
-        target: "/workspace/libs",
-        read_only: true,
-      },
-    ]);
-    // Once saved, the rail step progression clears from the app rail.
-    expect(document.querySelector(".rail .wizard-rail-steps")).toBeNull();
+    expect(savedCount).toBe(1);
   }, 90_000);
 
   it("takes over the rail with steps and dunes on desktop and uses the top bar in compact view", async () => {

@@ -1,0 +1,114 @@
+import { useLayoutEffect, useState } from "react";
+import type { RefObject } from "react";
+
+export type MenuPlacement = {
+  left: number;
+  width: number;
+  maxHeight: number;
+  top?: number;
+  bottom?: number;
+};
+
+type AnchoredMenuOptions = {
+  /** Keep this much space between the menu and the window edge. */
+  margin?: number;
+  /** Space between the anchor and the menu. */
+  gap?: number;
+  /** Room below the anchor that counts as enough to open downwards. */
+  preferred?: number;
+  /** Tallest the menu may get. */
+  maxHeight?: number;
+  /** Floor for the clamped height so a tight window still shows a few rows. */
+  minHeight?: number;
+};
+
+const samePlacement = (previous: MenuPlacement, next: MenuPlacement) =>
+  previous.left === next.left &&
+  previous.width === next.width &&
+  previous.maxHeight === next.maxHeight &&
+  previous.top === next.top &&
+  previous.bottom === next.bottom;
+
+/**
+ * Headless placement for a popup menu: measures the anchor, chooses below or above, clamps the height to the window, and picks where to portal it.
+ *
+ * The menu must be portaled out of the anchor's scroll/overflow ancestors (`.panecontent`, `.pane`, `.appdialog`) or they clip it. A modal `<dialog>` becomes the portal host because the top layer hides body content from both pointer events and the dialog's focus trap; otherwise the body is the host. Repositioning listens to scroll in the capture phase so any scrolling ancestor moves the menu, not just the window.
+ */
+export function useAnchoredMenu(
+  open: boolean,
+  anchorRef: RefObject<HTMLElement | null>,
+  {
+    margin = 8,
+    gap = 4,
+    preferred = 160,
+    maxHeight: ceiling = 240,
+    minHeight = 80,
+  }: AnchoredMenuOptions = {},
+) {
+  const [placement, setPlacement] = useState<MenuPlacement | null>(null);
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const anchorElement = anchorRef.current;
+    if (!anchorElement) return;
+    setPortalTarget(anchorElement.closest("dialog") ?? document.body);
+
+    const place = () => {
+      const anchor = anchorElement.getBoundingClientRect();
+      const below = window.innerHeight - anchor.bottom - gap - margin;
+      const above = anchor.top - gap - margin;
+      const placeBelow = below >= preferred || below >= above;
+      const maxHeight = Math.max(minHeight, Math.min(ceiling, placeBelow ? below : above));
+      const width = Math.min(Math.max(anchor.width, 120), window.innerWidth - margin * 2);
+      const left = Math.min(
+        Math.max(anchor.left, margin),
+        Math.max(window.innerWidth - width - margin, margin),
+      );
+      const next: MenuPlacement = {
+        left,
+        width,
+        maxHeight,
+        top: placeBelow ? anchor.bottom + gap : undefined,
+        bottom: placeBelow ? undefined : window.innerHeight - anchor.top + gap,
+      };
+      setPlacement((previous) => (previous && samePlacement(previous, next) ? previous : next));
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open, anchorRef, ceiling, gap, margin, minHeight, preferred]);
+
+  return {
+    placement: open ? placement : null,
+    portalTarget: open ? portalTarget : null,
+  };
+}
+
+/** Scrolls only the menu (never the page) so the highlighted option stays in its client box while the highlight moves by keyboard. */
+export function useScrollActiveOption(
+  open: boolean,
+  listRef: RefObject<HTMLElement | null>,
+  activeIndex: number,
+  placement: MenuPlacement | null,
+) {
+  useLayoutEffect(() => {
+    if (!open || !placement) return;
+    const menu = listRef.current;
+    const option = menu?.children[activeIndex];
+    if (!menu || !option) return;
+    const menuRect = menu.getBoundingClientRect();
+    const viewTop = menuRect.top + menu.clientTop;
+    const viewBottom = viewTop + menu.clientHeight;
+    const optionRect = option.getBoundingClientRect();
+    if (optionRect.top < viewTop) {
+      menu.scrollTop -= viewTop - optionRect.top;
+    } else if (optionRect.bottom > viewBottom) {
+      menu.scrollTop += optionRect.bottom - viewBottom;
+    }
+  }, [activeIndex, listRef, open, placement]);
+}

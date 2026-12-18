@@ -1,8 +1,4 @@
-/*
- * Testing mode: a small bottom-docked trigger and the override editor dialog.
- * The trigger sits at the bottom center, clear of the rail, window controls,
- * and the bottom-right toast stack.
- */
+/* Testing mode: a small bottom-docked trigger and the override editor dialog. The trigger sits at the bottom center, clear of the rail, window controls, and the bottom-right toast stack. */
 
 .testing-mode-trigger {
   position: fixed;

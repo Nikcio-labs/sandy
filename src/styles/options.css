@@ -33,12 +33,7 @@
   color: var(--ink);
 }
 
-/*
- * The option-card pattern: a selectable card (radio or checkbox semantics
- * via a hidden input) shown as a quiet bordered tile with a fading check
- * mark instead of a visible form control. Used for kit choices and
- * connection methods.
- */
+/* The option-card pattern: a selectable card (radio or checkbox semantics via a hidden input) shown as a quiet bordered tile with a fading check mark instead of a visible form control. Used for kit choices and connection methods. */
 
 .options {
   display: grid;
@@ -53,9 +48,7 @@
 }
 
 .option {
-  /* Anchor for the card's hidden input below: without it the input's
-     containing block is the nearest positioned ancestor (e.g. the dialog),
-     where focus scrolls that ancestor instead of the option list. */
+  /* Anchor for the card's hidden input below: without it the input's containing block is the nearest positioned ancestor (e.g. the dialog), where focus scrolls that ancestor instead of the option list. */
   position: relative;
   display: flex;
   align-items: flex-start;

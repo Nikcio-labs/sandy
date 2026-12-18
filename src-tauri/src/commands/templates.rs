@@ -1,5 +1,4 @@
-//! Templates: managing the saved environment library and launching templates
-//! as sandboxes.
+//! Templates: managing the saved environment library and launching templates as sandboxes.
 
 use crate::environments;
 use crate::progress::LaunchProgress;
@@ -126,7 +125,7 @@ pub(super) async fn launch_template(
     id: String,
     name: Option<String>,
     workspace: Option<String>,
-) -> Result<String, String> {
+) -> Result<environments::LaunchOutcome, String> {
     logged("launch_template", async move {
         let root = data_dir(&app)?;
         blocking(move || {

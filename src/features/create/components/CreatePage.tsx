@@ -14,7 +14,7 @@ import { DiscoveryStep } from "./DiscoveryStep";
 import { AgentStep } from "./AgentStep";
 import { MixinStep } from "./MixinStep";
 import { ReviewStep } from "./ReviewStep";
-import { TemplateMcp } from "./TemplateMcp";
+import { McpStep } from "./McpStep";
 import { FinishedPanel } from "./FinishedPanel";
 import "./CreatePage.css";
 
@@ -33,7 +33,7 @@ export interface CreatePageProps {
   templateId?: string;
 }
 
-const STEPS = ["Providers", "Agent", "Tools", "Review"];
+const STEPS = ["Providers", "Agent", "Tools", "MCPs", "Review"];
 const WIDE_RAIL_QUERY = "(min-width: 980px) and (min-height: 661px)";
 
 export default function CreatePage({
@@ -112,6 +112,8 @@ export default function CreatePage({
     browse,
     saved,
     launched,
+    resumed,
+    launchSummary,
     launchPhase,
     launchLines,
     copyNotice,
@@ -129,7 +131,7 @@ export default function CreatePage({
   const hasCustomSavePath = !editing && Boolean(savePath.trim());
 
   useEffect(() => {
-    if (step !== 3 || saved) setAdvancedOpen(false);
+    if (step !== 4 || saved) setAdvancedOpen(false);
   }, [step, saved]);
 
   useEffect(() => {
@@ -171,7 +173,9 @@ export default function CreatePage({
       busy !== null
         ? "Launching sandbox"
         : launched
-          ? "Sandbox launched"
+          ? resumed
+            ? "Sandbox resumed"
+            : "Sandbox launched"
           : failed
             ? "Launch failed"
             : editing
@@ -181,7 +185,9 @@ export default function CreatePage({
       busy !== null
         ? (launchPhaseLabel(launchPhase) ?? "Launching your sandbox…")
         : launched
-          ? `${saved.name} is ready in your sandboxes.`
+          ? resumed
+            ? `${saved.name} is running again using its existing agent, kits, and workspace.`
+            : `${saved.name} is ready in your sandboxes.`
           : failed
             ? `${saved.name} is saved. Review the console output and retry when ready.`
             : editing
@@ -211,12 +217,17 @@ export default function CreatePage({
           )}
         </div>
       );
-    } else if (step === 3 && request && agent) {
+    } else if (step === 3 && agent) {
+      headerContext = flowLabel;
+      headerTitle = "Choose MCP servers";
+      headerSubtitle =
+        "Pick saved servers to load into new sandboxes, or continue without extras.";
+    } else if (step === 4 && request && agent) {
       headerContext = flowLabel;
       headerTitle = "Review template";
       headerSubtitle = editing
         ? "Review your changes before updating the saved file."
-        : "Name your template and optionally add workspaces and MCP servers.";
+        : "Name your template and optionally add workspaces.";
       headerActions = (
         <button
           ref={advancedButtonRef}
@@ -357,6 +368,7 @@ export default function CreatePage({
                 saved={saved}
                 launched={launched}
                 launchLines={launchLines}
+                launchSummary={launchSummary}
                 busy={busy !== null}
                 error={error}
                 copyNotice={copyNotice}
@@ -459,18 +471,20 @@ export default function CreatePage({
                         onContinue={() => validation.inputValid && moveTo(3)}
                       />
                     )}
-                    {step === 3 && request && agent && (
+                    {step === 3 && agent && (
+                      <McpStep
+                        servers={flow.mcpServers}
+                        error={flow.mcpServersError}
+                        loading={flow.mcpServersLoading}
+                        selected={flow.selectedMcpServers}
+                        onToggle={flow.toggleMcpServer}
+                        onRefresh={flow.reloadMcpServers}
+                        onBack={() => moveTo(2)}
+                        onContinue={() => moveTo(4)}
+                      />
+                    )}
+                    {step === 4 && request && agent && (
                       <ReviewStep
-                        mcp={
-                          <TemplateMcp
-                            servers={flow.mcpServers}
-                            error={flow.mcpServersError}
-                            loading={flow.mcpServersLoading}
-                            selected={flow.selectedMcpServers}
-                            onToggle={flow.toggleMcpServer}
-                            onRefresh={flow.reloadMcpServers}
-                          />
-                        }
                         agent={agent}
                         mixins={mixins}
                         selectedKits={flow.selectedKits}
@@ -498,7 +512,7 @@ export default function CreatePage({
                         onAdvancedOpenChange={setAdvancedOpen}
                         onSubmit={(launch) => void submit(launch)}
                         onBrowse={(target) => void browse(target)}
-                        onBack={() => moveTo(2)}
+                        onBack={() => moveTo(3)}
                       />
                     )}
                   </>

@@ -7,6 +7,8 @@ on:
       - 'packages/**'
       - 'scripts/**'
       - 'docs/**'
+      - '.storybook/**'
+      - 'public/**'
       - 'src-tauri/**'
       - '.github/workflows/ci.yml'
       - '.github/workflows/release-build.yml'
@@ -23,6 +25,8 @@ on:
       - 'packages/**'
       - 'scripts/**'
       - 'docs/**'
+      - '.storybook/**'
+      - 'public/**'
       - 'src-tauri/**'
       - '.github/workflows/ci.yml'
       - '.github/workflows/release-build.yml'
@@ -72,7 +76,7 @@ jobs:
             rust=false
             while IFS= read -r file; do
               case "$file" in
-                src/*|packages/*|scripts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|vite.config.ts|tsconfig.json|index.html|.github/workflows/ci.yml|.github/workflows/release-build.yml)
+                src/*|packages/*|scripts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|vite.config.ts|tsconfig.json|index.html|.storybook/*|public/*|.github/workflows/ci.yml|.github/workflows/release-build.yml)
                   frontend=true
                   ;;
               esac
@@ -121,6 +125,10 @@ jobs:
         if: needs.changes.outputs.frontend == 'true'
         run: pnpm build
 
+      - name: Build Storybook
+        if: needs.changes.outputs.frontend == 'true'
+        run: pnpm build-storybook
+
   a11y:
     name: A11y (axe, WCAG 2.1 AA)
     needs: changes
@@ -159,6 +167,9 @@ jobs:
 
       - name: Run frontend and axe accessibility checks
         run: pnpm test
+
+      - name: Run Storybook story checks
+        run: pnpm test:storybook
 
       # PR-scoped caches are never reused after merge.
       - name: Save the browser test runner's Chromium

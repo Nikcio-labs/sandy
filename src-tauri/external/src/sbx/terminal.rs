@@ -1,8 +1,6 @@
 //! Native terminal launching and the quoting each platform needs.
 //!
-//! Installation and sandbox terminals differ only in the command they run;
-//! choosing an emulator, keeping the window visible, and reaping the launcher
-//! are platform mechanics shared here. The commands themselves stay in Sandy.
+//! Installation and sandbox terminals differ only in the command they run; choosing an emulator, keeping the window visible, and reaping the launcher are platform mechanics shared here. The commands themselves stay in Sandy.
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 use std::process::Command;
@@ -27,13 +25,10 @@ pub fn powershell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
-/// Wait briefly for launch failures, then transfer ownership to a waiter.
-/// Terminal sessions may last hours; dropping Child without waiting leaks
-/// zombies on Unix. No pipes are held open by the long-lived terminal.
+/// Wait briefly for launch failures, then transfer ownership to a waiter. Terminal sessions may last hours; dropping Child without waiting leaks zombies on Unix. No pipes are held open by the long-lived terminal.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 fn spawn_terminal(mut command: Command) -> Result<(), String> {
-    // A Windows CREATE_NEW_CONSOLE must get real console handles, rather
-    // than explicitly redirecting its interactive PowerShell to NUL.
+    // A Windows CREATE_NEW_CONSOLE must get real console handles, rather than explicitly redirecting its interactive PowerShell to NUL.
     #[cfg(not(windows))]
     command
         .stdin(Stdio::null())
@@ -60,10 +55,7 @@ fn spawn_terminal(mut command: Command) -> Result<(), String> {
     }
 }
 
-/// Open the first available Linux terminal emulator with `program` and its
-/// arguments. Every supported emulator accepts a program and argv rather than
-/// a shell command string; flags such as `--command` concatenate or reparse
-/// arguments and are deliberately avoided.
+/// Open the first available Linux terminal emulator with `program` and its arguments. Every supported emulator accepts a program and argv rather than a shell command string; flags such as `--command` concatenate or reparse arguments and are deliberately avoided.
 #[cfg(target_os = "linux")]
 pub fn open_linux_terminal(program: &std::path::Path, args: &[&str]) -> Result<(), String> {
     const TERMINALS: [(&str, &str); 5] = [
@@ -90,9 +82,7 @@ pub fn open_linux_terminal(program: &std::path::Path, args: &[&str]) -> Result<(
     ))
 }
 
-/// Open Terminal.app running `shell_command`. The caller supplies an already
-/// shell-quoted command; `exec` replaces the shell so the window closes with
-/// the command it launched.
+/// Open Terminal.app running `shell_command`. The caller supplies an already shell-quoted command; `exec` replaces the shell so the window closes with the command it launched.
 #[cfg(target_os = "macos")]
 pub fn open_macos_terminal(shell_command: &str) -> Result<(), String> {
     let script = format!(
@@ -101,8 +91,7 @@ pub fn open_macos_terminal(shell_command: &str) -> Result<(), String> {
     );
     let mut command = Command::new("/usr/bin/osascript");
     command.args(["-e", &script]);
-    // osascript exits after the Apple event; report automation permission
-    // failures synchronously rather than silently swallowing them.
+    // osascript exits after the Apple event; report automation permission failures synchronously rather than silently swallowing them.
     let output = command
         .output()
         .map_err(|e| format!("could not open Terminal: {e}"))?;
@@ -116,8 +105,7 @@ pub fn open_macos_terminal(shell_command: &str) -> Result<(), String> {
     }
 }
 
-/// Prefer direct argv in Windows Terminal. PowerShell needs its own quoting
-/// and a new console only when the Windows Terminal launcher is unavailable.
+/// Prefer direct argv in Windows Terminal. PowerShell needs its own quoting and a new console only when the Windows Terminal launcher is unavailable.
 #[cfg(target_os = "windows")]
 pub fn open_windows_terminal(
     program: &std::path::Path,
@@ -129,9 +117,7 @@ pub fn open_windows_terminal(
     if let Ok(launcher) = which::which("wt.exe") {
         let mut command = Command::new(launcher);
         command.args(["new-tab", "--"]).arg(program).args(args);
-        // `wt.exe` is a console-subsystem launcher stub: without this flag
-        // the release build briefly flashes a console for the stub itself.
-        // The real terminal window is opened by the stub and stays visible.
+        // `wt.exe` is a console-subsystem launcher stub: without this flag the release build briefly flashes a console for the stub itself. The real terminal window is opened by the stub and stays visible.
         command.hide_console();
         if spawn_terminal(command).is_ok() {
             return Ok(());

@@ -15,11 +15,7 @@ export interface AdditionalWorkspaceDraft extends AdditionalWorkspace {
   id: string;
 }
 
-/**
- * Overlay a provider's freshly fetched kits on a cached discovery result.
- * Per-provider refresh only replaces that provider's kits and warnings, so
- * cached results for the other selected providers stay usable.
- */
+/** Overlay a provider's freshly fetched kits on a cached discovery result. Per-provider refresh only replaces that provider's kits and warnings, so cached results for the other selected providers stay usable. */
 export function applyProviderRefreshes(
   catalog: Catalog,
   refreshed: { provider: Provider; catalog: Catalog }[],
@@ -55,8 +51,7 @@ export function applyProviderRefreshes(
   };
 }
 
-// A provider can publish multiple directories with the same display name.
-// Only the revision may change when replacing a selected mixin.
+// A provider can publish multiple directories with the same display name. Only the revision may change when replacing a selected mixin.
 export function mixinIdentity(kit: KitOption): string {
   const location = kit.source.replace(/#ref=[^&]*/, "#ref=");
   return `${kit.providerId}:${kit.kind}:${kit.name}:${location}`;
@@ -70,14 +65,27 @@ export function sameMixin(left: KitOption, right: KitOption): boolean {
   );
 }
 
+// Argument maps are plain objects keyed by provider-authored names. A name such as `constructor` resolves through Object.prototype unless the read is restricted to own properties, which is how a kit could otherwise turn an inherited function into a form value.
+const readOwnArgument = (
+  values: KitArguments,
+  kitId: string,
+  name: string,
+): string | undefined => {
+  if (!Object.prototype.hasOwnProperty.call(values, kitId)) return undefined;
+  const entered: unknown = values[kitId];
+  if (typeof entered !== "object" || entered === null) return undefined;
+  if (!Object.prototype.hasOwnProperty.call(entered, name)) return undefined;
+  const value = (entered as Record<string, unknown>)[name];
+  return typeof value === "string" ? value : undefined;
+};
+
 export function transferInputs(values: KitArguments, from: KitOption, to: KitOption): KitArguments {
-  const entered = values[from.id] ?? {};
   const next = { ...values };
   delete next[from.id];
   next[to.id] = Object.fromEntries(
     to.arguments.flatMap(({ name, choices }) => {
-      const value = entered[name];
-      return typeof value === "string" && (!choices.length || choices.includes(value))
+      const value = readOwnArgument(values, from.id, name);
+      return value !== undefined && (!choices.length || choices.includes(value))
         ? [[name, value]]
         : [];
     }),
@@ -113,18 +121,13 @@ export function isCompatibleMixin(mixin: KitOption, agent: KitOption): boolean {
   );
 }
 
-/**
- * The label a kit is shown under. Providers may declare a display name for
- * their mixins; the kit name stays authoritative for identity, duplicate
- * checks, and generated template files. `fallback` is the same mixin from
- * discovery, for template records saved before labels existed.
- */
+/** The label a kit is shown under. Providers may declare a display name for their mixins; the kit name stays authoritative for identity, duplicate checks, and generated template files. `fallback` is the same mixin from discovery, for template records saved before labels existed. */
 export function kitLabel(kit: KitOption, fallback?: KitOption | null): string {
   return kit.displayName ?? fallback?.displayName ?? kit.name;
 }
 
-function argumentValue(values: KitArguments, kit: KitOption, argument: KitArgument): string {
-  return values[kit.id]?.[argument.name] ?? argument.default ?? "";
+export function argumentValue(values: KitArguments, kit: KitOption, argument: KitArgument): string {
+  return readOwnArgument(values, kit.id, argument.name) ?? argument.default ?? "";
 }
 
 type KitArgumentIssue = "missing" | "invalid" | null;
@@ -221,8 +224,7 @@ export function previewTemplate(request: SaveTemplateRequest): string {
   const quote = (value: string) => JSON.stringify(value);
   const escape = (value: string) => value.replace(/\$\{\{/g, () => "$${{");
   const { agent } = request;
-  // Built-in shortcuts are selected by the agent name alone; sbx resolves
-  // them to published v3 kits, so a v2 agent record is always a custom kit.
+  // Built-in shortcuts are selected by the agent name alone; sbx resolves them to published v3 kits, so a v2 agent record is always a custom kit.
   const builtin =
     agent.providerId === "builtin" &&
     agent.source === agent.name &&
@@ -235,8 +237,7 @@ export function previewTemplate(request: SaveTemplateRequest): string {
     `name: ${quote(request.name)}`,
     `agent: ${quote(escape(agent.name))}`,
   ];
-  // An empty workspace omits the field: the sandbox is mountless and isolated
-  // from the host file system.
+  // An empty workspace omits the field: the sandbox is mountless and isolated from the host file system.
   if (request.workspace) {
     if (request.workspaceClone) {
       lines.push("workspace:", `  path: ${quote(escape(request.workspace))}`, "  clone: true");
@@ -273,8 +274,7 @@ export function previewTemplate(request: SaveTemplateRequest): string {
       }
     }
   }
-  // Host registrations are attached after creation, never redefined here:
-  // the command only carries the registered names.
+  // Host registrations are attached after creation, never redefined here: the command only carries the registered names.
   if (request.mcpServers?.length) {
     const token =
       typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)
@@ -292,12 +292,7 @@ export function previewTemplate(request: SaveTemplateRequest): string {
   return `${lines.join("\n")}\n`;
 }
 
-/**
- * Live validation for template names. These rules mirror the backend's
- * environment-name check (`src-tauri/src/environments/validation.rs`): a name
- * written here is saved as `name:` in `sbxenv.yaml` and used as the default
- * sandbox name, so the two validators must accept the same values.
- */
+/** Live validation for template names. These rules mirror the backend's environment-name check (`src-tauri/src/environments/validation.rs`): a name written here is saved as `name:` in `sbxenv.yaml` and used as the default sandbox name, so the two validators must accept the same values. */
 export function validateTemplateName(value: string): string | null {
   if (!value) return "Enter a template name.";
   if (/\s/.test(value)) return "Spaces aren’t allowed. Use hyphens or dots instead.";

@@ -1,7 +1,6 @@
 //! Sandbox settings: read, set, and unset `sbx` user settings.
 //!
-//! Keys, types, defaults, sources, and restart requirements always
-//! come from the installed CLI, never from a Sandy-maintained key list.
+//! Keys, types, defaults, sources, and restart requirements always come from the installed CLI, never from a Sandy-maintained key list.
 
 use sandy_external::sbx::{commands, wire};
 use serde::Serialize;
@@ -26,8 +25,7 @@ pub struct SettingRecord {
     pub requires_restart: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<String>>,
-    /// Present when the CLI could not read this setting (e.g. an
-    /// administrator-managed key): the value is unknown, not false.
+    /// Present when the CLI could not read this setting (e.g. an administrator-managed key): the value is unknown, not false.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -56,15 +54,13 @@ impl TryFrom<wire::SettingEntry> for SettingRecord {
 
 pub fn list_settings() -> Result<Vec<SettingRecord>, String> {
     let command = commands::settings_list();
-    let out = crate::sbx::run_capture(&command.arg_refs())?;
+    let out = crate::sbx::run_capture_read(&command.arg_refs())?;
     let parsed: Vec<wire::SettingEntry> = serde_json::from_str(&out)
         .map_err(|e| format!("sbx settings ls --json did not return JSON: {e}"))?;
     map_settings(parsed)
 }
 
-/// Map the CLI payload record by record so one unreadable entry cannot hide
-/// the others. A non-empty payload where nothing maps means the CLI changed
-/// its schema, not that there are no settings, so that case fails loudly.
+/// Map the CLI payload record by record so one unreadable entry cannot hide the others. A non-empty payload where nothing maps means the CLI changed its schema, not that there are no settings, so that case fails loudly.
 fn map_settings(parsed: Vec<wire::SettingEntry>) -> Result<Vec<SettingRecord>, String> {
     let total = parsed.len();
     let records: Vec<SettingRecord> = parsed
@@ -89,11 +85,9 @@ fn map_settings(parsed: Vec<wire::SettingEntry>) -> Result<Vec<SettingRecord>, S
         .ok_or_else(|| "sbx returned an empty setting key".to_string())
 }
 
-/// Set a user override. `value_json` is the raw JSON text of the value; the
-/// CLI parses it according to the setting's own type.
+/// Set a user override. `value_json` is the raw JSON text of the value; the CLI parses it according to the setting's own type.
 pub fn set_setting(key: &str, value_json: &str) -> Result<String, String> {
-    // One CLI argument per side of the pair: keys and values are passed as
-    // arguments, never through a shell.
+    // One CLI argument per side of the pair: keys and values are passed as arguments, never through a shell.
     let command = commands::settings_set(key, value_json);
     crate::sbx::run_capture(&command.arg_refs())
 }

@@ -1,7 +1,4 @@
-/*
- * Avatar tiles: rounded icon squares with a stable per-name tint,
- * rendered by the Avatar component.
- */
+/* Avatar tiles: rounded icon squares with a stable per-name tint, rendered by the Avatar component. */
 
 .avatar {
   display: grid;

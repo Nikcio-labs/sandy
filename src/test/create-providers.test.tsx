@@ -1,8 +1,4 @@
-/**
- * The create wizard's first step toggles saved providers for this template and
- * refreshes one source at a time. Both stay local: the saved Settings
- * configuration is never written from the wizard.
- */
+/** The create wizard's first step toggles saved providers for this template and refreshes one source at a time. Both stay local: the saved Settings configuration is never written from the wizard. */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";

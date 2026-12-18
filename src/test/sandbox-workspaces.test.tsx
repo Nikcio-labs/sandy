@@ -1,15 +1,12 @@
-/**
- * The sandbox inspector lists every host workspace the CLI reports for one
- * sandbox. Multiple paths stay separate lines and pluralise the label, while a
- * mountless sandbox keeps the singular label and its explanation.
- */
+/** The sandbox inspector lists every host workspace the CLI reports for one sandbox. Multiple paths stay separate lines and pluralise the label, while a mountless sandbox keeps the singular label and its explanation. */
 
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
+import { page } from "vite-plus/test/browser";
 import App from "../App";
 import type { SandboxInfoDto } from "../domain/ipc/sandbox";
 import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
-import { waitFor } from "./wait";
+import { settle, waitFor } from "./wait";
 
 let mounted: Mounted | null = null;
 
@@ -105,4 +102,83 @@ describe("sandbox inspector workspaces", () => {
       "Files stay in this sandbox",
     );
   });
+});
+
+/** The CLI accepts far longer names than the inspector can show beside the state pill. Truncation must stay in CSS so screen readers still announce the whole name, and the hover tooltip is the sighted reader's fallback. */
+describe("long sandbox names", () => {
+  const longName = "customer-support-evaluation-sandbox-with-a-very-long-descriptive-name";
+  const longRows: SandboxInfoDto[] = [
+    { name: longName, state: "running", agent: "claude", workspaces: ["/home/user/projects/web"] },
+  ];
+
+  const heading = () => {
+    const element = document.querySelector<HTMLElement>(".inshead h2");
+    expect(element, "no inspector heading").not.toBeNull();
+    return element!;
+  };
+
+  const expectOneLine = () => {
+    const element = heading();
+    const style = getComputedStyle(element);
+    expect(style.whiteSpace).toBe("nowrap");
+    expect(style.textOverflow).toBe("ellipsis");
+    const lineHeight = parseFloat(style.lineHeight);
+    // The header keeps its single title line, so actions and MCP servers stay where a short name puts them.
+    const head = document.querySelector<HTMLElement>(".inshead")!;
+    expect(head.getBoundingClientRect().height).toBeLessThan(lineHeight * 2);
+    // The text overflows its box: it is clipped visually, never sliced in the DOM.
+    expect(element.scrollWidth).toBeGreaterThan(element.clientWidth);
+  };
+
+  const row = () =>
+    [...document.querySelectorAll<HTMLButtonElement>(".rows .rowselect")].find(
+      (candidate) => candidate.querySelector(".rowname")?.textContent === longName,
+    );
+
+  it("keeps the whole name as the heading's accessible name and text", async () => {
+    await mountWorkspaceRows(longRows);
+    await waitFor(() => heading().textContent === longName);
+
+    await act(async () => {
+      await page.viewport(1200, 800);
+      await settle();
+    });
+
+    const element = heading();
+    // The locator resolves by accessible name, so a JS substring "fix" would break this line even though the pixels still looked right.
+    expect(page.getByRole("heading", { level: 2, name: longName }).element()).toBe(element);
+    expect(element.textContent).toBe(longName);
+    expect(element.title).toBe(longName);
+    expectOneLine();
+
+    expect(row()?.title).toBe(longName);
+  }, 30_000);
+
+  it("stays on one line in the compact inspector at 600x480", async () => {
+    await act(async () => {
+      await page.viewport(600, 480);
+      await settle();
+    });
+
+    // Compact mode has no auto-preview, so mount first and select the row: clicking the previewed row on a wide window would close the inspector.
+    const mock = installTauri();
+    mock.handle("sandboxes", () => longRows);
+    mounted = mountApp(<App />, mock);
+    await waitFor(() => document.querySelector(".rows .rowselect") !== null);
+    const selectableRow = row()!;
+    expect(selectableRow, "no long-name row").toBeDefined();
+    await act(async () => {
+      selectableRow.click();
+    });
+    await waitFor(() => document.querySelector(".inshead h2")?.textContent === longName);
+
+    expect(heading().textContent).toBe(longName);
+    expect(heading().title).toBe(longName);
+    expectOneLine();
+
+    await act(async () => {
+      await desktopViewport();
+      await settle();
+    });
+  }, 30_000);
 });

@@ -15,8 +15,9 @@ import { act } from "react";
 import App from "../App";
 import type { SavedTemplateDto } from "../domain/ipc/templates";
 import TemplatesPage from "../features/templates/components/TemplatesPage";
+import { ANALYSIS_DEPTH_MESSAGE } from "../features/templates/yaml/analyze";
 import { runAxe, formatViolations } from "./axe";
-import { applyTemplateYaml, templatesResponse } from "./fixtures";
+import { applyTemplateYaml, localTemplateFixture, templatesResponse } from "./fixtures";
 import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
 import { settle, waitFor } from "./wait";
 
@@ -162,6 +163,45 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     expect(button("Edit")).toBeUndefined();
   }, 60_000);
 
+  it("keeps the pasted draft and blocks Save when the document nests past the analysis budget", async () => {
+    void desktopViewport();
+    const mock = installTauri();
+    mock.handle("list_templates", () => structuredClone(templatesResponse));
+    mock.handle("template_warnings", () => []);
+
+    mounted = mountApp(
+      <TemplatesPage onCreate={() => {}} onEdit={() => {}} onLaunch={() => {}} />,
+      mock,
+    );
+
+    await waitFor(() => document.querySelector('[data-template-row="tpl-1"]') !== null);
+    await click(
+      document.querySelector<HTMLButtonElement>('[data-template-row="tpl-1"]') ?? undefined,
+      "Web app row",
+    );
+    await click(button("Advanced"), "Advanced");
+    await waitFor(() => document.querySelector(".yaml-editor-panel") !== null);
+
+    // Chromium only overflows around 16,000 levels, so a shallower paste would not regress.
+    const deepYaml = `schemaVersion: "1"\nagent: shell\nports: ${"[".repeat(20_000)}${"]".repeat(20_000)}\n`;
+    const area = document.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Saved YAML for Web app"]',
+    )!;
+    await setTextareaValue(area, deepYaml);
+
+    // The render survives the paste: the shell, the editor, and the draft are still there.
+    expect(document.querySelector(".yaml-editor-panel")).not.toBeNull();
+    expect(document.getElementById("root")?.childElementCount).toBeGreaterThan(0);
+    expect(document.body.innerText).toContain("Unsaved changes");
+    expect(button("Save YAML")?.disabled).toBe(true);
+    expect(area.value).toBe(deepYaml);
+
+    await click(document.querySelector<HTMLButtonElement>(".yaml-status-btn") ?? undefined, "Problems");
+    await waitFor(() => document.querySelector(".yaml-diagnostics-popover") !== null);
+    expect(document.body.innerText).toContain(ANALYSIS_DEPTH_MESSAGE);
+    expect(area.value).toBe(deepYaml);
+  }, 60_000);
+
   it("keeps the active suggestion in sync and guards navigation through the rail", async () => {
     void desktopViewport();
     mounted = mountApp(<App />, installTauri());
@@ -194,6 +234,47 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     await click(button("Discard & leave"), "Discard & leave");
     expect(settings().getAttribute("aria-current")).toBe("page");
   });
+
+  it("accepts a whole-token value completion and declines a key completion mid-key", async () => {
+    void desktopViewport();
+    mounted = mountApp(<App />, installTauri());
+    await waitFor(() => button("Templates") !== undefined);
+    await click(button("Templates"), "Templates");
+    await waitFor(() => button("Scratch") !== undefined);
+    await click(button("Scratch"), "Scratch");
+    await click(button("Advanced"), "Advanced");
+    const area = document.querySelector<HTMLTextAreaElement>("textarea.yaml-input")!;
+    const press = async (key: string, init: KeyboardEventInit = {}) => {
+      await act(async () => {
+        area.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+        await settle();
+      });
+    };
+
+    // `agent: cla|ude` must accept as `agent: claude`, not `agent: claudeude`.
+    const base = 'schemaVersion: "1"\nname: draft\nagent: claude\n';
+    const caret = base.indexOf("agent: cla") + "agent: cla".length;
+    await setTextareaValue(area, base, caret);
+    await press(" ", { code: "Space", ctrlKey: true });
+    await waitFor(() => document.querySelector('[role="listbox"]') !== null);
+    const labels = [...document.querySelectorAll('[role="option"] .yaml-completion-label')].map(
+      (el) => el.textContent,
+    );
+    expect(labels).toEqual(["claude"]);
+    await press("Enter");
+    expect(area.value).toBe(base);
+    expect(area.selectionStart).toBe(base.indexOf("agent: claude") + "agent: claude".length);
+
+    // Inside an existing key there is nothing to accept: key snippets carry their own `: `, so the popup stays closed and Enter only indents.
+    const keyDoc = 'schemaVersion: "1"\nname: draft\n';
+    const keyCaret = keyDoc.indexOf("name") + 2;
+    await setTextareaValue(area, keyDoc, keyCaret);
+    await press(" ", { code: "Space", ctrlKey: true });
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    await press("Enter");
+    // Enter falls through to smart indent, so only a newline is added; no key snippet (which would have produced `name: me: draft`) is accepted.
+    expect(area.value).toBe(`${keyDoc.slice(0, keyCaret)}\n${keyDoc.slice(keyCaret)}`);
+  }, 60_000);
 
   it("keeps textarea and syntax highlight overlay pixel-aligned on long scrolled files", async () => {
     void desktopViewport();
@@ -317,5 +398,239 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     await waitFor(() => document.body.innerText.includes("You have unsaved YAML changes."));
     await click(button("Discard & leave"), "Discard & leave");
     await waitFor(() => document.querySelector('[data-template-row="tpl-2"]') !== null);
+  }, 60_000);
+
+  it("edits a CRLF linked template in LF space and saves CRLF back", async () => {
+    void desktopViewport();
+    const mock = installTauri();
+    const crlfContent = [
+      'schemaVersion: "1"',
+      "name: crlf-app",
+      "agent: sh",
+      "workspace: /tmp/app",
+      "env:",
+      "  FOO: bar",
+      "",
+    ].join("\r\n");
+    const template: SavedTemplateDto = {
+      ...structuredClone(localTemplateFixture),
+      id: "tpl-crlf",
+      name: "crlf-app",
+      path: "/home/user/projects/crlf-app/sbxenv.yaml",
+      agent: "sh",
+      workspace: "/tmp/app",
+      workspace_clone: false,
+      additional_workspaces: [],
+      kit_version: null,
+      content: crlfContent,
+      mcp_servers: [],
+    };
+    let templates: SavedTemplateDto[] = [template];
+    const payloads: Array<{ expectedContent: string; content: string }> = [];
+
+    mock.handle("list_templates", () => structuredClone(templates));
+    mock.handle("template_warnings", () => []);
+    mock.handle("update_template_yaml", (args) => {
+      payloads.push({
+        expectedContent: String(args.expectedContent),
+        content: String(args.content),
+      });
+      const index = templates.findIndex((candidate) => candidate.id === args.id);
+      const updated = applyTemplateYaml(templates[index], String(args.content));
+      templates = [updated];
+      return structuredClone(updated);
+    });
+
+    mounted = mountApp(
+      <TemplatesPage onCreate={() => {}} onEdit={() => {}} onLaunch={() => {}} />,
+      mock,
+    );
+
+    await waitFor(() => document.querySelector('[data-template-row="tpl-crlf"]') !== null);
+    await click(
+      document.querySelector<HTMLButtonElement>('[data-template-row="tpl-crlf"]') ?? undefined,
+      "crlf-app row",
+    );
+    await waitFor(() => document.querySelector(".template-overview") !== null);
+
+    // A CRLF file is not dirty just because the draft is LF: Launch stays enabled.
+    expect(button("Launch")?.disabled).toBe(false);
+    expect(document.querySelector(".template-advanced-dot")).toBeNull();
+    expect(document.body.innerText).not.toContain("Unsaved changes");
+
+    await click(button("Advanced"), "Advanced");
+    await waitFor(() => document.querySelector("textarea.yaml-input") !== null);
+    const area = document.querySelector<HTMLTextAreaElement>("textarea.yaml-input")!;
+    const lfContent = crlfContent.replace(/\r\n?/g, "\n");
+    const lineStart = (line: number) =>
+      lfContent
+        .split("\n")
+        .slice(0, line - 1)
+        .reduce((offset, text) => offset + text.length + 1, 0);
+
+    // The textarea API is LF-only and the draft matches it, so the editor is clean.
+    expect(area.value).toBe(lfContent);
+    expect(area.value).not.toContain("\r");
+    expect(document.body.innerText).not.toContain("Unsaved changes");
+    expect(document.querySelector(".template-advanced-dot")).toBeNull();
+    expect(button("Launch")?.disabled).toBe(false);
+
+    // Gutter jump to `agent: sh` and the env chip jump use LF offsets.
+    const gutter = [...document.querySelectorAll<HTMLElement>(".yaml-gutter-line")];
+    await act(async () => {
+      gutter[2].dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      await settle(60);
+    });
+    expect(area.selectionStart).toBe(lineStart(3));
+    expect(area.value.slice(area.selectionStart, area.selectionStart + 6)).toBe("agent:");
+
+    await click(button("1 env var"), "env section chip");
+    await waitFor(() => area.selectionStart === lineStart(5));
+    expect(area.value.slice(area.selectionStart, area.selectionStart + 4)).toBe("env:");
+
+    const agentEnd = lineStart(3) + "agent: sh".length;
+    const pressAtAgentEnd = async (key: string, init: KeyboardEventInit = {}) => {
+      await act(async () => {
+        area.focus();
+        area.setSelectionRange(agentEnd, agentEnd);
+        area.dispatchEvent(new KeyboardEvent("keydown", { key, ...init, bubbles: true }));
+        await settle(60);
+      });
+    };
+
+    // Tab as the first key inserts after `sh`, not one `\r` early.
+    await pressAtAgentEnd("Tab");
+    expect(area.value).toContain("agent: sh  \n");
+    expect(area.value).not.toContain("\r");
+    expect(document.body.innerText).toContain("Unsaved changes");
+
+    await click(button("Revert"), "Revert");
+    await waitFor(() => !document.body.innerText.includes("Unsaved changes"));
+    expect(area.value).toBe(lfContent);
+
+    // Enter as the first key breaks at the caret instead of splitting `sh`.
+    await pressAtAgentEnd("Enter");
+    expect(area.value).toContain("agent: sh\n\nworkspace: /tmp/app");
+    expect(area.value).not.toContain("agent: s\n");
+
+    await click(button("Revert"), "Revert");
+    await waitFor(() => !document.body.innerText.includes("Unsaved changes"));
+
+    // Ctrl+Space as the first action filters on the text before the caret.
+    await pressAtAgentEnd(" ", { code: "Space", ctrlKey: true });
+    await waitFor(() => document.querySelector('[role="listbox"]') !== null);
+    const options = [...document.querySelectorAll<HTMLLIElement>('[role="option"]')].map((item) =>
+      item.querySelector(".yaml-completion-label")?.textContent,
+    );
+    expect(options).toEqual(["shell"]);
+    await act(async () => {
+      area.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await settle(60);
+    });
+    expect(area.value).toContain("agent: shell\n");
+    expect(area.value).not.toContain("claudesh");
+
+    await click(button("Revert"), "Revert");
+    await waitFor(() => !document.body.innerText.includes("Unsaved changes"));
+
+    // Saving an edit writes the file's CRLF style back and keeps expectedContent raw.
+    const editedLf = lfContent.replace("name: crlf-app", "name: crlf-edited");
+    await setTextareaValue(area, editedLf, editedLf.length);
+    await waitFor(() => button("Save YAML")?.disabled === false);
+    await click(button("Save YAML"), "Save YAML");
+    await waitFor(() => payloads.length === 1);
+    expect(payloads[0].expectedContent).toBe(crlfContent);
+    expect(payloads[0].content).toBe(editedLf.replace(/\n/g, "\r\n"));
+    expect(payloads[0].content).not.toContain("\n\n");
+    await waitFor(() => !document.body.innerText.includes("Unsaved changes"));
+    expect(area.value).toBe(editedLf);
+
+    // A second save still round-trips CRLF instead of settling on LF.
+    const secondLf = editedLf.replace("FOO: bar", "FOO: baz");
+    await setTextareaValue(area, secondLf, secondLf.length);
+    await waitFor(() => button("Save YAML")?.disabled === false);
+    await click(button("Save YAML"), "Save YAML");
+    await waitFor(() => payloads.length === 2);
+    expect(payloads[1].expectedContent).toBe(editedLf.replace(/\n/g, "\r\n"));
+    expect(payloads[1].content).toBe(secondLf.replace(/\n/g, "\r\n"));
+    await waitFor(() => !document.body.innerText.includes("Unsaved changes"));
+
+    // An external reload while clean still replaces the draft even though the editor holds LF and the new file content is raw CRLF.
+    templates = [
+      {
+        ...templates[0],
+        content: secondLf.replace("name: crlf-edited", "name: crlf-external").replace(/\n/g, "\r\n"),
+      },
+    ];
+    mounted.render(
+      <TemplatesPage revision={1} onCreate={() => {}} onEdit={() => {}} onLaunch={() => {}} />,
+    );
+    await waitFor(() => {
+      const next = document.querySelector<HTMLTextAreaElement>("textarea.yaml-input");
+      return next?.value.includes("name: crlf-external") ?? false;
+    });
+    expect(document.body.innerText).not.toContain("Unsaved changes");
+    expect(document.querySelector(".template-advanced-dot")).toBeNull();
+  }, 60_000);
+
+  it("edits a lone-CR template in LF space but saves it as LF", async () => {
+    void desktopViewport();
+    const mock = installTauri();
+    const crContent = 'schemaVersion: "1"\rname: cr-app\ragent: sh\rworkspace: /tmp/cr\r';
+    const template: SavedTemplateDto = {
+      ...structuredClone(localTemplateFixture),
+      id: "tpl-cr",
+      name: "cr-app",
+      path: "/home/user/projects/cr-app/sbxenv.yaml",
+      agent: "sh",
+      workspace: "/tmp/cr",
+      workspace_clone: false,
+      additional_workspaces: [],
+      kit_version: null,
+      content: crContent,
+      mcp_servers: [],
+    };
+    let templates: SavedTemplateDto[] = [template];
+    const payloads: Array<{ expectedContent: string; content: string }> = [];
+
+    mock.handle("list_templates", () => structuredClone(templates));
+    mock.handle("template_warnings", () => []);
+    mock.handle("update_template_yaml", (args) => {
+      payloads.push({
+        expectedContent: String(args.expectedContent),
+        content: String(args.content),
+      });
+      const index = templates.findIndex((candidate) => candidate.id === args.id);
+      const updated = applyTemplateYaml(templates[index], String(args.content));
+      templates = [updated];
+      return structuredClone(updated);
+    });
+
+    mounted = mountApp(
+      <TemplatesPage onCreate={() => {}} onEdit={() => {}} onLaunch={() => {}} />,
+      mock,
+    );
+
+    await waitFor(() => document.querySelector('[data-template-row="tpl-cr"]') !== null);
+    await click(
+      document.querySelector<HTMLButtonElement>('[data-template-row="tpl-cr"]') ?? undefined,
+      "cr-app row",
+    );
+    await click(button("Advanced"), "Advanced");
+    await waitFor(() => document.querySelector("textarea.yaml-input") !== null);
+    const area = document.querySelector<HTMLTextAreaElement>("textarea.yaml-input")!;
+    const lfContent = crContent.replace(/\r\n?/g, "\n");
+    expect(area.value).toBe(lfContent);
+    expect(document.body.innerText).not.toContain("Unsaved changes");
+    expect(button("Launch")?.disabled).toBe(false);
+
+    const editedLf = lfContent.replace("name: cr-app", "name: cr-edited");
+    await setTextareaValue(area, editedLf, editedLf.length);
+    await waitFor(() => button("Save YAML")?.disabled === false);
+    await click(button("Save YAML"), "Save YAML");
+    await waitFor(() => payloads.length === 1);
+    expect(payloads[0].expectedContent).toBe(crContent);
+    expect(payloads[0].content).toBe(editedLf);
+    expect(payloads[0].content).not.toContain("\r");
   }, 60_000);
 });

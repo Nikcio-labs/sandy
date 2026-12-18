@@ -1,13 +1,13 @@
-/**
- * Template launches must keep their CLI console readable on every route: a
- * new create, a resume, a failure, and a retry. These tests drive the real
- * launch pane and create wizard against channel progress from the mock.
- */
+/** Template launches must keep their CLI console readable on every route: a new create, a resume, a failure, and a retry. These tests drive the real launch pane and create wizard against channel progress from the mock. */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
 import type { SavedTemplate } from "../domain/templates";
-import type { LaunchProgressDto, SavedTemplateDto } from "../domain/ipc/templates";
+import type {
+  LaunchOutcomeDto,
+  LaunchProgressDto,
+  SavedTemplateDto,
+} from "../domain/ipc/templates";
 import type { KitOptionDto } from "../domain/ipc/catalog";
 import { LaunchPage } from "../features/templates/components/LaunchPage";
 import CreatePage from "../features/create/components/CreatePage";
@@ -59,9 +59,15 @@ const launchConsole = () =>
 const clickButton = async (label: string) => {
   const accessibleName = (candidate: HTMLButtonElement) =>
     candidate.getAttribute("aria-label") ?? candidate.textContent ?? "";
-  const button = [...document.querySelectorAll<HTMLButtonElement>("button")].find((candidate) =>
-    accessibleName(candidate).includes(label),
-  );
+  const find = () =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find((candidate) =>
+      accessibleName(candidate).includes(label),
+    );
+  await waitFor(() => {
+    const candidate = find();
+    return candidate !== undefined && !candidate.disabled;
+  });
+  const button = find();
   expect(button, `no button labelled ${label}`).toBeDefined();
   await act(async () => {
     button!.click();
@@ -108,12 +114,12 @@ describe("template launch console", () => {
     mock.handle("sandboxes", () => [
       { name: "web", state: "running", agent: "claude-code", workspaces: [template.workspace] },
     ]);
-    let finish: ((output: string) => void) | null = null;
+    let finish: ((outcome: LaunchOutcomeDto) => void) | null = null;
     mock.handle("launch_template", (args) => {
       const channel = args.onProgress as ProgressChannel | undefined;
       channel?.onmessage?.({ kind: "starting" });
       channel?.onmessage?.({ kind: "output", text: "Starting existing sandbox web…" });
-      return new Promise<string>((resolve) => {
+      return new Promise<LaunchOutcomeDto>((resolve) => {
         finish = resolve;
       });
     });
@@ -137,7 +143,7 @@ describe("template launch console", () => {
       () => launchConsole()?.textContent?.includes("Starting existing sandbox web…") ?? false,
     );
     await act(async () => {
-      finish?.("Started existing sandbox web in the background.");
+      finish?.({ resumed: true, summary: "Started existing sandbox web in the background." });
       await settle(50);
     });
     // A resume also waits for the explicit handoff and keeps its output visible.
@@ -162,12 +168,12 @@ describe("template launch console", () => {
     mock.handle("update_template", () => savedDto);
     const pending: Array<{
       report: (progress: LaunchProgressDto) => void;
-      resolve: (output: string) => void;
+      resolve: (outcome: LaunchOutcomeDto) => void;
       reject: (error: Error) => void;
     }> = [];
     mock.handle("launch_template", (args) => {
       const channel = args.onProgress as ProgressChannel | undefined;
-      return new Promise<string>((resolve, reject) => {
+      return new Promise<LaunchOutcomeDto>((resolve, reject) => {
         pending.push({
           report: (progress) => channel?.onmessage?.(progress),
           resolve,
@@ -190,6 +196,7 @@ describe("template launch console", () => {
 
     await waitFor(() => document.body.innerText.includes("Choose an agent or workload"));
     await clickButton("Choose tools");
+    await clickButton("Choose MCP servers");
     await clickButton("Review template");
     await clickButton("Update & launch");
     await waitFor(() => pending.length === 1);
@@ -233,7 +240,10 @@ describe("template launch console", () => {
     expect(launchConsole()?.textContent).toContain("pulling image for the updated template");
 
     await act(async () => {
-      pending[1].resolve("Created and started sandbox web-app in the background.");
+      pending[1].resolve({
+        resumed: false,
+        summary: "Created and started sandbox web-app in the background.",
+      });
       await settle(50);
     });
     await waitFor(() => document.body.innerText.includes("Sandbox launched"));

@@ -1,9 +1,7 @@
 /**
  * Shared validation vocabulary for form fields.
  *
- * A field validator receives the current value and returns a state plus an
- * optional message. Errors are plain strings because the same rules also guard
- * submit-time CLI calls; the field components only decide when to show them.
+ * A field validator receives the current value and returns a state plus an optional message. Errors are plain strings because the same rules also guard submit-time CLI calls; the field components only decide when to show them.
  */
 
 export type FieldState = "neutral" | "valid" | "invalid";
@@ -24,11 +22,7 @@ export function requiredValue(value: string, message = "Enter a value."): FieldV
   return value.trim() ? valid() : invalid(message);
 }
 
-/**
- * Wrap a validator that returns an error message or null. Blank values can be
- * left neutral for optional fields so an untouched form is not covered in
- * errors.
- */
+/** Wrap a validator that returns an error message or null. Blank values can be left neutral for optional fields so an untouched form is not covered in errors. */
 export function validateWith(
   check: (value: string) => string | null,
   options: { optional?: boolean } = {},

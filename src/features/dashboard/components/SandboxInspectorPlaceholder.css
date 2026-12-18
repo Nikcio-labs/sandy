@@ -1,0 +1,49 @@
+/* The inspector column placeholder shown while the list has no row to select. */
+.inspector-placeholder {
+  overflow: hidden;
+}
+
+.insplaceholder-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 14px 20px 16px;
+}
+
+.insplaceholder-avatar {
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+}
+
+.insplaceholder-name {
+  width: 62%;
+  height: 17px;
+}
+
+.insplaceholder-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 20px 20px;
+}
+
+.insplaceholder-primary {
+  height: 40px;
+}
+
+.insplaceholder-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.insplaceholder-actions .bone {
+  height: 34px;
+}
+
+.insplaceholder-meta {
+  width: 45%;
+  margin-top: 6px;
+}

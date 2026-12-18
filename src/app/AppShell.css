@@ -52,9 +52,7 @@
   transition:
     background-color var(--hover) var(--out),
     color var(--hover) var(--out);
-  /* Grid centering keeps the plain-geometry glyphs (minimize/maximize)
-     optically centered like the SVG close glyph, which inline layout
-     left-aligned. */
+  /* Grid centering keeps the plain-geometry glyphs (minimize/maximize) optically centered like the SVG close glyph, which inline layout left-aligned. */
   display: grid;
   place-items: center;
   padding: 0;
@@ -158,9 +156,7 @@
   display: contents;
 }
 
-/* When an active workflow pane portals content into .rail-slot (e.g. the
-   Create wizard on wide viewports), it takes over the full rail height and
-   hides the default app navigation and footer chrome. */
+/* When an active workflow pane portals content into .rail-slot (e.g. the Create wizard on wide viewports), it takes over the full rail height and hides the default app navigation and footer chrome. */
 .rail:has(> .rail-slot:not(:empty)) {
   padding: 0;
   gap: 0;
@@ -189,36 +185,39 @@
   font-size: var(--type-meta);
 }
 
+/* The foot is bottom-anchored, so every height it gains moves the Settings button above it. The version read and the quiet update probe settle at unrelated times, so reserve the taller state (the shortcut row) from first paint: the strip is then identical whether it is empty, a plain label, or a shortcut, and nothing above it moves. `--railfoot-row` ties the reservation to the row box the label and the shortcut share. */
 .rail .railfoot {
+  --railfoot-row: 36px;
   border-top: 1px solid var(--line);
-  padding: 12px 10px 0;
+  display: flex;
+  align-items: center;
+  /* +1px for the rule, so the reserved strip is the shortcut state exactly. */
+  min-height: calc(var(--railfoot-row) + 1px);
+  padding: 0;
   font-size: 14px;
   color: var(--muted);
 }
 
-/* The footer padding moves onto the update shortcut so the whole strip under
-   the rule is the click target, not just the version label inside it. */
-.rail .railfoot:has(.railversion-link) {
-  padding: 0;
-}
-
+/* Padding lives on the label/shortcut box, never on the strip, so the whole
+   area under the rule is one click target instead of a small inset label. */
 .railversion {
   display: flex;
   align-items: center;
   gap: 7px;
+  width: 100%;
+  min-height: var(--railfoot-row);
+  padding: 8px 10px;
   font-size: 13px;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
 
-/* With an update waiting, the version label becomes the shortcut to the
-   Settings card that installs it. It fills the footer so the whole strip
-   under the rule responds, including the space around the label. */
+/* With an update waiting, the version label becomes the shortcut to the Settings card that installs it. It fills the footer so the whole strip under the rule responds, including the space around the label. */
 .rail button.railversion-link {
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 36px;
+  min-height: var(--railfoot-row);
   gap: 7px;
   padding: 8px 10px;
   border: 0;
@@ -253,9 +252,7 @@
   margin-inline: auto;
 }
 
-/* A page wrapper that must fill the main area (a full-window pane):
-   flex column so the pane host's flex: 1 resolves against the real
-   window height, not a content-sized block. */
+/* A page wrapper that must fill the main area (a full-window pane): flex column so the pane host's flex: 1 resolves against the real window height, not a content-sized block. */
 .main:has(.pane-open),
 .pagehost {
   display: flex;
@@ -319,14 +316,21 @@
   .rail .rail-nav-btn span,
   .titlebrand span,
   .rail-slot,
-  .railfoot:not(:has(.railversion-link)),
+  .railversion,
   .railversion-link span {
     display: none;
   }
 
+  /* The compact rail keeps the reserved strip (Settings must not move when an update marker appears) but drops the rule until there is something under it, so an empty footer does not read as a separator. */
   .rail .railfoot {
-    padding: 10px 0 0;
+    min-height: calc(var(--railfoot-row) + 1px);
+    padding: 0;
+    border-top-color: transparent;
     text-align: center;
+  }
+
+  .rail .railfoot:has(.railversion-link) {
+    border-top-color: var(--line);
   }
 
   .rail button.railversion-link {
