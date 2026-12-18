@@ -1,7 +1,9 @@
 /** The create wizard's first step toggles saved providers for this template and refreshes one source at a time. Both stay local: the saved Settings configuration is never written from the wizard. */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { act } from "react";
+import App from "../App";
 import type { KitOptionDto, ProviderDto } from "../domain/ipc/catalog";
 import CreatePage from "../features/create/components/CreatePage";
 import { installTauri, mountApp, type Mounted } from "./mount";
@@ -204,6 +206,130 @@ describe("create providers step", () => {
     await settle(100);
     expect(button("Trust provider")).toBeUndefined();
     expect(document.querySelector(".provider-trust-state")).toBeNull();
+  }, 90_000);
+
+  it("keeps the provider name readable and controls reachable in compact rows", async () => {
+    await page.viewport(600, 480);
+    try {
+      const openCreate = async (configure: (mock: ReturnType<typeof installTauri>) => void) => {
+        const mock = installTauri();
+        configure(mock);
+        const view = mountApp(<App />, mock);
+        await waitFor(() => button("Create sandbox") !== undefined);
+        await click(button("Create sandbox"), "Create sandbox");
+        await waitFor(() => document.querySelector(".provider-list") !== null);
+        return view;
+      };
+
+      const assertRows = (label: string) => {
+        const rows = [...document.querySelectorAll<HTMLElement>(".provider-list li")];
+        expect(rows.length, `${label}: rows`).toBeGreaterThan(0);
+        const stage = document.querySelector<HTMLElement>(".wizard-stage")!;
+        const stageRect = stage.getBoundingClientRect();
+        expect(
+          document.documentElement.scrollWidth,
+          `${label}: page horizontal overflow`,
+        ).toBeLessThanOrEqual(document.documentElement.clientWidth);
+        expect(stage.scrollWidth, `${label}: stage horizontal overflow`).toBeLessThanOrEqual(
+          stage.clientWidth,
+        );
+        for (const row of rows) {
+          const rowRect = row.getBoundingClientRect();
+          const toggle = row.querySelector<HTMLElement>(".provider-toggle")!;
+          const toggleRect = toggle.getBoundingClientRect();
+          const copy = row.querySelector<HTMLElement>(".provider-copy")!;
+          const strong = row.querySelector<HTMLElement>(".provider-copy strong")!;
+          const lineHeight = parseFloat(getComputedStyle(strong).lineHeight);
+          expect(copy.getBoundingClientRect().width, `${label}: label width`).toBeGreaterThanOrEqual(
+            140,
+          );
+          expect(
+            strong.getBoundingClientRect().height / lineHeight,
+            `${label}: label lines`,
+          ).toBeLessThanOrEqual(3);
+          expect(rowRect.height, `${label}: row height`).toBeLessThanOrEqual(140);
+          expect(row.scrollWidth, `${label}: row horizontal overflow`).toBeLessThanOrEqual(
+            row.clientWidth + 1,
+          );
+          const controls = [
+            ...row.querySelectorAll<HTMLElement>(
+              ".provider-trust-state, .provider-trust, .provider-version, .provider-refresh",
+            ),
+          ];
+          for (const control of controls) {
+            const rect = control.getBoundingClientRect();
+            expect(rect.width, `${label}: control width`).toBeGreaterThan(0);
+            expect(rect.left, `${label}: control left`).toBeGreaterThanOrEqual(rowRect.left - 0.5);
+            expect(rect.right, `${label}: control right`).toBeLessThanOrEqual(rowRect.right + 0.5);
+            expect(rect.top, `${label}: control top`).toBeGreaterThanOrEqual(stageRect.top - 0.5);
+            expect(rect.bottom, `${label}: control bottom`).toBeLessThanOrEqual(
+              Math.min(stageRect.bottom, window.innerHeight) + 0.5,
+            );
+            const overlapsToggle =
+              rect.left < toggleRect.right - 0.5 &&
+              rect.right > toggleRect.left + 0.5 &&
+              rect.top < toggleRect.bottom - 0.5 &&
+              rect.bottom > toggleRect.top + 0.5;
+            expect(overlapsToggle, `${label}: control overlaps toggle`).toBe(false);
+          }
+        }
+      };
+
+      let view = await openCreate((mock) => {
+        mock.handle("trusted_sources", () => new Promise<string[]>(() => {}));
+      });
+      await waitFor(() =>
+        Boolean(
+          document.querySelector(".provider-trust-state")?.textContent?.includes("Checking"),
+        ),
+      );
+      assertRows("pending");
+      view.unmount();
+
+      view = await openCreate((mock) => {
+        mock.handle("trusted_sources", () => {
+          throw new Error("sbx settings get failed");
+        });
+      });
+      await waitFor(() =>
+        Boolean(
+          document.querySelector(".provider-trust-state")?.textContent?.includes("read the trusted"),
+        ),
+      );
+      assertRows("error");
+      view.unmount();
+
+      view = await openCreate((mock) => {
+        mock.handle("trusted_sources", () => []);
+      });
+      await waitFor(() => button("Trust provider") !== undefined);
+      assertRows("needs-trust");
+      view.unmount();
+
+      view = await openCreate(() => {});
+      await settle(100);
+      assertRows("trusted");
+      view.unmount();
+
+      view = await openCreate((mock) => {
+        mock.handle("get_providers", () => [
+          provider("alpha", "Alpha kits", true),
+          localProvider("beta", "Beta kits", true),
+        ]);
+      });
+      await waitFor(() => document.querySelectorAll(".provider-list li").length === 2);
+      assertRows("local");
+      view.unmount();
+
+      view = await openCreate((mock) => {
+        mock.handle("get_providers", () => [provider("alpha", "Alpha kits", false)]);
+      });
+      await waitFor(() => document.querySelector(".provider-off") !== null);
+      assertRows("provider-off");
+      view.unmount();
+    } finally {
+      await page.viewport(1280, 800);
+    }
   }, 90_000);
 
   it("replaces only the refreshed provider's kits when Fetch fresh kits is used", async () => {
