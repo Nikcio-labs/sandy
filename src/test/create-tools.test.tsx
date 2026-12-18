@@ -249,6 +249,10 @@ describe("unified tools step", () => {
     const versionTrigger = () =>
       mixinCard(NODE_LABEL)!.querySelector<HTMLButtonElement>("button.mixin-version-select");
     expect(versionTrigger()?.textContent).toContain(latestProviderReference);
+    await act(async () => {
+      versionTrigger()!.scrollIntoView({ block: "center" });
+      await settle(50);
+    });
     await click(versionTrigger(), "Node version");
     const option = page.getByRole("option", { name: previousProviderReference }).element() as HTMLElement;
 

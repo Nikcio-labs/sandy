@@ -59,7 +59,7 @@ Preconditions:
 
 - Discovery never writes provider settings. Toggles and **Fetch fresh kits** only affect this wizard, and `save_providers` belongs to Settings → Kit providers only. **Trust provider** writes the sandbox's `kit.allowedSources`, not the provider configuration; disabling a provider never removes a trusted repository.
 - The provider list loads asynchronously; wait for the `nikcio/docker-sandboxing` row before clicking **Next**. No version fetch or dirty provider editor is involved in Create.
-- Dropdowns are custom listboxes portaled outside their card, so drive the visible combobox and options rather than the hidden native `<select>`. Version selection leaves the card's expanded state alone, long option lists keep the keyboard-active option visible, and a missing required kit enum focuses its visible combobox when continuing.
+- Dropdowns are custom listboxes portaled outside their card, so drive the visible combobox and options rather than the hidden native `<select>`. Version selection leaves the card's expanded state alone, long option lists keep the keyboard-active option visible, and a missing required kit enum focuses its visible combobox when continuing. A version dropdown whose pill is fully scrolled out of the Selected tools pane or window closes instead of staying open detached.
 - Providers that are turned off are marked `Off` and their **Fetch fresh kits** button is disabled. If all are off, **Next** stays disabled.
 - Later steps cannot be opened without a catalog. Going back is allowed; trying to jump ahead sends the wizard to the Providers step.
 - All 11 built-in agents are v3 workloads and pair with the 24 real v3 mixins from `nikcio/docker-sandboxing`.
