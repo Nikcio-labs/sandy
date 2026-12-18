@@ -2277,6 +2277,133 @@ fn local_kit_mount_only_uses_original_until_explicit_mountless_launch() {
 }
 
 #[test]
+fn commit_template_and_library_leaves_file_untouched_when_index_write_fails() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let original_yaml = std::fs::read_to_string(&saved.path).unwrap();
+    let original_records = super::library::records(&fixture.root).unwrap();
+    let mut updated_records = original_records.clone();
+    updated_records[0].agent = None;
+    updated_records[0].mixins.clear();
+
+    let path = Path::new(&saved.path);
+    let perms = std::fs::metadata(path).unwrap().permissions();
+    let error = super::library::commit_template_and_library(
+        path,
+        "schemaVersion: \"1\"\nname: changed\nagent: codex\n",
+        perms,
+        &original_yaml,
+        &original_records,
+        &updated_records,
+        |_| Err("disk full".into()),
+        |from, to| std::fs::rename(from, to),
+    )
+    .unwrap_err();
+    assert!(error.contains("disk full"), "{error}");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), original_yaml);
+    assert_eq!(super::library::records(&fixture.root).unwrap().len(), 1);
+    assert!(
+        super::library::records(&fixture.root).unwrap()[0]
+            .agent
+            .is_some()
+    );
+    // No temporary files remain beside the template.
+    let dir_entries: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(dir_entries, vec!["sbxenv.yaml"]);
+}
+
+#[test]
+fn commit_template_and_library_rolls_back_index_when_rename_fails() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let original_yaml = std::fs::read_to_string(&saved.path).unwrap();
+    let original_records = super::library::records(&fixture.root).unwrap();
+    let mut updated_records = original_records.clone();
+    updated_records[0].agent = None;
+    updated_records[0].mixins.clear();
+
+    let path = Path::new(&saved.path);
+    let perms = std::fs::metadata(path).unwrap().permissions();
+    let index_path = fixture.root.join("templates.json");
+    let error = super::library::commit_template_and_library(
+        path,
+        "schemaVersion: \"1\"\nname: changed\nagent: codex\n",
+        perms,
+        &original_yaml,
+        &original_records,
+        &updated_records,
+        |entries| crate::storage::write_json(&index_path, &entries),
+        |_, _| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "rename denied",
+            ))
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains("rename denied"), "{error}");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), original_yaml);
+    let after = super::library::records(&fixture.root).unwrap();
+    assert_eq!(after.len(), 1);
+    assert_eq!(
+        after[0].agent.as_ref().map(|a| a.name.as_str()),
+        original_records[0].agent.as_ref().map(|a| a.name.as_str())
+    );
+    // Template remains readable and launchable without drift errors.
+    read_template_details(&fixture.root, &saved.id).unwrap();
+    let dir_entries: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(dir_entries, vec!["sbxenv.yaml"]);
+}
+
+#[test]
+fn save_template_does_not_leave_empty_library_directories_on_failure() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    let inside_workspace = fixture.workspace.join("library-root");
+    std::fs::create_dir_all(&inside_workspace).unwrap();
+    request.save_path = None;
+    let err = save_template(&inside_workspace, request).unwrap_err();
+    assert!(err.contains("workspace"), "{err}");
+    assert!(
+        !inside_workspace.join("templates").exists()
+            || std::fs::read_dir(inside_workspace.join("templates"))
+                .unwrap()
+                .next()
+                .is_none()
+    );
+}
+
+#[test]
+fn update_template_yaml_on_local_file_does_not_rewrite_templates_index() {
+    let fixture = Fixture::new();
+    let local_path = fixture.base.join("linked.yaml");
+    let initial = "schemaVersion: \"1\"\nname: linked\nagent: shell\n";
+    std::fs::write(&local_path, initial).unwrap();
+    let added = add_local_template(&fixture.root, &path_string(&local_path).unwrap()).unwrap();
+    let index_path = fixture.root.join("templates.json");
+    let before = std::fs::read(&index_path).unwrap();
+
+    let updated_yaml = "schemaVersion: \"1\"\nname: linked-renamed\nagent: claude\n";
+    let updated = update_template_yaml(&fixture.root, &added.id, updated_yaml, initial).unwrap();
+    assert_eq!(updated.name, "linked-renamed");
+    assert_eq!(std::fs::read_to_string(&local_path).unwrap(), updated_yaml);
+    assert_eq!(std::fs::read(&index_path).unwrap(), before);
+    // No hidden dotfiles left beside the user's linked repository file.
+    let names: Vec<_> = std::fs::read_dir(&fixture.base)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with('.'))
+        .collect();
+    assert!(names.is_empty(), "unexpected dotfiles: {names:?}");
+}
+
+#[test]
 fn template_yaml_bounds_apply_to_listing_local_add_yaml_edit_and_wizard_save() {
     let fixture = Fixture::new();
     let hostile = "[".repeat(sandy_external::environment::MAX_ENVIRONMENT_FLOW_OPENERS + 1);
