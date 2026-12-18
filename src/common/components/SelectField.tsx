@@ -140,7 +140,12 @@ export function SelectField({
     [nativeProps["aria-describedby"], helpId, activeValidation ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
-  const { placement, portalTarget } = useAnchoredMenu(open, triggerRef);
+  const closeMenu = () => {
+    setOpen(false);
+  };
+  const { placement, portalTarget } = useAnchoredMenu(open, triggerRef, {
+    onAnchorHidden: closeMenu,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -171,10 +176,6 @@ export function SelectField({
       element.value = option.value;
       element.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    setOpen(false);
-  };
-
-  const closeMenu = () => {
     setOpen(false);
   };
 
