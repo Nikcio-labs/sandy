@@ -84,6 +84,7 @@ function TrustNotice({
 export function ProviderEditor({
   provider,
   disabled,
+  showValidation,
   trust,
   trusting,
   onTrust,
@@ -92,6 +93,7 @@ export function ProviderEditor({
 }: {
   provider: Provider;
   disabled: boolean;
+  showValidation?: boolean;
   trust: ProviderTrust;
   trusting: boolean;
   onTrust: () => void;
@@ -341,6 +343,7 @@ export function ProviderEditor({
             help="Select a single kit/mixin folder or a parent folder containing multiple kits."
             required
             disabled={disabled}
+            showValidation={showValidation}
             value={provider.repository}
             placeholder="Absolute path to a kit or folder of kits"
             validate={validateWith(folderProblem)}
@@ -374,6 +377,7 @@ export function ProviderEditor({
               label="Repository"
               required
               disabled={disabled}
+              showValidation={showValidation}
               value={provider.repository}
               placeholder="owner/repository or GitHub URL"
               validate={validateWith(repositoryProblem)}
