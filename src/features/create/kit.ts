@@ -6,7 +6,7 @@ import type {
   Provider,
 } from "../../domain/catalog";
 import type { AdditionalWorkspace, SaveTemplateRequest } from "../../domain/templates";
-import { invalid, neutral, valid } from "../../common/lib/validation";
+import { absolutePathCheck, invalid, neutral, valid } from "../../common/lib/validation";
 import type { FieldValidation } from "../../common/lib/validation";
 
 export type { AdditionalWorkspace, KitArgument, KitArguments, KitOption, SaveTemplateRequest };
@@ -315,6 +315,11 @@ export function validateWorkspaceHostPath(value: string): string | null {
   if (!trimmed) return "Choose a folder path.";
   if (!isAbsoluteHostPath(trimmed)) return "Enter an absolute folder path.";
   return null;
+}
+
+/** Optional custom save location: blank keeps Sandy's managed storage, otherwise the backend requires an absolute template file path. */
+export function validateTemplateSavePath(value: string): string | null {
+  return value.trim() ? absolutePathCheck(value, "template file") : null;
 }
 
 export function validateAdditionalWorkspaceTarget(value: string): string | null {
