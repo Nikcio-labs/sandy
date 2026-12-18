@@ -25,12 +25,14 @@ export interface ConnectDialogProps {
 export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: ConnectDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const terminalButton = useRef<HTMLButtonElement>(null);
+  const detailsSummary = useRef<HTMLElement>(null);
   const operation = useRef(false);
   const infoRequest = useRef(0);
   const [method, setMethod] = useState<Method>("terminal");
   const [info, setInfo] = useState<ConnectionInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [loadingInfo, setLoadingInfo] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [busy, setBusy] = useState<"terminal" | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const running = stateKind(sandbox.state) === "running";
@@ -51,11 +53,21 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
       const next = await connectionInfo(sandbox.name);
       if (request === infoRequest.current) setInfo(next);
     } catch (failure) {
-      if (request === infoRequest.current) setInfoError(String(failure));
+      if (request === infoRequest.current) {
+        setInfoError(String(failure));
+        setDetailsOpen(true);
+      }
     } finally {
       if (request === infoRequest.current) setLoadingInfo(false);
     }
   }, [sandbox.name]);
+
+  const retryInfo = () => {
+    // The retry button unmounts when the error clears, so focus the summary that stays mounted through loading and the result.
+    detailsSummary.current?.focus();
+    setDetailsOpen(true);
+    void loadInfo();
+  };
 
   useEffect(() => {
     void loadInfo();
@@ -149,6 +161,7 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
           busy={busy !== null}
           onSelect={(next) => {
             setMethod(next);
+            setDetailsOpen(next !== "terminal" || infoError !== null);
             setFeedback(null);
           }}
         />
@@ -182,14 +195,19 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
           )}
         </section>
 
-        <details key={method} className="ssh-info" open={method !== "terminal" || !!infoError}>
-          <summary>SSH connection details</summary>
+        <details
+          key={method}
+          className="ssh-info"
+          open={detailsOpen}
+          onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+        >
+          <summary ref={detailsSummary}>SSH connection details</summary>
           <ServerInfo
             info={info}
             loading={loadingInfo}
             error={infoError}
             busy={busy !== null}
-            onReload={() => void loadInfo()}
+            onReload={retryInfo}
             onCopy={(text, label) => void copy(text, label)}
           />
         </details>
