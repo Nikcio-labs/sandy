@@ -1,6 +1,6 @@
 //! `sbx env` file format and interpolation rules.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -209,6 +209,31 @@ pub fn mcp_lifecycle(servers: &[String]) -> Option<Lifecycle> {
             })
             .collect(),
     })
+}
+
+/// Top-level service names declared under `secrets:` in an `sbxenv.yaml` file. Kept outside [`Environment`] so adding `secrets:` continues to mark a managed template as Custom YAML rather than wizard-editable.
+pub fn environment_secret_names(content: &str) -> HashSet<String> {
+    if Environment::check_yaml(content).is_err() {
+        return HashSet::new();
+    }
+    let Ok(document) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(without_stream_bom(content))
+    else {
+        return HashSet::new();
+    };
+    let Some(secrets) = document
+        .as_mapping()
+        .and_then(|map| map.get("secrets"))
+        .and_then(serde_yaml_ng::Value::as_mapping)
+    else {
+        return HashSet::new();
+    };
+    secrets
+        .keys()
+        .filter_map(serde_yaml_ng::Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(String::from)
+        .collect()
 }
 
 /// Patch the document rather than reserializing the known fields: users may have added other settings, including extra keys on a workspace object.

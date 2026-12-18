@@ -31,11 +31,22 @@ import type {
 } from "../../../domain/templates";
 import { listMcpServers } from "../../../domain/mcp";
 import type { McpServer } from "../../../domain/mcp";
+import { listSandboxes } from "../../../domain/sandbox";
+import {
+  launchSecretDraftError,
+  saveLaunchSecrets,
+  type LaunchSecretDraft,
+  type LaunchSecretDrafts,
+} from "../../templates";
 import { useLaunchProgress } from "../../../common/hooks/useLaunchProgress";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
 import { useTrustedProviders } from "../../../common/hooks/useTrustedProviders";
-import { actionErrorMessage } from "../../../common/lib/actionTimeout";
+import {
+  ACTION_TIMEOUT_MS,
+  actionErrorMessage,
+  withActionTimeout,
+} from "../../../common/lib/actionTimeout";
 import { useKitValidation } from "./useKitValidation";
 
 export interface CreateFlowOptions {
@@ -77,10 +88,13 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
   const nextAdditionalId = useRef(1);
   const [savePath, setSavePath] = useState("");
   const [busy, setBusy] = useState<
-    "discover" | "save" | "launch" | "workspace" | "path" | "load" | null
+    "discover" | "save" | "secrets" | "launch" | "workspace" | "path" | "load" | null
   >(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedTemplate | null>(null);
+  const [launchSecretsOpen, setLaunchSecretsOpen] = useState(false);
+  const [secretDrafts, setSecretDrafts] = useState<LaunchSecretDrafts>({});
+  const [secretsRefresh, setSecretsRefresh] = useState(0);
   const [launched, setLaunched] = useState(false);
   const [resumed, setResumed] = useState(false);
   const [launchSummary, setLaunchSummary] = useState<string | null>(null);
@@ -404,6 +418,34 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     }
   };
 
+  const updateSecretDraft = (service: string, draft: LaunchSecretDraft) => {
+    setSecretDrafts((previous) => ({ ...previous, [service]: draft }));
+  };
+
+  const clearSecretDraft = (service: string) => {
+    setSecretDrafts((previous) => {
+      if (!(service in previous)) return previous;
+      const next = { ...previous };
+      delete next[service];
+      return next;
+    });
+  };
+
+  const shouldPromptSecrets = async (template: SavedTemplate): Promise<boolean> => {
+    if (!(template.credentials?.length)) return false;
+    try {
+      const existing = await withActionTimeout(
+        ACTION_TIMEOUT_MS,
+        "Could not check existing sandboxes in time.",
+        () => listSandboxes(),
+      );
+      return !existing.some((sandbox) => sandbox.name === template.name);
+    } catch {
+      // If we cannot check existing sandboxes, err on the side of offering secrets so a fresh launch is never stripped of its credentials step.
+      return true;
+    }
+  };
+
   const launch = async (template: SavedTemplate) => {
     setResumed(false);
     setLaunchSummary(null);
@@ -467,8 +509,14 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
       // The template exists on disk from here on, launch or not.
       onSaved?.(result);
       if (shouldLaunch) {
-        setBusy("launch");
-        await launch(result);
+        if (await shouldPromptSecrets(result)) {
+          if (!mounted.current) return;
+          setLaunchSecretsOpen(true);
+        } else {
+          if (!mounted.current) return;
+          setBusy("launch");
+          await launch(result);
+        }
       }
     } catch (failure) {
       if (mounted.current) {
@@ -480,6 +528,78 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
       lock.current = false;
       if (mounted.current) setBusy(null);
     }
+  };
+
+  const beginLaunch = async () => {
+    if (lock.current || !saved) return;
+    lock.current = true;
+    setError(null);
+    try {
+      if (await shouldPromptSecrets(saved)) {
+        if (!mounted.current) return;
+        setLaunchSecretsOpen(true);
+      } else {
+        if (!mounted.current) return;
+        setBusy("launch");
+        await launch(saved);
+      }
+    } catch (failure) {
+      if (mounted.current) setError(actionErrorMessage(failure));
+    } finally {
+      lock.current = false;
+      if (mounted.current) setBusy(null);
+    }
+  };
+
+  const confirmLaunchWithSecrets = async () => {
+    if (lock.current || !saved) return;
+    const draftError = launchSecretDraftError(secretDrafts);
+    if (draftError) {
+      setError(draftError);
+      return;
+    }
+    lock.current = true;
+    setError(null);
+    try {
+      const hasPendingSecrets = Object.values(secretDrafts).some((draft) =>
+        Boolean(draft.value.trim()),
+      );
+      if (hasPendingSecrets) {
+        setBusy("secrets");
+        let savedAny = false;
+        try {
+          await saveLaunchSecrets(saved.name, secretDrafts, (service) => {
+            savedAny = true;
+            if (mounted.current) clearSecretDraft(service);
+          });
+        } finally {
+          if (savedAny && mounted.current) {
+            setSecretsRefresh((token) => token + 1);
+          }
+        }
+        if (!mounted.current) return;
+      }
+      setLaunchSecretsOpen(false);
+      setBusy("launch");
+      await launch(saved);
+    } catch (failure) {
+      if (mounted.current) setError(actionErrorMessage(failure));
+    } finally {
+      lock.current = false;
+      if (mounted.current) setBusy(null);
+    }
+  };
+
+  const openLaunchSecrets = () => {
+    if (lock.current || !saved?.credentials?.length) return;
+    setError(null);
+    setLaunchSecretsOpen(true);
+  };
+
+  const closeLaunchSecrets = () => {
+    if (lock.current) return;
+    setError(null);
+    setLaunchSecretsOpen(false);
   };
 
   const retryLaunch = async () => {
@@ -643,6 +763,15 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     submit,
     browse,
     saved,
+    launchSecretsOpen,
+    secretDrafts,
+    secretsRefresh,
+    updateSecretDraft,
+    clearSecretDraft,
+    beginLaunch,
+    confirmLaunchWithSecrets,
+    openLaunchSecrets,
+    closeLaunchSecrets,
     launched,
     resumed,
     launchSummary,

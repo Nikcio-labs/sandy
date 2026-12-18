@@ -43,17 +43,24 @@ export const TemplateSource = {
 export const Launch = screen(
   "ready",
   [...templates, "Launch"],
-  /Launch sandbox/,
+  /Continue to secrets/,
   undefined,
-  "Launch pane for the Web app template with the suggested sandbox name, workspace folder, MCP servers, and Launch sandbox action.",
+  "Launch pane for the Web app template with the suggested sandbox name, workspace folder, MCP servers, and Continue to secrets action.",
+);
+export const LaunchSecrets = screen(
+  "ready",
+  [...templates, "Launch", "Continue to secrets"],
+  /Anthropic access/,
+  undefined,
+  "Secrets step for the Web app launch listing the required Anthropic access secret before the sandbox is created.",
 );
 export const CompactLaunch = {
   ...screen(
     "ready",
     ["Templates", "Launch Web app"],
-    /Launch sandbox/,
+    /Continue to secrets/,
     undefined,
-    "Compact-window launch pane for the Web app template, showing the launch form and pinned Launch sandbox action.",
+    "Compact-window launch pane for the Web app template, showing the launch form and pinned Continue to secrets action.",
   ),
   globals: compact,
 };

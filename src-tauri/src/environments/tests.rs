@@ -156,6 +156,7 @@ fn kit(name: &str, kind: &str, version: u8, provider: &str) -> KitOption {
         required_agent: None,
         reference: None,
         arguments: vec![],
+        credentials: vec![],
     }
 }
 
@@ -2048,6 +2049,7 @@ fn managed_template_with_local_kit_launches_without_remote_trust_check() {
         required_agent: None,
         reference: None,
         arguments: vec![],
+        credentials: vec![],
     };
     let mut request = fixture.request();
     request.agent = kit("shell", "workload", 3, "builtin");
@@ -2299,6 +2301,133 @@ fn local_kit_mount_only_uses_original_until_explicit_mountless_launch() {
 }
 
 #[test]
+fn commit_template_and_library_leaves_file_untouched_when_index_write_fails() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let original_yaml = std::fs::read_to_string(&saved.path).unwrap();
+    let original_records = super::library::records(&fixture.root).unwrap();
+    let mut updated_records = original_records.clone();
+    updated_records[0].agent = None;
+    updated_records[0].mixins.clear();
+
+    let path = Path::new(&saved.path);
+    let perms = std::fs::metadata(path).unwrap().permissions();
+    let error = super::library::commit_template_and_library(
+        path,
+        "schemaVersion: \"1\"\nname: changed\nagent: codex\n",
+        perms,
+        &original_yaml,
+        &original_records,
+        &updated_records,
+        |_| Err("disk full".into()),
+        |from, to| std::fs::rename(from, to),
+    )
+    .unwrap_err();
+    assert!(error.contains("disk full"), "{error}");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), original_yaml);
+    assert_eq!(super::library::records(&fixture.root).unwrap().len(), 1);
+    assert!(
+        super::library::records(&fixture.root).unwrap()[0]
+            .agent
+            .is_some()
+    );
+    // No temporary files remain beside the template.
+    let dir_entries: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(dir_entries, vec!["sbxenv.yaml"]);
+}
+
+#[test]
+fn commit_template_and_library_rolls_back_index_when_rename_fails() {
+    let fixture = Fixture::new();
+    let saved = save_template(&fixture.root, fixture.request()).unwrap();
+    let original_yaml = std::fs::read_to_string(&saved.path).unwrap();
+    let original_records = super::library::records(&fixture.root).unwrap();
+    let mut updated_records = original_records.clone();
+    updated_records[0].agent = None;
+    updated_records[0].mixins.clear();
+
+    let path = Path::new(&saved.path);
+    let perms = std::fs::metadata(path).unwrap().permissions();
+    let index_path = fixture.root.join("templates.json");
+    let error = super::library::commit_template_and_library(
+        path,
+        "schemaVersion: \"1\"\nname: changed\nagent: codex\n",
+        perms,
+        &original_yaml,
+        &original_records,
+        &updated_records,
+        |entries| crate::storage::write_json(&index_path, &entries),
+        |_, _| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "rename denied",
+            ))
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains("rename denied"), "{error}");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), original_yaml);
+    let after = super::library::records(&fixture.root).unwrap();
+    assert_eq!(after.len(), 1);
+    assert_eq!(
+        after[0].agent.as_ref().map(|a| a.name.as_str()),
+        original_records[0].agent.as_ref().map(|a| a.name.as_str())
+    );
+    // Template remains readable and launchable without drift errors.
+    read_template_details(&fixture.root, &saved.id).unwrap();
+    let dir_entries: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(dir_entries, vec!["sbxenv.yaml"]);
+}
+
+#[test]
+fn save_template_does_not_leave_empty_library_directories_on_failure() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    let inside_workspace = fixture.workspace.join("library-root");
+    std::fs::create_dir_all(&inside_workspace).unwrap();
+    request.save_path = None;
+    let err = save_template(&inside_workspace, request).unwrap_err();
+    assert!(err.contains("workspace"), "{err}");
+    assert!(
+        !inside_workspace.join("templates").exists()
+            || std::fs::read_dir(inside_workspace.join("templates"))
+                .unwrap()
+                .next()
+                .is_none()
+    );
+}
+
+#[test]
+fn update_template_yaml_on_local_file_does_not_rewrite_templates_index() {
+    let fixture = Fixture::new();
+    let local_path = fixture.base.join("linked.yaml");
+    let initial = "schemaVersion: \"1\"\nname: linked\nagent: shell\n";
+    std::fs::write(&local_path, initial).unwrap();
+    let added = add_local_template(&fixture.root, &path_string(&local_path).unwrap()).unwrap();
+    let index_path = fixture.root.join("templates.json");
+    let before = std::fs::read(&index_path).unwrap();
+
+    let updated_yaml = "schemaVersion: \"1\"\nname: linked-renamed\nagent: claude\n";
+    let updated = update_template_yaml(&fixture.root, &added.id, updated_yaml, initial).unwrap();
+    assert_eq!(updated.name, "linked-renamed");
+    assert_eq!(std::fs::read_to_string(&local_path).unwrap(), updated_yaml);
+    assert_eq!(std::fs::read(&index_path).unwrap(), before);
+    // No hidden dotfiles left beside the user's linked repository file.
+    let names: Vec<_> = std::fs::read_dir(&fixture.base)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with('.'))
+        .collect();
+    assert!(names.is_empty(), "unexpected dotfiles: {names:?}");
+}
+
+#[test]
 fn template_yaml_bounds_apply_to_listing_local_add_yaml_edit_and_wizard_save() {
     let fixture = Fixture::new();
     let hostile = "[".repeat(sandy_external::environment::MAX_ENVIRONMENT_FLOW_OPENERS + 1);
@@ -2357,4 +2486,92 @@ fn template_yaml_bounds_apply_to_listing_local_add_yaml_edit_and_wizard_save() {
     );
     let err = save_template(&fixture.root, bad_request).unwrap_err();
     assert!(err.contains("flow-collection openers"), "{err}");
+}
+
+#[test]
+fn resolves_template_credentials_from_workloads_mixins_args_and_local_files() {
+    use crate::catalog::KitCredential;
+
+    let fixture = Fixture::new();
+
+    // 1. Shell with no credential-declaring mixins reports an empty list.
+    let mut shell_req = fixture.request();
+    shell_req.name = "plain-shell".into();
+    shell_req.agent = kit("shell", "workload", 3, "builtin");
+    shell_req.mixins.clear();
+    shell_req.arguments.clear();
+    let plain = save_template(&fixture.root, shell_req).unwrap();
+    assert!(plain.credentials.is_empty());
+
+    // 2. Built-in workload (claude) + required mixin with arg interpolation + optional mixin credential are merged, expanded, and ordered required-first.
+    let mut mixin = kit("provider-mixin", "mixin", 3, "hub");
+    mixin.display_name = Some("Zeldoc Provider".into());
+    mixin.arguments.push(KitArgument {
+        name: "serviceName".into(),
+        description: String::new(),
+        required: false,
+        default: Some("zeldoc".into()),
+        choices: vec![],
+        pattern: None,
+    });
+    mixin.credentials.push(KitCredential {
+        service: "${{ kit.args.serviceName }}".into(),
+        label: Some("Zeldoc API".into()),
+        description: "Zeldoc API key".into(),
+        required: true,
+        env_var: Some("ZELDOC_API_KEY".into()),
+        supports_oauth: false,
+    });
+    mixin.credentials.push(KitCredential {
+        service: "anthropic".into(),
+        label: None,
+        description: "Extra anthropic note".into(),
+        required: false,
+        env_var: None,
+        supports_oauth: false,
+    });
+    let mut mixed_req = fixture.request();
+    mixed_req.name = "claude-zeldoc".into();
+    mixed_req.agent = kit("claude", "workload", 3, "builtin");
+    let mixin_id = mixin.id.clone();
+    mixed_req.mixins = vec![mixin];
+    mixed_req.arguments = BTreeMap::from([(
+        mixin_id,
+        BTreeMap::from([("serviceName".into(), "zeldoc-prod".into())]),
+    )]);
+    let saved = save_template(&fixture.root, mixed_req).unwrap();
+    assert_eq!(saved.credentials.len(), 2);
+    assert_eq!(saved.credentials[0].service, "zeldoc-prod");
+    assert!(saved.credentials[0].required);
+    assert!(saved.credentials[0].from_mixin);
+    assert_eq!(saved.credentials[0].sources, ["Zeldoc Provider"]);
+    // `anthropic` from built-in `claude` and mixin merged into one entry.
+    assert_eq!(saved.credentials[1].service, "anthropic");
+    assert!(!saved.credentials[1].required);
+    assert!(saved.credentials[1].from_mixin);
+    assert!(saved.credentials[1].supports_oauth);
+    assert_eq!(saved.credentials[1].sources, ["claude", "Zeldoc Provider"]);
+
+    // 3. Linked local sbxenv.yaml inspects local kit directories on disk and marks secrets already defined in top-level `secrets:` as defined_in_template.
+    let project_dir = fixture.base.join("local-project");
+    let local_kit = project_dir.join("kits").join("acme");
+    std::fs::create_dir_all(&local_kit).unwrap();
+    std::fs::write(
+        local_kit.join("acme.yaml"),
+        "schemaVersion: '3'\nkind: mixin\ndisplayName: Acme API\ncapabilities:\n  - type: com.docker.sandbox/credential@1\n    description: Acme token\n    config:\n      service: acme\n      phase: runtime\n      apiKey:\n        name: ACME_TOKEN\n",
+    )
+    .unwrap();
+    let local_env = project_dir.join("sbxenv.yaml");
+    std::fs::write(
+        &local_env,
+        "schemaVersion: '1'\nname: local-acme\nagent: claude\nkits:\n  - ./kits/acme\nsecrets:\n  anthropic:\n    ref: op://Private/Anthropic/key\n",
+    )
+    .unwrap();
+    let linked = add_local_template(&fixture.root, &path_string(&local_env).unwrap()).unwrap();
+    assert_eq!(linked.credentials.len(), 2);
+    assert_eq!(linked.credentials[0].service, "acme");
+    assert!(linked.credentials[0].required);
+    assert!(!linked.credentials[0].defined_in_template);
+    assert_eq!(linked.credentials[1].service, "anthropic");
+    assert!(linked.credentials[1].defined_in_template);
 }

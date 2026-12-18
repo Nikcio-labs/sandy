@@ -45,6 +45,10 @@ pub struct Descriptor {
     pub display_name: Option<String>,
     pub requires: Option<Requirements>,
     pub args: BTreeMap<String, Argument>,
+    /// V3 `com.docker.sandbox/credential@1` entries from `capabilities` (both top-level entries and members of `group.capabilities`).
+    pub credential_capabilities: Vec<CredentialCapability>,
+    /// V2 top-level `credentials` entries.
+    pub credentials: Vec<V2Credential>,
 }
 
 impl Descriptor {
@@ -82,6 +86,8 @@ impl From<Value> for Descriptor {
                         .collect()
                 })
                 .unwrap_or_default(),
+            credential_capabilities: parse_credential_capabilities(&value),
+            credentials: parse_v2_credentials(&value),
         }
     }
 }
@@ -142,6 +148,128 @@ impl Argument {
 
 fn string(value: &Value, field: &str) -> Option<String> {
     value.get(field).and_then(Value::as_str).map(String::from)
+}
+
+const CREDENTIAL_CAPABILITY_TYPE: &str = "com.docker.sandbox/credential@1";
+
+/// One v3 `com.docker.sandbox/credential@1` request from `capabilities[]` (or from a `group.capabilities[]` member, carrying the group's `optional` flag).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CredentialCapability {
+    pub service: String,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub optional: Option<bool>,
+    pub has_api_key: bool,
+    pub has_oauth: bool,
+    pub env_var: Option<String>,
+}
+
+/// One v2 top-level `credentials[]` entry.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct V2Credential {
+    pub service: String,
+    pub description: Option<String>,
+    pub required: Option<bool>,
+    pub has_api_key: bool,
+    pub has_oauth: bool,
+    pub env_var: Option<String>,
+}
+
+fn parse_credential_capabilities(value: &Value) -> Vec<CredentialCapability> {
+    let Some(items) = value.get("capabilities").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in items {
+        if let Some(group) = item.get("group").and_then(Value::as_object) {
+            let group_optional = group.get("optional").and_then(Value::as_bool);
+            let group_description = group
+                .get("description")
+                .and_then(Value::as_str)
+                .map(String::from);
+            let Some(members) = group.get("capabilities").and_then(Value::as_array) else {
+                continue;
+            };
+            for member in members {
+                if let Some(mut cred) = parse_credential_capability(member) {
+                    if cred.optional.is_none() {
+                        cred.optional = group_optional;
+                    }
+                    if cred.description.is_none() {
+                        cred.description.clone_from(&group_description);
+                    }
+                    out.push(cred);
+                }
+            }
+        } else if let Some(cred) = parse_credential_capability(item) {
+            out.push(cred);
+        }
+    }
+    out
+}
+
+fn parse_credential_capability(item: &Value) -> Option<CredentialCapability> {
+    if item.get("type").and_then(Value::as_str) != Some(CREDENTIAL_CAPABILITY_TYPE) {
+        return None;
+    }
+    let config = item.get("config")?.as_object()?;
+    let service = config
+        .get("service")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?
+        .to_string();
+    let api_key = config.get("apiKey").and_then(Value::as_object);
+    let env_var = api_key
+        .and_then(|key| key.get("name"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+    let has_oauth = config.get("oauth").is_some_and(Value::is_object);
+    Some(CredentialCapability {
+        service,
+        name: string(item, "name"),
+        description: string(item, "description"),
+        optional: item.get("optional").and_then(Value::as_bool),
+        has_api_key: api_key.is_some(),
+        has_oauth,
+        env_var,
+    })
+}
+
+fn parse_v2_credentials(value: &Value) -> Vec<V2Credential> {
+    let Some(items) = value.get("credentials").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in items {
+        let Some(service) = item
+            .get("service")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        let api_key = item.get("apiKey").and_then(Value::as_object);
+        let env_var = api_key
+            .and_then(|key| key.get("name"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from);
+        let has_oauth = item.get("oauth").is_some_and(Value::is_object);
+        out.push(V2Credential {
+            service: service.to_string(),
+            description: string(item, "description"),
+            required: item.get("required").and_then(Value::as_bool),
+            has_api_key: api_key.is_some(),
+            has_oauth,
+            env_var,
+        });
+    }
+    out
 }
 
 /// The YAML embedded in a Dockerfile-style `# kit:` comment block, if present.
@@ -563,5 +691,49 @@ mod tests {
 
         let error = Descriptor::parse(&format!("\u{feff}{}", nested_alias_bomb(9, 3))).unwrap_err();
         assert!(error.contains("nodes"), "{error}");
+    }
+
+    #[test]
+    fn parses_v3_credential_capabilities_including_groups() {
+        let descriptor = Descriptor::parse(
+            "schemaVersion: '3'\nkind: mixin\ncapabilities:\n  - type: com.docker.sandbox/network-policy@1\n    config: {}\n  - type: com.docker.sandbox/credential@1\n    name: Zeldoc access\n    optional: false\n    description: Zeldoc API key\n    config:\n      service: zeldoc\n      phase: runtime\n      apiKey:\n        name: ZELDOC_API_KEY\n        proxyManaged: true\n  - group:\n      name: Optional cloud\n      description: Group fallback\n      optional: true\n      capabilities:\n        - type: com.docker.sandbox/credential@1\n          config:\n            service: anthropic\n            phase: [install, runtime]\n            apiKey:\n              name: ANTHROPIC_API_KEY\n            oauth:\n              passthrough: false\n",
+        )
+        .unwrap();
+        assert_eq!(descriptor.credential_capabilities.len(), 2);
+        let first = &descriptor.credential_capabilities[0];
+        assert_eq!(first.service, "zeldoc");
+        assert_eq!(first.name.as_deref(), Some("Zeldoc access"));
+        assert_eq!(first.description.as_deref(), Some("Zeldoc API key"));
+        assert_eq!(first.optional, Some(false));
+        assert!(first.has_api_key);
+        assert!(!first.has_oauth);
+        assert_eq!(first.env_var.as_deref(), Some("ZELDOC_API_KEY"));
+
+        let second = &descriptor.credential_capabilities[1];
+        assert_eq!(second.service, "anthropic");
+        assert_eq!(second.description.as_deref(), Some("Group fallback"));
+        assert_eq!(second.optional, Some(true));
+        assert!(second.has_api_key);
+        assert!(second.has_oauth);
+        assert_eq!(second.env_var.as_deref(), Some("ANTHROPIC_API_KEY"));
+    }
+
+    #[test]
+    fn parses_v2_credentials_and_ignores_malformed_entries() {
+        let descriptor = Descriptor::parse(
+            "schemaVersion: '2'\nkind: mixin\nname: zeldoc\ncredentials:\n  - service: zeldoc\n    required: true\n    description: Zeldoc key\n    apiKey:\n      name: ZELDOC_API_KEY\n  - service: ''\n  - not_a_map\n",
+        )
+        .unwrap();
+        assert_eq!(descriptor.credentials.len(), 1);
+        assert_eq!(descriptor.credentials[0].service, "zeldoc");
+        assert_eq!(descriptor.credentials[0].required, Some(true));
+        assert_eq!(
+            descriptor.credentials[0].description.as_deref(),
+            Some("Zeldoc key")
+        );
+        assert_eq!(
+            descriptor.credentials[0].env_var.as_deref(),
+            Some("ZELDOC_API_KEY")
+        );
     }
 }

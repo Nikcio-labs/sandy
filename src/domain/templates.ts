@@ -12,6 +12,7 @@ import type {
   LaunchTemplateRequestDto,
   SaveTemplateRequestDto,
   SavedTemplateDto,
+  TemplateCredentialDto,
   TemplateDetailsDto,
   TemplateSourceDto,
   UpdateTemplateRequestDto,
@@ -63,6 +64,19 @@ export interface SaveTemplateRequest {
   savePath?: string;
 }
 
+/** One credential declared by a template's base workload or mixins. */
+export interface TemplateCredential {
+  service: string;
+  label: string | null;
+  description: string;
+  required: boolean;
+  envVar: string | null;
+  supportsOauth: boolean;
+  sources: string[];
+  fromMixin: boolean;
+  definedInTemplate: boolean;
+}
+
 export interface SavedTemplate {
   id: string;
   name: string;
@@ -76,6 +90,8 @@ export interface SavedTemplate {
   kitVersion: number | null;
   wizardEditable?: boolean;
   kitMounts?: string[];
+  /** Credentials declared by the template's base workload or mixins. */
+  credentials?: TemplateCredential[];
   content: string;
   /** Host MCP registrations recorded at save time; absent on older libraries. */
   mcpServers?: string[];
@@ -120,6 +136,18 @@ const toWorkspaceMountDto = (mount: AdditionalWorkspace): WorkspaceMountDto => (
   read_only: mount.readOnly,
 });
 
+const toTemplateCredential = (dto: TemplateCredentialDto): TemplateCredential => ({
+  service: dto.service,
+  label: typeof dto.label === "string" && dto.label.trim() ? dto.label.trim() : null,
+  description: typeof dto.description === "string" ? dto.description : "",
+  required: Boolean(dto.required),
+  envVar: typeof dto.env_var === "string" && dto.env_var.trim() ? dto.env_var.trim() : null,
+  supportsOauth: Boolean(dto.supports_oauth),
+  sources: Array.isArray(dto.sources) ? [...dto.sources] : [],
+  fromMixin: Boolean(dto.from_mixin),
+  definedInTemplate: Boolean(dto.defined_in_template),
+});
+
 export function toSavedTemplate(dto: SavedTemplateDto): SavedTemplate {
   return {
     id: dto.id,
@@ -133,6 +161,9 @@ export function toSavedTemplate(dto: SavedTemplateDto): SavedTemplate {
     kitVersion: typeof dto.kit_version === "number" ? dto.kit_version : null,
     wizardEditable: dto.wizard_editable,
     kitMounts: dto.kit_mounts?.slice(),
+    ...(dto.credentials !== undefined
+      ? { credentials: dto.credentials.map(toTemplateCredential) }
+      : {}),
     content: dto.content,
     ...(dto.mcp_servers !== undefined ? { mcpServers: [...dto.mcp_servers] } : {}),
   };

@@ -6,6 +6,38 @@
   min-width: 0;
 }
 
+.launch-steps-bar {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  padding: 6px var(--pane-pad-x);
+  flex-shrink: 0;
+}
+
+.launch-steps-bar .steps {
+  grid-template-columns: repeat(2, minmax(0, 200px));
+  gap: 6px;
+  margin: 0;
+}
+
+.launch-steps-bar .steps button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+}
+
+.launch-steps-bar .steps .current {
+  color: var(--brand-dark);
+  background: var(--brand-soft);
+}
+
+.launch-steps-bar .steps button:enabled:not(.current):hover {
+  background: var(--surface-sunken);
+}
+
+.launch-page .actionbar > .launch-back {
+  margin-right: auto;
+}
+
 .launch-stage {
   flex: 1;
   min-width: 0;
