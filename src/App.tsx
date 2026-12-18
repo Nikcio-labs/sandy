@@ -126,7 +126,8 @@ export default function App() {
                   onBusyChange={setBusy}
                   onClose={() => {
                     setCreatePane(null);
-                    window.requestAnimationFrame(focusMain);
+                    // Templates restores its own list/detail scroll and focus once revealed; dashboard panes still land on main.
+                    if (view !== "templates") window.requestAnimationFrame(focusMain);
                   }}
                   onSaved={() => setTemplatesRevision((revision) => revision + 1)}
                   onLaunched={showLaunchedSandbox}
@@ -142,7 +143,6 @@ export default function App() {
                   onLaunched={showLaunchedSandbox}
                   onClose={() => {
                     setLaunchPane(null);
-                    window.requestAnimationFrame(focusMain);
                   }}
                 />
               </div>
