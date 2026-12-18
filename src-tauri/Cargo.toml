@@ -51,9 +51,7 @@ codegen-units = 1
 lto = true
 strip = true
 
-# Guardrails: stricter than the compiler defaults, so panicky or
-# error-swallowing patterns fail the build (clippy runs with -D warnings in
-# CI) instead of surfacing at runtime. Test code is exempt below.
+# Guardrails: stricter than the compiler defaults, so panicky or error-swallowing patterns fail the build (clippy runs with -D warnings in CI) instead of surfacing at runtime. Test code is exempt below.
 [lints]
 workspace = true
 
@@ -62,8 +60,7 @@ unsafe_code = "deny"
 rust_2018_idioms = { level = "deny", priority = -1 }
 
 [workspace.lints.clippy]
-# Error-handling hygiene: no panics hidden behind unwrap()/expect() in
-# production paths.
+# Error-handling hygiene: no panics hidden behind unwrap()/expect() in production paths.
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"

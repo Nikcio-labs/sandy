@@ -22,11 +22,7 @@ const EMPTY_VERSION_STATE: ProviderVersionState = {
 const isLocalKitSource = (source: string) =>
   /^(\/|\\\\|[a-zA-Z]:[\\/]|\.\.?[\\/])/.test(source.trim());
 
-/**
- * Older templates only carry a source, so fall back to its commit. Discovery
- * can still label the exact pinned commit when the configured release points
- * at the same source.
- */
+/** Older templates only carry a source, so fall back to its commit. Discovery can still label the exact pinned commit when the configured release points at the same source. */
 export function mixinVersionLabel(kit: KitOption, known: readonly KitOption[] = []): string {
   const discovered = known.find(
     (candidate) => candidate.source === kit.source && candidate.reference,
@@ -49,11 +45,7 @@ export function configuredMixinUpdate(
     : null;
 }
 
-/**
- * Loads release tags once per enabled provider that has selected mixins,
- * using the cache-first backend path so inline version dropdowns populate
- * without repeating requests across cards.
- */
+/** Loads release tags once per enabled provider that has selected mixins, using the cache-first backend path so inline version dropdowns populate without repeating requests across cards. */
 export function useProviderVersions(providers: Provider[], mixins: KitOption[]) {
   const mounted = useMountedRef();
   const [byProvider, setByProvider] = useState<Record<string, ProviderVersionState>>({});

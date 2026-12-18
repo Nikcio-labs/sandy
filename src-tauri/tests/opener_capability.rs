@@ -1,11 +1,6 @@
 //! Guards the capabilities that let the UI invoke `plugin:opener` commands.
 //!
-//! Tauri enforces capabilities at runtime: a command missing from every
-//! capability that targets a window is rejected before the plugin sees it,
-//! and the changelog's link handler deliberately swallows that rejection.
-//! The generated ACL manifest is the authority for which permission grants
-//! which command and scope, so the checks below resolve capabilities through
-//! it instead of hard-coding permission-to-command mappings.
+//! Tauri enforces capabilities at runtime: a command missing from every capability that targets a window is rejected before the plugin sees it, and the changelog's link handler deliberately swallows that rejection. The generated ACL manifest is the authority for which permission grants which command and scope, so the checks below resolve capabilities through it instead of hard-coding permission-to-command mappings.
 //!
 //! Tests may unwrap/expect freely — a panic is exactly the failure mode we want.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -100,9 +95,7 @@ fn add_permission(
         return;
     };
 
-    // A permission set (`opener:default`) expands to its member permissions;
-    // each member carries the command allow/deny lists and scopes. The ACL
-    // manifest lists members by bare name, so qualify them before recursing.
+    // A permission set (`opener:default`) expands to its member permissions; each member carries the command allow/deny lists and scopes. The ACL manifest lists members by bare name, so qualify them before recursing.
     if let Some(children) = definition.get("permissions").and_then(Value::as_array) {
         for child in children {
             add_permission(

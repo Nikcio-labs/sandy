@@ -1,8 +1,4 @@
-/*
- * Dashboard page scaffolding. The status slot above the board owns the gap
- * between the page head and the board, so the head's own bottom margin is
- * trimmed to keep the total spacing close to the other pages.
- */
+/* Dashboard page scaffolding. The status slot above the board owns the gap between the page head and the board, so the head's own bottom margin is trimmed to keep the total spacing close to the other pages. */
 .main .dashboard .pagehead {
   margin-bottom: var(--space-sm);
 }

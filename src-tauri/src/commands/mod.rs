@@ -1,14 +1,8 @@
 //! Tauri command handlers, grouped by the app feature they serve.
 //!
-//! Each command is a thin wrapper that moves blocking work onto Tauri's
-//! blocking worker pool; the domain logic lives in `sbx`, `catalog`,
-//! `environments`, `mcp`, `preferences`, and `setup`. [`helpers`] holds the
-//! plumbing shared by the feature modules, and [`handlers`] is the single
-//! composition root.
+//! Each command is a thin wrapper that moves blocking work onto Tauri's blocking worker pool; the domain logic lives in `sbx`, `catalog`, `environments`, `mcp`, `preferences`, and `setup`. [`helpers`] holds the plumbing shared by the feature modules, and [`handlers`] is the single composition root.
 //!
-//! Registration is one explicit compile-time list: Tauri's handler macro
-//! cannot be extended at runtime, so feature modules cannot append their
-//! commands to it themselves.
+//! Registration is one explicit compile-time list: Tauri's handler macro cannot be extended at runtime, so feature modules cannot append their commands to it themselves.
 
 mod connect;
 mod create;

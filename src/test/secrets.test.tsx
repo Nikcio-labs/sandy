@@ -1,9 +1,4 @@
-/**
- * Settings → Secrets: registry pull credentials are labelled by their real
- * scope and type, and never offer the service-secret Set/Remove actions that
- * cannot address them. Service secrets still re-read the list after writes and
- * ignore superseded responses.
- */
+/** Settings → Secrets: registry pull credentials are labelled by their real scope and type, and never offer the service-secret Set/Remove actions that cannot address them. Service secrets still re-read the list after writes and ignore superseded responses. */
 
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
@@ -28,9 +23,7 @@ afterEach(() => {
   mounted = null;
 });
 
-// Real `sbx secret ls --json` rows: a host-only registry credential, the
-// global registry credential, a service secret, and the same-named
-// host-only service row the old Set path could create.
+// Real `sbx secret ls --json` rows: a host-only registry credential, the global registry credential, a service secret, and the same-named host-only service row the old Set path could create.
 const secretsResponse: SecretListDto = {
   secrets: [
     {
@@ -159,8 +152,7 @@ describe("Settings secrets", () => {
     expect(globalRegistryRow!.textContent).toContain("every new sandbox's registry login");
     expect(buttonsOf(globalRegistryRow!)).toEqual([]);
 
-    // A service secret is still editable; a service row left in the host-only
-    // registry scope is not, because that scope is not a sandbox name.
+    // A service secret is still editable; a service row left in the host-only registry scope is not, because that scope is not a sandbox name.
     const serviceRow = secretRow("openai", "service");
     expect(serviceRow).toBeDefined();
     expect(buttonsOf(serviceRow!)).toEqual(["Set value", "Remove"]);
@@ -183,8 +175,7 @@ describe("secrets re-read after a write", () => {
       reads += 1;
       if (reads === 1) return structuredClone(secrets);
       const snapshot = structuredClone(secrets);
-      // The pre-write manual refresh answers from its older snapshot on a cold
-      // read; the post-write read is warm. The slower read must not win.
+      // The pre-write manual refresh answers from its older snapshot on a cold read; the post-write read is warm. The slower read must not win.
       const delay = reads === 2 ? 500 : 10;
       return new Promise((resolve) => setTimeout(() => resolve(snapshot), delay));
     });
@@ -236,8 +227,7 @@ describe("secrets re-read after a write", () => {
     await waitFor(() => !document.body.innerText.includes("github"));
     expect(reads).toBe(3);
 
-    // The slow pre-write response still carries the removed row; it must not
-    // restore it.
+    // The slow pre-write response still carries the removed row; it must not restore it.
     await settle(600);
     expect(document.body.innerText).not.toContain("github");
     expect(document.body.innerText).toContain("The CLI reported no stored secrets.");
@@ -266,8 +256,7 @@ describe("secrets re-read after a write", () => {
     await waitFor(() =>
       document.body.innerText.includes("Saved, but the updated list could not be read."),
     );
-    // The dialog closes on a successful write; only the refreshed list is
-    // missing, so the stored preview stays at its pre-write value.
+    // The dialog closes on a successful write; only the refreshed list is missing, so the stored preview stays at its pre-write value.
     expect(document.body.innerText).not.toContain("Set ghp_new");
     expect(document.body.innerText).toContain("****1111");
     expect(document.body.innerText).not.toContain("****2222");

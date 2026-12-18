@@ -11,8 +11,9 @@
     "lint": "vp lint src packages scripts .storybook vite.config.ts --deny-warnings --report-unused-disable-directives && node scripts/check-features.mjs",
     "preview": "vp preview",
     "check:tauri-versions": "node scripts/check-tauri-versions.mjs",
-    "test:a11y": "vp test src/test",
-    "test": "node --test scripts/boundaries.test.mjs scripts/release-signing.test.mjs && vp test",
+    "test:a11y": "vp test --project=app src/test",
+    "test:storybook": "vp test --project=storybook",
+    "test": "node --test scripts/boundaries.test.mjs scripts/release-signing.test.mjs && vp test --project=app",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -24,6 +25,9 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
+    "@storybook/addon-a11y": "11.0.5",
+    "@storybook/addon-docs": "11.0.5",
+    "@storybook/addon-vitest": "11.0.5",
     "@storybook/react-vite": "11.0.5",
     "@tauri-apps/cli": "2.13.0",
     "@types/node": "26.6.12",

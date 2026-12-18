@@ -33,11 +33,7 @@ export type McpHandlers = {
   attach(sandbox: string, servers: readonly string[]): void;
 };
 
-/**
- * Stateful browser-mode handlers for MCP registration and sandbox loading.
- * Registration input may carry secret environment values, so only the fields
- * needed by the list surface are kept in fixture state.
- */
+/** Stateful browser-mode handlers for MCP registration and sandbox loading. Registration input may carry secret environment values, so only the fields needed by the list surface are kept in fixture state. */
 export function mcpHandlers(
   mock: TauriMock,
   sandboxState: (name: string) => string | undefined = (name) =>
@@ -53,8 +49,7 @@ export function mcpHandlers(
     ]),
   );
   const attachments = new Map<string, SandboxAttachment>([
-    // The running web fixture starts in dynamic mode with notion attached,
-    // independently of the host registration list.
+    // The running web fixture starts in dynamic mode with notion attached, independently of the host registration list.
     ["web", { mode: "dynamic", servers: new Set(["notion"]) }],
   ]);
 
@@ -118,8 +113,7 @@ export function mcpHandlers(
   mock.handle("remove_mcp_server", (args) => {
     const name = String(args.name);
     requireServer(name);
-    // Removing a registration does not detach it from sandboxes that already
-    // loaded it, matching the CLI.
+    // Removing a registration does not detach it from sandboxes that already loaded it, matching the CLI.
     servers.delete(name);
     details.delete(name);
   });
@@ -143,8 +137,7 @@ export function mcpHandlers(
   mock.handle("unload_mcp_server", (args) => {
     const name = String(args.name);
     const attachment = attachments.get(String(args.sandbox));
-    // An attachment can outlive its host registration, and unloading detaches
-    // by the sandbox's saved name rather than the registration definition.
+    // An attachment can outlive its host registration, and unloading detaches by the sandbox's saved name rather than the registration definition.
     if (attachment?.servers.delete(name)) return;
     requireServer(name);
   });

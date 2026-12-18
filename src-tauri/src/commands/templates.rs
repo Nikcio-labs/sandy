@@ -1,5 +1,4 @@
-//! Templates: managing the saved environment library and launching templates
-//! as sandboxes.
+//! Templates: managing the saved environment library and launching templates as sandboxes.
 
 use crate::environments;
 use crate::progress::LaunchProgress;

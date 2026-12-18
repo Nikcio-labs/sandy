@@ -1,7 +1,6 @@
 //! Wire shapes of the GitHub REST responses used by discovery.
 //!
-//! Fields GitHub may omit stay optional rather than failing a whole response:
-//! discovery treats a missing tag name or commit SHA as an entry to skip.
+//! Fields GitHub may omit stay optional rather than failing a whole response: discovery treats a missing tag name or commit SHA as an entry to skip.
 
 use serde::Deserialize;
 

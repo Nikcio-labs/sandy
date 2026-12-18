@@ -1,9 +1,4 @@
-/*
- * The shared launch console: the phase status line, the .console output block,
- * and the status tile shown in a pane header. Used by the templates launch
- * pane and the create wizard's finished panel so both launch routes present
- * CLI output the same way.
- */
+/* The shared launch console: the phase status line, the .console output block, and the status tile shown in a pane header. Used by the templates launch pane and the create wizard's finished panel so both launch routes present CLI output the same way. */
 
 .launch-console {
   margin-top: 16px;

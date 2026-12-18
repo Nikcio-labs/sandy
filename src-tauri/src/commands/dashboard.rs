@@ -13,9 +13,7 @@ pub(super) async fn sandboxes() -> Result<Vec<sbx::SandboxInfo>, String> {
     .await
 }
 
-/// Restart the daemon after an sbx upgrade left the previous build running.
-/// Called from the dashboard's daemon-restart error; the error warns that
-/// running sandboxes are stopped.
+/// Restart the daemon after an sbx upgrade left the previous build running. Called from the dashboard's daemon-restart error; the error warns that running sandboxes are stopped.
 #[tauri::command]
 pub(super) async fn restart_daemon() -> Result<String, String> {
     logged("restart_daemon", async move {

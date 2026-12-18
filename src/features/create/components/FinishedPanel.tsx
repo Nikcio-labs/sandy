@@ -31,8 +31,7 @@ export function FinishedPanel({
   onClose: () => void;
   onLaunched?: (sandbox: string) => void;
 }) {
-  // The backend's summary is authoritative about creating versus resuming, so
-  // it trails the streamed CLI output as the final line.
+  // The backend's summary is authoritative about creating versus resuming, so it trails the streamed CLI output as the final line.
   const lines = useMemo(
     () => (launchSummary ? [...launchLines, launchSummary] : launchLines),
     [launchLines, launchSummary],
@@ -84,7 +83,7 @@ export function FinishedPanel({
                 <Icon name="clipboard" size={16} /> Copy YAML
               </button>
             </div>
-            <pre className="catalog-yaml" aria-label="Saved template YAML">
+            <pre className="catalog-yaml" aria-label="Saved template YAML" tabIndex={0}>
               <code>{saved.content}</code>
             </pre>
           </details>

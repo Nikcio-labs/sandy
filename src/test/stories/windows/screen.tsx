@@ -3,7 +3,7 @@ import { userEvent, within } from "storybook/test";
 import App from "../../../App";
 import { SetupWindow } from "../../../features/setup";
 import { defaultHandlers } from "../../fixtures";
-import { installTauriMock } from "../../tauri-mock";
+import { installTauriMock, type TauriMock } from "../../tauri-mock";
 import { defaultWindow, type scenarios } from "../../mode/overrides";
 import { sandboxHandlers } from "../../mode/sandboxes";
 import { workflowHandlers } from "../../mode/workflows";
@@ -20,12 +20,20 @@ export type Action =
   | { reveal: string }
   | { scrollTo: string };
 
-// Use the same stateful desktop bridge as testing mode. Each story starts
-// fresh, even when switching between two stories on the same canvas.
-export function screen(preset: Preset, actions: Action[], ready: RegExp): StoryObj<typeof App> {
+// Use the same stateful desktop bridge as testing mode. Each story starts fresh, even when switching between two stories on the same canvas.
+export function screen(
+  preset: Preset,
+  actions: Action[],
+  ready: RegExp,
+  configure?: (mock: TauriMock) => void,
+  description?: string,
+): StoryObj<typeof App> {
   const label = defaultWindow(preset);
   return {
     globals: label === "setup" ? { viewport: { value: "setup" } } : {},
+    ...(description
+      ? { parameters: { docs: { description: { story: description } } } }
+      : {}),
     beforeEach() {
       const mock = installTauriMock(label);
       for (const [command, handler] of Object.entries(defaultHandlers))
@@ -36,6 +44,7 @@ export function screen(preset: Preset, actions: Action[], ready: RegExp): StoryO
           throw new Error("Could not reach the sandbox daemon.");
         });
       }
+      configure?.(mock);
     },
     render: () => (label === "setup" ? <SetupWindow /> : <App />),
     async play({ canvasElement }) {

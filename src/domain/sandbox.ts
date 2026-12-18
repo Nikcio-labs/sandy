@@ -87,9 +87,7 @@ export function toConnectionInfo(dto: ConnectionInfoDto): ConnectionInfo {
   };
 }
 
-// The full setup check (daemon probe, diagnose, settings read) shares one
-// invoke: StrictMode double effects and overlapping callers must not each
-// spawn the same CLI work.
+// The full setup check (daemon probe, diagnose, settings read) shares one invoke: StrictMode double effects and overlapping callers must not each spawn the same CLI work.
 export const checkSetup = shareInFlight(async () => toSetupStatus(await sandboxIpc.checkSetup()));
 // Same dedupe as checkSetup: mount + focus can overlap on one list read.
 export const listSandboxes = shareInFlight(async () =>

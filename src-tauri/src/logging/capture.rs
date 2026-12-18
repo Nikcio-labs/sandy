@@ -1,8 +1,6 @@
 //! Test-only capture of what the diagnostic log would contain.
 //!
-//! `cli_call` and `command_call` hand their messages to the `log` facade, which
-//! the Tauri log plugin fans out to the file. Tests assert on secrets not
-//! reaching that file, so they need to read the same messages.
+//! `cli_call` and `command_call` hand their messages to the `log` facade, which the Tauri log plugin fans out to the file. Tests assert on secrets not reaching that file, so they need to read the same messages.
 
 use std::sync::{Mutex, Once};
 
@@ -28,9 +26,7 @@ impl Log for Capture {
     fn flush(&self) {}
 }
 
-/// Install the process-wide capture logger. The `log` facade accepts one
-/// logger per process, so every test in this binary shares it; tests recover
-/// their own messages by their unique payloads.
+/// Install the process-wide capture logger. The `log` facade accepts one logger per process, so every test in this binary shares it; tests recover their own messages by their unique payloads.
 pub(crate) fn install() {
     INSTALL.call_once(|| {
         let _ = log::set_logger(&LOGGER);
@@ -38,8 +34,7 @@ pub(crate) fn install() {
     });
 }
 
-/// Every message logged since the process started, joined for substring
-/// assertions.
+/// Every message logged since the process started, joined for substring assertions.
 pub(crate) fn messages() -> String {
     RECORDS
         .lock()

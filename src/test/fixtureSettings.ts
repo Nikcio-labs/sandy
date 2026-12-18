@@ -1,7 +1,4 @@
-/**
- * Real `sbx settings ls --json` records captured from `sbx` v0.56.0 and mapped
- * to Sandy's `SettingRecordDto` shape (matching `src-tauri/src/sbx/settings.rs`).
- */
+/** Real `sbx settings ls --json` records captured from `sbx` v0.56.0 and mapped to Sandy's `SettingRecordDto` shape (matching `src-tauri/src/sbx/settings.rs`). */
 
 import type { SettingRecordDto } from "../domain/ipc/settings";
 

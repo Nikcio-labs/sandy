@@ -1,9 +1,6 @@
 //! Wire types for the JSON payloads printed by `sbx`.
 //!
-//! These mirror the CLI schema only. Missing or malformed optional fields stay
-//! optional here; defaults, errors, and the conversion into Sandy's domain
-//! types belong to the application's `sbx` modules. Unknown fields are ignored
-//! so a CLI that adds a field does not break existing commands.
+//! These mirror the CLI schema only. Missing or malformed optional fields stay optional here; defaults, errors, and the conversion into Sandy's domain types belong to the application's `sbx` modules. Unknown fields are ignored so a CLI that adds a field does not break existing commands.
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -20,8 +17,7 @@ pub struct SandboxEntry {
     pub workspaces: Option<Vec<String>>,
 }
 
-/// One `sbx mcp ls --json` row. Only consume fields used for display and
-/// selection; gateway metadata and diagnostics can vary by CLI version.
+/// One `sbx mcp ls --json` row. Only consume fields used for display and selection; gateway metadata and diagnostics can vary by CLI version.
 #[derive(Debug, Clone, Deserialize)]
 pub struct McpServerEntry {
     pub name: String,
@@ -46,8 +42,7 @@ pub struct McpServerInspect {
     pub command: Option<Vec<String>>,
 }
 
-/// `sbx inspect <sandbox> --json` fields used here. The CLI omits empty
-/// optional fields, and reports `-` for MCP information it cannot read.
+/// `sbx inspect <sandbox> --json` fields used here. The CLI omits empty optional fields, and reports `-` for MCP information it cannot read.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct SandboxSummary {
     #[serde(default)]
@@ -84,11 +79,7 @@ pub struct DaemonStatus {
 
 /// `sbx secret ls --json`.
 ///
-/// The top level must be an object: a different shape means the payload is not
-/// the secret report, and treating it as an empty report would hide every
-/// configured secret. Inside a valid object parsing stays permissive because
-/// older CLIs may omit arrays, and individual entries keep their fields
-/// optional so the application can report exactly which field is missing.
+/// The top level must be an object: a different shape means the payload is not the secret report, and treating it as an empty report would hide every configured secret. Inside a valid object parsing stays permissive because older CLIs may omit arrays, and individual entries keep their fields optional so the application can report exactly which field is missing.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(try_from = "Value")]
 pub struct SecretListReport {
@@ -154,9 +145,7 @@ impl From<&Value> for CustomSecretEntry {
     }
 }
 
-/// One service secret in [`SecretListReport::secrets`]. Fields are optional so
-/// the application can reject a record field by field instead of dropping the
-/// rest of the report.
+/// One service secret in [`SecretListReport::secrets`]. Fields are optional so the application can reject a record field by field instead of dropping the rest of the report.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(from = "Value")]
 pub struct SecretEntry {
@@ -178,8 +167,7 @@ impl From<Value> for SecretEntry {
     }
 }
 
-/// `settings get --json` can return a bare value, a record, or a map
-/// indexed by the requested key. Keep explicit null distinct from absence.
+/// `settings get --json` can return a bare value, a record, or a map indexed by the requested key. Keep explicit null distinct from absence.
 #[derive(Debug)]
 pub struct SettingResponse {
     pub key: Option<String>,
@@ -204,9 +192,7 @@ impl SettingResponse {
 
 /// One record from `sbx settings ls --json`.
 ///
-/// Every field is optional because the CLI can report an unreadable setting
-/// (for example an administrator-managed key) with an `error` instead of a
-/// value; the application supplies the documented defaults.
+/// Every field is optional because the CLI can report an unreadable setting (for example an administrator-managed key) with an `error` instead of a value; the application supplies the documented defaults.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(from = "Value")]
 pub struct SettingEntry {
@@ -229,8 +215,7 @@ impl From<Value> for SettingEntry {
             key: string("key"),
             setting_type: string("type"),
             description: string("description"),
-            // clone (rather than as_* filtering) preserves an explicit null,
-            // which the UI shows differently from an absent field.
+            // clone (rather than as_* filtering) preserves an explicit null, which the UI shows differently from an absent field.
             default: value.get("default").cloned(),
             value: value.get("value").cloned(),
             source: string("source"),

@@ -1,8 +1,6 @@
 name: Release build
 
-# Build the Tauri app at the released commit, sign the build outputs, attach
-# them to the release, and publish it. Invoked by release.yml after
-# release-please opens a release.
+# Build the Tauri app at the released commit, sign the build outputs, attach them to the release, and publish it. Invoked by release.yml after release-please opens a release.
 #
 # Inputs:
 # - tag: the release tag to build at and upload artifacts to
@@ -35,8 +33,7 @@ jobs:
           - os: macos-latest
             target: aarch64-apple-darwin
             label: macOS (Apple silicon)
-          # macos-15 is the last Intel-capable runner image (x86_64 support
-          # ends mid-2028), and Intel runners are free on public repos only.
+          # macos-15 is the last Intel-capable runner image (x86_64 support ends mid-2028), and Intel runners are free on public repos only.
           - os: macos-15-intel
             target: x86_64-apple-darwin
             label: macOS (Intel)
@@ -58,8 +55,7 @@ jobs:
             target: aarch64-unknown-linux-gnu
             label: Linux (ARM)
 
-    # Builds have read-only repository access. Only the signing job can attach
-    # their outputs to the release.
+    # Builds have read-only repository access. Only the signing job can attach their outputs to the release.
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -97,14 +93,7 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      # `createUpdaterArtifacts` makes the bundler refuse to finish without a
-      # key, so the build gets a throwaway key generated on this runner. Its
-      # signatures are discarded and the `sign` job makes the real ones, which
-      # keeps the updater secret out of every process that runs project code:
-      # the Vite plugins in `beforeBuildCommand`, dependency install scripts and
-      # Cargo `build.rs` files all inherit a step's environment. The CLI changes
-      # into `src-tauri` before it reads the key, so the env path below is
-      # relative to that directory while this step still runs at the repo root.
+      # `createUpdaterArtifacts` makes the bundler refuse to finish without a key, so the build gets a throwaway key generated on this runner. Its signatures are discarded and the `sign` job makes the real ones, which keeps the updater secret out of every process that runs project code: the Vite plugins in `beforeBuildCommand`, dependency install scripts and Cargo `build.rs` files all inherit a step's environment. The CLI changes into `src-tauri` before it reads the key, so the env path below is relative to that directory while this step still runs at the repo root.
       - name: Generate ephemeral updater key
         run: node node_modules/@tauri-apps/cli/tauri.js signer generate --ci --write-keys src-tauri/.ephemeral-updater.key
 
@@ -120,8 +109,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: .ephemeral-updater.key
 
-      # No platform copies `.sig` files: their signatures come from the
-      # ephemeral key, and the `sign` job publishes the real ones.
+      # No platform copies `.sig` files: their signatures come from the ephemeral key, and the `sign` job publishes the real ones.
       - name: Prepare artifacts (Linux)
         if: runner.os == 'Linux'
         # The bundler also downloads linuxdeploy helpers with an .AppImage extension.
@@ -133,15 +121,13 @@ jobs:
       - name: Prepare artifacts (macOS)
         if: runner.os == 'macOS'
         shell: bash
-        # Both macOS targets bundle an identically named Sandy.app.tar.gz, so
-        # the updater artifacts get an arch suffix to coexist on the release.
+        # Both macOS targets bundle an identically named Sandy.app.tar.gz, so the updater artifacts get an arch suffix to coexist on the release.
         run: |
           mkdir -p artifacts
           find src-tauri/target -path '*release/bundle*' -name '*.dmg' -exec cp {} artifacts/ \;
           find src-tauri/target/${{ matrix.target }}/release/bundle/macos -name '*.app.tar.gz' \
             -exec sh -c 'cp "$1" "artifacts/$(basename "${1%.app.tar.gz}")-${{ matrix.target }}.app.tar.gz"' _ {} \;
-          # The bare .app directory stays out on purpose: gh release upload
-          # cannot upload directories, and users install from the .dmg.
+          # The bare .app directory stays out on purpose: gh release upload cannot upload directories, and users install from the .dmg.
 
       - name: Prepare artifacts (Windows)
         if: runner.os == 'Windows'
@@ -149,8 +135,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
           if ("${{ matrix.store }}" -eq "true") {
-            # Suffix the Store installer so both variants fit on the same
-            # release (the file names would otherwise collide).
+            # Suffix the Store installer so both variants fit on the same release (the file names would otherwise collide).
             $store = Get-ChildItem "src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
             Copy-Item $store.FullName "artifacts/$($store.BaseName)-microsoft-store$($store.Extension)"
           } else {
@@ -162,19 +147,13 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          # Includes the Store suffix in the duplicate x86_64 Windows target so
-          # the two legs never collide.
+          # Includes the Store suffix in the duplicate x86_64 Windows target so the two legs never collide.
           name: sandy-${{ matrix.target }}${{ matrix.suffix }}
           path: artifacts/
           if-no-files-found: error
           retention-days: 3
 
-  # Signing runs after every build, on a fresh runner, and executes no project
-  # code: the pinned CLI is installed without dependency lifecycle scripts. That
-  # is what keeps the long-lived key out of reach of a compromised build-time
-  # dependency while still producing signatures for the exact bytes the builds
-  # produced. Build outputs arrive through this run's workflow artifacts, not
-  # the draft release, so release-asset write access is not signing authority.
+  # Signing runs after every build, on a fresh runner, and executes no project code: the pinned CLI is installed without dependency lifecycle scripts. That is what keeps the long-lived key out of reach of a compromised build-time dependency while still producing signatures for the exact bytes the builds produced. Build outputs arrive through this run's workflow artifacts, not the draft release, so release-asset write access is not signing authority.
   sign:
     name: Sign updater artifacts
     needs: sandy
@@ -198,9 +177,7 @@ jobs:
         with:
           node-version: 26
 
-      # Dependency scripts are the attack surface this job exists to avoid, so
-      # nothing in the project may run here. The CLI ships a prebuilt binary and
-      # needs no build step of its own.
+      # Dependency scripts are the attack surface this job exists to avoid, so nothing in the project may run here. The CLI ships a prebuilt binary and needs no build step of its own.
       - name: Install pinned Tauri CLI
         run: pnpm install --frozen-lockfile --ignore-scripts
 
@@ -252,22 +229,18 @@ jobs:
         run: |
           set -euo pipefail
           version="${TAG_NAME#v}"
-          # `tauri build` warns when the signing key does not match the pubkey
-          # baked into the app; without that check here a wrong secret would
-          # publish signatures every installed app rejects.
+          # `tauri build` warns when the signing key does not match the pubkey baked into the app; without that check here a wrong secret would publish signatures every installed app rejects.
           pubkey="$(node -p "require('./src-tauri/tauri.conf.json').plugins.updater.pubkey")"
           if [ -f "$pubkey" ]; then
             pubkey="$(cat "$pubkey")"
           fi
           key_id() {
-            # The box's second line decodes to the algorithm followed by the
-            # key id that the updater compares against its configured pubkey.
+            # The box's second line decodes to the algorithm followed by the key id that the updater compares against its configured pubkey.
             printf '%s' "$1" | base64 -d | sed -n '2p' | base64 -d | od -An -tx1 -j2 -N8 | tr -d ' \n'
           }
           expected="$(key_id "$pubkey")"
           for bundle in release/*.AppImage release/*.app.tar.gz release/*.msi release/*-setup.exe; do
-            # The signature is bound to the version in latest.json, exactly as
-            # `tauri build` would have bound it while bundling.
+            # The signature is bound to the version in latest.json, exactly as `tauri build` would have bound it while bundling.
             node node_modules/@tauri-apps/cli/tauri.js signer sign \
               --app-version "$version" "$bundle"
             if [ "$(key_id "$(cat "$bundle.sig")")" != "$expected" ]; then
@@ -277,11 +250,7 @@ jobs:
           done
           gh release upload "${TAG_NAME}" --clobber release/*
 
-  # The updater endpoint is a static JSON file next to the installers. Each
-  # entry points at the platform asset on this release together with the
-  # contents of its `.sig` file (the signature itself, not a path). The
-  # manifest must upload cleanly before publish runs: an empty signature or a
-  # missing asset would hand users an update that cannot be verified.
+  # The updater endpoint is a static JSON file next to the installers. Each entry points at the platform asset on this release together with the contents of its `.sig` file (the signature itself, not a path). The manifest must upload cleanly before publish runs: an empty signature or a missing asset would hand users an update that cannot be verified.
   manifest:
     name: Build updater manifest
     needs: [sandy, sign]
@@ -299,22 +268,15 @@ jobs:
           set -euo pipefail
           version="${TAG_NAME#v}"
           release_url="https://github.com/${GH_REPO}/releases/download/${TAG_NAME}"
-          # Values are collected into standalone assignments: inside inline
-          # command substitutions bash would swallow their failures even with
-          # set -e, and a malformed manifest must abort before it uploads.
+          # Values are collected into standalone assignments: inside inline command substitutions bash would swallow their failures even with set -e, and a malformed manifest must abort before it uploads.
           notes="$(gh release view "${TAG_NAME}" --json body --jq .body | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))')"
-          # The URL must name the exact uploaded asset, so take it from the
-          # downloaded `.sig` file's real name (the bundle name plus .sig)
-          # instead of assuming the bundler's version-in-file-name scheme.
+          # The URL must name the exact uploaded asset, so take it from the downloaded `.sig` file's real name (the bundle name plus .sig) instead of assuming the bundler's version-in-file-name scheme.
           collect() {
             local pattern="$1"
             local dir signature asset
             dir="$(mktemp -d)"
             gh release download "${TAG_NAME}" --pattern "${pattern}.sig" --dir "$dir"
-            # Resolve the single matching file by name instead of redirecting
-            # through a glob: `"$dir"/*.sig` fails hard on more than one match
-            # and reads nothing on none, and an ambiguous glob here means the
-            # release carries a stale or misnamed signature.
+            # Resolve the single matching file by name instead of redirecting through a glob: `"$dir"/*.sig` fails hard on more than one match and reads nothing on none, and an ambiguous glob here means the release carries a stale or misnamed signature.
             mapfile -t matches < <(find "$dir" -name '*.sig')
             if [ "${#matches[@]}" -ne 1 ]; then
               echo "Expected exactly one signature for ${pattern}, found ${#matches[@]}" >&2
@@ -330,11 +292,9 @@ jobs:
             printf '"%s": { "signature": "%s", "url": "%s/%s" }' "$2" "$signature" "$release_url" "$asset"
           }
           linux="$(collect 'Sandy_*_amd64.AppImage' 'linux-x86_64')"
-          # The AppImage bundler uses the Go arch name (`aarch64`), not the
-          # Rust target abbreviation (`arm64`) used by the NSIS bundler.
+          # The AppImage bundler uses the Go arch name (`aarch64`), not the Rust target abbreviation (`arm64`) used by the NSIS bundler.
           linux_arm="$(collect 'Sandy_*_aarch64.AppImage' 'linux-aarch64')"
-          # The glob `Sandy-*aarch64-...` (no dash after the star) matches the
-          # renamed `Sandy-aarch64-...` asset and cannot match the x86_64 one.
+          # The glob `Sandy-*aarch64-...` (no dash after the star) matches the renamed `Sandy-aarch64-...` asset and cannot match the x86_64 one.
           darwin="$(collect 'Sandy-*aarch64-apple-darwin.app.tar.gz' 'darwin-aarch64')"
           darwin_intel="$(collect 'Sandy-*x86_64-apple-darwin.app.tar.gz' 'darwin-x86_64')"
           windows="$(collect 'Sandy_*_x64-setup.exe' 'windows-x86_64')"

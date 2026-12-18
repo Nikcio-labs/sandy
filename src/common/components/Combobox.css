@@ -1,8 +1,4 @@
-/*
- * The typeable dropdown: a text input with the .fieldcontrol chrome and an
- * app-styled popup. The chevron mirrors the select's custom arrow; the
- * popup matches the dialog surface, border, radius, and shadow vocabulary.
- */
+/* The typeable dropdown: a text input with the .fieldcontrol chrome and an app-styled popup. The chevron mirrors the select's custom arrow; the popup matches the dialog surface, border, radius, and shadow vocabulary. */
 
 .combobox {
   position: relative;

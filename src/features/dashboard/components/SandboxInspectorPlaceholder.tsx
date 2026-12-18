@@ -1,12 +1,7 @@
 import { Dunes } from "../../../common/components/Dunes";
 import "./SandboxInspectorPlaceholder.css";
 
-/**
- * The wide board's inspector column while the list has no selectable row, so
- * the list does not narrow or move when the first read lands. It reserves the
- * header and action area only: the real inspector's height depends on the
- * selected sandbox and grows downward without shifting anything.
- */
+/** The wide board's inspector column while the list has no selectable row, so the list does not narrow or move when the first read lands. It reserves the header and action area only: the real inspector's height depends on the selected sandbox and grows downward without shifting anything. */
 export function SandboxInspectorPlaceholder() {
   return (
     <aside className="panel inspector-placeholder" aria-hidden="true">

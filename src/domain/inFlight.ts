@@ -1,9 +1,4 @@
-/**
- * Safety-net deadline for deduplicated reads: strictly above the backend's
- * 25 s composite deadline (and 20 s per-command read deadline) so the
- * backend's own error reaches the UI first, while guaranteeing a wedged IPC
- * invoke can never trap the splash screen or poison future retries.
- */
+/** Safety-net deadline for deduplicated reads: strictly above the backend's 25 s composite deadline (and 20 s per-command read deadline) so the backend's own error reaches the UI first, while guaranteeing a wedged IPC invoke can never trap the splash screen or poison future retries. */
 export const READ_TIMEOUT_MS = 35_000;
 
 export const CLI_READ_TIMEOUT_MESSAGE =
@@ -26,14 +21,9 @@ export interface ShareInFlightOptions {
 }
 
 /**
- * Deduplicates concurrent calls to one async operation: while a call is in
- * flight, every other caller awaits the same promise instead of spawning a
- * duplicate. React StrictMode's double-invoked effects and overlapping
- * window-focus handlers each fire two identical backend commands; this makes
- * them one run.
+ * Deduplicates concurrent calls to one async operation: while a call is in flight, every other caller awaits the same promise instead of spawning a duplicate. React StrictMode's double-invoked effects and overlapping window-focus handlers each fire two identical backend commands; this makes them one run.
  *
- * When `timeoutMs` is set, a call that never settles is rejected after the
- * deadline and evicted from the cache so subsequent retries start fresh.
+ * When `timeoutMs` is set, a call that never settles is rejected after the deadline and evicted from the cache so subsequent retries start fresh.
  */
 export function shareInFlight<T>(
   operation: () => Promise<T>,

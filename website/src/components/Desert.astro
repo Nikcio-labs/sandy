@@ -1,0 +1,98 @@
+---
+const base = import.meta.env.BASE_URL;
+---
+
+<div class="desert" aria-hidden="true">
+  <picture>
+    <source media="(max-width: 700px)" srcset={`${base}desert-mobile.webp`} />
+    <img src={`${base}desert.webp`} fetchpriority="high" alt="" />
+  </picture>
+  <svg class="birds" viewBox="0 0 124 72" fill="currentColor">
+    <path d="M37 18q11-1 16 6Q57 15 74 14 60 17 54 28q-6-8-17-10" />
+    <path d="M85 2q8-1 13 4 5-6 15-6-10 2-15 9-5-5-13-7" />
+    <path d="M2 52q9-2 14 2 4-6 14-7-10 4-13 11-7-6-15-6" />
+    <path d="M69 56q8-1 11 3 3-4 12-4-7 2-12 7-5-5-11-6" />
+  </svg>
+  <svg class="face" viewBox="0 0 140 70">
+    <path class="sleep" d="M12 27q11 12 22 0m72 0q11 12 22 0" fill="none" stroke="#391c10" stroke-width="6" stroke-linecap="round"/>
+    {[23, 117].map((x) => (
+      <g class="eye">
+        <ellipse cx={x} cy="28" rx="14" ry="16"/>
+        <ellipse cx={x + 4} cy="21" rx="4.6" ry="4" fill="#fff9dc"/>
+      </g>
+    ))}
+    <path d="M54 42c7 10 24 11 32 0" fill="none" stroke="#391c10" stroke-width="6.4" stroke-linecap="round"/>
+  </svg>
+</div>
+
+<style>
+  .desert {
+    position: absolute;
+    inset: 0;
+    height: 182%;
+    background: #b6e2fc;
+    mask-image: linear-gradient(black 66%, transparent);
+    overflow: hidden;
+  }
+  img { width: 100%; height: 100%; }
+  .desert::after {
+    content: "";
+    position: absolute;
+    left: 16.7%;
+    top: 27.5%;
+    translate: -50% -50%;
+    width: min(7.5vw, 130px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: linear-gradient(#fffde4, #ffeda5);
+    box-shadow: 0 0 6px 2px #ffffde, 0 0 32px 12px #fff3a7cd, 0 0 96px 34px #fff8ce9e;
+  }
+  svg { position: absolute; translate: -50% -50%; }
+  .birds { left: 83%; top: 13%; width: 8%; color: #355976; }
+  .face {
+    left: 83.8%;
+    top: 44.6%;
+    width: min(9.9%, 165px);
+    fill: #391c10;
+    rotate: 9deg;
+  }
+  .eye { transform-origin: center; transform-box: fill-box; }
+  .sleep { display: none; }
+  :global(.outro) .desert::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#9261d4, #ff827b 26%, #ffad4e 34%, #ff6240 49%);
+    mix-blend-mode: color;
+    opacity: .73;
+  }
+  :global(.outro) .face:not(:hover) .eye { display: none; }
+  :global(.outro) .face:not(:hover) .sleep { display: block; }
+  @media (prefers-reduced-motion: no-preference) {
+    .eye { animation: blink 6.2s infinite; }
+    :global(.hero) .face:hover .eye:first-of-type { animation: none; transform: scaleY(.18); }
+    .birds { animation: drift 16s ease-in-out infinite alternate; }
+    @keyframes blink {
+      0%, 62%, 66%, 100% { transform: scaleY(1); }
+      64% { transform: scaleY(.08); }
+    }
+    @keyframes drift { to { transform: translate(22%, -15%); } }
+    @supports (animation-timeline: scroll()) {
+      :global(.hero) .desert::after {
+        animation: sunset linear both;
+        animation-timeline: scroll();
+        animation-range: 0 50vh;
+      }
+      @keyframes sunset { to { transform: translate(-15%, 85%); } }
+    }
+  }
+  @media (min-width: 701px) and (max-width: 820px) {
+    .birds { left: 87%; }
+  }
+  @media (max-width: 700px) {
+    .desert { height: 140.8%; mask-image: linear-gradient(black 73%, transparent); }
+    .desert::after { left: 12%; top: 49%; width: min(11vw, 62px); }
+    .birds { left: 26%; top: 58%; width: 16%; }
+    .face { left: 75.5%; top: 62.3%; width: 15%; }
+  }
+</style>

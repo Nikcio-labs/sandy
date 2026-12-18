@@ -19,22 +19,17 @@ export default function App() {
     if (templateLeaveGuard.current) templateLeaveGuard.current(leave);
     else leave();
   };
-  // The create wizard opens as a full-height pane inside main. Edit mode
-  // targets one saved template per visit.
+  // The create wizard opens as a full-height pane inside main. Edit mode targets one saved template per visit.
   const [createPane, setCreatePane] = useState<{ templateId?: string } | null>(null);
-  // The launch pane mirrors the wizard's full-pane launch screen; it is a
-  // sibling of Templates so Back returns to the list or its open detail pane.
+  // The launch pane mirrors the wizard's full-pane launch screen; it is a sibling of Templates so Back returns to the list or its open detail pane.
   const [launchPane, setLaunchPane] = useState<SavedTemplate | null>(null);
-  // Bumped when the wizard saves a template: the underlying page stays
-  // mounted while hidden, so it only reloads when told the saved set changed.
+  // Bumped when the wizard saves a template: the underlying page stays mounted while hidden, so it only reloads when told the saved set changed.
   const [templatesRevision, setTemplatesRevision] = useState(0);
   const [count, setCount] = useState<number | null>(null);
-  // A sandbox launched elsewhere (e.g. from Templates) that the dashboard
-  // should select and inspect once its list load reports it.
+  // A sandbox launched elsewhere (e.g. from Templates) that the dashboard should select and inspect once its list load reports it.
   const [pendingSelection, setPendingSelection] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Opening Settings normally preserves its nested pane. The rail's update
-  // shortcut must always land on the Updates card, so it requests the home view.
+  // Opening Settings normally preserves its nested pane. The rail's update shortcut must always land on the Updates card, so it requests the home view.
   const [settingsHomeRequest, setSettingsHomeRequest] = useState(0);
   const { status, statusError, loading, checkSetup } = useSetup({
     onNeedsSettings: () => requestLeave(() => setView("settings")),

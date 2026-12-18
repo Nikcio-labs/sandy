@@ -66,32 +66,26 @@ export function LaunchPage({
   const kitMounts = template.kitMounts ?? [];
   const hasOtherMounts = template.additionalWorkspaces.length + kitMounts.length > 0;
   const hasAdditionalWorkspaces = template.additionalWorkspaces.length > 0;
-  // sbx refuses additional workspaces without a primary workspace, so a saved
-  // template in that shape can only launch after explicitly dropping them.
+  // sbx refuses additional workspaces without a primary workspace, so a saved template in that shape can only launch after explicitly dropping them.
   const extraOnly = !hasPrimaryWorkspace && hasAdditionalWorkspaces;
   const additionalLabel = `${template.additionalWorkspaces.length} additional ${
     template.additionalWorkspaces.length === 1 ? "workspace" : "workspaces"
   }`;
   const [workspace, setWorkspace] = useState(template.workspace);
-  // Only a template with no host mounts starts mountless; additional
-  // workspaces stay attached unless the user opts into a mountless launch.
+  // Only a template with no host mounts starts mountless; additional workspaces stay attached unless the user opts into a mountless launch.
   const [mountless, setMountless] = useState(!hasPrimaryWorkspace && !hasOtherMounts);
   const useSavedPath = workspace.trim() === template.workspace &&
     (isLocalFile || absolutePathCheck(template.workspace, "workspace") !== null);
   const [busy, setBusy] = useState<"launch" | "workspace" | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const launchProgress = useLaunchProgress();
-  // Distinguishes a failed launch (keep the console visible) from an error
-  // raised before any CLI work, such as a workspace-picker failure.
+  // Distinguishes a failed launch (keep the console visible) from an error raised before any CLI work, such as a workspace-picker failure.
   const [attempted, setAttempted] = useState(false);
-  // A successful launch keeps the pane open so the CLI output can be read;
-  // the dashboard handoff happens only through View sandbox.
+  // A successful launch keeps the pane open so the CLI output can be read; the dashboard handoff happens only through View sandbox.
   const [launched, setLaunched] = useState(false);
   const [resumed, setResumed] = useState(false);
   const [launchSummary, setLaunchSummary] = useState<string | null>(null);
-  // Load the sandbox list once on mount (and on retry / after a failed launch)
-  // so typing derives resume state synchronously with zero per-keystroke CLI
-  // spawns or layout shifts.
+  // Load the sandbox list once on mount (and on retry / after a failed launch) so typing derives resume state synchronously with zero per-keystroke CLI spawns or layout shifts.
   const [listState, setListState] = useState<SandboxListState>({ status: "checking" });
   const [checkAttempt, setCheckAttempt] = useState(0);
   const [scrolled, setScrolled] = useState(false);
@@ -130,12 +124,9 @@ export function LaunchPage({
     mountless ||
     useSavedPath ||
     (isLocalFile ? Boolean(workspace.trim()) : absolutePathCheck(workspace, "workspace") === null);
-  // A primary workspace is optional for mountless templates. An extra-only
-  // template needs the explicit mountless choice: attaching its folders cannot
-  // work, and dropping them silently would betray the saved configuration.
+  // A primary workspace is optional for mountless templates. An extra-only template needs the explicit mountless choice: attaching its folders cannot work, and dropping them silently would betray the saved configuration.
   const blockExtraOnly = extraOnly && !mountless;
-  // Gate launching on a verified sandbox list so an unreadable list cannot
-  // silently present a resume as a fresh launch.
+  // Gate launching on a verified sandbox list so an unreadable list cannot silently present a resume as a fresh launch.
   const ready =
     nameValid &&
     listState.status === "ready" &&
@@ -144,8 +135,7 @@ export function LaunchPage({
   const mcpServers = template.mcpServers ?? [];
   const sandboxName = name.trim();
   const failed = attempted && busy === null && !launched && launchError !== null;
-  // While the CLI runs and after it succeeds the form is gone, so the console
-  // takes the remaining pane height exactly like the wizard's launch screen.
+  // While the CLI runs and after it succeeds the form is gone, so the console takes the remaining pane height exactly like the wizard's launch screen.
   const fillConsole = busy === "launch" || launched;
 
   useEffect(() => {
@@ -195,10 +185,7 @@ export function LaunchPage({
     setResumed(false);
     setLaunchSummary(null);
     setAttempted(true);
-    // An empty override is an explicit mountless launch. Omitting it keeps
-    // the template's saved mounts, and for linked local environment files lets
-    // sbx resolve unchanged relative paths directly against the environment
-    // file without an overlay.
+    // An empty override is an explicit mountless launch. Omitting it keeps the template's saved mounts, and for linked local environment files lets sbx resolve unchanged relative paths directly against the environment file without an overlay.
     const trimmedWorkspace = workspace.trim();
     const workspaceOverride = mountless
       ? ""
@@ -221,8 +208,7 @@ export function LaunchPage({
     } catch (failure) {
       if (mounted.current) {
         setLaunchError(actionErrorMessage(failure));
-        // Refresh the sandbox list so a sandbox created before start failed is
-        // reflected as resumable on retry.
+        // Refresh the sandbox list so a sandbox created before start failed is reflected as resumable on retry.
         setCheckAttempt((attempt) => attempt + 1);
       }
     } finally {

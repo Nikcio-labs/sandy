@@ -24,7 +24,7 @@ The wizard starts at the first unfinished step and lets the user move back to re
 | Install `sbx` | Opens a visible terminal running the platform installer. The user answers password, Homebrew, or WinGet prompts there; Sandy cannot capture that terminal. The user then clicks **Check install**, which re-runs the setup check. |
 | Sign in to Docker | Runs `sbx login`, which opens the browser OAuth flow and returns when it completes. A zero exit counts as success, including the CLI's "already signed in" case. |
 
-Installing through a visible terminal is deliberate: sudo and WinGet prompts need a real console. Platforms the installer does not support get an explicit message pointing at Docker's manual instructions rather than a failed silent install.
+Installing through a visible terminal is deliberate: sudo and WinGet prompts need a real console. Platforms the installer does not support get an explicit message pointing at Docker's manual instructions rather than a failed silent install. When a step fails, its error appears open under **View error details** as a scrollable, keyboard-focusable preview, so long output can be read and scrolled from the keyboard.
 
 SSH setup is not a wizard step. It needs an authenticated CLI but no decisions, so it runs once in the background as soon as sign-in completes. Success appears as "SSH access is set up". Failure is a quiet note telling the user they can run `sbx setup ssh` later; it never blocks setup or traps the user on a step they cannot finish.
 

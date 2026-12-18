@@ -19,11 +19,7 @@ const pickerMeta = (server: McpServer): string => {
   return statusLabel(server.status) === "Sign-in needed" ? `${meta} · Sign in needed` : meta;
 };
 
-/**
- * Picks one of the CLI's existing registrations and adds it to the running
- * sandbox. The host-wide list is read only while this dialog is open; the
- * inspector's own list read stays independent.
- */
+/** Picks one of the CLI's existing registrations and adds it to the running sandbox. The host-wide list is read only while this dialog is open; the inspector's own list read stays independent. */
 export function AddSandboxMcpDialog({
   sandbox,
   attached,
@@ -201,13 +197,14 @@ export function AddSandboxMcpDialog({
                     type="button"
                     className="mcp-picker-row"
                     data-mcp-pick={server.name}
-                    aria-label={`Add ${server.name} to ${sandbox}`}
+                    aria-label={`${server.name} — ${pickerMeta(server)} — Add to ${sandbox}`}
                     disabled={busy !== null}
                     onClick={() => void add(server.name)}
                   >
                     <Avatar name={server.name} />
                     <span className="mcp-picker-info">
-                      <strong>{server.name}</strong>
+                      <strong>{server.name}</strong>{" "}
+                      {/* Axe compares contiguous visible-text tokens; without the space it sees "filesystemLocal app". */}
                       <small>{pickerMeta(server)}</small>
                     </span>
                     <span className="mcp-picker-action">

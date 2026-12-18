@@ -1,8 +1,4 @@
-/**
- * Template launches must keep their CLI console readable on every route: a
- * new create, a resume, a failure, and a retry. These tests drive the real
- * launch pane and create wizard against channel progress from the mock.
- */
+/** Template launches must keep their CLI console readable on every route: a new create, a resume, a failure, and a retry. These tests drive the real launch pane and create wizard against channel progress from the mock. */
 
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { act } from "react";

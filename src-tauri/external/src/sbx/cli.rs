@@ -10,38 +10,27 @@ use std::time::{Duration, Instant};
 
 pub const SBX_COMMAND: &str = "sbx";
 
-/// Default timeout for one read-only `sbx` command (`ls`, `diagnose`,
-/// `settings`, `secret ls`, `daemon status`, `mcp ls`/`inspect`). Keeps a
-/// wedged CLI from hanging the splash window or poisoning deduplicated reads,
-/// while staying strictly below the 30 s UI action timeout.
+/// Default timeout for one read-only `sbx` command (`ls`, `diagnose`, `settings`, `secret ls`, `daemon status`, `mcp ls`/`inspect`). Keeps a wedged CLI from hanging the splash window or poisoning deduplicated reads, while staying strictly below the 30 s UI action timeout.
 pub const READ_DEADLINE: Duration = Duration::from_secs(20);
 
-/// End-to-end deadline for composite read workflows (setup checks, MCP
-/// attachment scans across multiple sandboxes), leaving margin below the 35 s
-/// frontend safety net so the backend's own error reaches the UI.
+/// End-to-end deadline for composite read workflows (setup checks, MCP attachment scans across multiple sandboxes), leaving margin below the 35 s frontend safety net so the backend's own error reaches the UI.
 pub const COMPOSITE_READ_DEADLINE: Duration = Duration::from_secs(25);
 
 const PIPE_GRACE: Duration = Duration::from_millis(200);
 
-/// Maximum bytes retained for a single streamed stdout line before keeping its
-/// leading prefix and trailing suffix on UTF-8 boundaries.
+/// Maximum bytes retained for a single streamed stdout line before keeping its leading prefix and trailing suffix on UTF-8 boundaries.
 pub const MAX_STREAM_LINE_BYTES: usize = 8 * 1024;
 
-/// Maximum bytes retained in the returned `Captured.stdout` / `Captured.stderr`
-/// diagnostic tails from streaming commands.
+/// Maximum bytes retained in the returned `Captured.stdout` / `Captured.stderr` diagnostic tails from streaming commands.
 pub const MAX_CAPTURED_TAIL_BYTES: usize = 64 * 1024;
 
-/// Maximum streamed lines forwarded per window before coalescing to the latest
-/// line so a high-rate flood cannot saturate IPC while keeping the newest
-/// output and activity heartbeats flowing indefinitely.
+/// Maximum streamed lines forwarded per window before coalescing to the latest line so a high-rate flood cannot saturate IPC while keeping the newest output and activity heartbeats flowing indefinitely.
 const STREAM_WINDOW: Duration = Duration::from_millis(100);
 const STREAM_BURST_LINES: usize = 200;
 
 /// Locate the native `sbx` executable.
 ///
-/// A PATH shim is never invoked through a shell: workspace paths and
-/// environment values can contain shell metacharacters even when sandbox
-/// names have been validated.
+/// A PATH shim is never invoked through a shell: workspace paths and environment values can contain shell metacharacters even when sandbox names have been validated.
 pub fn sbx_executable() -> Result<PathBuf, Error> {
     // Prefer the native executable over a PATH shim.
     let mut candidates = Vec::new();
@@ -75,16 +64,14 @@ pub fn first_executable(candidates: &[PathBuf]) -> Option<PathBuf> {
 }
 
 fn standard_sbx_locations() -> Vec<PathBuf> {
-    // Finder apps do not inherit a shell's Homebrew PATH. Do not launch a
-    // login shell or mutate the application's global environment to find sbx.
+    // Finder apps do not inherit a shell's Homebrew PATH. Do not launch a login shell or mutate the application's global environment to find sbx.
     #[cfg(target_os = "macos")]
     {
         vec!["/opt/homebrew/bin/sbx".into(), "/usr/local/bin/sbx".into()]
     }
     #[cfg(windows)]
     {
-        // Documented per-user and machine MSI locations; this also finds a
-        // just-installed CLI before Sandy has inherited an updated PATH.
+        // Documented per-user and machine MSI locations; this also finds a just-installed CLI before Sandy has inherited an updated PATH.
         ["LOCALAPPDATA", "ProgramFiles"]
             .into_iter()
             .filter_map(std::env::var_os)
@@ -101,17 +88,9 @@ pub fn is_sbx_installed() -> bool {
     sbx_executable().is_ok()
 }
 
-/// Suppress the console window Windows would otherwise allocate for a
-/// console-subsystem child. Release builds run without a console
-/// (`windows_subsystem = "windows"`), so every captured child would briefly
-/// flash a new terminal on screen. Only for background/captured processes;
-/// an interactive terminal must stay visible.
+/// Suppress the console window Windows would otherwise allocate for a console-subsystem child. Release builds run without a console (`windows_subsystem = "windows"`), so every captured child would briefly flash a new terminal on screen. Only for background/captured processes; an interactive terminal must stay visible.
 ///
-/// Builder-chain method returning `&mut Command`, mirroring
-/// `CommandExt::creation_flags`, which it wraps on Windows. Because std's
-/// builder methods also return `&mut Command`, a chain using this must end
-/// in an owning call (`.spawn()`, `.output()`, ...) or the chain's value
-/// borrows a temporary that dies at the end of the statement (E0716).
+/// Builder-chain method returning `&mut Command`, mirroring `CommandExt::creation_flags`, which it wraps on Windows. Because std's builder methods also return `&mut Command`, a chain using this must end in an owning call (`.spawn()`, `.output()`, ...) or the chain's value borrows a temporary that dies at the end of the statement (E0716).
 pub trait HideConsole {
     fn hide_console(&mut self) -> &mut Self;
 }
@@ -140,8 +119,7 @@ fn command(args: &[&str]) -> Result<Command, Error> {
     Ok(command)
 }
 
-/// A finished CLI process. Both streams are decoded lossily so a CLI that
-/// writes non-UTF-8 diagnostics never loses the rest of its output.
+/// A finished CLI process. Both streams are decoded lossily so a CLI that writes non-UTF-8 diagnostics never loses the rest of its output.
 #[derive(Debug)]
 pub struct Captured {
     pub status: ExitStatus,
@@ -161,9 +139,7 @@ impl From<Output> for Captured {
 
 /// Failure to locate, start, feed, or read an `sbx` process.
 ///
-/// Exit status is deliberately not part of this error: a nonzero exit is a
-/// normal CLI result whose stdout/stderr the caller interprets (and redacts)
-/// according to the command that ran.
+/// Exit status is deliberately not part of this error: a nonzero exit is a normal CLI result whose stdout/stderr the caller interprets (and redacts) according to the command that ran.
 #[derive(Debug)]
 pub enum Error {
     NotFound(String),
@@ -222,8 +198,7 @@ impl std::error::Error for Error {
     }
 }
 
-/// Ensures a spawned child is always killed and reaped on every early return,
-/// timeout, or `try_wait` error.
+/// Ensures a spawned child is always killed and reaped on every early return, timeout, or `try_wait` error.
 struct ChildGuard(Option<Child>);
 
 impl ChildGuard {
@@ -265,14 +240,12 @@ fn spawn_drain<R: Read + Send + 'static>(mut pipe: R) -> mpsc::Receiver<Vec<u8>>
 
 /// Run `sbx` with args, capturing stdout and stderr separately.
 ///
-/// A nonzero exit is returned in [`Captured::status`]; only process-level
-/// failures become [`Error`].
+/// A nonzero exit is returned in [`Captured::status`]; only process-level failures become [`Error`].
 pub fn capture(args: &[&str]) -> Result<Captured, Error> {
     output(args).map(Captured::from)
 }
 
-/// Run `sbx` with args under a hard wall-clock deadline, killing and reaping
-/// the child if it does not exit in time.
+/// Run `sbx` with args under a hard wall-clock deadline, killing and reaping the child if it does not exit in time.
 pub fn capture_within(args: &[&str], deadline: Duration) -> Result<Captured, Error> {
     output_within(args, deadline).map(Captured::from)
 }
@@ -282,9 +255,7 @@ pub fn output(args: &[&str]) -> Result<Output, Error> {
     command(args)?.output().map_err(Error::Spawn)
 }
 
-/// Like [`output`], but stops and reaps the child if it does not exit within
-/// `deadline`. Uses short adaptive polling so normal fast commands add less
-/// than a millisecond of overhead.
+/// Like [`output`], but stops and reaps the child if it does not exit within `deadline`. Uses short adaptive polling so normal fast commands add less than a millisecond of overhead.
 pub fn output_within(args: &[&str], deadline: Duration) -> Result<Output, Error> {
     if deadline.is_zero() {
         return Err(Error::TimedOut(deadline));
@@ -336,8 +307,7 @@ pub fn output_within(args: &[&str], deadline: Duration) -> Result<Output, Error>
     })
 }
 
-/// Run `sbx` with `stdin` piped to the process, capturing both output streams.
-/// Values that must not become CLI arguments (secret values) travel this way.
+/// Run `sbx` with `stdin` piped to the process, capturing both output streams. Values that must not become CLI arguments (secret values) travel this way.
 pub fn capture_stdin(args: &[&str], stdin: &str) -> Result<Captured, Error> {
     let mut child = command(args)?
         .stdin(Stdio::piped())
@@ -345,8 +315,7 @@ pub fn capture_stdin(args: &[&str], stdin: &str) -> Result<Captured, Error> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(Error::Spawn)?;
-    // Write fully before reading: `sbx secret set` reads stdin to EOF before
-    // producing output, so the pipe cannot deadlock.
+    // Write fully before reading: `sbx secret set` reads stdin to EOF before producing output, so the pipe cannot deadlock.
     let written = child
         .stdin
         .take()
@@ -397,8 +366,7 @@ impl TailBuffer {
     }
 
     fn into_string(mut self) -> String {
-        // When earlier bytes were dropped, advance to the next UTF-8 lead byte
-        // (and next newline if present) so the returned tail starts cleanly.
+        // When earlier bytes were dropped, advance to the next UTF-8 lead byte (and next newline if present) so the returned tail starts cleanly.
         if self.truncated {
             while let Some(&first) = self.bytes.front() {
                 if (first & 0b1100_0000) != 0b1000_0000 {
@@ -417,8 +385,7 @@ impl TailBuffer {
     }
 }
 
-/// Bounded line accumulator that keeps a line's head and tail when a single
-/// line without `\n` exceeds `cap`.
+/// Bounded line accumulator that keeps a line's head and tail when a single line without `\n` exceeds `cap`.
 struct BoundedLine {
     cap: usize,
     head_cap: usize,
@@ -500,8 +467,7 @@ impl BoundedLine {
     }
 }
 
-/// Read lines from `reader` with a hard per-line byte bound, retrying `EINTR`
-/// so signals never abort or deadlock a launch stream.
+/// Read lines from `reader` with a hard per-line byte bound, retrying `EINTR` so signals never abort or deadlock a launch stream.
 fn for_each_bounded_line(
     mut reader: impl BufRead,
     max_line_bytes: usize,
@@ -532,9 +498,7 @@ fn for_each_bounded_line(
     }
 }
 
-/// Drain `reader` completely (retrying `EINTR`) while retaining only the
-/// newest `max_bytes` so a chatty subprocess cannot exhaust memory or block on
-/// a full pipe.
+/// Drain `reader` completely (retrying `EINTR`) while retaining only the newest `max_bytes` so a chatty subprocess cannot exhaust memory or block on a full pipe.
 fn read_bounded_tail(mut reader: impl Read, max_bytes: usize) -> String {
     let mut tail = TailBuffer::new(max_bytes);
     let mut buf = [0u8; 8192];
@@ -549,11 +513,7 @@ fn read_bounded_tail(mut reader: impl Read, max_bytes: usize) -> String {
     tail.into_string()
 }
 
-/// Sliding-window rate limiter for streaming callbacks. Forwards up to
-/// `burst` lines per `window` directly; during a flood, retains the latest
-/// suppressed line and flushes it once the window turns over (and on finish)
-/// so the live tail and idle-timeout heartbeats stay alive for arbitrarily
-/// long builds without saturating IPC.
+/// Sliding-window rate limiter for streaming callbacks. Forwards up to `burst` lines per `window` directly; during a flood, retains the latest suppressed line and flushes it once the window turns over (and on finish) so the live tail and idle-timeout heartbeats stay alive for arbitrarily long builds without saturating IPC.
 struct StreamForwarder<'a> {
     callback: &'a mut dyn FnMut(&str),
     window: Duration,
@@ -600,9 +560,7 @@ impl<'a> StreamForwarder<'a> {
     }
 }
 
-/// Run `sbx` with args, streaming stdout lines to a callback with bounded line
-/// lengths, bounded diagnostic tails, and rate-limited IPC forwarding so
-/// verbose builds stay responsive while keeping the newest lines visible.
+/// Run `sbx` with args, streaming stdout lines to a callback with bounded line lengths, bounded diagnostic tails, and rate-limited IPC forwarding so verbose builds stay responsive while keeping the newest lines visible.
 pub fn capture_lines(args: &[&str], line: &mut dyn FnMut(&str)) -> Result<Captured, Error> {
     let mut child = command(args)?
         .stdout(Stdio::piped())
@@ -622,8 +580,7 @@ pub fn capture_lines(args: &[&str], line: &mut dyn FnMut(&str)) -> Result<Captur
             stdout_tail.push_bytes(b"\n");
         });
     forwarder.flush();
-    // When reading failed the stderr thread may still be draining; join it
-    // before returning so no diagnostics are lost.
+    // When reading failed the stderr thread may still be draining; join it before returning so no diagnostics are lost.
     let stderr = stderr_thread
         .and_then(|thread| thread.join().ok())
         .unwrap_or_default();

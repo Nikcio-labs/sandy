@@ -1,9 +1,6 @@
 //! Regression tests for the app-level command ACL.
 //!
-//! Registering a handler with `generate_handler!` does not gate it: tauri only
-//! enforces the ACL on custom commands when the app declares an ACL manifest.
-//! These tests resolve the manifest that `build.rs` generates and assert which
-//! window capabilities can invoke which command.
+//! Registering a handler with `generate_handler!` does not gate it: tauri only enforces the ACL on custom commands when the app declares an ACL manifest. These tests resolve the manifest that `build.rs` generates and assert which window capabilities can invoke which command.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
@@ -12,8 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-/// Commands only the setup window invokes. Every other declared command is
-/// invoked from the main window; `check_setup` is shared by both.
+/// Commands only the setup window invokes. Every other declared command is invoked from the main window; `check_setup` is shared by both.
 const SETUP_ONLY_COMMANDS: &[&str] = &[
     "reveal_main",
     "close_splash",
@@ -107,8 +103,7 @@ fn allowed_commands(capability: &str) -> BTreeSet<String> {
                 .expect("permission entry has no identifier"),
             _ => panic!("unexpected permission entry {entry}"),
         };
-        // Plugin permissions do not resolve in the app manifest; the remaining
-        // unprefixed identifiers are the app command permissions.
+        // Plugin permissions do not resolve in the app manifest; the remaining unprefixed identifiers are the app command permissions.
         if let Some(permission) = app_permissions.get(identifier) {
             for command in permission
                 .get("commands")
@@ -128,9 +123,7 @@ fn allowed_commands(capability: &str) -> BTreeSet<String> {
     allowed
 }
 
-/// The `core:window` commands a capability allows, resolved from the generated
-/// ACL. `core:window:default` deliberately omits `start_dragging`, so a
-/// borderless window only gets it from an explicit grant.
+/// The `core:window` commands a capability allows, resolved from the generated ACL. `core:window:default` deliberately omits `start_dragging`, so a borderless window only gets it from an explicit grant.
 fn allowed_window_commands(capability: &str) -> BTreeSet<String> {
     let acl = read_json(&package_root().join("gen/schemas/acl-manifests.json"));
     let capabilities = read_json(&package_root().join("gen/schemas/capabilities.json"));
@@ -172,8 +165,7 @@ fn collect_window_permission(
     } else {
         return;
     };
-    // Permission sets list their members by bare name (`allow-show`), while
-    // `core:default` lists fully qualified plugin permissions.
+    // Permission sets list their members by bare name (`allow-show`), while `core:default` lists fully qualified plugin permissions.
     for member in definition
         .get("permissions")
         .and_then(Value::as_array)

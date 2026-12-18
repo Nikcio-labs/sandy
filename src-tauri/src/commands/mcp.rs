@@ -1,5 +1,4 @@
-//! MCP gateway servers: the saved definitions and their per-sandbox
-//! authorization and load state.
+//! MCP gateway servers: the saved definitions and their per-sandbox authorization and load state.
 
 use crate::mcp;
 

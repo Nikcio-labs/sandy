@@ -20,7 +20,7 @@ See the [feature guides](docs/README.md) for details on each part of Sandy.
 
 ## Installing Sandy
 
-Download the installer for your platform from the [releases page](https://github.com/Nikcio-labs/sandy/releases):
+Download the installer for your platform from the [Sandy website](https://sandy.nikcio.com/), or browse all files on the [releases page](https://github.com/Nikcio-labs/sandy/releases):
 
 | Platform | File |
 | -------- | ---- |
@@ -32,6 +32,20 @@ Download the installer for your platform from the [releases page](https://github
 | Linux (ARM) | `.AppImage` or `.deb` |
 
 [Releases page](https://github.com/Nikcio-labs/sandy/releases)
+
+### macOS: first launch
+
+Sandy is not signed yet, so macOS may block it the first time you open it (for example, saying it "can't be opened" or is "damaged"). To allow it:
+
+1. Download and open the `.dmg`, then drag **Sandy** into your **Applications** folder.
+2. Open **Terminal** (press `Cmd + Space`, type `Terminal`, then press Return).
+3. Paste this command and press Return:
+   ```bash
+   xattr -cr /Applications/Sandy.app
+   ```
+4. Open Sandy from your Applications folder as usual.
+
+You only need to do this once after installing Sandy. If macOS blocks Sandy again after an update, run the command again.
 
 ## Building from source
 

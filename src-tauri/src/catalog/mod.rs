@@ -1,5 +1,4 @@
-//! Public provider discovery. GitHub uses HTTPS APIs, never a local git/curl install.
-//! Blocking entry points belong on Tauri's blocking worker pool.
+//! Public provider discovery. GitHub uses HTTPS APIs, never a local git/curl install. Blocking entry points belong on Tauri's blocking worker pool.
 //!
 //! Verified public interfaces:
 //! - GitHub /repos/{owner}/{repo}/tags and /git/trees/{commit}?recursive=1.
@@ -41,15 +40,12 @@ pub(super) const PROVIDER_METADATA_BUDGET: usize = 4 * 1024 * 1024;
 /// Maximum serialized kit metadata retained across the assembled catalog.
 pub(super) const CATALOG_METADATA_BUDGET: usize = 8 * 1024 * 1024;
 
-/// Shared collector for GitHub and local folder discovery so per-provider
-/// metadata budgeting, ambiguous-directory handling, and truncation warnings
-/// stay identical across every provider kind.
+/// Shared collector for GitHub and local folder discovery so per-provider metadata budgeting, ambiguous-directory handling, and truncation warnings stay identical across every provider kind.
 pub(super) struct ProviderKits<'a> {
     provider_label: &'a str,
     limit: usize,
     retained_bytes: usize,
-    /// Maps each directory key to the retained byte size of its admitted kit
-    /// (or `None` if that directory was invalidated as ambiguous).
+    /// Maps each directory key to the retained byte size of its admitted kit (or `None` if that directory was invalidated as ambiguous).
     directories: HashMap<String, Option<usize>>,
     kits: Vec<KitOption>,
     warnings: Vec<String>,
@@ -77,9 +73,7 @@ impl<'a> ProviderKits<'a> {
         self.warnings.push(warning);
     }
 
-    /// Admit one parsed kit from `directory` (`path` is used in warnings).
-    /// Returns `false` once the per-provider metadata budget is reached so the
-    /// caller can stop fetching/parsing remaining candidate files immediately.
+    /// Admit one parsed kit from `directory` (`path` is used in warnings). Returns `false` once the per-provider metadata budget is reached so the caller can stop fetching/parsing remaining candidate files immediately.
     pub(super) fn admit(&mut self, directory: String, path: &str, kit: KitOption) -> bool {
         if let Some(previous_bytes) = self.directories.get_mut(&directory) {
             if let Some(bytes) = previous_bytes.take() {
@@ -123,9 +117,7 @@ impl<'a> ProviderKits<'a> {
     }
 }
 
-/// Apply the cross-provider catalog metadata budget once to an assembled
-/// catalog. Built-in agent shortcuts are a small fixed local set and are never
-/// dropped.
+/// Apply the cross-provider catalog metadata budget once to an assembled catalog. Built-in agent shortcuts are a small fixed local set and are never dropped.
 pub(super) fn bound_catalog(catalog: &mut Catalog, limit: usize) {
     let mut used = 0usize;
     let mut kept = Vec::with_capacity(catalog.kits.len());
@@ -163,10 +155,7 @@ fn finalize_catalog(mut catalog: Catalog) -> Catalog {
     catalog
 }
 
-/// The built-in agents offered by the installed `sbx` CLI (`sbx run --help`;
-/// also listed on <https://docs.docker.com/ai/sandboxes/agents/>). The names
-/// resolve to published v3 kits since sbx v0.51.0. Gemini is retired in
-/// sbx v0.53.0 and must be dropped when the app requires that version.
+/// The built-in agents offered by the installed `sbx` CLI (`sbx run --help`; also listed on <https://docs.docker.com/ai/sandboxes/agents/>). The names resolve to published v3 kits since sbx v0.51.0. Gemini is retired in sbx v0.53.0 and must be dropped when the app requires that version.
 pub(crate) const BUILTIN_AGENTS: &[&str] = &[
     "claude",
     "codex",
@@ -181,10 +170,7 @@ pub(crate) const BUILTIN_AGENTS: &[&str] = &[
     "shell",
 ];
 
-/// Cached-first version list for one provider. Without `refresh` the network
-/// is never touched: a cached list for this exact provider configuration is
-/// served as-is, and only a miss (never fetched, providers changed) fetches
-/// live — and then stores the result.
+/// Cached-first version list for one provider. Without `refresh` the network is never touched: a cached list for this exact provider configuration is served as-is, and only a miss (never fetched, providers changed) fetches live — and then stores the result.
 pub fn provider_versions(
     root: &Path,
     provider: Provider,
@@ -212,16 +198,13 @@ fn versions_with(github: &Github, provider: &Provider) -> Result<Vec<String>, St
     Ok(tags.into_iter().filter_map(|tag| tag.name).collect())
 }
 
-/// Cache-first for remote GitHub providers; local folder providers are always
-/// scanned fresh from disk so edits to local kits show up immediately without
-/// hitting GitHub. `refresh` bypasses the GitHub cache and updates it.
+/// Cache-first for remote GitHub providers; local folder providers are always scanned fresh from disk so edits to local kits show up immediately without hitting GitHub. `refresh` bypasses the GitHub cache and updates it.
 pub fn discover_kits(
     root: &Path,
     providers: Vec<Provider>,
     refresh: bool,
 ) -> Result<Catalog, String> {
-    // Validate before the cache lookup: an invalid configuration is an error
-    // even when a cached result exists for it.
+    // Validate before the cache lookup: an invalid configuration is an error even when a cached result exists for it.
     for provider in &providers {
         validate_provider(provider)?;
     }
@@ -233,9 +216,7 @@ pub fn discover_kits(
             return Ok(cached);
         }
         let catalog = finalize_catalog(discover_with(&Github::public()?, &providers)?);
-        // Per-version lookups discover with an ad hoc provider reference. They
-        // must not replace the single configured catalog snapshot; only the saved
-        // configuration (including its defaults) owns that cache entry.
+        // Per-version lookups discover with an ad hoc provider reference. They must not replace the single configured catalog snapshot; only the saved configuration (including its defaults) owns that cache entry.
         if get_providers(root).is_ok_and(|saved| saved == providers) {
             cache::write_catalog(root, &providers, &catalog);
         }
@@ -280,11 +261,7 @@ pub fn discover_kits(
 }
 
 fn append_builtins(catalog: &mut Catalog) {
-    // Since sbx v0.51.0 the built-in agent names resolve to published v3 kits
-    // (docker.io/sbx/<name>:latest), so they must combine only with v3 mixins.
-    // They must also be merged before caching: a cache hit has to return the
-    // same catalog a fresh discovery would, otherwise the frontend would keep
-    // flagging the built-ins as unverified on every discovery.
+    // Since sbx v0.51.0 the built-in agent names resolve to published v3 kits (docker.io/sbx/<name>:latest), so they must combine only with v3 mixins. They must also be merged before caching: a cache hit has to return the same catalog a fresh discovery would, otherwise the frontend would keep flagging the built-ins as unverified on every discovery.
     for name in BUILTIN_AGENTS {
         let id = format!("builtin:{name}");
         if catalog.kits.iter().any(|kit| kit.id == id) {

@@ -1,9 +1,4 @@
-/*
- * The sandbox inspector's MCP section and the picker for adding an existing
- * host registration to the selected sandbox. Panel, badge, button, banner,
- * search, and dialog chrome stay shared; this file only adds the compact
- * composition used inside the inspector.
- */
+/* The sandbox inspector's MCP section and the picker for adding an existing host registration to the selected sandbox. Panel, badge, button, banner, search, and dialog chrome stay shared; this file only adds the compact composition used inside the inspector. */
 
 .insmcp {
   margin-top: 18px;

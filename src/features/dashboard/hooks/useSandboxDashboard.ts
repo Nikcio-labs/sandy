@@ -12,10 +12,7 @@ const successLabels: Record<SandboxAction, string> = {
   terminal: "Opened a terminal for",
 };
 
-/**
- * The sandbox list data engine: periodic refresh with in-flight dedup, and
- * running per-sandbox actions with toasts. The page component only renders.
- */
+/** The sandbox list data engine: periodic refresh with in-flight dedup, and running per-sandbox actions with toasts. The page component only renders. */
 export function useSandboxDashboard({
   installed,
   onCount,
@@ -34,8 +31,7 @@ export function useSandboxDashboard({
     promise: Promise<void>;
   } | null>(null);
   const generation = useRef(0);
-  // A failed read shows a banner; polling it again would start a fresh read
-  // that keeps that banner's retry disabled. Retry and window focus still read.
+  // A failed read shows a banner; polling it again would start a fresh read that keeps that banner's retry disabled. Retry and window focus still read.
   const failing = useRef(false);
 
   const refresh = useCallback(
@@ -92,8 +88,7 @@ export function useSandboxDashboard({
   useEffect(() => {
     if (!installed) return;
     const timer = setInterval(() => {
-      // While the last read failed the banner owns the next attempt, so the
-      // poll must not start a read that disables its retry.
+      // While the last read failed the banner owns the next attempt, so the poll must not start a read that disables its retry.
       if (!failing.current) void refresh();
     }, 5000);
     const onFocus = () => void refresh(true);
@@ -126,9 +121,7 @@ export function useSandboxDashboard({
       }
       throw failure;
     } finally {
-      // The toast (or the action's own error) already reports the outcome; the
-      // follow-up read must land whenever the CLI answers, without holding the
-      // row's controls. Some list readers are slow or wedged.
+      // The toast (or the action's own error) already reports the outcome; the follow-up read must land whenever the CLI answers, without holding the row's controls. Some list readers are slow or wedged.
       busySandboxes.current.delete(name);
       if (actionGeneration === generation.current) {
         setPending((current) => {

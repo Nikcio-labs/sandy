@@ -1,8 +1,4 @@
-/**
- * Launch pane behavior for templates with additional workspaces. The pane
- * must describe which host folders will be shared, block a launch sbx cannot
- * accept, and only request a mountless launch when the user opts into one.
- */
+/** Launch pane behavior for templates with additional workspaces. The pane must describe which host folders will be shared, block a launch sbx cannot accept, and only request a mountless launch when the user opts into one. */
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
@@ -96,8 +92,7 @@ describe("launching templates with additional workspaces", () => {
   it("blocks an extra-only template's default launch until mountless is chosen", async () => {
     const dialog = await open(extraOnly);
 
-    // sbx needs a main workspace, so the pane explains the block instead of
-    // promising an attachment that would fail.
+    // sbx needs a main workspace, so the pane explains the block instead of promising an attachment that would fail.
     expect(document.body.textContent).toContain("Main workspace required");
     expect(document.body.textContent).toContain("Docker Sandboxes requires a main workspace");
     expect(document.body.textContent).toContain("2 additional workspaces");
@@ -106,8 +101,7 @@ describe("launching templates with additional workspaces", () => {
     expect(checkbox("Run with no host workspaces")?.checked).toBe(false);
     expect(button("Launch sandbox")?.disabled).toBe(true);
 
-    // The explicit mountless choice remains the working path and says what it
-    // drops.
+    // The explicit mountless choice remains the working path and says what it drops.
     await act(async () => {
       checkbox("Run with no host workspaces")?.click();
       await settle();
@@ -136,8 +130,7 @@ describe("launching templates with additional workspaces", () => {
       mock,
     );
 
-    // The template is not applied again, so the missing primary workspace
-    // cannot block a resume of an already-created sandbox.
+    // The template is not applied again, so the missing primary workspace cannot block a resume of an already-created sandbox.
     await waitFor(() => (document.body.textContent ?? "").includes("Resume Shared-libs"));
     await act(async () => {
       button("Resume sandbox")?.click();

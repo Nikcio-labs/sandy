@@ -167,8 +167,7 @@ export function AddMcpServerDialog({
 
   const close = () => {
     if (actionLock.current || closed.current) return;
-    // Close through the parent immediately: a close event left pending while
-    // the dialog exited could swallow a fast second open.
+    // Close through the parent immediately: a close event left pending while the dialog exited could swallow a fast second open.
     closed.current = true;
     onClose();
     dialog.current?.close();

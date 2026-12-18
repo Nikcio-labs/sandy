@@ -73,8 +73,7 @@ export default function SandboxesPage({
     }
   }, [sandboxes, selected]);
 
-  // A launch handed off from another page selects the new sandbox as soon as
-  // the list confirms it exists — never assume state the CLI has not reported.
+  // A launch handed off from another page selects the new sandbox as soon as the list confirms it exists — never assume state the CLI has not reported.
   useEffect(() => {
     if (!pendingSelection) return;
     if ((sandboxes ?? []).some((item) => item.name === pendingSelection)) {
@@ -104,8 +103,7 @@ export default function SandboxesPage({
         );
         return;
       }
-      // The list request that failed during the mismatch is stale; load it
-      // now instead of waiting for the next poll.
+      // The list request that failed during the mismatch is stale; load it now instead of waiting for the next poll.
       await refresh();
     } catch (failure) {
       setRestartError(String(failure));
@@ -153,8 +151,7 @@ export default function SandboxesPage({
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
-  // An action can move the selected sandbox out of the active filter. Keep
-  // its detail visible until the user returns to the filtered list.
+  // An action can move the selected sandbox out of the active filter. Keep its detail visible until the user returns to the filtered list.
   const detail =
     selected === undefined && !compact
       ? visible[0]
@@ -165,8 +162,7 @@ export default function SandboxesPage({
   const needsSetup =
     status !== null && [status.sbxInstalled, status.signedIn].some((value) => value === false);
 
-  // The subtitle line is reserved from first paint: it is always present, and
-  // every state's copy stays on one line at the minimum window size.
+  // The subtitle line is reserved from first paint: it is always present, and every state's copy stays on one line at the minimum window size.
   const subtitle = !installed
     ? "Install the CLI to see your sandboxes"
     : error && sandboxes === null
@@ -177,9 +173,7 @@ export default function SandboxesPage({
           ? "No sandboxes yet"
           : `${all.length} ${all.length === 1 ? "sandbox" : "sandboxes"}`;
 
-  // A failed poll arrives without user input, so the notice lives in a slot
-  // that is present from first paint. Only a blocking app state keeps the
-  // full-page banner, which has no rows to preserve.
+  // A failed poll arrives without user input, so the notice lives in a slot that is present from first paint. Only a blocking app state keeps the full-page banner, which has no rows to preserve.
   const loadFailed = !!error && sandboxes === null && !daemonRestartRequired;
   const refreshFailed = !!error && sandboxes !== null && !daemonRestartRequired;
   const failure = error?.replace(/^Error: /, "") ?? null;
@@ -192,10 +186,7 @@ export default function SandboxesPage({
         }
       : null;
 
-  // The wide board keeps its inspector column while the list has no row to
-  // select, so the list does not narrow when the first read lands. A list with
-  // rows that the user filtered away, or closed the inspector on, stays
-  // single-column: that is the user's own layout choice.
+  // The wide board keeps its inspector column while the list has no row to select, so the list does not narrow when the first read lands. A list with rows that the user filtered away, or closed the inspector on, stays single-column: that is the user's own layout choice.
   const reserveInspector = !compact && (sandboxes === null || all.length === 0);
   const twoColumn = !compact && (!!detail || reserveInspector);
 

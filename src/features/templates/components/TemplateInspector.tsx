@@ -72,10 +72,7 @@ export function TemplateInspector({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
 
-  // Sync draft when the saved template reloads from an external edit (e.g. wizard).
-  // The draft is LF while `template.content` keeps the file's raw line endings, so
-  // both sides compare normalized; a raw comparison never matches and the editor
-  // would silently stop tracking external changes.
+  // Sync draft when the saved template reloads from an external edit (e.g. wizard). The draft is LF while `template.content` keeps the file's raw line endings, so both sides compare normalized; a raw comparison never matches and the editor would silently stop tracking external changes.
   if (template.content !== lastSyncedContent) {
     setLastSyncedContent(template.content);
     if (normalizeLineEndings(draft) === normalizeLineEndings(lastSyncedContent)) {
@@ -150,8 +147,7 @@ export function TemplateInspector({
     setSaving(true);
     setSaveError(null);
     try {
-      // `template.content` is the raw `expected_content` token, so the file's
-      // existing line-ending style is the one to write back.
+      // `template.content` is the raw `expected_content` token, so the file's existing line-ending style is the one to write back.
       await onSaveYaml(applyLineEnding(draft, detectLineEnding(template.content)));
       setPendingLeave(null);
       return true;

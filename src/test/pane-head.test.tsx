@@ -1,8 +1,4 @@
-/**
- * Every routed pane reuses PaneHeader, so a long template or launch name is
- * clamped there too: the header keeps its height while the full name stays in
- * the heading text and in the hover tooltip.
- */
+/** Every routed pane reuses PaneHeader, so a long template or launch name is clamped there too: the header keeps its height while the full name stays in the heading text and in the hover tooltip. */
 
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -70,8 +66,7 @@ describe("pane header long labels", () => {
     const heading = renderHeader(longName);
     const long = headHeight();
 
-    // The template pane's actions already wrap at this width, so only the title
-    // line could add height — and it must not.
+    // The template pane's actions already wrap at this width, so only the title line could add height — and it must not.
     expect(getComputedStyle(heading).whiteSpace).toBe("nowrap");
     expect(Math.abs(long - short)).toBeLessThan(2);
     // Clipped by CSS, so the DOM still carries the whole name.

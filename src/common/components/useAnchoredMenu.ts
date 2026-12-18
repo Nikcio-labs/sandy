@@ -30,15 +30,9 @@ const samePlacement = (previous: MenuPlacement, next: MenuPlacement) =>
   previous.bottom === next.bottom;
 
 /**
- * Headless placement for a popup menu: measures the anchor, chooses below or
- * above, clamps the height to the window, and picks where to portal it.
+ * Headless placement for a popup menu: measures the anchor, chooses below or above, clamps the height to the window, and picks where to portal it.
  *
- * The menu must be portaled out of the anchor's scroll/overflow ancestors
- * (`.panecontent`, `.pane`, `.appdialog`) or they clip it. A modal `<dialog>`
- * becomes the portal host because the top layer hides body content from both
- * pointer events and the dialog's focus trap; otherwise the body is the host.
- * Repositioning listens to scroll in the capture phase so any scrolling
- * ancestor moves the menu, not just the window.
+ * The menu must be portaled out of the anchor's scroll/overflow ancestors (`.panecontent`, `.pane`, `.appdialog`) or they clip it. A modal `<dialog>` becomes the portal host because the top layer hides body content from both pointer events and the dialog's focus trap; otherwise the body is the host. Repositioning listens to scroll in the capture phase so any scrolling ancestor moves the menu, not just the window.
  */
 export function useAnchoredMenu(
   open: boolean,
@@ -95,10 +89,7 @@ export function useAnchoredMenu(
   };
 }
 
-/**
- * Scrolls only the menu (never the page) so the highlighted option stays in
- * its client box while the highlight moves by keyboard.
- */
+/** Scrolls only the menu (never the page) so the highlighted option stays in its client box while the highlight moves by keyboard. */
 export function useScrollActiveOption(
   open: boolean,
   listRef: RefObject<HTMLElement | null>,

@@ -125,8 +125,7 @@ export function SandboxList({
           const running = stateKind(sandbox.state) === "running";
           const pendingAction = pending.get(sandbox.name);
           const busy = !!pendingAction;
-          // Only a start launched from this row spins here; actions started
-          // elsewhere keep the label and just disable the button.
+          // Only a start launched from this row spins here; actions started elsewhere keep the label and just disable the button.
           const starting = pendingAction?.action === "start" && pendingAction.source === "list";
           return (
             <div

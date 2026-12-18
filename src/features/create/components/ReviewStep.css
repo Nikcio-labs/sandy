@@ -1,8 +1,4 @@
-/*
- * Review step: focused form for template name (with live validation) and
- * optional host workspaces, paired with a slide-over Advanced options sidebar
- * anchored to the right edge of the wizard pane.
- */
+/* Review step: focused form for template name (with live validation) and optional host workspaces, paired with a slide-over Advanced options sidebar anchored to the right edge of the wizard pane. */
 
 .review-step {
   display: flex;

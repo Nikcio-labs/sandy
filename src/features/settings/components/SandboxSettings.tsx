@@ -11,12 +11,7 @@ import { TextField } from "../../../common/components/TextField";
 import { validateWith } from "../../../common/lib/validation";
 import "./SandboxSettings.css";
 
-/**
- * Settings → Sandbox settings: a generic editor over every record the
- * installed CLI reports (`sbx settings ls --json`). Sandy renders the
- * CLI's keys, types, defaults, and sources verbatim — no key list is
- * maintained here, so future CLI settings appear without app changes.
- */
+/** Settings → Sandbox settings: a generic editor over every record the installed CLI reports (`sbx settings ls --json`). Sandy renders the CLI's keys, types, defaults, and sources verbatim — no key list is maintained here, so future CLI settings appear without app changes. */
 export default function SandboxSettings() {
   const [settings, setSettings] = useState<SettingRecord[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -25,11 +20,9 @@ export default function SandboxSettings() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   // Unapplied text edits per key; booleans apply immediately.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  // A write that succeeded but whose re-read failed must not read as a failed
-  // write: the saved value is real, only the refreshed list is missing.
+  // A write that succeeded but whose re-read failed must not read as a failed write: the saved value is real, only the refreshed list is missing.
   const [savedUnread, setSavedUnread] = useState(false);
-  // The newest read wins. A read that started before a write can resolve after
-  // the post-write read and would otherwise restore the pre-write list.
+  // The newest read wins. A read that started before a write can resolve after the post-write read and would otherwise restore the pre-write list.
   const latestRead = useRef(0);
 
   const load = useCallback(async (fresh = false) => {

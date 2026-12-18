@@ -8,9 +8,7 @@ use sandy_external::sbx::commands;
 #[cfg(test)]
 pub(crate) use sandy_external::sbx::terminal::{applescript_quote, powershell_quote, shell_quote};
 
-/// Open a native interactive terminal, using the absolute CLI path so GUI
-/// applications on macOS/Windows need not share Sandy's PATH. `sbx exec`
-/// resumes stopped sandboxes and does not require SSH setup.
+/// Open a native interactive terminal, using the absolute CLI path so GUI applications on macOS/Windows need not share Sandy's PATH. `sbx exec` resumes stopped sandboxes and does not require SSH setup.
 pub fn open_terminal(name: &str) -> Result<(), String> {
     validate_sandbox_name(name)?;
     let executable = sbx_executable()?;

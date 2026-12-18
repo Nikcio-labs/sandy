@@ -88,9 +88,7 @@ const paths = {
     </>
   ),
   code: <path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18" />,
-  // Official Model Context Protocol mark from modelcontextprotocol.io, scaled
-  // onto the 24px grid. Its tight loops need the mark's lighter stroke weight
-  // to stay legible beside the other rail icons.
+  // Official Model Context Protocol mark from modelcontextprotocol.io, scaled onto the 24px grid. Its tight loops need the mark's lighter stroke weight to stay legible beside the other rail icons.
   mcp: (
     <g strokeWidth={1.5}>
       <path d="M3.42 11.36L11.56 3.22c1.12-1.13 2.94-1.13 4.07 0 1.12 1.12 1.12 2.94 0 4.07l-6.15 6.14" />
@@ -159,8 +157,7 @@ const paths = {
       <path d="M3 12h18M12 3c2.7 2.6 4 5.6 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.6-4-9s1.3-6.4 4-9Z" />
     </>
   ),
-  // Decorative motifs for the name-derived sandbox tile; kept here so avatars
-  // share the app's stroke weight and sizing instead of shipping a second set.
+  // Decorative motifs for the name-derived sandbox tile; kept here so avatars share the app's stroke weight and sizing instead of shipping a second set.
   cactus: (
     <>
       <path d="M10 21V8a2 2 0 0 1 4 0v13" />
@@ -267,12 +264,7 @@ const paths = {
 export type IconName = keyof typeof paths;
 export const iconNames = Object.keys(paths) as IconName[];
 
-/*
- * Info and help also appear at 15–19px in info tips and notices, where the
- * shared 1.8 stroke lands under a pixel and the ring and stem blur into gray.
- * Thicken the stroke as these shrink so the marks stay readable, and keep the
- * canonical 1.8 at the 22px the rest of the set is drawn for.
- */
+/* Info and help also appear at 15–19px in info tips and notices, where the shared 1.8 stroke lands under a pixel and the ring and stem blur into gray. Thicken the stroke as these shrink so the marks stay readable, and keep the canonical 1.8 at the 22px the rest of the set is drawn for. */
 const OPTICAL_STROKE = new Set<IconName>(["info", "help"]);
 
 function strokeWidth(name: IconName, size: number) {

@@ -1,7 +1,4 @@
-/**
- * The installed version is metadata, not a status chip: it sits beside the
- * Updates heading as plain text so it reads as context for the update state.
- */
+/** The installed version is metadata, not a status chip: it sits beside the Updates heading as plain text so it reads as context for the update state. */
 
 import { describe, expect, it } from "vite-plus/test";
 import { Updates } from "../features/updates";

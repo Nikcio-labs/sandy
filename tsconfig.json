@@ -16,5 +16,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "packages/external/src", ".storybook/*.ts"]
+  "include": ["src", "packages/external/src", ".storybook/*.ts", ".storybook/*.tsx"]
 }

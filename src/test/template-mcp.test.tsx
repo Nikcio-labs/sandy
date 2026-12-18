@@ -1,11 +1,4 @@
-/**
- * MCP registrations are chosen on the wizard's MCP servers step, then loaded by
- * name when a new sandbox launches. These tests drive the real wizard step, the
- * review step, and the template launch handoff through the mocked bridge:
- * selections round-trip through save and edit, a failed registration read never
- * blocks a saved selection, and the dashboard inspector shows what the new
- * sandbox attached.
- */
+/** MCP registrations are chosen on the wizard's MCP servers step, then loaded by name when a new sandbox launches. These tests drive the real wizard step, the review step, and the template launch handoff through the mocked bridge: selections round-trip through save and edit, a failed registration read never blocks a saved selection, and the dashboard inspector shows what the new sandbox attached. */
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { act } from "react";
@@ -225,6 +218,7 @@ describe("template MCP servers", () => {
     expect(savedRequest()?.mcp_servers).toEqual(["notion", "linear"]);
     expect(document.body.innerText).toContain("MCP servers: notion, linear");
     const savedYaml = document.querySelector<HTMLElement>('pre[aria-label="Saved template YAML"]');
+    expect(savedYaml?.tabIndex).toBe(0);
     expect(savedYaml?.textContent?.match(/Load MCP server tools/g) ?? []).toHaveLength(2);
     expect(savedYaml?.textContent).toContain("notion");
     expect(savedYaml?.textContent).toContain("linear");

@@ -1,9 +1,4 @@
-/*
- * Markdown body of the update changelog dialog. Release notes are authored
- * as GitHub release markdown, so the renderer's output needs typography the
- * app stylesheets don't provide inside .appdialog: headings, lists, code,
- * and blockquotes.
- */
+/* Markdown body of the update changelog dialog. Release notes are authored as GitHub release markdown, so the renderer's output needs typography the app stylesheets don't provide inside .appdialog: headings, lists, code, and blockquotes. */
 
 .changelog-body {
   font-size: 14px;

@@ -9,11 +9,7 @@ import {
 
 type Snapshot = { name: string; value: ServerSandboxes };
 
-/**
- * Reads which local sandboxes have one host registration attached. Attachment
- * state comes from each sandbox's gateway summary, so the read shells out per
- * sandbox and is kept only while the pane is open.
- */
+/** Reads which local sandboxes have one host registration attached. Attachment state comes from each sandbox's gateway summary, so the read shells out per sandbox and is kept only while the pane is open. */
 export function useServerSandboxes(name: string) {
   const [stored, setStored] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);

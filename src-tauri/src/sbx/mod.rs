@@ -1,8 +1,6 @@
 //! Integration with the `sbx` CLI (Docker Sandboxes).
 //!
-//! Sandy shells out to `sbx` for everything: installation checks, settings,
-//! SSH setup, login, and listing local sandboxes. The submodules own one
-//! concern each:
+//! Sandy shells out to `sbx` for everything: installation checks, settings, SSH setup, login, and listing local sandboxes. The submodules own one concern each:
 //!
 //! - [`cli`]: locating the executable and running commands
 //! - [`status`]: daemon, authentication, and settings checks (with short

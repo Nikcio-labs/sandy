@@ -1,6 +1,7 @@
 packages:
   - "."
   - "packages/external"
+  - "website"
 
 allowBuilds:
   esbuild: true

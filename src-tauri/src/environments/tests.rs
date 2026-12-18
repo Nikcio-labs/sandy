@@ -20,8 +20,7 @@ use crate::progress::LaunchProgress;
 use crate::storage::unique_id;
 use sandy_external::environment::Environment;
 
-/// Collects the phases reported during a launch so tests can assert on the
-/// progress sequence the frontend will render.
+/// Collects the phases reported during a launch so tests can assert on the progress sequence the frontend will render.
 #[derive(Default)]
 struct ProgressLog(Vec<LaunchProgress>);
 
@@ -162,8 +161,7 @@ fn kit(name: &str, kind: &str, version: u8, provider: &str) -> KitOption {
 
 #[test]
 fn environment_names_mirror_the_frontend_validation_rules() {
-    // The wizard's live validation must accept exactly what save/launch
-    // accept; widening or narrowing one side without the other blocks edits.
+    // The wizard's live validation must accept exactly what save/launch accept; widening or narrowing one side without the other blocks edits.
     for name in [
         "web-app", "app.v2", "my_app", "a", "my-app-", "a..b", "default",
     ] {
@@ -280,14 +278,11 @@ fn structural_yaml_arguments_and_custom_agent_sources_round_trip() {
 fn interpolation_sequences_in_agent_and_sources_are_escaped() {
     let fixture = Fixture::new();
     let mut request = fixture.request();
-    // Agent names and kit sources come from remote kit descriptors, so a
-    // `${{` sequence there is attacker-controlled input to sbx's
-    // interpolation.
+    // Agent names and kit sources come from remote kit descriptors, so a `${{` sequence there is attacker-controlled input to sbx's interpolation.
     request.agent = kit("a${{x}", "agent", 2, "hub");
     let saved = save_template(&fixture.root, request).unwrap();
     let environment: Environment = serde_yaml_ng::from_str(&saved.content).unwrap();
-    // The written YAML carries the neutralized form wherever sbx re-parses,
-    // and reads back as the raw value.
+    // The written YAML carries the neutralized form wherever sbx re-parses, and reads back as the raw value.
     assert_eq!(environment.agent, "a$${{x}");
     assert_eq!(environment.agent_name(), "a${{x}");
     assert_eq!(environment.kits[0].source(), "docker.io/team/a${{x}:1.0");
@@ -339,9 +334,7 @@ fn stale_template_does_not_hide_readable_library_entries() {
 fn manually_edited_templates_stay_listed_without_warnings() {
     let fixture = Fixture::new();
     let saved = save_template(&fixture.root, fixture.request()).unwrap();
-    // Manual edits that keep the YAML a valid environment must not hide the
-    // template behind warnings: the list reflects the file as it is on disk,
-    // and launch or editing surface any drift from the recorded kits.
+    // Manual edits that keep the YAML a valid environment must not hide the template behind warnings: the list reflects the file as it is on disk, and launch or editing surface any drift from the recorded kits.
     let edited = saved
         .content
         .replace("name: example", "name: My Template")
@@ -380,8 +373,7 @@ fn delete_template_removes_record_file_and_empty_library_directory() {
     assert_eq!(remaining[0].id, custom.id);
     assert!(template_warnings(&fixture.root).unwrap().is_empty());
 
-    // Custom-location files are deleted too, and a missing file is already
-    // gone: the stale record is still removed.
+    // Custom-location files are deleted too, and a missing file is already gone: the stale record is still removed.
     delete_template(&fixture.root, &custom.id).unwrap();
     assert!(!std::fs::exists(&custom.path).unwrap());
     assert!(list_templates(&fixture.root).unwrap().is_empty());
@@ -560,8 +552,7 @@ fn update_template_rewrites_file_and_record_in_place() {
     assert_eq!(updated.name, "renamed");
     assert_eq!(updated.path, saved.path);
     assert_eq!(updated.agent, "claude");
-    // Same file, rewritten content: the record and YAML stay in sync. The
-    // built-in agent contributes no kit entry; only the mixin is listed.
+    // Same file, rewritten content: the record and YAML stay in sync. The built-in agent contributes no kit entry; only the mixin is listed.
     let content = std::fs::read_to_string(&saved.path).unwrap();
     let environment: Environment = serde_yaml_ng::from_str(&content).unwrap();
     assert_eq!(environment.name, "renamed");
@@ -795,9 +786,7 @@ fn update_template_refuses_a_symlinked_file_and_leaves_the_target_untouched() {
 
     let fixture = Fixture::new();
     let saved = save_template(&fixture.root, fixture.request()).unwrap();
-    // The saved template file is replaced by a symlink; the update must not
-    // follow it, whether the target is a normal host file or a file the
-    // workspace guard is supposed to protect.
+    // The saved template file is replaced by a symlink; the update must not follow it, whether the target is a normal host file or a file the workspace guard is supposed to protect.
     let victims = [
         fixture.base.join("outside.txt"),
         fixture.workspace.join("inside.txt"),
@@ -842,8 +831,7 @@ fn update_template_rejects_a_template_directory_that_resolves_inside_the_workspa
     let fixture = Fixture::new();
     let victim = fixture.workspace.join("sbxenv.yaml");
     std::fs::write(&victim, "important").unwrap();
-    // The recorded path names a directory outside the workspace, but that
-    // directory was later replaced by a link into the workspace.
+    // The recorded path names a directory outside the workspace, but that directory was later replaced by a link into the workspace.
     let link = fixture.base.join("linked");
     symlink(&fixture.workspace, &link).unwrap();
     let recorded = link.join("sbxenv.yaml");
@@ -958,8 +946,7 @@ fn update_template_validates_like_save_and_keeps_location_on_failure() {
     );
 }
 
-/// Writes a template library record directly, simulating a file saved by an
-/// older app build whose serialized kit metadata differs from today's.
+/// Writes a template library record directly, simulating a file saved by an older app build whose serialized kit metadata differs from today's.
 fn write_library(root: &Path, records: &[TemplateRecord]) {
     std::fs::write(
         root.join("templates.json"),
@@ -972,9 +959,7 @@ fn write_library(root: &Path, records: &[TemplateRecord]) {
 fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
     let fixture = Fixture::new();
 
-    // A record saved before built-in agents became v3 workloads: the
-    // built-in agent carries v2 agent metadata next to a v2 mixin, and the
-    // file lists only the mixin (built-ins never contributed a kit entry).
+    // A record saved before built-in agents became v3 workloads: the built-in agent carries v2 agent metadata next to a v2 mixin, and the file lists only the mixin (built-ins never contributed a kit entry).
     let mixed = fixture.base.join("mixed.yaml");
     std::fs::write(
         &mixed,
@@ -995,9 +980,7 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
         }],
     );
 
-    // The built-in agent reads back as the v3 workload sbx now resolves, so
-    // the saved v2 mixin no longer combines: launching is rejected before
-    // any sandbox work happens.
+    // The built-in agent reads back as the v3 workload sbx now resolves, so the saved v2 mixin no longer combines: launching is rejected before any sandbox work happens.
     let listed = list_templates(&fixture.root).unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].kit_version, Some(3));
@@ -1014,8 +997,7 @@ fn legacy_builtin_v2_records_upgrade_to_v3_on_read() {
     assert!(error.contains("cannot be combined"));
     assert!(runtime.calls.is_empty());
 
-    // Without mixins there is nothing to combine against: the upgraded
-    // record keeps launching as the v3 workload it now is.
+    // Without mixins there is nothing to combine against: the upgraded record keeps launching as the v3 workload it now is.
     let alone = fixture.base.join("alone.yaml");
     std::fs::write(
         &alone,
@@ -1316,9 +1298,7 @@ fn launch_checks_trusted_sources_instead_of_provider_enablement() {
 
 #[test]
 fn canonicalized_paths_simplify_windows_verbatim_prefixes() {
-    // Windows file pickers and std::fs::canonicalize produce verbatim paths
-    // like \\?\C:\Users\name, which the sbx CLI rejects. Saving and launching
-    // must convert them back to ordinary paths.
+    // Windows file pickers and std::fs::canonicalize produce verbatim paths like \\?\C:\Users\name, which the sbx CLI rejects. Saving and launching must convert them back to ordinary paths.
     let fixture = Fixture::new();
     let canonical = super::validation::canonicalize(&fixture.workspace).unwrap();
     assert!(!canonical.to_string_lossy().contains(r"\\?\"));
@@ -1330,8 +1310,7 @@ fn canonicalized_paths_simplify_windows_verbatim_prefixes() {
         "workspace was recorded verbatim: {}",
         saved.workspace
     );
-    // Picker results are stripped even when the OS dialog returns verbatim
-    // paths directly.
+    // Picker results are stripped even when the OS dialog returns verbatim paths directly.
     let stripped = super::validation::strip_verbatim(std::path::Path::new(r"\\?\C:\Users\nikol"));
     assert_eq!(stripped, std::path::Path::new(r"C:\Users\nikol"));
     // Ordinary paths pass through unchanged.
@@ -1389,8 +1368,7 @@ fn mountless_launch_ignores_workspace_override_and_launch_files() {
     request.workspace = "".into();
     let saved = save_template(&fixture.root, request).unwrap();
     let mut runtime = MockRuntime::default();
-    // An override against a mountless template cannot silently add a host
-    // mount: isolation is the recorded configuration.
+    // An override against a mountless template cannot silently add a host mount: isolation is the recorded configuration.
     launch_with(
         &fixture.root,
         &saved.id,
@@ -1441,8 +1419,7 @@ fn extra_only_managed_template_launch_is_rejected_unless_mountless() {
     );
     std::fs::write(&saved.path, &extra_only).unwrap();
 
-    // The default launch keeps its mounts, which sbx refuses, so Sandy fails
-    // before creating a sandbox or authorizing any source.
+    // The default launch keeps its mounts, which sbx refuses, so Sandy fails before creating a sandbox or authorizing any source.
     let mut runtime = MockRuntime::default();
     let error = launch_with(
         &fixture.root,
@@ -1457,8 +1434,7 @@ fn extra_only_managed_template_launch_is_rejected_unless_mountless() {
     assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
     assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), extra_only);
 
-    // A workspace override cannot add a primary either: the generated launch
-    // file would still omit `workspace:`.
+    // A workspace override cannot add a primary either: the generated launch file would still omit `workspace:`.
     let mut runtime = MockRuntime::default();
     let error = launch_with(
         &fixture.root,
@@ -1561,8 +1537,7 @@ fn extra_only_templates_cannot_be_saved_or_updated() {
     }
     assert!(list_templates(&fixture.root).unwrap().is_empty());
 
-    // Updating an existing template to the extra-only shape is refused and
-    // leaves the saved file untouched.
+    // Updating an existing template to the extra-only shape is refused and leaves the saved file untouched.
     let mut request = fixture.request();
     request.additional_workspaces = vec![mount.clone()];
     let saved = save_template(&fixture.root, request).unwrap();
@@ -1617,8 +1592,7 @@ fn extra_only_linked_file_is_rejected_before_spawning_unless_mountless() {
         path_string(&shared).unwrap()
     );
     std::fs::write(&path, &content).unwrap();
-    // Linking stays permissive: the file may still be edited into a valid
-    // shape, and a mountless launch is a supported workaround.
+    // Linking stays permissive: the file may still be edited into a valid shape, and a mountless launch is a supported workaround.
     let saved = add_local_template(&fixture.root, &path_string(&path).unwrap()).unwrap();
 
     let mut runtime = MockRuntime::default();
@@ -1634,8 +1608,7 @@ fn extra_only_linked_file_is_rejected_before_spawning_unless_mountless() {
     assert!(error.contains("requires a main workspace"), "{error}");
     assert!(runtime.calls.iter().all(|call| call[0] == "exists"));
 
-    // An override cannot repair a file without a primary, so it is rejected
-    // too rather than handing sbx a file it will refuse.
+    // An override cannot repair a file without a primary, so it is rejected too rather than handing sbx a file it will refuse.
     let mut runtime = MockRuntime::default();
     let error = launch_with(
         &fixture.root,
@@ -1674,8 +1647,7 @@ fn workspace_clone_and_additional_workspaces_round_trip_and_validate() {
     std::fs::create_dir(&shared).unwrap();
     std::fs::create_dir(&docs).unwrap();
 
-    // Additional workspaces need a main workspace: sbx refuses the file
-    // otherwise, so the save is rejected with an actionable message.
+    // Additional workspaces need a main workspace: sbx refuses the file otherwise, so the save is rejected with an actionable message.
     let mut no_main = fixture.request();
     no_main.workspace = String::new();
     no_main.additional_workspaces.push(WorkspaceMount {
@@ -1817,8 +1789,7 @@ kits:
     // Linked local files cannot be opened for editing or overwritten by update_template.
     assert!(read_template_details(&fixture.root, &added.id).is_err());
 
-    // Default launch passes the original file directly so sbx resolves every
-    // relative path against its directory without touching the file.
+    // Default launch passes the original file directly so sbx resolves every relative path against its directory without touching the file.
     let mut runtime = MockRuntime::default();
     launch_with(
         &fixture.root,
@@ -1842,8 +1813,7 @@ kits:
     );
     assert_eq!(std::fs::read_to_string(&env_file).unwrap(), original_yaml);
 
-    // Overriding the workspace passes the original file plus a minimal overlay
-    // file so relative kits/additionalWorkspaces stay relative to the original.
+    // Overriding the workspace passes the original file plus a minimal overlay file so relative kits/additionalWorkspaces stay relative to the original.
     let mut runtime = MockRuntime::default();
     launch_with(
         &fixture.root,
@@ -1865,8 +1835,7 @@ kits:
     assert_eq!(overlay_yaml["workspace"]["clone"], true);
     assert_eq!(std::fs::read_to_string(&env_file).unwrap(), original_yaml);
 
-    // Explicit mountless launch drops mounts into a snapshot with relative kits
-    // resolved against the original file's directory, never editing the file.
+    // Explicit mountless launch drops mounts into a snapshot with relative kits resolved against the original file's directory, never editing the file.
     let mut runtime = MockRuntime::default();
     launch_with(
         &fixture.root,
@@ -1893,8 +1862,7 @@ kits:
     assert!(list_templates(&fixture.root).unwrap().is_empty());
 }
 
-/// Windows Notepad and PowerShell 5.1 write a UTF-8 BOM. `sbx` accepts those
-/// files, so every Sandy path that reads, lists, or launches them must too.
+/// Windows Notepad and PowerShell 5.1 write a UTF-8 BOM. `sbx` accepts those files, so every Sandy path that reads, lists, or launches them must too.
 #[test]
 fn local_environment_file_with_a_stream_bom_is_listed_and_launchable() {
     let fixture = Fixture::new();
@@ -1984,8 +1952,7 @@ fn managed_template_with_a_stream_bom_lists_reads_and_launches() {
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].content, with_bom);
     assert!(template_warnings(&fixture.root).unwrap().is_empty());
-    // The wizard stays available: the BOM is a stream signature, not a
-    // setting that makes the YAML custom.
+    // The wizard stays available: the BOM is a stream signature, not a setting that makes the YAML custom.
     assert!(listed[0].wizard_editable);
 
     let details = read_template_details(&fixture.root, &saved.id).unwrap();
@@ -2028,8 +1995,7 @@ fn update_template_yaml_accepts_a_stream_bom_and_keeps_the_raw_content_token() {
     // Saving does not silently rewrite the file without its BOM.
     assert_eq!(std::fs::read_to_string(&env_file).unwrap(), edited);
 
-    // The concurrency token is the raw on-disk text, so a BOM-stripped token
-    // is stale even though it parses to the same environment.
+    // The concurrency token is the raw on-disk text, so a BOM-stripped token is stale even though it parses to the same environment.
     let stale = update_template_yaml(
         &fixture.root,
         &added.id,
@@ -2131,8 +2097,7 @@ fn update_template_yaml_preserves_wizard_metadata_when_kits_match_and_allows_cus
     assert!(update_template(&fixture.root, &saved.id, rename).is_err());
     assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), edited);
 
-    // Changing kits directly in YAML clears stale wizard metadata while keeping
-    // the managed template launchable.
+    // Changing kits directly in YAML clears stale wizard metadata while keeping the managed template launchable.
     let customized = format!(
         "schemaVersion: \"1\"\nname: custom-env\nagent: codex\nworkspace: {}\nkits:\n  - docker.io/sbx/playwright:1.61.1\n",
         saved.workspace
@@ -2457,8 +2422,7 @@ fn template_yaml_bounds_apply_to_listing_local_add_yaml_edit_and_wizard_save() {
         add_local_template(&fixture.root, &path_string(&oversized_path).unwrap()).unwrap_err();
     assert!(err.contains("limit is"), "{err}");
 
-    // 3. A saved template edited externally into pathological YAML becomes a
-    // warning without freezing list_templates / template_warnings.
+    // 3. A saved template edited externally into pathological YAML becomes a warning without freezing list_templates / template_warnings.
     let saved = save_template(&fixture.root, fixture.request()).unwrap();
     let original = std::fs::read_to_string(&saved.path).unwrap();
     let err = update_template_yaml(&fixture.root, &saved.id, &hostile, &original).unwrap_err();
@@ -2474,8 +2438,7 @@ fn template_yaml_bounds_apply_to_listing_local_add_yaml_edit_and_wizard_save() {
         "{warnings:?}"
     );
 
-    // 4. Wizard save applies the exact same YAML bounds so it can never create
-    // a template that list_templates would immediately reject.
+    // 4. Wizard save applies the exact same YAML bounds so it can never create a template that list_templates would immediately reject.
     let mut bad_request = fixture.request();
     let mut mixin = kit("node", "mixin", 3, "hub");
     mixin.arguments.push(KitArgument {

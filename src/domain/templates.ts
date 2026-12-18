@@ -30,11 +30,7 @@ export interface AdditionalWorkspace {
 export interface LaunchTemplateRequest {
   id: string;
   name?: string;
-  /**
-   * Primary workspace override. Omitted uses the template's own mounts;
-   * empty requests a mountless launch that also drops additional workspaces;
-   * a path replaces the primary workspace and keeps the additional ones.
-   */
+  /** Primary workspace override. Omitted uses the template's own mounts; empty requests a mountless launch that also drops additional workspaces; a path replaces the primary workspace and keeps the additional ones. */
   workspace?: string;
 }
 

@@ -15,8 +15,7 @@ function formatTimestamp(timestamp: string): string {
   return date.toLocaleString();
 }
 
-/** Friendly labels for the app's own log targets; dependency crates fall
- * back to their target name verbatim. */
+/** Friendly labels for the app's own log targets; dependency crates fall back to their target name verbatim. */
 const KIND_LABELS: Record<string, string> = {
   cli: "CLI",
   http: "HTTP",
@@ -27,11 +26,7 @@ const KIND_LABELS: Record<string, string> = {
 
 const RENDER_LIMIT = 300;
 
-/**
- * Settings → Advanced: the Sandy diagnostic log. Every CLI invocation,
- * discovery API request, command result, and error is recorded to a
- * capped JSON Lines file managed by the backend.
- */
+/** Settings → Advanced: the Sandy diagnostic log. Every CLI invocation, discovery API request, command result, and error is recorded to a capped JSON Lines file managed by the backend. */
 export default function Advanced() {
   const [log, setLog] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,8 +63,7 @@ export default function Advanced() {
     () => (filter === "errors" ? entries.filter((entry) => entry.outcome === "error") : entries),
     [entries, filter],
   );
-  // The log file is appended oldest first, so reverse for a newest-first view;
-  // older entries are behind "Show older".
+  // The log file is appended oldest first, so reverse for a newest-first view; older entries are behind "Show older".
   const rendered = useMemo(() => {
     const newestFirst = [...visible].reverse();
     return showAll ? newestFirst : newestFirst.slice(0, RENDER_LIMIT);
@@ -78,9 +72,7 @@ export default function Advanced() {
     () => entries.filter((entry) => entry.outcome === "error").length,
     [entries],
   );
-  // The backend caps the file at 10 MiB; show how close it is. Encoding the
-  // whole (up to 10 MiB) string is expensive, so only redo it when the log
-  // actually changes, not on every render.
+  // The backend caps the file at 10 MiB; show how close it is. Encoding the whole (up to 10 MiB) string is expensive, so only redo it when the log actually changes, not on every render.
   const sizeLabel = useMemo(() => {
     const sizeBytes = log ? new TextEncoder().encode(log).length : 0;
     return sizeBytes > 1024 * 1024
@@ -193,7 +185,7 @@ export default function Advanced() {
                       </span>
                       <span className="debug-log-time">{formatTimestamp(entry.timestamp)}</span>
                     </summary>
-                    {entry.detail && <pre>{entry.detail}</pre>}
+                    {entry.detail && <pre tabIndex={0}>{entry.detail}</pre>}
                   </details>
                 ))}
                 {visible.length === 0 && <p className="note">No matching entries.</p>}

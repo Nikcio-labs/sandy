@@ -38,8 +38,7 @@ it("shows the clipboard tip once and keeps it dismissed after a restart", async 
     mounted.unmount();
   }
 
-  // A fresh mount stands in for the next app launch: the backend's stored
-  // preference decides, not this session's React state.
+  // A fresh mount stands in for the next app launch: the backend's stored preference decides, not this session's React state.
   const restarted = mountApp(<App />, tauri);
   try {
     await waitFor(() => document.querySelector(".rail") !== null);

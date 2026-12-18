@@ -4,10 +4,7 @@ import "./BootSplash.css";
 /**
  * Seamless animated startup graphic modeled directly on the Sandy app icon.
  *
- * In the dedicated splash window (`transparent`), the living squircle floats
- * framelessly over the desktop with transparent margins so its ambient shadow
- * never clips. In the main window it renders centered over `--paper` before
- * the app reveals.
+ * In the dedicated splash window (`transparent`), the living squircle floats framelessly over the desktop with transparent margins so its ambient shadow never clips. In the main window it renders centered over `--paper` before the app reveals.
  */
 export default function BootSplash({ transparent = false }: { transparent?: boolean }) {
   const prefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -15,8 +12,7 @@ export default function BootSplash({ transparent = false }: { transparent?: bool
 
   useEffect(() => {
     if (!transparent) return;
-    // The app stylesheet paints `--paper` on `body`; toggling a class keeps
-    // root transparency under `style-src 'self'` CSP and restores it on unmount.
+    // The app stylesheet paints `--paper` on `body`; toggling a class keeps root transparency under `style-src 'self'` CSP and restores it on unmount.
     document.documentElement.classList.add("splash-window-root");
     return () => {
       document.documentElement.classList.remove("splash-window-root");

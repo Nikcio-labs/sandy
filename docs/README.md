@@ -4,6 +4,8 @@ These documents describe how Sandy behaves and what each part of the app is resp
 
 The [project README](../README.md) is the starting point for people installing and using Sandy.
 
+The [website guide](website.md) covers the public download page and GitHub Pages deployment.
+
 ## Architecture
 
 [Architecture](architecture.md) covers the overall shape of the app: the React frontend, the Tauri desktop shell, the boundary to the `sbx` CLI and GitHub, and how features communicate. Feature documents deliberately describe behavior rather than file layout.
@@ -41,9 +43,18 @@ To preview the app and reproduce states in a browser against synthetic fixtures,
 
 Use [Storybook](storybook.md) to browse the live design tokens, components, and window states.
 
+Both browser test commands use Playwright's Chromium binary. Install it once on each machine, and again after upgrading Playwright (`--with-deps` on Linux if system libraries are missing):
+
+```bash
+pnpm exec playwright install chromium
+```
+
 ```bash
 pnpm test
+pnpm test:storybook
 ```
+
+`pnpm test:storybook` runs the Storybook stories as browser tests in Chromium for smoke rendering, `play` interactions, and WCAG 2.1 AA accessibility checks. CI builds Storybook in the frontend job and runs these story checks in the accessibility job after `pnpm test`. For focused feedback while editing, run `pnpm exec storybook tools test run --changed`.
 
 Check module boundaries, feature documentation, lint, types, and the production build:
 

@@ -1,16 +1,9 @@
 /**
- * Axe-core runner shared by every accessibility test: scan the whole
- * document and format violations so a failure reads as a fix list rather
- * than a JSON dump.
+ * Axe-core runner shared by every accessibility test: scan the whole document and format violations so a failure reads as a fix list rather than a JSON dump.
  *
- * Vite pre-bundles axe-core into a browser-ready ESM module, so `axe.run`
- * executes in the page under test with real layout and computed styles.
+ * Vite pre-bundles axe-core into a browser-ready ESM module, so `axe.run` executes in the page under test with real layout and computed styles.
  *
- * The rule set is WCAG 2.1 AA (axe's `wcag2a`/`wcag2aa`/`wcag21a`/`wcag21aa`
- * tags) minus rules a Chromium webview cannot judge meaningfully here:
- * `region` (landmark coverage over every page's own choice of structure) and
- * `iframe-*` (no iframes in a Tauri window). `color-contrast` stays on —
- * real rendering in a real browser is the point.
+ * The rule set is WCAG 2.1 AA (axe's `wcag2a`/`wcag2aa`/`wcag21a`/`wcag21aa` tags) minus rules a Chromium webview cannot judge meaningfully here: `region` (landmark coverage over every page's own choice of structure) and `iframe-*` (no iframes in a Tauri window). `color-contrast` stays on — real rendering in a real browser is the point.
  */
 
 import axe from "axe-core";
@@ -42,8 +35,7 @@ const configure = () => {
 /** Scan the current document and return the violations, sorted by impact. */
 export const runAxe = async (label = "page"): Promise<AxeViolation[]> => {
   configure();
-  // Entrance motion must be over before colors are judged: mid-fade the
-  // text is still blended with the backdrop (see waitForEntrance).
+  // Entrance motion must be over before colors are judged: mid-fade the text is still blended with the backdrop (see waitForEntrance).
   await waitForEntrance();
   const impactOrder = ["critical", "serious", "moderate", "minor"];
   const results: AxeResults = await axe.run(document.body, {

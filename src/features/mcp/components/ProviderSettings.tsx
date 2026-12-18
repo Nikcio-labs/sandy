@@ -222,11 +222,7 @@ export type LocalModeState = {
   readOnly: boolean;
 };
 
-/**
- * The catalog carries option labels and hints, not input types. Derive live
- * checks from well-known provider variable names so a mistyped port or URL is
- * caught before the command is generated.
- */
+/** The catalog carries option labels and hints, not input types. Derive live checks from well-known provider variable names so a mistyped port or URL is caught before the command is generated. */
 function textValidation(key: string) {
   const name = key.toUpperCase();
   if (name.endsWith("_URL") || name === "GITHUB_HOST") {

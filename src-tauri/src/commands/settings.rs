@@ -82,16 +82,14 @@ pub(super) async fn remove_secret(
     .await
 }
 
-/// The diagnostic log file, read from the end (newest last). The cap keeps
-/// the payload bounded at 10 MiB.
+/// The diagnostic log file, read from the end (newest last). The cap keeps the payload bounded at 10 MiB.
 #[tauri::command]
 pub(super) async fn read_debug_log(app: tauri::AppHandle) -> Result<String, String> {
     let root = data_dir(&app)?;
     blocking(move || {
         let path = logging::log_path(&root);
         std::fs::read_to_string(&path).or_else(|error| match error.kind() {
-            // A missing file is an empty log, not a failure: nothing has
-            // been logged yet (or the user cleared it).
+            // A missing file is an empty log, not a failure: nothing has been logged yet (or the user cleared it).
             std::io::ErrorKind::NotFound => Ok(String::new()),
             _ => Err(format!("Cannot read {}: {error}", path.display())),
         })
@@ -99,16 +97,14 @@ pub(super) async fn read_debug_log(app: tauri::AppHandle) -> Result<String, Stri
     .await
 }
 
-/// The directory holding the diagnostic log file, so the Settings log viewer
-/// can offer the user a way to reach it in the file manager.
+/// The directory holding the diagnostic log file, so the Settings log viewer can offer the user a way to reach it in the file manager.
 #[tauri::command]
 pub(super) async fn debug_log_dir(app: tauri::AppHandle) -> Result<String, String> {
     let root = data_dir(&app)?;
     Ok(root.to_string_lossy().into_owned())
 }
 
-/// Truncate the diagnostic log in place through the shared log file handle so
-/// subsequent records remain immediately visible in Settings → Advanced.
+/// Truncate the diagnostic log in place through the shared log file handle so subsequent records remain immediately visible in Settings → Advanced.
 #[tauri::command]
 pub(super) async fn clear_debug_log(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(log_file) = app.try_state::<Arc<logging::DiagnosticLogFile>>() {
