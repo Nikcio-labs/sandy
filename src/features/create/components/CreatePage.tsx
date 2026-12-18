@@ -145,6 +145,8 @@ export default function CreatePage({
     if (step !== 4 || saved) setAdvancedOpen(false);
   }, [step, saved]);
 
+  const previousError = useRef(error);
+
   useEffect(() => {
     if (!mountedStep.current) {
       mountedStep.current = true;
@@ -155,7 +157,19 @@ export default function CreatePage({
     body.scrollTop = 0;
     setStageScrolled(false);
     body.focus({ preventScroll: true });
-  }, [step, saved, launchSecretsOpen, error]);
+  }, [step, saved, launchSecretsOpen]);
+
+  useEffect(() => {
+    if (previousError.current === error) return;
+    previousError.current = error;
+    const body = stage.current;
+    if (!body) return;
+    body.scrollTop = 0;
+    setStageScrolled(false);
+    // Advanced is a modal over the stage: errors raised inside it are shown in the drawer and must not pull focus behind the backdrop.
+    if (advancedOpen && step === 4 && !saved) return;
+    body.focus({ preventScroll: true });
+  }, [error, advancedOpen, step, saved]);
 
   let headerContext: string | undefined;
   let headerLeading: ReactNode;
@@ -280,6 +294,7 @@ export default function CreatePage({
     }
   }
 
+  const errorShownInAdvanced = step === 4 && advancedOpen && !saved;
   const stepsInRail = wideRail && railSlot !== null;
   const showSteps = !saved && (!editing || flow.loaded);
   const stepsList = (
@@ -373,7 +388,7 @@ export default function CreatePage({
               setStageScrolled((previous) => (previous === next ? previous : next));
             }}
           >
-            {error && (
+            {error && !errorShownInAdvanced && (
               <ErrorBanner
                 title={saved ? "Launch needs attention." : "We couldn’t complete that step."}
                 actionLabel={
@@ -583,6 +598,7 @@ export default function CreatePage({
                         editing={editing}
                         busy={busy !== null}
                         request={request}
+                        error={error}
                         advancedOpen={advancedOpen}
                         advancedDrawerId={advancedDrawerId}
                         advancedButtonRef={advancedButtonRef}

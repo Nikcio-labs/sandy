@@ -216,6 +216,7 @@ describe("Create wizard review step", () => {
       await settle();
     });
     expect(document.querySelector(".review-advanced-drawer")).toBeNull();
+    expect(document.activeElement?.textContent).toContain("Advanced");
     expect(document.querySelector(".review-advanced-dot")).not.toBeNull();
 
     // Save the template and confirm the full workspace payload reaches save_template.
@@ -241,6 +242,122 @@ describe("Create wizard review step", () => {
     savedYamlDetails!.open = true;
     savedYaml?.focus();
     expect(document.activeElement).toBe(savedYaml);
+  }, 90_000);
+
+  it("surfaces a folder-picker error inside the open Advanced drawer and keeps focus in the modal", async () => {
+    const mock = await openReviewStep();
+    mock.handle("pick_template_path", () => {
+      throw new Error("The file picker could not open on this system.");
+    });
+
+    await act(async () => {
+      await page.viewport(600, 480);
+      await settle();
+    });
+
+    await clickButton("Advanced");
+    await waitFor(() => document.querySelector(".review-advanced-drawer") !== null);
+    const drawer = document.querySelector<HTMLElement>(".review-advanced-drawer")!;
+
+    await clickButton("Choose file…");
+    await waitFor(() => drawer.querySelector(".banner.error") !== null);
+
+    const banner = drawer.querySelector<HTMLElement>(".banner.error")!;
+    expect(banner.textContent).toContain("The file picker could not open on this system.");
+    expect(document.querySelectorAll(".banner.error").length).toBe(1);
+    expect(document.querySelector(".wizard-stage > .banner.error")).toBeNull();
+
+    // The banner must be painted above the drawer's opaque body and hit-testable at compact width.
+    const rect = banner.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 15);
+    expect(hit).not.toBeNull();
+    expect(hit === banner || banner.contains(hit!)).toBe(true);
+
+    // Focus stays inside the aria-modal dialog instead of jumping to the stage behind it.
+    expect(document.activeElement).not.toBeNull();
+    expect(drawer.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.classList.contains("wizard-stage")).toBe(false);
+
+    // Closing the drawer keeps the persisted error readable in the wizard banner and restores focus to Advanced.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await settle();
+    });
+    expect(document.querySelector(".review-advanced-drawer")).toBeNull();
+    expect(document.querySelector<HTMLElement>(".wizard-stage > .banner.error")?.textContent).toContain(
+      "The file picker could not open on this system.",
+    );
+    expect(document.activeElement?.textContent).toContain("Advanced");
+  }, 90_000);
+
+  it("shows the persisted stage error after closing Advanced when the stage was scrolled", async () => {
+    const mock = await openReviewStep();
+    mock.handle("pick_template_path", () => {
+      throw new Error("The file picker could not open on this system.");
+    });
+
+    await act(async () => {
+      await page.viewport(600, 480);
+      await settle();
+    });
+    await clickButton("Add main workspace");
+    await clickButton("Add additional workspace");
+    await clickButton("Add additional workspace");
+
+    const stage = document.querySelector<HTMLElement>(".wizard-stage")!;
+    await act(async () => {
+      stage.scrollTop = 470;
+      stage.dispatchEvent(new Event("scroll", { bubbles: true }));
+      await settle();
+    });
+    expect(stage.scrollTop).toBeGreaterThan(0);
+
+    await clickButton("Advanced");
+    await waitFor(() => document.querySelector(".review-advanced-drawer") !== null);
+    const drawer = document.querySelector<HTMLElement>(".review-advanced-drawer")!;
+    await clickButton("Choose file…");
+    await waitFor(() => drawer.querySelector(".banner.error") !== null);
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await settle();
+    });
+
+    expect(document.querySelector(".review-advanced-drawer")).toBeNull();
+    expect(stage.scrollTop).toBe(0);
+    const banner = document.querySelector<HTMLElement>(".wizard-stage > .banner.error")!;
+    expect(banner.textContent).toContain("The file picker could not open on this system.");
+    expect(document.activeElement?.textContent).toContain("Advanced");
+
+    const bannerRect = banner.getBoundingClientRect();
+    const stageRect = stage.getBoundingClientRect();
+    expect(bannerRect.top).toBeGreaterThanOrEqual(stageRect.top);
+    expect(bannerRect.bottom).toBeLessThanOrEqual(stageRect.bottom);
+    const hit = document.elementFromPoint(bannerRect.left + 20, bannerRect.top + 15);
+    expect(hit).not.toBeNull();
+    expect(hit === banner || banner.contains(hit!)).toBe(true);
+  }, 90_000);
+
+  it("shows folder-picker errors in the wizard banner and focuses the stage when Advanced is closed", async () => {
+    const mock = await openReviewStep();
+    mock.handle("pick_workspace", () => {
+      throw new Error("The folder picker could not open on this system.");
+    });
+
+    await clickButton("Add main workspace");
+    await clickButton("Browse…");
+    await waitFor(() => document.querySelector(".wizard-stage > .banner.error") !== null);
+
+    const banner = document.querySelector<HTMLElement>(".wizard-stage > .banner.error")!;
+    expect(banner.textContent).toContain("The folder picker could not open on this system.");
+    expect(document.querySelector(".review-advanced-drawer")).toBeNull();
+    expect(document.querySelectorAll(".banner.error").length).toBe(1);
+    expect(document.activeElement).toBe(document.querySelector(".wizard-stage"));
+
+    const rect = banner.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + 20, rect.top + 15);
+    expect(hit).not.toBeNull();
+    expect(hit === banner || banner.contains(hit!)).toBe(true);
   }, 90_000);
 
   it("blocks saving additional workspaces without a main workspace", async () => {
