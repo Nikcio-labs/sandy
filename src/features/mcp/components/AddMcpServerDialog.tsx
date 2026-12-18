@@ -16,6 +16,7 @@ import {
 } from "../../../common/lib/actionTimeout";
 import {
   absolutePathCheck,
+  envVariableNameCheck,
   validateWith,
 } from "../../../common/lib/validation";
 import { kindLabel } from "../labels";
@@ -26,6 +27,7 @@ import {
   getRowValue,
   getTokenFromHeaders,
   removeRowKeys,
+  secretRowValueValidation,
   setRowValue,
   setTokenInHeaders,
   type SecretRow,
@@ -46,6 +48,19 @@ import { SecretRows } from "./SecretRows";
 import "./McpServersPage.css";
 
 type FormError = { message: string; kind: "validation" | "failure" };
+type ValidationProblem = { message: string; focus?: () => void };
+
+function focusField(element: HTMLElement | null) {
+  if (!element) return;
+  for (
+    let details = element.closest("details");
+    details;
+    details = details.parentElement?.closest("details") ?? null
+  ) {
+    details.open = true;
+  }
+  element.focus();
+}
 
 const KINDS: { kind: McpServerKind; label: string; description: string }[] = [
   {
@@ -66,7 +81,6 @@ const KINDS: { kind: McpServerKind; label: string; description: string }[] = [
 ];
 
 const NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
-const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ORGANIZATION_PATTERN = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,48}[a-zA-Z0-9])?$/;
 
 function serverNameError(value: string, servers: McpServer[]): string | null {
@@ -127,6 +141,7 @@ export function AddMcpServerDialog({
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const dirRef = useRef<HTMLInputElement>(null);
   const mounted = useMountedRef();
   const actionLock = useRef(false);
   const closed = useRef(false);
@@ -258,12 +273,19 @@ export function AddMcpServerDialog({
       commandArgs.splice(1, 0, "-p", `127.0.0.1:${callbackPort}:${callbackPort}`);
     // Docker needs explicit forwarding by name. The values stay in the launcher.
     const forwarded = [
-      ...new Set(env.map(({ key }) => key).filter((key) => ENV_KEY_PATTERN.test(key))),
+      ...new Set(env.map(({ key }) => key).filter((key) => !envVariableNameCheck(key))),
     ];
     commandArgs.splice(1, 0, ...forwarded.flatMap((key) => ["-e", key]));
   }
 
-  const validate = (): string | null => {
+  const focusEnvValue = (rowId: number) => {
+    const input = dialog.current?.querySelector<HTMLInputElement>(
+      `[data-secret-row="${rowId}"] .mcp-env-value input`,
+    );
+    focusField(input ?? null);
+  };
+
+  const validate = (): string | ValidationProblem | null => {
     const trimmedName = name.trim();
     const nameProblem = serverNameError(trimmedName, servers);
     if (nameProblem) return nameProblem;
@@ -274,6 +296,12 @@ export function AddMcpServerDialog({
     }
     if (kind === "command") {
       if (!command.trim()) return "Enter the program to run.";
+      if (dir.trim()) {
+        const folderProblem = absolutePathCheck(dir, "folder");
+        if (folderProblem) {
+          return { message: folderProblem, focus: () => focusField(dirRef.current) };
+        }
+      }
       if (local?.organization && !ORGANIZATION_PATTERN.test(organization.trim())) {
         return "Enter only your Azure DevOps organization name, such as contoso.";
       }
@@ -346,13 +374,13 @@ export function AddMcpServerDialog({
         return `Enter the arguments for ${command.trim()}, one per line.`;
       }
       const seen = new Set<string>();
-      for (const row of env) {
+      for (const row of envRows) {
         const key = row.key.trim();
         if (!key) {
           if (row.value) return "Each value needs a variable name.";
           continue;
         }
-        if (!ENV_KEY_PATTERN.test(key)) {
+        if (envVariableNameCheck(key)) {
           return `“${key}” isn’t a valid variable name. Use letters, numbers, and underscores.`;
         }
         const normalized = key.toUpperCase();
@@ -360,6 +388,13 @@ export function AddMcpServerDialog({
           return `The variable “${key}” is listed twice.`;
         }
         seen.add(normalized);
+        const valueProblem = secretRowValueValidation(row.key, row.value);
+        if (valueProblem.state === "invalid") {
+          return {
+            message: valueProblem.message ?? "Enter a value, or remove this row.",
+            focus: () => focusEnvValue(row.id),
+          };
+        }
       }
     }
     return null;
@@ -371,7 +406,9 @@ export function AddMcpServerDialog({
     if (actionLock.current) return;
     const problem = validate();
     if (problem) {
-      setError({ kind: "validation", message: problem });
+      const message = typeof problem === "string" ? problem : problem.message;
+      setError({ kind: "validation", message });
+      if (typeof problem !== "string") problem.focus?.();
       return;
     }
     actionLock.current = true;
@@ -642,12 +679,14 @@ export function AddMcpServerDialog({
                     />
                     <TextField
                       id={`${id}-dir`}
+                      inputRef={dirRef}
                       label="Folder (optional)"
                       value={dir}
                       placeholder="Absolute path to the working folder"
                       validate={validateWith((value) => absolutePathCheck(value, "folder"), {
                         optional: true,
                       })}
+                      showValidation={error?.kind === "validation"}
                       onChange={(event) => setDir(event.target.value)}
                     />
                   </div>
