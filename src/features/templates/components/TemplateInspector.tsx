@@ -1,5 +1,6 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
+import { actionErrorMessage } from "../../../common/lib/actionTimeout";
 import { Pane } from "../../../common/components/Pane";
 import Icon from "../../../common/components/Icon";
 import { analyzeSbxEnvYaml } from "../yaml/analyze";
@@ -64,6 +65,7 @@ export function TemplateInspector({
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const wasAdvancedOpen = useRef(false);
   const pendingJumpLine = useRef<number | null>(null);
+  const savingRef = useRef(false);
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [draft, setDraft] = useState(() => normalizeLineEndings(template.content));
@@ -143,7 +145,8 @@ export function TemplateInspector({
   }, [advancedOpen]);
 
   const handleSave = async (): Promise<boolean> => {
-    if (!onSaveYaml || saving || !dirty || analysis.errorCount > 0) return false;
+    if (!onSaveYaml || savingRef.current || !dirty || analysis.errorCount > 0) return false;
+    savingRef.current = true;
     setSaving(true);
     setSaveError(null);
     try {
@@ -152,16 +155,17 @@ export function TemplateInspector({
       setPendingLeave(null);
       return true;
     } catch (error) {
-      setSaveError(String(error));
+      setSaveError(actionErrorMessage(error));
       setAdvancedOpen(true);
       return false;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const requestLeave = (leave: () => void) => {
-    if (saving) return;
+    if (savingRef.current) return;
     if (dirty) {
       setAdvancedOpen(false);
       setPendingLeave(() => leave);
@@ -464,6 +468,7 @@ export function TemplateInspector({
             <button
               type="button"
               className="btn small danger"
+              disabled={saving}
               onClick={(event) => onDelete(template, event.currentTarget)}
             >
               <Icon name="trash" size={14} /> {isLocalFile ? "Remove" : "Delete"}
