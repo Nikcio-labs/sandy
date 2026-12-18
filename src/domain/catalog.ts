@@ -4,6 +4,7 @@ import type {
   CatalogDto,
   KitArgumentDto,
   KitArgumentsDto,
+  KitCredentialDto,
   KitOptionDto,
   ProviderDto,
 } from "./ipc/catalog";
@@ -27,6 +28,15 @@ export interface KitArgument {
   pattern: string | null;
 }
 
+export interface KitCredential {
+  service: string;
+  label: string | null;
+  description: string;
+  required: boolean;
+  envVar: string | null;
+  supportsOauth: boolean;
+}
+
 export interface KitOption {
   id: string;
   name: string;
@@ -41,6 +51,8 @@ export interface KitOption {
   /** The GitHub tag or configured provider reference the pinned source came from; null or absent when unknown or built in. */
   reference?: string | null;
   arguments: KitArgument[];
+  /** Credentials declared by this kit; empty or absent when the kit declares none. */
+  credentials?: KitCredential[];
 }
 
 export interface Catalog {
@@ -109,6 +121,37 @@ const toKitArgumentDto = (argument: KitArgument): KitArgumentDto => ({
   pattern: argument.pattern,
 });
 
+const toKitCredential = (value: KitCredentialDto): KitCredential | null => {
+  if (typeof value !== "object" || value === null) return null;
+  if (!isNonEmptyString(value.service)) return null;
+  if (value.label !== undefined && value.label !== null && typeof value.label !== "string") {
+    return null;
+  }
+  if (value.description !== undefined && typeof value.description !== "string") return null;
+  if (value.required !== undefined && typeof value.required !== "boolean") return null;
+  if (value.env_var !== undefined && value.env_var !== null && typeof value.env_var !== "string") {
+    return null;
+  }
+  if (value.supports_oauth !== undefined && typeof value.supports_oauth !== "boolean") return null;
+  return {
+    service: value.service.trim(),
+    label: isNonEmptyString(value.label) ? value.label.trim() : null,
+    description: value.description ?? "",
+    required: Boolean(value.required),
+    envVar: isNonEmptyString(value.env_var) ? value.env_var.trim() : null,
+    supportsOauth: Boolean(value.supports_oauth),
+  };
+};
+
+const toKitCredentialDto = (credential: KitCredential): KitCredentialDto => ({
+  service: credential.service,
+  ...(credential.label !== null ? { label: credential.label } : {}),
+  description: credential.description,
+  required: credential.required,
+  ...(credential.envVar !== null ? { env_var: credential.envVar } : {}),
+  supports_oauth: credential.supportsOauth,
+});
+
 /** Reject metadata the create wizard cannot render instead of failing the whole catalog. One malformed provider entry must not hide every other kit. */
 export function toKitOption(dto: KitOptionDto): KitOption | null {
   if (typeof dto !== "object" || dto === null) return null;
@@ -143,6 +186,17 @@ export function toKitOption(dto: KitOptionDto): KitOption | null {
     arguments_.push(mapped);
   }
 
+  let credentials: KitCredential[] | undefined;
+  if (dto.credentials !== undefined) {
+    if (!Array.isArray(dto.credentials)) return null;
+    credentials = [];
+    for (const credential of dto.credentials) {
+      const mapped = toKitCredential(credential);
+      if (!mapped) return null;
+      credentials.push(mapped);
+    }
+  }
+
   return {
     id: dto.id,
     name: dto.name,
@@ -156,6 +210,7 @@ export function toKitOption(dto: KitOptionDto): KitOption | null {
     requiredAgent: dto.required_agent,
     reference: dto.reference ?? null,
     arguments: arguments_,
+    ...(credentials !== undefined ? { credentials } : {}),
   };
 }
 
@@ -172,6 +227,9 @@ export function toKitOptionDto(kit: KitOption): KitOptionDto {
     required_agent: kit.requiredAgent,
     reference: kit.reference,
     arguments: kit.arguments.map(toKitArgumentDto),
+    ...(kit.credentials !== undefined
+      ? { credentials: kit.credentials.map(toKitCredentialDto) }
+      : {}),
   };
 }
 

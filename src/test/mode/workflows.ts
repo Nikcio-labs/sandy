@@ -18,6 +18,7 @@ import {
   localTemplateFileFixture,
   localTemplateFixture,
   providersResponse,
+  resolveFixtureCredentials,
   settingsResponse,
   templateDetailsResponse,
   templatesResponse,
@@ -41,6 +42,7 @@ const templateRecord = (id: string, path: string, request: TemplateRequest): Tem
     additional_workspaces: request.additional_workspaces ?? [],
     agent: request.agent.name,
     kit_version: request.agent.schema_version,
+    credentials: resolveFixtureCredentials(request.agent, request.mixins),
     content: templateYaml({
       name: request.name,
       agent: request.agent.name,

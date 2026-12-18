@@ -21,6 +21,18 @@ export interface SaveTemplateRequestDto {
 
 export type TemplateSourceDto = "managed" | "local_file";
 
+export interface TemplateCredentialDto {
+  service: string;
+  label?: string | null;
+  description?: string;
+  required?: boolean;
+  env_var?: string | null;
+  supports_oauth?: boolean;
+  sources?: string[];
+  from_mixin?: boolean;
+  defined_in_template?: boolean;
+}
+
 export interface SavedTemplateDto {
   id: string;
   name: string;
@@ -33,6 +45,7 @@ export interface SavedTemplateDto {
   kit_version?: number | null;
   wizard_editable?: boolean;
   kit_mounts?: string[];
+  credentials?: TemplateCredentialDto[];
   content: string;
   mcp_servers?: string[];
 }

@@ -8,11 +8,16 @@ import type { ConnectionInfoDto, SandboxInfoDto, SetupStatusDto } from "../domai
 import type { SecretListDto } from "../domain/ipc/secrets";
 import type {
   SavedTemplateDto,
+  TemplateCredentialDto,
   TemplateDetailsDto,
   WorkspaceMountDto,
 } from "../domain/ipc/templates";
 import type { SettingRecordDto } from "../domain/ipc/settings";
-import { BUILTIN_AGENT_NAMES, NIKCIO_PROVIDER_KITS } from "./fixtureCatalog";
+import {
+  BUILTIN_AGENT_CREDENTIALS,
+  BUILTIN_AGENT_NAMES,
+  NIKCIO_PROVIDER_KITS,
+} from "./fixtureCatalog";
 import { realSettingsResponse } from "./fixtureSettings";
 
 export const setupCompleteResponse: SetupStatusDto = {
@@ -166,6 +171,7 @@ export function providerCatalog(reference?: string | null): CatalogDto {
           required_agent: null,
           reference: null,
           arguments: [],
+          credentials: structuredClone(BUILTIN_AGENT_CREDENTIALS[name] ?? []),
         }),
       ),
     ],
@@ -297,6 +303,70 @@ export function templateYaml({
 export const yamlFor = (name: string, agent: string, workspace: string) =>
   templateYaml({ name, agent, workspace });
 
+export function resolveFixtureCredentials(
+  agent: KitOptionDto | string,
+  mixins: readonly KitOptionDto[] = [],
+  yamlSecrets: readonly string[] = [],
+): TemplateCredentialDto[] {
+  const merged: TemplateCredentialDto[] = [];
+  const add = (
+    creds: readonly {
+      service: string;
+      label?: string | null;
+      description?: string;
+      required?: boolean;
+      env_var?: string | null;
+      supports_oauth?: boolean;
+    }[],
+    sourceLabel: string,
+    fromMixin: boolean,
+  ) => {
+    for (const cred of creds) {
+      const existing = merged.find((item) => item.service === cred.service);
+      if (existing) {
+        existing.required = Boolean(existing.required || cred.required);
+        existing.supports_oauth = Boolean(existing.supports_oauth || cred.supports_oauth);
+        existing.from_mixin = Boolean(existing.from_mixin || fromMixin);
+        if (!existing.label && cred.label) existing.label = cred.label;
+        if (!existing.description && cred.description) existing.description = cred.description;
+        if (!existing.env_var && cred.env_var) existing.env_var = cred.env_var;
+        if (sourceLabel && !existing.sources?.includes(sourceLabel)) {
+          existing.sources = [...(existing.sources ?? []), sourceLabel];
+        }
+      } else {
+        merged.push({
+          service: cred.service,
+          label: cred.label ?? null,
+          description: cred.description ?? "",
+          required: Boolean(cred.required),
+          env_var: cred.env_var ?? null,
+          supports_oauth: Boolean(cred.supports_oauth),
+          sources: sourceLabel ? [sourceLabel] : [],
+          from_mixin: fromMixin,
+          defined_in_template: yamlSecrets.includes(cred.service),
+        });
+      }
+    }
+  };
+  if (typeof agent === "string") {
+    add(BUILTIN_AGENT_CREDENTIALS[agent] ?? [], agent, false);
+  } else {
+    const creds =
+      agent.credentials?.length
+        ? agent.credentials
+        : (BUILTIN_AGENT_CREDENTIALS[agent.name] ?? []);
+    add(creds, agent.display_name || agent.name, false);
+  }
+  for (const mixin of mixins) {
+    add(mixin.credentials ?? [], mixin.display_name || mixin.name, true);
+  }
+  return merged.sort((left, right) => {
+    if (Boolean(left.required) !== Boolean(right.required)) return left.required ? -1 : 1;
+    if (Boolean(left.from_mixin) !== Boolean(right.from_mixin)) return left.from_mixin ? -1 : 1;
+    return 0;
+  });
+}
+
 export const templatesResponse: SavedTemplateDto[] = [
   {
     id: "tpl-1",
@@ -305,6 +375,7 @@ export const templatesResponse: SavedTemplateDto[] = [
     agent: webAppAgent.name,
     workspace: "/home/user/projects/web",
     kit_version: 3,
+    credentials: resolveFixtureCredentials(webAppAgent, webAppMixins),
     content: templateYaml({
       name: "Web app",
       agent: webAppAgent.name,
@@ -322,6 +393,7 @@ export const templatesResponse: SavedTemplateDto[] = [
     agent: scratchAgent.name,
     workspace: "",
     kit_version: 3,
+    credentials: resolveFixtureCredentials(scratchAgent, []),
     content: yamlFor("Scratch", scratchAgent.name, ""),
     mcp_servers: [],
   },
@@ -536,6 +608,9 @@ export function applyTemplateYaml(existing: SavedTemplateDto, content: string): 
   const kitMounts = doc.mounts && typeof doc.mounts === "object"
     ? Object.values(doc.mounts).filter((value): value is string => typeof value === "string")
     : [];
+  const yamlSecrets = doc.secrets && typeof doc.secrets === "object" && !Array.isArray(doc.secrets)
+    ? Object.keys(doc.secrets as Record<string, unknown>)
+    : [];
   const wizardKeys = ["schemaVersion", "name", "agent", "workspace", "additionalWorkspaces", "kits", "lifecycle"];
   const original = parseYaml(existing.content) as Record<string, unknown>;
   const matchesKits = agent === existing.agent && JSON.stringify(doc.kits) === JSON.stringify(original.kits);
@@ -543,6 +618,12 @@ export function applyTemplateYaml(existing: SavedTemplateDto, content: string): 
     ...existing,
     kit_version: matchesKits ? existing.kit_version : null,
     kit_mounts: kitMounts,
+    credentials: matchesKits
+      ? (existing.credentials ?? resolveFixtureCredentials(agent, [], yamlSecrets)).map((cred) => ({
+          ...cred,
+          defined_in_template: yamlSecrets.includes(cred.service),
+        }))
+      : resolveFixtureCredentials(agent, [], yamlSecrets),
     wizard_editable: matchesKits && !!doc.name && Object.keys(doc).every((key) => wizardKeys.includes(key))
       && postCreate.length === mcp_servers.length && (!workspace || /^(\/|[A-Za-z]:[\\/])/.test(workspace)),
     name,

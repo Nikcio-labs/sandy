@@ -10,6 +10,7 @@ use crate::catalog::KitOption;
 use crate::storage::{unique_id, write_json};
 
 use super::LIBRARY;
+use super::credentials::{TemplateCredential, resolve_template_credentials};
 use super::validation::{
     builtin, canonicalize, ensure_outside, path_string, selected, upgrade_legacy_builtin,
     validate_additional_target, validate_arguments, validate_mcp_servers, validate_name,
@@ -58,6 +59,8 @@ pub struct SavedTemplate {
     pub kit_version: Option<u8>,
     pub wizard_editable: bool,
     pub kit_mounts: Vec<String>,
+    #[serde(default)]
+    pub credentials: Vec<TemplateCredential>,
     pub content: String,
 }
 
@@ -287,7 +290,7 @@ pub fn save_template(root: &Path, request: SaveTemplateRequest) -> Result<SavedT
         cleanup_owned();
         return Err(format!("Template library could not be saved: {error}"));
     }
-    Ok(summary(&record, &environment, content))
+    Ok(summary(Some(root), &record, &environment, content))
 }
 
 /// Link an existing local `sbxenv.yaml` file into the templates library without copying or editing the file. Relative paths inside the file stay intact and resolve against the file's directory when launched.
@@ -330,7 +333,7 @@ pub fn add_local_template(root: &Path, path: &str) -> Result<SavedTemplate, Stri
     library.push(record.clone());
     write_json(&root.join("templates.json"), &library)
         .map_err(|error| format!("Template library could not be saved: {error}"))?;
-    Ok(summary(&record, &environment, content))
+    Ok(summary(Some(root), &record, &environment, content))
 }
 
 fn validate_local_environment(path: &Path, environment: &Environment) -> Result<(), String> {
@@ -404,7 +407,13 @@ fn wizard_editable(record: &TemplateRecord, environment: &Environment, content: 
         && environment.round_trips(content)
 }
 
-fn summary(record: &TemplateRecord, environment: &Environment, content: String) -> SavedTemplate {
+fn summary(
+    root: Option<&Path>,
+    record: &TemplateRecord,
+    environment: &Environment,
+    content: String,
+) -> SavedTemplate {
+    let credentials = resolve_template_credentials(root, record, environment, &content);
     SavedTemplate {
         id: record.id.clone(),
         name: derived_template_name(environment, Path::new(&record.path)),
@@ -433,6 +442,7 @@ fn summary(record: &TemplateRecord, environment: &Environment, content: String) 
         kit_version: record.agent.as_ref().map(|agent| agent.schema_version),
         wizard_editable: wizard_editable(record, environment, &content),
         kit_mounts: environment.mount_paths().collect(),
+        credentials,
         content,
     }
 }
@@ -465,18 +475,20 @@ pub(super) fn read_template_file(path: &Path) -> Result<String, String> {
 
 /// Reads the saved file and decodes it without checking it against the recorded kits: the templates list must show manually edited files instead of hiding them as warnings. Launch and editing go through read_template, which validates the decoded environment strictly.
 pub(super) fn parse_template(
+    root: Option<&Path>,
     record: &TemplateRecord,
 ) -> Result<(SavedTemplate, Environment), String> {
     let content = read_template_file(Path::new(&record.path))?;
     let environment = Environment::from_yaml(&content)
         .map_err(|e| format!("{}: invalid environment YAML: {e}", record.path))?;
-    Ok((summary(record, &environment, content), environment))
+    Ok((summary(root, record, &environment, content), environment))
 }
 
 pub(super) fn read_template(
+    root: Option<&Path>,
     record: &TemplateRecord,
 ) -> Result<(SavedTemplate, Environment), String> {
-    let (template, environment) = parse_template(record)?;
+    let (template, environment) = parse_template(root, record)?;
     if record.source == TemplateSource::LocalFile {
         validate_local_environment(Path::new(&record.path), &environment)?;
         return Ok((template, environment));
@@ -529,7 +541,7 @@ pub fn read_template_details(root: &Path, id: &str) -> Result<TemplateDetails, S
                 .into(),
         );
     }
-    let (template, environment) = read_template(record)?;
+    let (template, environment) = read_template(Some(root), record)?;
     let agent = record
         .agent
         .as_ref()
@@ -731,7 +743,7 @@ pub fn update_template(
     // A new workspace must not swallow the existing template file, exactly like saving a template into a workspace. Check the resolved path: a symlinked parent directory can point into a workspace while the recorded path string stays outside it.
     ensure_outside_all(&path, workspace.as_deref(), &additional)?;
     // The file may have gained advanced settings since the wizard opened.
-    let (previous, _) = read_template(&record)?;
+    let (previous, _) = read_template(Some(root), &record)?;
     if !previous.wizard_editable {
         return Err("This template has custom YAML settings. Edit it in Advanced.".into());
     }
@@ -760,7 +772,7 @@ pub fn update_template(
         |entries| write_json(&index_path, &entries),
         |from, to| std::fs::rename(from, to),
     )?;
-    Ok(summary(&updated, &environment, content))
+    Ok(summary(Some(root), &updated, &environment, content))
 }
 
 fn matches_recorded_kits(record: &TemplateRecord, environment: &Environment) -> bool {
@@ -856,7 +868,12 @@ pub fn update_template_yaml(
         // changes templates.json, so keep the update single-file atomic.
         write_template(&path, content, permissions, expected_content)?;
     }
-    Ok(summary(&record, &environment, content.to_string()))
+    Ok(summary(
+        Some(root),
+        &record,
+        &environment,
+        content.to_string(),
+    ))
 }
 
 /// Removes a saved template: its file and the library record for managed templates, or only the library record for linked local environment files (leaving the user's file untouched on disk). Sandboxes created from the template keep their own copies of the environment.
@@ -897,7 +914,7 @@ fn read_library(root: &Path) -> Result<(Vec<SavedTemplate>, Vec<String>), String
     let mut warnings = Vec::new();
     for record in records {
         // Only a file that cannot be read or decoded is a warning. An edited but valid environment stays listed; launch and editing surface any drift from the recorded kits when the template is actually used.
-        match parse_template(&record) {
+        match parse_template(Some(root), &record) {
             Ok((template, _)) => templates.push(template),
             Err(error) => warnings.push(error),
         }

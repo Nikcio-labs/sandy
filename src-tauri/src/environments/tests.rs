@@ -156,6 +156,7 @@ fn kit(name: &str, kind: &str, version: u8, provider: &str) -> KitOption {
         required_agent: None,
         reference: None,
         arguments: vec![],
+        credentials: vec![],
     }
 }
 
@@ -2024,6 +2025,7 @@ fn managed_template_with_local_kit_launches_without_remote_trust_check() {
         required_agent: None,
         reference: None,
         arguments: vec![],
+        credentials: vec![],
     };
     let mut request = fixture.request();
     request.agent = kit("shell", "workload", 3, "builtin");
@@ -2460,4 +2462,92 @@ fn template_yaml_bounds_apply_to_listing_local_add_yaml_edit_and_wizard_save() {
     );
     let err = save_template(&fixture.root, bad_request).unwrap_err();
     assert!(err.contains("flow-collection openers"), "{err}");
+}
+
+#[test]
+fn resolves_template_credentials_from_workloads_mixins_args_and_local_files() {
+    use crate::catalog::KitCredential;
+
+    let fixture = Fixture::new();
+
+    // 1. Shell with no credential-declaring mixins reports an empty list.
+    let mut shell_req = fixture.request();
+    shell_req.name = "plain-shell".into();
+    shell_req.agent = kit("shell", "workload", 3, "builtin");
+    shell_req.mixins.clear();
+    shell_req.arguments.clear();
+    let plain = save_template(&fixture.root, shell_req).unwrap();
+    assert!(plain.credentials.is_empty());
+
+    // 2. Built-in workload (claude) + required mixin with arg interpolation + optional mixin credential are merged, expanded, and ordered required-first.
+    let mut mixin = kit("provider-mixin", "mixin", 3, "hub");
+    mixin.display_name = Some("Zeldoc Provider".into());
+    mixin.arguments.push(KitArgument {
+        name: "serviceName".into(),
+        description: String::new(),
+        required: false,
+        default: Some("zeldoc".into()),
+        choices: vec![],
+        pattern: None,
+    });
+    mixin.credentials.push(KitCredential {
+        service: "${{ kit.args.serviceName }}".into(),
+        label: Some("Zeldoc API".into()),
+        description: "Zeldoc API key".into(),
+        required: true,
+        env_var: Some("ZELDOC_API_KEY".into()),
+        supports_oauth: false,
+    });
+    mixin.credentials.push(KitCredential {
+        service: "anthropic".into(),
+        label: None,
+        description: "Extra anthropic note".into(),
+        required: false,
+        env_var: None,
+        supports_oauth: false,
+    });
+    let mut mixed_req = fixture.request();
+    mixed_req.name = "claude-zeldoc".into();
+    mixed_req.agent = kit("claude", "workload", 3, "builtin");
+    let mixin_id = mixin.id.clone();
+    mixed_req.mixins = vec![mixin];
+    mixed_req.arguments = BTreeMap::from([(
+        mixin_id,
+        BTreeMap::from([("serviceName".into(), "zeldoc-prod".into())]),
+    )]);
+    let saved = save_template(&fixture.root, mixed_req).unwrap();
+    assert_eq!(saved.credentials.len(), 2);
+    assert_eq!(saved.credentials[0].service, "zeldoc-prod");
+    assert!(saved.credentials[0].required);
+    assert!(saved.credentials[0].from_mixin);
+    assert_eq!(saved.credentials[0].sources, ["Zeldoc Provider"]);
+    // `anthropic` from built-in `claude` and mixin merged into one entry.
+    assert_eq!(saved.credentials[1].service, "anthropic");
+    assert!(!saved.credentials[1].required);
+    assert!(saved.credentials[1].from_mixin);
+    assert!(saved.credentials[1].supports_oauth);
+    assert_eq!(saved.credentials[1].sources, ["claude", "Zeldoc Provider"]);
+
+    // 3. Linked local sbxenv.yaml inspects local kit directories on disk and marks secrets already defined in top-level `secrets:` as defined_in_template.
+    let project_dir = fixture.base.join("local-project");
+    let local_kit = project_dir.join("kits").join("acme");
+    std::fs::create_dir_all(&local_kit).unwrap();
+    std::fs::write(
+        local_kit.join("acme.yaml"),
+        "schemaVersion: '3'\nkind: mixin\ndisplayName: Acme API\ncapabilities:\n  - type: com.docker.sandbox/credential@1\n    description: Acme token\n    config:\n      service: acme\n      phase: runtime\n      apiKey:\n        name: ACME_TOKEN\n",
+    )
+    .unwrap();
+    let local_env = project_dir.join("sbxenv.yaml");
+    std::fs::write(
+        &local_env,
+        "schemaVersion: '1'\nname: local-acme\nagent: claude\nkits:\n  - ./kits/acme\nsecrets:\n  anthropic:\n    ref: op://Private/Anthropic/key\n",
+    )
+    .unwrap();
+    let linked = add_local_template(&fixture.root, &path_string(&local_env).unwrap()).unwrap();
+    assert_eq!(linked.credentials.len(), 2);
+    assert_eq!(linked.credentials[0].service, "acme");
+    assert!(linked.credentials[0].required);
+    assert!(!linked.credentials[0].defined_in_template);
+    assert_eq!(linked.credentials[1].service, "anthropic");
+    assert!(linked.credentials[1].defined_in_template);
 }

@@ -12,7 +12,9 @@ export function FinishedPanel({
   busy,
   error,
   copyNotice,
+  onBeginLaunch,
   onRetryLaunch,
+  onConfigureSecrets,
   onCopy,
   onTemplates,
   onClose,
@@ -25,7 +27,9 @@ export function FinishedPanel({
   busy: boolean;
   error: string | null;
   copyNotice: string;
+  onBeginLaunch: () => void;
   onRetryLaunch: () => void;
+  onConfigureSecrets?: () => void;
   onCopy: () => void;
   onTemplates?: () => void;
   onClose: () => void;
@@ -90,8 +94,18 @@ export function FinishedPanel({
         </>
       )}
       <div className="actionbar">
+        {!launched && error && onConfigureSecrets && (
+          <button type="button" className="btn" disabled={busy} onClick={onConfigureSecrets}>
+            <Icon name="key" size={15} /> Configure secrets
+          </button>
+        )}
         {!launched && (
-          <button type="button" className="btn primary" disabled={busy} onClick={onRetryLaunch}>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={attempted ? onRetryLaunch : onBeginLaunch}
+          >
             {busy ? (
               <>
                 <span className="spinner" /> Launching…

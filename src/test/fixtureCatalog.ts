@@ -1,6 +1,6 @@
 /** Real catalog definitions captured from `nikcio/docker-sandboxing` (v4.0.0) and the built-in agents in `src-tauri/src/catalog/mod.rs`. */
 
-import type { KitOptionDto } from "../domain/ipc/catalog";
+import type { KitCredentialDto, KitOptionDto } from "../domain/ipc/catalog";
 
 export type ProviderKitDefinition = Omit<
   KitOptionDto,
@@ -23,6 +23,100 @@ export const BUILTIN_AGENT_NAMES = [
   "opencode",
   "shell"
 ] as const;
+
+/** Built-in v3 agent credentials mirroring `src-tauri/src/catalog/mod.rs`. */
+export const BUILTIN_AGENT_CREDENTIALS: Record<string, KitCredentialDto[]> = {
+  claude: [
+    {
+      service: "anthropic",
+      label: "Anthropic access",
+      description: "Anthropic API access (API key or claude.ai OAuth)",
+      required: false,
+      env_var: "ANTHROPIC_API_KEY",
+      supports_oauth: true,
+    },
+  ],
+  codex: [
+    {
+      service: "openai",
+      description: "OpenAI API access (API key or ChatGPT OAuth)",
+      required: false,
+      env_var: "OPENAI_API_KEY",
+      supports_oauth: true,
+    },
+  ],
+  copilot: [
+    {
+      service: "github",
+      description: "GitHub API access for git and gh",
+      required: false,
+      env_var: "GH_TOKEN",
+      supports_oauth: false,
+    },
+    {
+      service: "copilot",
+      description: "Copilot request access, separable from the broader github token",
+      required: false,
+      env_var: "COPILOT_GITHUB_TOKEN",
+      supports_oauth: false,
+    },
+  ],
+  cursor: [
+    {
+      service: "cursor",
+      description: "Cursor API access (API key or Cursor OAuth)",
+      required: false,
+      env_var: "CURSOR_API_KEY",
+      supports_oauth: true,
+    },
+  ],
+  devin: [
+    {
+      service: "devin",
+      description: "Devin account credential captured during in-sandbox login",
+      required: false,
+      supports_oauth: true,
+    },
+  ],
+  "docker-agent": [
+    { service: "anthropic", description: "Anthropic API access", required: false, env_var: "ANTHROPIC_API_KEY" },
+    { service: "github", description: "GitHub and Copilot access", required: false, env_var: "GITHUB_TOKEN" },
+    { service: "google", description: "Google AI API access", required: false, env_var: "GOOGLE_API_KEY" },
+    { service: "mistral", description: "Mistral API access", required: false, env_var: "MISTRAL_API_KEY" },
+    { service: "nebius", description: "Nebius API access", required: false, env_var: "NEBIUS_API_KEY" },
+    { service: "openai", description: "OpenAI API access", required: false, env_var: "OPENAI_API_KEY" },
+    { service: "openrouter", description: "OpenRouter API access", required: false, env_var: "OPENROUTER_API_KEY" },
+    { service: "xai", description: "xAI API access", required: false, env_var: "XAI_API_KEY" },
+  ],
+  droid: [
+    {
+      service: "droid",
+      description: "Factory API access for Droid (API key or WorkOS OAuth)",
+      required: false,
+      env_var: "FACTORY_API_KEY",
+      supports_oauth: true,
+    },
+  ],
+  gemini: [
+    {
+      service: "google",
+      description: "Google AI API access (Gemini API key)",
+      required: false,
+      env_var: "GEMINI_API_KEY",
+    },
+  ],
+  kiro: [],
+  opencode: [
+    { service: "github", description: "GitHub and Copilot access", required: false, env_var: "GITHUB_TOKEN" },
+    { service: "google", description: "Google AI API access", required: false, env_var: "GOOGLE_GENERATIVE_AI_API_KEY" },
+    { service: "groq", description: "Groq API access", required: false, env_var: "GROQ_API_KEY" },
+    { service: "openai", description: "OpenAI API access (API key or ChatGPT OAuth)", required: false, env_var: "OPENAI_API_KEY", supports_oauth: true },
+    { service: "anthropic", description: "Anthropic API access", required: false, env_var: "ANTHROPIC_API_KEY" },
+    { service: "openrouter", description: "OpenRouter API access", required: false, env_var: "OPENROUTER_API_KEY" },
+    { service: "xai", description: "xAI API access", required: false, env_var: "XAI_API_KEY" },
+  ],
+  shell: [],
+};
 
 /** All kit descriptors discovered in `nikcio/docker-sandboxing` v4.0.0. */
 export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
@@ -511,7 +605,16 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
     "schema_version": 3,
     "kind": "mixin",
     "required_agent": null,
-    "arguments": []
+    "arguments": [],
+    "credentials": [
+      {
+        "service": "zeldoc",
+        "description": "Zeldoc.ai API key for AI model access.",
+        "required": true,
+        "env_var": "ZELDOC_API_KEY",
+        "supports_oauth": false
+      }
+    ]
   },
   {
     "name": "opencode-zeldoc",
@@ -521,7 +624,16 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
     "schema_version": 2,
     "kind": "mixin",
     "required_agent": null,
-    "arguments": []
+    "arguments": [],
+    "credentials": [
+      {
+        "service": "zeldoc",
+        "description": "Zeldoc.ai API key for AI model access.",
+        "required": true,
+        "env_var": "ZELDOC_API_KEY",
+        "supports_oauth": false
+      }
+    ]
   },
   {
     "name": "playwright",
@@ -764,7 +876,16 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
     "schema_version": 3,
     "kind": "mixin",
     "required_agent": null,
-    "arguments": []
+    "arguments": [],
+    "credentials": [
+      {
+        "service": "uniform",
+        "description": "Uniform API key (a service account key or personal access token) for the Management API and Edge Delivery API.",
+        "required": false,
+        "env_var": "UNIFORM_API_KEY",
+        "supports_oauth": false
+      }
+    ]
   },
   {
     "name": "uniform",
@@ -774,7 +895,16 @@ export const NIKCIO_PROVIDER_KITS: readonly ProviderKitDefinition[] = [
     "schema_version": 2,
     "kind": "mixin",
     "required_agent": null,
-    "arguments": []
+    "arguments": [],
+    "credentials": [
+      {
+        "service": "uniform",
+        "description": "Uniform API key (a service account key or personal access token) for the Management API and Edge Delivery API.",
+        "required": false,
+        "env_var": "UNIFORM_API_KEY",
+        "supports_oauth": false
+      }
+    ]
   },
   {
     "name": "zsh",

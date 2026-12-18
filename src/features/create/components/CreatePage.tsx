@@ -9,6 +9,7 @@ import { PaneHeader } from "../../../common/components/Pane";
 import { useRailSlot } from "../../../common/components/RailSlot";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMediaQuery } from "../../../common/hooks/useMediaQuery";
+import { LaunchSecretsStep, launchSecretDraftError } from "../../templates";
 import { useCreateFlow } from "../hooks/useCreateFlow";
 import { DiscoveryStep } from "./DiscoveryStep";
 import { AgentStep } from "./AgentStep";
@@ -111,6 +112,15 @@ export default function CreatePage({
     submit,
     browse,
     saved,
+    launchSecretsOpen,
+    secretDrafts,
+    secretsRefresh,
+    updateSecretDraft,
+    clearSecretDraft,
+    beginLaunch,
+    confirmLaunchWithSecrets,
+    openLaunchSecrets,
+    closeLaunchSecrets,
     launched,
     resumed,
     launchSummary,
@@ -144,7 +154,7 @@ export default function CreatePage({
     body.scrollTop = 0;
     setStageScrolled(false);
     body.focus({ preventScroll: true });
-  }, [step, saved, error]);
+  }, [step, saved, launchSecretsOpen, error]);
 
   let headerContext: string | undefined;
   let headerLeading: ReactNode;
@@ -155,6 +165,23 @@ export default function CreatePage({
 
   if (editing && !flow.loaded) {
     headerTitle = "Edit template";
+  } else if (saved && launchSecretsOpen) {
+    headerContext = flowLabel;
+    headerLeading = (
+      <span className="empty-icon launch-status-icon" aria-hidden="true">
+        {busy === "secrets" ? (
+          <span className="spinner launch-status-spinner" />
+        ) : (
+          <Icon name="key" size={22} />
+        )}
+      </span>
+    );
+    headerTitle = "Configure secrets";
+    headerSubtitle =
+      busy === "secrets"
+        ? `Saving secrets for ${saved.name}…`
+        : `${saved.name} is saved. Review and set credentials before launching.`;
+    headerSubtitleRole = busy === "secrets" ? "status" : undefined;
   } else if (saved) {
     const attempted = launched || busy !== null || error !== null || launchLines.length > 0;
     const failed = attempted && busy === null && !launched && error !== null;
@@ -364,20 +391,68 @@ export default function CreatePage({
               </ErrorBanner>
             )}
             {saved ? (
-              <FinishedPanel
-                saved={saved}
-                launched={launched}
-                launchLines={launchLines}
-                launchSummary={launchSummary}
-                busy={busy !== null}
-                error={error}
-                copyNotice={copyNotice}
-                onRetryLaunch={() => void retryLaunch()}
-                onCopy={() => void copy()}
-                onTemplates={onTemplates}
-                onClose={onClose}
-                onLaunched={onLaunched}
-              />
+              launchSecretsOpen ? (
+                <form
+                  className="panel catalog-panel"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void confirmLaunchWithSecrets();
+                  }}
+                >
+                  <LaunchSecretsStep
+                    sandboxName={saved.name}
+                    credentials={saved.credentials ?? []}
+                    drafts={secretDrafts}
+                    disabled={busy !== null}
+                    refreshToken={secretsRefresh}
+                    onDraftChange={updateSecretDraft}
+                    onDraftClear={clearSecretDraft}
+                  />
+                  <div className="actionbar">
+                    <button
+                      type="button"
+                      className="btn wizard-back"
+                      disabled={busy !== null}
+                      onClick={closeLaunchSecrets}
+                    >
+                      Back
+                    </button>
+                    <button type="button" className="btn" disabled={busy !== null} onClick={onClose}>
+                      Done
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn primary"
+                      disabled={busy !== null || launchSecretDraftError(secretDrafts) !== null}
+                    >
+                      {busy === "secrets" ? (
+                        <>
+                          <span className="spinner" /> Saving secrets…
+                        </>
+                      ) : (
+                        "Launch sandbox"
+                      )}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <FinishedPanel
+                  saved={saved}
+                  launched={launched}
+                  launchLines={launchLines}
+                  launchSummary={launchSummary}
+                  busy={busy !== null}
+                  error={error}
+                  copyNotice={copyNotice}
+                  onBeginLaunch={() => void beginLaunch()}
+                  onRetryLaunch={() => void retryLaunch()}
+                  onConfigureSecrets={saved.credentials?.length ? openLaunchSecrets : undefined}
+                  onCopy={() => void copy()}
+                  onTemplates={onTemplates}
+                  onClose={onClose}
+                  onLaunched={onLaunched}
+                />
+              )
             ) : (
               <>
                 {step === 0 && (
