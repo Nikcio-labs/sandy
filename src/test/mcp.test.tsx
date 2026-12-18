@@ -115,6 +115,22 @@ const openDialog = async () => {
 };
 
 describe("MCP servers", () => {
+  it("focuses Name when the add dialog opens for a custom server or catalog preset", async () => {
+    await openMcpPage();
+    await clickButton("Catalog");
+    await clickButton("Custom server");
+    await openDialog();
+    await waitFor(() => document.activeElement === field("Name"));
+    expect(document.activeElement).toBe(field("Name"));
+    await clickButton("Cancel");
+    await waitFor(() => document.querySelector("dialog[open]") === null);
+
+    await clickButton("GitHub");
+    await openDialog();
+    await waitFor(() => document.activeElement === field("Name"));
+    expect(document.activeElement).toBe(field("Name"));
+  });
+
   it("uses only the selected GitHub sign-in method and publishes its loopback callback", async () => {
     const mock = await openMcpPage();
     const requests: McpInputDto[] = [];
