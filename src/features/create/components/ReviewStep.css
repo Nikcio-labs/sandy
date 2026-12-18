@@ -314,6 +314,20 @@
   letter-spacing: -0.15px;
 }
 
+.review-advanced-error {
+  flex-shrink: 0;
+  padding: 12px 18px 0;
+  background: var(--paper);
+}
+
+.review-advanced-error:focus {
+  outline: none;
+}
+
+.review-advanced-error .banner {
+  margin-bottom: 0;
+}
+
 .review-advanced-body {
   flex: 1;
   min-height: 0;
