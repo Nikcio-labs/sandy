@@ -16,6 +16,15 @@ const provider = (id: string, label: string, enabled: boolean): ProviderDto => (
   enabled,
 });
 
+const localProvider = (id: string, label: string, enabled: boolean): ProviderDto => ({
+  id,
+  label,
+  kind: "local",
+  repository: `/home/team/${id}`,
+  reference: "",
+  enabled,
+});
+
 const agent = (providerId: string, name: string): KitOptionDto => ({
   id: `${providerId}:${name}`,
   name,
@@ -111,6 +120,90 @@ describe("create providers step", () => {
 
     await waitFor(() => button("Trust provider") === undefined);
     expect(trusted).toEqual(["team/alpha"]);
+  }, 90_000);
+
+  it("explains when the trusted providers cannot be read and retries", async () => {
+    const mock = installTauri();
+    mock.handle("get_providers", () => [provider("alpha", "Alpha kits", true)]);
+    mock.handle("trusted_sources", () => {
+      throw new Error("sbx settings get failed");
+    });
+    mounted.push(mountApp(<CreatePage onClose={() => {}} />, mock));
+
+    await waitFor(() => document.querySelector(".provider-list") !== null);
+    await waitFor(() =>
+      Boolean(
+        document
+          .querySelector(".provider-trust-state")
+          ?.textContent?.includes("read the trusted providers"),
+      ),
+    );
+    expect(button("Trust provider")).toBeUndefined();
+    expect(document.body.innerText).not.toContain("Checking trusted providers");
+
+    mock.handle("trusted_sources", () => []);
+    await click(button("Try again"), "Try again");
+    await waitFor(() => button("Trust provider") !== undefined);
+    expect(document.querySelector(".provider-trust-state")).toBeNull();
+  }, 90_000);
+
+  it("shows the trust status as pending until the list is read", async () => {
+    const mock = installTauri();
+    mock.handle("get_providers", () => [provider("alpha", "Alpha kits", true)]);
+    mock.handle("trusted_sources", () => new Promise<string[]>(() => {}));
+    mounted.push(mountApp(<CreatePage onClose={() => {}} />, mock));
+
+    await waitFor(() => document.querySelector(".provider-list") !== null);
+    await waitFor(() =>
+      Boolean(
+        document
+          .querySelector(".provider-trust-state")
+          ?.textContent?.includes("Checking trusted providers"),
+      ),
+    );
+    expect(button("Trust provider")).toBeUndefined();
+    expect(document.body.innerText).not.toContain("read the trusted providers");
+  }, 90_000);
+
+  it("offers trust when the trusted list is empty", async () => {
+    const mock = installTauri();
+    mock.handle("get_providers", () => [provider("alpha", "Alpha kits", true)]);
+    mock.handle("trusted_sources", () => []);
+    mounted.push(mountApp(<CreatePage onClose={() => {}} />, mock));
+
+    await waitFor(() => button("Trust provider") !== undefined);
+    expect(document.querySelector(".provider-trust-state")).toBeNull();
+  }, 90_000);
+
+  it("keeps the row quiet when the trusted list covers the provider", async () => {
+    const mock = installTauri();
+    mock.handle("get_providers", () => [provider("alpha", "Alpha kits", true)]);
+    let reads = 0;
+    mock.handle("trusted_sources", () => {
+      reads += 1;
+      return ["github.com/team/alpha", "github.com/team/alpha.git"];
+    });
+    mounted.push(mountApp(<CreatePage onClose={() => {}} />, mock));
+
+    await waitFor(() => document.querySelector(".provider-list") !== null);
+    await waitFor(() => reads > 0);
+    await settle(100);
+    expect(button("Trust provider")).toBeUndefined();
+    expect(document.querySelector(".provider-trust-state")).toBeNull();
+  }, 90_000);
+
+  it("never asks a local folder provider to read or fix remote trust", async () => {
+    const mock = installTauri();
+    mock.handle("get_providers", () => [localProvider("alpha", "Alpha kits", true)]);
+    mock.handle("trusted_sources", () => {
+      throw new Error("sbx settings get failed");
+    });
+    mounted.push(mountApp(<CreatePage onClose={() => {}} />, mock));
+
+    await waitFor(() => document.querySelector(".provider-list") !== null);
+    await settle(100);
+    expect(button("Trust provider")).toBeUndefined();
+    expect(document.querySelector(".provider-trust-state")).toBeNull();
   }, 90_000);
 
   it("replaces only the refreshed provider's kits when Fetch fresh kits is used", async () => {

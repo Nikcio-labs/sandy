@@ -1,7 +1,11 @@
+import type { ReactElement } from "react";
 import type { Provider } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import { CheckboxField } from "../../../common/components/CheckboxField";
-import { isProviderTrusted } from "../../../common/lib/providerSources";
+import {
+  providerTrustStatus,
+  type TrustedProviderList,
+} from "../../../common/lib/providerSources";
 
 const repositoryName = (repository: string) =>
   repository
@@ -10,11 +14,71 @@ const repositoryName = (repository: string) =>
     .replace(/^https:\/\/github\.com\//, "")
     .replace(/\.git$/, "");
 
+/** The row's trust cell. An unreadable list shows its reason and a retry instead of a trust action, because whether this provider needs trust is unknown until the list is read. */
+function TrustControl({
+  provider,
+  trust,
+  trusting,
+  locked,
+  onTrust,
+  onRetry,
+}: {
+  provider: Provider;
+  trust: TrustedProviderList;
+  trusting: string | null;
+  locked: boolean;
+  onTrust: (provider: Provider) => void;
+  onRetry: () => void;
+}): ReactElement | null {
+  const status = providerTrustStatus(provider.repository, provider.kind, trust);
+  const readError = trust.status === "unreadable" ? trust.error : null;
+  switch (status) {
+    case "trusted":
+    case "not-applicable":
+      return null;
+    case "checking":
+      return (
+        <span className="provider-trust-state" role="status">
+          <span className="spinner" /> Checking trusted providers…
+        </span>
+      );
+    case "unreadable":
+      return (
+        <span className="provider-trust-state" role="alert" title={readError ?? undefined}>
+          Couldn’t read the trusted providers.
+          <button type="button" className="textbtn" disabled={locked} onClick={onRetry}>
+            Try again
+          </button>
+        </span>
+      );
+    case "needs-trust":
+      return (
+        <button
+          type="button"
+          className="textbtn provider-trust"
+          title="Templates using this provider cannot launch until its repository is trusted"
+          disabled={locked}
+          onClick={() => onTrust(provider)}
+        >
+          {trusting === provider.repository ? (
+            <>
+              <span className="spinner" /> Trusting…
+            </>
+          ) : (
+            <>
+              <Icon name="shield" size={14} /> Trust provider
+            </>
+          )}
+        </button>
+      );
+  }
+}
+
 /** Step 1's provider selection and discovery actions. Toggles start from the saved Settings state and only affect this wizard; discovery and per-provider refreshes read exactly the selected sources. */
 export function DiscoveryStep({
   providers,
   selection,
-  trusted,
+  trust,
   trusting,
   loading,
   busy,
@@ -22,12 +86,13 @@ export function DiscoveryStep({
   freshProvider,
   onToggleProvider,
   onTrustProvider,
+  onRetryTrust,
   onFetchFresh,
   onNext,
 }: {
   providers: Provider[] | null;
   selection: Record<string, boolean>;
-  trusted: string[] | null;
+  trust: TrustedProviderList;
   trusting: string | null;
   loading: boolean;
   busy: boolean;
@@ -35,6 +100,7 @@ export function DiscoveryStep({
   freshProvider: string | null;
   onToggleProvider: (providerId: string, enabled: boolean) => void;
   onTrustProvider: (provider: Provider) => void;
+  onRetryTrust: () => void;
   onFetchFresh: (provider: Provider) => void;
   onNext: () => void;
 }) {
@@ -60,8 +126,6 @@ export function DiscoveryStep({
                 : repositoryName(provider.repository);
               const label = provider.label.trim() || repository || "Kit source";
               const fetching = freshProvider === provider.id;
-              const needsTrust =
-                checked && isProviderTrusted(provider.repository, trusted, provider.kind) === false;
               return (
                 <li key={provider.id} className={checked ? undefined : "provider-off"}>
                   <CheckboxField
@@ -80,24 +144,15 @@ export function DiscoveryStep({
                       )}
                     </span>
                   </CheckboxField>
-                  {needsTrust && (
-                    <button
-                      type="button"
-                      className="textbtn provider-trust"
-                      title="Templates using this provider cannot launch until its repository is trusted"
-                      disabled={locked}
-                      onClick={() => onTrustProvider(provider)}
-                    >
-                      {trusting === provider.repository ? (
-                        <>
-                          <span className="spinner" /> Trusting…
-                        </>
-                      ) : (
-                        <>
-                          <Icon name="shield" size={14} /> Trust provider
-                        </>
-                      )}
-                    </button>
+                  {checked && (
+                    <TrustControl
+                      provider={provider}
+                      trust={trust}
+                      trusting={trusting}
+                      locked={locked}
+                      onTrust={onTrustProvider}
+                      onRetry={onRetryTrust}
+                    />
                   )}
                   <span className="badge pill provider-version">
                     {checked

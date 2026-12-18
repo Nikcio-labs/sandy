@@ -69,6 +69,7 @@ export default function CreatePage({
     toggleProvider,
     trustedProviders,
     trustingProvider,
+    reloadTrustedProviders,
     trustProvider,
     freshProvider,
     fetchFreshKits,
@@ -460,7 +461,7 @@ export default function CreatePage({
                     <DiscoveryStep
                       providers={providers}
                       selection={providerSelection}
-                      trusted={trustedProviders}
+                      trust={trustedProviders}
                       trusting={trustingProvider}
                       loading={providersLoading}
                       busy={busy !== null}
@@ -468,6 +469,7 @@ export default function CreatePage({
                       freshProvider={freshProvider}
                       onToggleProvider={toggleProvider}
                       onTrustProvider={(provider) => void trustProvider(provider)}
+                      onRetryTrust={reloadTrustedProviders}
                       onFetchFresh={(provider) => void fetchFreshKits(provider)}
                       onNext={() => void discover()}
                     />
