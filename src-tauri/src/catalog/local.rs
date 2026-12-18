@@ -7,7 +7,7 @@ use sandy_external::kit::{Descriptor, comment_descriptor};
 use super::ProviderKits;
 use super::descriptor::{option_from_descriptor, schema_version};
 use super::store::local_folder;
-use super::types::{Catalog, Provider};
+use super::types::{Catalog, KitOption, Provider};
 
 const MAX_DEPTH: usize = 8;
 const MAX_VISITED_ENTRIES: usize = 5_000;
@@ -219,6 +219,69 @@ fn collect_candidates(
             candidates.push((relative, path));
         }
     }
+}
+
+/// Parse a single local kit directory (non-recursive) into a `KitOption` for credential inspection on linked local templates and custom YAML files.
+pub(crate) fn inspect_local_kit_dir(dir: &Path) -> Option<KitOption> {
+    let canonical = dunce::canonicalize(dir).ok()?;
+    if !canonical.is_dir() {
+        return None;
+    }
+    let source = canonical.to_str()?;
+    let entries = std::fs::read_dir(&canonical).ok()?;
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_type()
+                .is_ok_and(|ft| ft.is_file() && !ft.is_symlink())
+        })
+        .map(|entry| entry.path())
+        .filter(|path| is_candidate_file(path))
+        .collect();
+    files.sort_by_key(|path| {
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        (name != "spec.yaml", name.to_string())
+    });
+    let fallback = canonical
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or("local-kit");
+    let mut found = None;
+    for path in files {
+        let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if metadata.len() > MAX_READ_BYTES {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let text = comment_descriptor(&text).unwrap_or(text);
+        let Ok(descriptor) = Descriptor::parse(&text) else {
+            continue;
+        };
+        let Some(version) = schema_version(&descriptor) else {
+            continue;
+        };
+        if !matches!(version, 2 | 3) || descriptor.kind.is_none() {
+            continue;
+        }
+        let is_spec = path.file_name().and_then(|n| n.to_str()) == Some("spec.yaml");
+        if version == 2 && !is_spec {
+            continue;
+        }
+        if let Ok(kit) = option_from_descriptor(&descriptor, source, "local", fallback, None) {
+            if found.is_some() {
+                // Ambiguous directory; mirror discovery's rejection.
+                return None;
+            }
+            found = Some(kit);
+        }
+    }
+    found
 }
 
 fn is_candidate_file(path: &Path) -> bool {

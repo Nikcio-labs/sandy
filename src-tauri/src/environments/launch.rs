@@ -88,7 +88,7 @@ pub(super) fn launch_with(
             .into_iter()
             .find(|r| r.id == id)
             .ok_or_else(|| format!("Unknown saved template: {id}"))?;
-        let (saved, environment) = read_template(&record)?;
+        let (saved, environment) = read_template(Some(root), &record)?;
         (record, saved, environment)
     };
     let name = name.unwrap_or_else(|| saved.name.clone());

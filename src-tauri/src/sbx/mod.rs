@@ -38,6 +38,7 @@ pub use lifecycle::{
 pub(crate) use lifecycle::{validate_cli_operand, validate_sandbox_name};
 pub(crate) use listing::list_sandboxes_within;
 pub use listing::{SandboxInfo, list_sandboxes};
+pub(crate) use secrets::validate_secret_name;
 pub use secrets::{SecretList, list_secrets, remove_secret, set_secret};
 pub use settings::{SettingRecord, list_settings, set_setting, unset_setting};
 pub use status::{CheckExplanation, restart_daemon, run_login};

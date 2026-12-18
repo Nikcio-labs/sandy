@@ -2,7 +2,7 @@
 
 use sandy_external::kit::{Descriptor, SchemaVersion};
 
-use super::types::{KitArgument, KitOption};
+use super::types::{KitArgument, KitCredential, KitOption};
 
 pub(super) fn schema_version(descriptor: &Descriptor) -> Option<u8> {
     match descriptor.schema_version.as_ref()? {
@@ -71,6 +71,7 @@ pub(super) fn option_from_descriptor(
         (None, "mixin") => String::new(),
         (None, _) => display_name.clone().unwrap_or_default(),
     };
+    let credentials = credentials_from_descriptor(descriptor, schema_version);
     Ok(KitOption {
         id: format!("{provider_id}:{source}"),
         name,
@@ -86,7 +87,65 @@ pub(super) fn option_from_descriptor(
             .and_then(|requires| requires.agent.clone()),
         reference: reference.map(str::to_owned),
         arguments,
+        credentials,
     })
+}
+
+fn credentials_from_descriptor(descriptor: &Descriptor, schema_version: u8) -> Vec<KitCredential> {
+    let raw: Vec<KitCredential> = if schema_version == 3 {
+        descriptor
+            .credential_capabilities
+            .iter()
+            .map(|cred| KitCredential {
+                service: cred.service.clone(),
+                label: cred
+                    .name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|label| !label.is_empty())
+                    .map(str::to_owned),
+                description: cred.description.clone().unwrap_or_default(),
+                // V3 capabilities are required by default unless `optional: true`.
+                required: !cred.optional.unwrap_or(false),
+                env_var: cred.env_var.clone(),
+                supports_oauth: cred.has_oauth,
+            })
+            .collect()
+    } else {
+        descriptor
+            .credentials
+            .iter()
+            .map(|cred| KitCredential {
+                service: cred.service.clone(),
+                label: None,
+                description: cred.description.clone().unwrap_or_default(),
+                // V2 credentials are optional by default unless `required: true`.
+                required: cred.required.unwrap_or(false),
+                env_var: cred.env_var.clone(),
+                supports_oauth: cred.has_oauth,
+            })
+            .collect()
+    };
+    // Merge repeated entries for the same service (e.g. separate install and runtime declarations) while keeping the kit's declaration order.
+    let mut merged: Vec<KitCredential> = Vec::new();
+    for entry in raw {
+        if let Some(existing) = merged.iter_mut().find(|item| item.service == entry.service) {
+            existing.required |= entry.required;
+            existing.supports_oauth |= entry.supports_oauth;
+            if existing.label.is_none() {
+                existing.label = entry.label;
+            }
+            if existing.description.trim().is_empty() && !entry.description.trim().is_empty() {
+                existing.description = entry.description;
+            }
+            if existing.env_var.is_none() {
+                existing.env_var = entry.env_var;
+            }
+        } else {
+            merged.push(entry);
+        }
+    }
+    merged
 }
 
 /// `sbx` refuses a kit whose argument name falls outside the schema-v2 grammar (a letter or underscore, then letters, digits, underscores, or hyphens). Discovery mirrors that check so the wizard never offers a kit that the CLI rejects at launch. The grammar is ASCII-only, as `sbx` is.

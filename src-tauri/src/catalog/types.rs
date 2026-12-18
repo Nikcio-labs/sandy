@@ -28,6 +28,26 @@ pub struct KitArgument {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct KitCredential {
+    /// Service identifier in the host credential store (may contain `${{ kit.args.* }}` until expanded against template arguments).
+    pub service: String,
+    /// Optional human-readable label from the v3 capability `name` field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub description: String,
+    /// True when the kit requires this credential (v3 default unless `optional: true`; v2 when `required: true`).
+    #[serde(default)]
+    pub required: bool,
+    /// In-container environment variable name if `apiKey.name` was declared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env_var: Option<String>,
+    /// True when the kit also supports OAuth authentication for this service.
+    #[serde(default)]
+    pub supports_oauth: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct KitOption {
     pub id: String,
     pub name: String,
@@ -45,6 +65,8 @@ pub struct KitOption {
     pub reference: Option<String>,
     #[serde(default)]
     pub arguments: Vec<KitArgument>,
+    #[serde(default)]
+    pub credentials: Vec<KitCredential>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

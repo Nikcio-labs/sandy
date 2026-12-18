@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { ReactElement } from "react";
 import type { Provider } from "../../../domain/catalog";
 import { pickKitFolder, providerVersions } from "../../../domain/catalog";
 import { Combobox } from "../../../common/components/Combobox";
@@ -7,6 +8,7 @@ import { PathField } from "../../../common/components/PathField";
 import { SwitchField } from "../../../common/components/SwitchField";
 import { TextField } from "../../../common/components/TextField";
 import { absolutePathCheck, validateWith } from "../../../common/lib/validation";
+import type { ProviderTrust } from "../../../common/lib/providerSources";
 import {
   defaultProviderLabel,
   normalizeRepository,
@@ -29,10 +31,60 @@ type VersionState = {
   fetchedAt?: string;
 };
 
+/** Only a readable list missing this repository gets a card prompt; the page banner already explains a failed or pending trust read, so the card stays quiet for those instead of guessing. */
+function TrustNotice({
+  trust,
+  enabled,
+  trusting,
+  disabled,
+  onTrust,
+}: {
+  trust: ProviderTrust;
+  enabled: boolean;
+  trusting: boolean;
+  disabled: boolean;
+  onTrust: () => void;
+}): ReactElement | null {
+  switch (trust) {
+    case "trusted":
+    case "checking":
+    case "unreadable":
+    case "not-applicable":
+      return null;
+    case "needs-trust":
+      if (!enabled) return null;
+      return (
+        <div className="provider-trust-bar">
+          <div className="provider-trust-copy">
+            <Icon name="shield" size={15} />
+            <span>
+              <strong>Not trusted yet.</strong> Add this repository to trusted providers to launch
+              its kits.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn small"
+            disabled={disabled || trusting}
+            onClick={onTrust}
+          >
+            {trusting ? (
+              <>
+                <span className="spinner" /> Adding…
+              </>
+            ) : (
+              "Add to trusted providers"
+            )}
+          </button>
+        </div>
+      );
+  }
+}
+
 export function ProviderEditor({
   provider,
   disabled,
-  trusted,
+  trust,
   trusting,
   onTrust,
   onUpdate,
@@ -40,8 +92,7 @@ export function ProviderEditor({
 }: {
   provider: Provider;
   disabled: boolean;
-  /** Null while the trust list is unavailable, so no misleading suggestion appears. */
-  trusted: boolean | null;
+  trust: ProviderTrust;
   trusting: boolean;
   onTrust: () => void;
   onUpdate: (provider: Provider) => void;
@@ -273,31 +324,13 @@ export function ProviderEditor({
         </div>
       </div>
 
-      {!isLocal && provider.enabled && trusted === false && (
-        <div className="provider-trust-bar">
-          <div className="provider-trust-copy">
-            <Icon name="shield" size={15} />
-            <span>
-              <strong>Not trusted yet.</strong> Add this repository to trusted providers to launch
-              its kits.
-            </span>
-          </div>
-          <button
-            type="button"
-            className="btn small"
-            disabled={disabled || trusting}
-            onClick={onTrust}
-          >
-            {trusting ? (
-              <>
-                <span className="spinner" /> Adding…
-              </>
-            ) : (
-              "Add to trusted providers"
-            )}
-          </button>
-        </div>
-      )}
+      <TrustNotice
+        trust={trust}
+        enabled={provider.enabled}
+        trusting={trusting}
+        disabled={disabled}
+        onTrust={onTrust}
+      />
 
       {isLocal ? (
         <>
