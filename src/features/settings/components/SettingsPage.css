@@ -46,6 +46,11 @@
   margin-left: auto;
 }
 
+.provider-save .banner.error {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
 @media (max-width: 979px), (max-height: 660px) {
   .settingslinks .linkrow {
     padding: 10px 16px;

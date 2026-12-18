@@ -20,10 +20,10 @@ export default function SandboxSettings() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   // Unapplied text edits per key; booleans apply immediately.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  // A write that succeeded but whose re-read failed must not read as a failed write: the saved value is real, only the refreshed list is missing.
-  const [savedUnread, setSavedUnread] = useState(false);
+  const [actionError, setActionError] = useState<ActionError | null>(null);
   // The newest read wins. A read that started before a write can resolve after the post-write read and would otherwise restore the pre-write list.
   const latestRead = useRef(0);
+  const applyingKey = useRef<string | null>(null);
 
   const load = useCallback(async (fresh = false) => {
     const ticket = ++latestRead.current;
@@ -33,8 +33,14 @@ export default function SandboxSettings() {
       setSettings(next);
     } catch (failure) {
       if (ticket !== latestRead.current) return;
-      setError(String(failure));
-      setSavedUnread(fresh);
+      const message = String(failure);
+      // A write that succeeded but whose re-read failed must not read as a failed write: keep the error on the row the user acted on, where it stays visible even when the row is scrolled far down the list.
+      if (fresh && applyingKey.current) {
+        setActionError({ key: applyingKey.current, message, savedUnread: true });
+        setError(null);
+      } else {
+        setError(message);
+      }
     } finally {
       if (ticket === latestRead.current) setLoading(false);
     }
@@ -44,7 +50,7 @@ export default function SandboxSettings() {
     async (fresh = false) => {
       setLoading(true);
       setError(null);
-      setSavedUnread(false);
+      setActionError(null);
       await load(fresh);
     },
     [load],
@@ -65,8 +71,9 @@ export default function SandboxSettings() {
   const apply = async (setting: SettingRecord, reset: boolean) => {
     if (busyKey) return;
     setBusyKey(setting.key);
+    applyingKey.current = setting.key;
     setError(null);
-    setSavedUnread(false);
+    setActionError(null);
     try {
       if (reset) {
         await unsetSetting(setting.key);
@@ -92,9 +99,10 @@ export default function SandboxSettings() {
         return next;
       });
     } catch (failure) {
-      setError(String(failure));
-      setSavedUnread(false);
+      setActionError({ key: setting.key, message: String(failure), savedUnread: false });
+      setError(null);
     } finally {
+      applyingKey.current = null;
       setBusyKey(null);
     }
   };
@@ -125,15 +133,10 @@ export default function SandboxSettings() {
       </div>
       {error && (
         <ErrorBanner
-          title={
-            savedUnread
-              ? "Saved, but the updated list could not be read."
-              : "The settings change could not be applied."
-          }
-          actionLabel={settings === null ? "Try again" : savedUnread ? "Refresh" : undefined}
-          onAction={settings === null || savedUnread ? () => void refresh() : undefined}
+          title="The settings change could not be applied."
+          actionLabel={settings === null ? "Try again" : undefined}
+          onAction={settings === null ? () => void refresh() : undefined}
         >
-          {savedUnread && <p>The change was saved. Refresh to see the updated list.</p>}
           <p>{error}</p>
         </ErrorBanner>
       )}
@@ -157,6 +160,8 @@ export default function SandboxSettings() {
             draft={drafts[setting.key] ?? currentText(setting)}
             onDraft={(value) => setDrafts((previous) => ({ ...previous, [setting.key]: value }))}
             onApply={(reset) => void apply(setting, reset)}
+            error={actionError?.key === setting.key ? actionError : null}
+            onRefresh={() => void refresh()}
           />
         ))}
         {settings !== null && filter && visible.length === 0 && (
@@ -212,12 +217,20 @@ function jsonProblem(raw: string): string | null {
   }
 }
 
+type ActionError = {
+  key: string;
+  message: string;
+  savedUnread: boolean;
+};
+
 function SettingRow({
   setting,
   busy,
   draft,
   onDraft,
   onApply,
+  error,
+  onRefresh,
 }: {
   setting: SettingRecord;
   /** This row's request, or any in-flight request that locks the editor. */
@@ -225,10 +238,16 @@ function SettingRow({
   draft: string;
   onDraft: (value: string) => void;
   onApply: (reset: boolean) => void;
+  error: ActionError | null;
+  onRefresh: () => void;
 }) {
   const overridden = setting.source === "override";
   const dirty = setting.type !== "bool" && draft !== currentText(setting);
   const wide = setting.type === "json";
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
   return (
     <article className={wide ? "setting setting-wide" : "setting"}>
       <div className="settinginfo">
@@ -322,6 +341,22 @@ function SettingRow({
           </div>
         )}
       </div>
+      {error && (
+        <div className="settingrow-error" ref={errorRef}>
+          <ErrorBanner
+            title={
+              error.savedUnread
+                ? "Saved, but the updated list could not be read."
+                : "The settings change could not be applied."
+            }
+            actionLabel={error.savedUnread ? "Refresh" : undefined}
+            onAction={error.savedUnread ? onRefresh : undefined}
+          >
+            {error.savedUnread && <p>The change was saved. Refresh to see the updated list.</p>}
+            <p>{error.message}</p>
+          </ErrorBanner>
+        </div>
+      )}
     </article>
   );
 }
