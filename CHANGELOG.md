@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.10.0](https://github.com/Nikcio-labs/sandy/compare/v0.9.0...v0.10.0) (2026-12-18)
+
+
+### Features
+
+* **create:** move template MCP selection to its own step ([#229](https://github.com/Nikcio-labs/sandy/issues/229)) ([53f86b4](https://github.com/Nikcio-labs/sandy/commit/53f86b42fe7fef0fcc9515669f24d1e407ba1d8e))
+* **templates:** add secrets step when launching a template ([#233](https://github.com/Nikcio-labs/sandy/issues/233)) ([74d8ecd](https://github.com/Nikcio-labs/sandy/commit/74d8ecd51f4781ee3c8c21c5fc606711fb66727c))
+* **templates:** redesign template inspector with specialized sbxenv.yaml editor ([#206](https://github.com/Nikcio-labs/sandy/issues/206)) ([73602ee](https://github.com/Nikcio-labs/sandy/commit/73602eed8dccc4c3f15f38f66bef8c6dc120ec69))
+* **ui:** share input fields with live validation ([#204](https://github.com/Nikcio-labs/sandy/issues/204)) ([57f9e2f](https://github.com/Nikcio-labs/sandy/commit/57f9e2fe2ef53709f303b49babf968cec5fee837))
+* **website:** build Sandy's Astro landing page and deploy with GitHub Pages ([#232](https://github.com/Nikcio-labs/sandy/issues/232)) ([ac01893](https://github.com/Nikcio-labs/sandy/commit/ac01893d967d49f02ff4cd2e0be2a13a0c4e0398))
+
+
+### Bug Fixes
+
+* **catalog:** cap descriptor expansion and retained discovery metadata ([#216](https://github.com/Nikcio-labs/sandy/issues/216)) ([9c97e59](https://github.com/Nikcio-labs/sandy/commit/9c97e592c52628ca17b54f24a840ceb72049887b))
+* **create:** read kit answers from own properties ([#169](https://github.com/Nikcio-labs/sandy/issues/169)) ([a7a71c0](https://github.com/Nikcio-labs/sandy/commit/a7a71c0a91f53eef38c18e7acba2baf88d90e4c7))
+* **create:** report an unreadable trusted-provider list ([#171](https://github.com/Nikcio-labs/sandy/issues/171)) ([d24cd84](https://github.com/Nikcio-labs/sandy/commit/d24cd848cd23586e6564be181619c0a0a22ef7e4))
+* **dashboard:** keep first paint and refresh notices stable ([#226](https://github.com/Nikcio-labs/sandy/issues/226)) ([7dafff7](https://github.com/Nikcio-labs/sandy/commit/7dafff7fc71f7d9ffa1f95b3c40542a9f6c47f94))
+* **dashboard:** release actions before the follow-up read ([#222](https://github.com/Nikcio-labs/sandy/issues/222)) ([7e32491](https://github.com/Nikcio-labs/sandy/commit/7e32491faba7ece36e8931cb8066e0e05a881a9e))
+* **ipc:** enforce coherent read and composite deadlines across sbx reads ([#223](https://github.com/Nikcio-labs/sandy/issues/223)) ([6ec35e5](https://github.com/Nikcio-labs/sandy/commit/6ec35e5d16a9dfbcee1999643e7a29168e91874f))
+* **mcp:** focus Name when the add server dialog opens ([#238](https://github.com/Nikcio-labs/sandy/issues/238)) ([64c0ca2](https://github.com/Nikcio-labs/sandy/commit/64c0ca25f85d6c6a05462ce6108400cb933a7d5e))
+* **mcp:** withhold add to sandbox when usage check is unavailable ([#235](https://github.com/Nikcio-labs/sandy/issues/235)) ([09bea76](https://github.com/Nikcio-labs/sandy/commit/09bea76000d518bce61b466869814c2beab95dba))
+* **release:** isolate build artifacts per target before signing ([#172](https://github.com/Nikcio-labs/sandy/issues/172)) ([a5c61ab](https://github.com/Nikcio-labs/sandy/commit/a5c61ab617c5b9a1b96b50372b01b54b480305e6))
+* **secrets:** keep registry credentials out of service secret actions ([#161](https://github.com/Nikcio-labs/sandy/issues/161)) ([71e22d2](https://github.com/Nikcio-labs/sandy/commit/71e22d279159922788ab545f9b0eff76d13d832f))
+* **settings:** allow MCP secret names with colons ([#219](https://github.com/Nikcio-labs/sandy/issues/219)) ([56c5362](https://github.com/Nikcio-labs/sandy/commit/56c536245bec9ebea5529a74854d26ea78a95740))
+* **settings:** read the list again after a write ([#217](https://github.com/Nikcio-labs/sandy/issues/217)) ([0ef69ad](https://github.com/Nikcio-labs/sandy/commit/0ef69adb0a2ab5d4b0bd65405ff4a4fafd136860))
+* **settings:** show action errors and provider validation inline ([#239](https://github.com/Nikcio-labs/sandy/issues/239)) ([f6d0908](https://github.com/Nikcio-labs/sandy/commit/f6d0908628f0b7445a05dc832c2082e684efdaf1))
+* **settings:** synchronize diagnostic log file across writes and clearing ([#210](https://github.com/Nikcio-labs/sandy/issues/210)) ([238def3](https://github.com/Nikcio-labs/sandy/commit/238def34e5fa80540a5bdcf24ec6879a388907ff))
+* **templates:** accept a UTF-8 BOM in environment files ([#212](https://github.com/Nikcio-labs/sandy/issues/212)) ([10fd9e7](https://github.com/Nikcio-labs/sandy/commit/10fd9e7f40627c3e986f39530a3c46a3e727f201))
+* **templates:** bound launch console output without dropping the live tail ([#225](https://github.com/Nikcio-labs/sandy/issues/225)) ([5ee1fd1](https://github.com/Nikcio-labs/sandy/commit/5ee1fd19aa4dee33e9d32f95b9f8ba404c1a0338))
+* **templates:** bound stuck yaml saves with the action timeout ([#241](https://github.com/Nikcio-labs/sandy/issues/241)) ([ad92b38](https://github.com/Nikcio-labs/sandy/commit/ad92b38d51f60c259f97561f3a32d5f9c7306a43))
+* **templates:** bound YAML analysis depth ([#215](https://github.com/Nikcio-labs/sandy/issues/215)) ([26ea9b5](https://github.com/Nikcio-labs/sandy/commit/26ea9b563e3eae79842ed59aae809817f4f7c1eb))
+* **templates:** edit CRLF environment files without corrupting offsets ([#214](https://github.com/Nikcio-labs/sandy/issues/214)) ([2a09c5c](https://github.com/Nikcio-labs/sandy/commit/2a09c5ca88f0d964ceb4a34970793fcca8e96ece))
+* **templates:** enforce shared YAML size and nesting bounds at the Environment boundary ([#213](https://github.com/Nikcio-labs/sandy/issues/213)) ([cc1dafd](https://github.com/Nikcio-labs/sandy/commit/cc1dafd39ebc6abbb3f8fca4f2aef80d27fd0019))
+* **templates:** gate launch on sandbox check and return structured launch outcome ([#228](https://github.com/Nikcio-labs/sandy/issues/228)) ([fbdd4bd](https://github.com/Nikcio-labs/sandy/commit/fbdd4bd4942bc90f5b63315144423925c49da999))
+* **templates:** keep template file and library index consistent on update failure ([#211](https://github.com/Nikcio-labs/sandy/issues/211)) ([fe72aa8](https://github.com/Nikcio-labs/sandy/commit/fe72aa88353b2941a16e0e2187dfac9a54f491fb))
+* **templates:** refuse a workspace override for a mountless template ([#159](https://github.com/Nikcio-labs/sandy/issues/159)) ([5810236](https://github.com/Nikcio-labs/sandy/commit/5810236682d7e7af7f4ad3f118b2c3c0e3902083))
+* **templates:** replace the whole token when accepting a completion ([#227](https://github.com/Nikcio-labs/sandy/issues/227)) ([4308fbf](https://github.com/Nikcio-labs/sandy/commit/4308fbf06dd839afe9ea3cb5f2967f0e38123898))
+* **templates:** require a main workspace for additional workspaces ([#221](https://github.com/Nikcio-labs/sandy/issues/221)) ([ed495ab](https://github.com/Nikcio-labs/sandy/commit/ed495abdf002bcdb5cec82b04b378df402857e16))
+* **templates:** wrap long sandbox names in launch secrets and header ([#240](https://github.com/Nikcio-labs/sandy/issues/240)) ([0512385](https://github.com/Nikcio-labs/sandy/commit/05123855e4850d92a52d7c6a20ba4c26335f31b1))
+* **toast:** wrap long unbroken content inside the toast region ([#250](https://github.com/Nikcio-labs/sandy/issues/250)) ([27b6122](https://github.com/Nikcio-labs/sandy/commit/27b6122a24f873448c2d245fe6eb4365caae62f4))
+* **ui:** keep combobox menus inside the window ([#220](https://github.com/Nikcio-labs/sandy/issues/220)) ([e266b00](https://github.com/Nikcio-labs/sandy/commit/e266b00323e643ce77362893be7a262a599cd184))
+* **ui:** reserve the rail footer height ([#218](https://github.com/Nikcio-labs/sandy/issues/218)) ([fc23bf5](https://github.com/Nikcio-labs/sandy/commit/fc23bf5dd6b6387bee39ebfea6581ffc7317ff63))
+* **ui:** truncate long names in headers ([#224](https://github.com/Nikcio-labs/sandy/issues/224)) ([30bdafe](https://github.com/Nikcio-labs/sandy/commit/30bdafe8c52295cc091c52470987e080ebecbd9a))
+* **updates:** bound block and inline markdown recursion in release notes ([#209](https://github.com/Nikcio-labs/sandy/issues/209)) ([01cc37a](https://github.com/Nikcio-labs/sandy/commit/01cc37a0769963639848c2f4169db89ae1dbdb60))
+
 ## [0.9.0](https://github.com/Nikcio-labs/sandy/compare/v0.8.0...v0.9.0) (2026-12-13)
 
 
