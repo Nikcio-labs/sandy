@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { unloadMcpServer } from "../../../domain/mcp";
 import type { ToastNotice } from "../../../common/components/Toast";
 import { Avatar } from "../../../common/components/Avatar";
@@ -29,6 +29,11 @@ export function SandboxMcpSection({
   const headingId = useId();
   const mounted = useMountedRef();
   const actionLock = useRef(false);
+  const section = useRef<HTMLElement>(null);
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const retryIntent = useRef<HTMLElement | null>(null);
+  const unloadIntent = useRef<{ name: string; element: HTMLButtonElement } | null>(null);
   const [adding, setAdding] = useState(false);
   const [unloading, setUnloading] = useState<string | null>(null);
   const [unloadError, setUnloadError] = useState<{ name: string; message: string } | null>(null);
@@ -66,8 +71,42 @@ export function SandboxMcpSection({
   const busy = unloading !== null;
   const attached = snapshot?.servers ?? null;
 
+  useLayoutEffect(() => {
+    const intent = unloadIntent.current;
+    if (!intent) return;
+    const active = document.activeElement;
+    if ((!active || active === document.body) && intent.element.isConnected) {
+      intent.element.focus();
+      return;
+    }
+    if (intent.name === unloading) return;
+    unloadIntent.current = null;
+    if (active && active !== document.body) return;
+    if (intent.element.isConnected) return;
+    const next = section.current?.querySelector<HTMLButtonElement>(".insmcp-unload");
+    (next ?? addButton.current ?? refreshButton.current)?.focus();
+  }, [attached, unloading]);
+
+  useLayoutEffect(() => {
+    const intent = retryIntent.current;
+    if (!intent) return;
+    if (loading) {
+      const active = document.activeElement;
+      if (!active || active === document.body) refreshButton.current?.focus();
+      return;
+    }
+    retryIntent.current = null;
+    if (intent.isConnected) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== refreshButton.current) return;
+    const target = error
+      ? section.current?.querySelector<HTMLButtonElement>(".insmcp-banner .banner button")
+      : refreshButton.current;
+    target?.focus();
+  }, [error, loading]);
+
   return (
-    <section className="insmcp" aria-labelledby={headingId} aria-busy={busy}>
+    <section ref={section} className="insmcp" aria-labelledby={headingId} aria-busy={busy}>
       <div className="insmcp-head">
         <h3 id={headingId}>
           <span>MCP servers</span>
@@ -77,21 +116,29 @@ export function SandboxMcpSection({
         </h3>
         <div className="insmcp-actions">
           <button
+            ref={refreshButton}
             type="button"
             className="iconbtn insmcp-refresh"
             aria-label="Refresh servers"
             title="Refresh servers"
-            disabled={loading || busy || !installed}
-            onClick={() => void refresh(true)}
+            aria-disabled={loading || busy || !installed || undefined}
+            onClick={() => {
+              if (loading || busy || !installed) return;
+              void refresh(true);
+            }}
           >
             <Icon name="refresh" size={15} />
           </button>
           {running && (
             <button
+              ref={addButton}
               type="button"
               className="btn small"
-              disabled={busy || !installed}
-              onClick={() => setAdding(true)}
+              aria-disabled={busy || !installed || undefined}
+              onClick={() => {
+                if (busy || !installed) return;
+                setAdding(true);
+              }}
             >
               <Icon name="plus" size={14} /> Add server
             </button>
@@ -113,7 +160,11 @@ export function SandboxMcpSection({
             title={snapshot ? "Couldn’t refresh servers." : "Couldn’t read this sandbox’s servers."}
             actionLabel="Try again"
             disabled={loading || !installed}
-            onAction={() => void refresh(true)}
+            onAction={(trigger) => {
+              retryIntent.current =
+                trigger && document.activeElement === trigger ? trigger : null;
+              void refresh(true);
+            }}
           >
             <p>{error}</p>
             {snapshot && <p>Showing the last read.</p>}
@@ -144,8 +195,15 @@ export function SandboxMcpSection({
                       className="btn small insmcp-unload"
                       aria-label={`Stop using ${name}`}
                       title={`Stop using ${name} in ${sandbox}`}
-                      disabled={busy || !installed}
-                      onClick={() => void unload(name)}
+                      aria-disabled={busy || !installed || undefined}
+                      onClick={(event) => {
+                        if (busy || !installed) return;
+                        unloadIntent.current =
+                          document.activeElement === event.currentTarget
+                            ? { name, element: event.currentTarget }
+                            : null;
+                        void unload(name);
+                      }}
                     >
                       {unloading === name ? (
                         <>
@@ -171,7 +229,17 @@ export function SandboxMcpSection({
             title={`Couldn’t remove ${unloadError.name}.`}
             actionLabel="Try again"
             disabled={busy || !running || !installed}
-            onAction={() => void unload(unloadError.name)}
+            onAction={(trigger) => {
+              const name = unloadError.name;
+              const target = section.current?.querySelector<HTMLButtonElement>(
+                `.insmcp-row[data-sandbox-mcp="${CSS.escape(name)}"] .insmcp-unload`,
+              );
+              unloadIntent.current =
+                trigger && document.activeElement === trigger && target
+                  ? { name, element: target }
+                  : null;
+              void unload(name);
+            }}
           >
             <p>{unloadError.message}</p>
           </ErrorBanner>

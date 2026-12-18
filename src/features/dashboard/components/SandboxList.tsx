@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { SandboxInfo } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { Avatar } from "../../../common/components/Avatar";
@@ -46,11 +47,57 @@ export function SandboxList({
   const counts = { all: sandboxes?.length ?? 0, running: 0, stopped: 0, inactive: 0 };
   for (const sandbox of sandboxes ?? []) counts[stateKind(sandbox.state)]++;
   const filtered = !!search || filter !== "all";
+  const section = useRef<HTMLElement>(null);
+  const focusedRow = useRef<string | null>(null);
+  const previousRows = useRef<string[]>([]);
+  const refreshDisabled = refreshing || loading || !installed || blocked;
+  useLayoutEffect(() => {
+    const names = visible.map((sandbox) => sandbox.name);
+    const focused = focusedRow.current;
+    if (focused && !names.includes(focused)) {
+      const active = document.activeElement;
+      if (!active || active === document.body) {
+        const previous = previousRows.current;
+        const index = previous.indexOf(focused);
+        let nextName: string | null = null;
+        for (let cursor = index + 1; cursor < previous.length; cursor += 1) {
+          if (names.includes(previous[cursor])) {
+            nextName = previous[cursor];
+            break;
+          }
+        }
+        if (!nextName) {
+          for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+            if (names.includes(previous[cursor])) {
+              nextName = previous[cursor];
+              break;
+            }
+          }
+        }
+        const container = section.current;
+        if (container && !container.closest("[hidden]")) {
+          const target = nextName
+            ? container.querySelector<HTMLButtonElement>(
+                `.row[data-sandbox="${CSS.escape(nextName)}"] .rowselect`,
+              )
+            : container.querySelector<HTMLInputElement>("input");
+          target?.focus();
+        }
+      }
+      focusedRow.current = null;
+    }
+    previousRows.current = names;
+  }, [visible]);
   return (
     <section
+      ref={section}
       className="panel"
       aria-label="Local sandboxes"
       aria-busy={refreshing || (loading && installed && !blocked)}
+      onFocus={(event) => {
+        const row = (event.target as HTMLElement).closest<HTMLElement>(".row[data-sandbox]");
+        focusedRow.current = row?.dataset.sandbox ?? null;
+      }}
     >
       <div className="listhead">
         <div className="state-filters" role="group" aria-label="Filter by state">
@@ -73,8 +120,11 @@ export function SandboxList({
           className="iconbtn"
           aria-label="Refresh sandboxes"
           title="Refresh sandboxes"
-          disabled={refreshing || loading || !installed || blocked}
-          onClick={onRefresh}
+          aria-disabled={refreshDisabled || undefined}
+          onClick={() => {
+            if (refreshDisabled) return;
+            onRefresh();
+          }}
         >
           <Icon name="refresh" size={16} />
         </button>
@@ -131,6 +181,7 @@ export function SandboxList({
             <div
               key={sandbox.name}
               className={`row ${selected === sandbox.name ? "selected" : ""}`}
+              data-sandbox={sandbox.name}
               aria-busy={busy}
             >
               <button
@@ -154,13 +205,16 @@ export function SandboxList({
               <span className="rowaction">
                 <button
                   className="btn small"
-                  disabled={busy || !installed}
+                  aria-disabled={busy || !installed || undefined}
                   aria-label={
                     starting
                       ? `Starting ${sandbox.name}`
                       : `${running ? "Open" : "Start"} ${sandbox.name}`
                   }
-                  onClick={() => onOpen(sandbox)}
+                  onClick={() => {
+                    if (busy || !installed) return;
+                    onOpen(sandbox);
+                  }}
                 >
                   {starting ? (
                     <span className="spinner" aria-hidden="true" />

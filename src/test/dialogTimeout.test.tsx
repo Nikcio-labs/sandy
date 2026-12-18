@@ -80,14 +80,20 @@ describe("surfaces waiting on a hung CLI call", () => {
       button("Remove sandbox")?.click();
     });
     await flush();
-    expect(button("Cancel")?.disabled, "Cancel is locked while the removal runs").toBe(true);
+    expect(
+      button("Cancel")?.getAttribute("aria-disabled"),
+      "Cancel is locked while the removal runs",
+    ).toBe("true");
     expect(document.querySelector("dialog[open]")).not.toBeNull();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(ACTION_TIMEOUT_MS + 1);
     });
     expect(document.body.textContent).toContain("did not finish");
-    expect(button("Cancel")?.disabled, "Cancel must be usable after the deadline").toBe(false);
+    expect(
+      button("Cancel")?.getAttribute("aria-disabled"),
+      "Cancel must be usable after the deadline",
+    ).toBeNull();
 
     vi.useRealTimers();
     await act(async () => {
