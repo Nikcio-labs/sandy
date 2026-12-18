@@ -31,7 +31,7 @@ export interface AdditionalWorkspace {
 export interface LaunchTemplateRequest {
   id: string;
   name?: string;
-  /** Primary workspace override. Omitted uses the template's own mounts; empty requests a mountless launch that also drops additional workspaces; a path replaces the primary workspace and keeps the additional ones. */
+  /** Primary workspace override. Omitted uses the template's own mounts; empty requests a mountless launch that also drops additional workspaces; a path replaces the primary workspace and keeps the additional ones. Only a template with a primary workspace accepts a path: the backend refuses the request for a template without one rather than launching without the folder. */
   workspace?: string;
 }
 

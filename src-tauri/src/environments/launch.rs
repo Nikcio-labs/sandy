@@ -116,6 +116,24 @@ pub(super) fn launch_with(
             ),
         });
     }
+    // The snapshot resolves relative paths against the template directory, so judge the saved value before resolution so whitespace still counts as no primary.
+    let saved_primary = environment
+        .workspace
+        .as_ref()
+        .map(Workspace::path)
+        .filter(|path| !path.trim().is_empty());
+    let workspace_override = workspace.as_deref();
+    // A workspace override can only redirect a saved primary workspace, so refuse it when there is none instead of silently dropping the folder; extra-only templates already fail their additional-workspace check with the requirement they are missing.
+    if saved_primary.is_none()
+        && environment.additional_workspaces.is_empty()
+        && let Some(path) = workspace_override
+        && !path.is_empty()
+    {
+        return Err(format!(
+            "Template {} has no primary workspace, so it cannot mount {path}. Launch it without a workspace override, or edit the template to add a workspace folder.",
+            saved.name
+        ));
+    }
     if record.source == TemplateSource::LocalFile {
         return launch_local_file(
             root,
@@ -123,7 +141,7 @@ pub(super) fn launch_with(
             &saved,
             &environment,
             &name,
-            workspace.as_deref(),
+            workspace_override,
             runtime,
             progress,
         );
@@ -133,16 +151,9 @@ pub(super) fn launch_with(
     let original_dir = original
         .parent()
         .ok_or("Template has no parent directory")?;
-    // The snapshot resolves relative paths against the template directory, so a blank `workspace:` would turn into an absolute directory name. Judge the saved value first so whitespace still counts as no primary.
-    let saved_primary = environment
-        .workspace
-        .as_ref()
-        .map(Workspace::path)
-        .filter(|path| !path.trim().is_empty());
     let resolved = resolve_snapshot_paths(&saved.content, original_dir)?;
     let environment = Environment::from_yaml(&resolved).map_err(|e| e.to_string())?;
     // An explicit empty workspace override asks for a mountless launch and drops every host mount, including the template's additional workspaces. Omitting the override keeps the template's mounts, but sbx only accepts additionalWorkspaces next to a real primary workspace. A launch override cannot add a primary to a template that was saved without one.
-    let workspace_override = workspace.as_deref();
     let drop_additional_workspaces = workspace_override == Some("");
     let resolved_primary = environment.workspace.as_ref().map(Workspace::path);
     if !drop_additional_workspaces {
