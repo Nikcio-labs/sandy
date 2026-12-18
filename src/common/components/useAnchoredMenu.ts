@@ -29,10 +29,18 @@ const samePlacement = (previous: MenuPlacement, next: MenuPlacement) =>
   previous.top === next.top &&
   previous.bottom === next.bottom;
 
+const animationTarget = (animation: Animation) => {
+  if (animation.playState !== "running") return null;
+  const effect = animation.effect;
+  if (!effect || !("target" in effect)) return null;
+  const target = (effect as KeyframeEffect).target;
+  return target instanceof Element ? target : null;
+};
+
 /**
  * Headless placement for a popup menu: measures the anchor, chooses below or above, clamps the height to the window, and picks where to portal it.
  *
- * The menu must be portaled out of the anchor's scroll/overflow ancestors (`.panecontent`, `.pane`, `.appdialog`) or they clip it. A modal `<dialog>` becomes the portal host because the top layer hides body content from both pointer events and the dialog's focus trap; otherwise the body is the host. Repositioning listens to scroll in the capture phase so any scrolling ancestor moves the menu, not just the window.
+ * The menu must be portaled out of the anchor's scroll/overflow ancestors (`.panecontent`, `.pane`, `.appdialog`) or they clip it. A modal `<dialog>` becomes the portal host because the top layer hides body content from both pointer events and the dialog's focus trap; otherwise the body is the host. Repositioning listens to scroll in the capture phase so any scrolling ancestor moves the menu, not just the window. It also tracks layout changes that move the anchor without scrolling or resizing the window: a validation message growing the dialog re-centers it, and a dialog entrance transform changes the fixed-position containing block. The observer covers the anchor and its ancestors for size changes, while animation/transition events drive frame-by-frame placement until ancestors settle.
  */
 export function useAnchoredMenu(
   open: boolean,
@@ -53,6 +61,11 @@ export function useAnchoredMenu(
     const anchorElement = anchorRef.current;
     if (!anchorElement) return;
     setPortalTarget(anchorElement.closest("dialog") ?? document.body);
+
+    const ancestors: Element[] = [];
+    for (let node: Element | null = anchorElement; node; node = node.parentElement) {
+      ancestors.push(node);
+    }
 
     const place = () => {
       const anchor = anchorElement.getBoundingClientRect();
@@ -75,9 +88,49 @@ export function useAnchoredMenu(
       setPlacement((previous) => (previous && samePlacement(previous, next) ? previous : next));
     };
     place();
+
+    let frame = 0;
+    const animating = () =>
+      document.getAnimations().some((animation) => {
+        const target = animationTarget(animation);
+        return target !== null && ancestors.includes(target);
+      });
+    const step = () => {
+      frame = 0;
+      place();
+      if (animating()) frame = requestAnimationFrame(step);
+    };
+    const trackLayoutTransition = () => {
+      if (!frame) frame = requestAnimationFrame(step);
+    };
+    if (animating()) trackLayoutTransition();
+
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => place());
+    for (const ancestor of ancestors) resizeObserver?.observe(ancestor);
+
+    const layoutEvents = [
+      "transitionrun",
+      "transitionstart",
+      "transitionend",
+      "transitioncancel",
+      "animationstart",
+      "animationend",
+      "animationcancel",
+    ];
+    for (const event of layoutEvents) {
+      document.addEventListener(event, trackLayoutTransition, true);
+    }
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
     return () => {
+      if (frame) cancelAnimationFrame(frame);
+      resizeObserver?.disconnect();
+      for (const event of layoutEvents) {
+        document.removeEventListener(event, trackLayoutTransition, true);
+      }
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
