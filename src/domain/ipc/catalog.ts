@@ -19,6 +19,15 @@ export interface KitArgumentDto {
   pattern?: string | null;
 }
 
+export interface KitCredentialDto {
+  service: string;
+  label?: string | null;
+  description?: string;
+  required?: boolean;
+  env_var?: string | null;
+  supports_oauth?: boolean;
+}
+
 export interface KitOptionDto {
   id: string;
   name: string;
@@ -33,6 +42,8 @@ export interface KitOptionDto {
   /** The tag or configured reference discovery resolved the pinned commit from. Older records omit it. */
   reference?: string | null;
   arguments: KitArgumentDto[];
+  /** Credentials declared by this kit. Older records omit it. */
+  credentials?: KitCredentialDto[];
 }
 
 export interface CatalogDto {

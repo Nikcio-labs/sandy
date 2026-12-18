@@ -874,6 +874,7 @@ fn synthetic_kit(id: &str, provider_id: &str, desc_len: usize) -> KitOption {
         required_agent: None,
         reference: Some("v1.0.0".into()),
         arguments: vec![],
+        credentials: vec![],
     }
 }
 
@@ -1087,4 +1088,43 @@ fn one_kit_with_an_invalid_argument_name_does_not_hide_the_catalog() {
     assert!(catalog.warnings[0].contains("bad/spec.yaml"));
     assert!(catalog.warnings[0].contains("a.b"));
     worker.join().unwrap();
+}
+
+#[test]
+fn maps_v3_and_v2_descriptor_credentials_and_builtins() {
+    let v3 = Descriptor::parse(
+        "schemaVersion: '3'\nkind: mixin\ndisplayName: Zeldoc\ncapabilities:\n  - type: com.docker.sandbox/credential@1\n    name: Zeldoc key\n    description: Zeldoc API key\n    config:\n      service: zeldoc\n      phase: runtime\n      apiKey:\n        name: ZELDOC_API_KEY\n        proxyManaged: true\n  - type: com.docker.sandbox/credential@1\n    optional: true\n    description: Optional uniform key\n    config:\n      service: uniform\n      phase: [install, runtime]\n      apiKey:\n        name: UNIFORM_API_KEY\n",
+    )
+    .unwrap();
+    let kit_v3 = option_from_descriptor(&v3, "github.com/team/kits", "p", "zeldoc", None).unwrap();
+    assert_eq!(kit_v3.credentials.len(), 2);
+    assert_eq!(kit_v3.credentials[0].service, "zeldoc");
+    assert_eq!(kit_v3.credentials[0].label.as_deref(), Some("Zeldoc key"));
+    assert!(kit_v3.credentials[0].required);
+    assert_eq!(
+        kit_v3.credentials[0].env_var.as_deref(),
+        Some("ZELDOC_API_KEY")
+    );
+    assert_eq!(kit_v3.credentials[1].service, "uniform");
+    assert!(!kit_v3.credentials[1].required);
+
+    let v2 = Descriptor::parse(
+        "schemaVersion: '2'\nkind: mixin\nname: legacy\ncredentials:\n  - service: zeldoc\n    required: true\n    description: Required v2\n  - service: uniform\n    description: Optional by default in v2\n",
+    )
+    .unwrap();
+    let kit_v2 = option_from_descriptor(&v2, "github.com/team/kits", "p", "legacy", None).unwrap();
+    assert_eq!(kit_v2.credentials.len(), 2);
+    assert!(kit_v2.credentials[0].required);
+    assert!(!kit_v2.credentials[1].required);
+
+    let mut catalog = Catalog::default();
+    super::append_builtins(&mut catalog);
+    let claude = catalog.kits.iter().find(|k| k.name == "claude").unwrap();
+    assert_eq!(claude.credentials.len(), 1);
+    assert_eq!(claude.credentials[0].service, "anthropic");
+    assert!(!claude.credentials[0].required);
+    assert!(claude.credentials[0].supports_oauth);
+
+    let shell = catalog.kits.iter().find(|k| k.name == "shell").unwrap();
+    assert!(shell.credentials.is_empty());
 }

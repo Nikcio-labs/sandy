@@ -19,11 +19,13 @@ mod types;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests;
 
+pub(crate) use cache::read_any_cached_catalog;
+pub(crate) use local::inspect_local_kit_dir;
 pub(crate) use store::github_repository;
 pub use store::{get_providers, save_providers};
 #[cfg(test)]
 pub use types::KitArgument;
-pub use types::{Catalog, KitOption, Provider};
+pub use types::{Catalog, KitCredential, KitOption, Provider};
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -260,6 +262,175 @@ pub fn discover_kits(
     Ok(finalize_catalog(catalog))
 }
 
+/// Credentials declared by the published `docker.io/sbx/<agent>:latest` v3 workloads. Built-in shortcuts resolve directly by name without a descriptor fetch during discovery, so Sandy mirrors their published `credential@1` declarations here.
+pub(crate) fn builtin_credentials(agent: &str) -> Vec<KitCredential> {
+    let opt = |service: &str,
+               label: Option<&str>,
+               description: &str,
+               env_var: Option<&str>,
+               supports_oauth: bool| KitCredential {
+        service: service.into(),
+        label: label.map(str::to_owned),
+        description: description.into(),
+        required: false,
+        env_var: env_var.map(str::to_owned),
+        supports_oauth,
+    };
+    match agent {
+        "claude" => vec![opt(
+            "anthropic",
+            Some("Anthropic access"),
+            "Anthropic API access (API key or claude.ai OAuth)",
+            Some("ANTHROPIC_API_KEY"),
+            true,
+        )],
+        "codex" => vec![opt(
+            "openai",
+            None,
+            "OpenAI API access (API key or ChatGPT OAuth)",
+            Some("OPENAI_API_KEY"),
+            true,
+        )],
+        "copilot" => vec![
+            opt(
+                "github",
+                None,
+                "GitHub API access for git and gh",
+                Some("GH_TOKEN"),
+                false,
+            ),
+            opt(
+                "copilot",
+                None,
+                "Copilot request access, separable from the broader github token",
+                Some("COPILOT_GITHUB_TOKEN"),
+                false,
+            ),
+        ],
+        "cursor" => vec![opt(
+            "cursor",
+            None,
+            "Cursor API access (API key or Cursor OAuth)",
+            Some("CURSOR_API_KEY"),
+            true,
+        )],
+        "devin" => vec![opt(
+            "devin",
+            None,
+            "Devin account credential captured during in-sandbox login",
+            None,
+            true,
+        )],
+        "docker-agent" => vec![
+            opt(
+                "anthropic",
+                None,
+                "Anthropic API access",
+                Some("ANTHROPIC_API_KEY"),
+                false,
+            ),
+            opt(
+                "github",
+                None,
+                "GitHub and Copilot access",
+                Some("GITHUB_TOKEN"),
+                false,
+            ),
+            opt(
+                "google",
+                None,
+                "Google AI API access",
+                Some("GOOGLE_API_KEY"),
+                false,
+            ),
+            opt(
+                "mistral",
+                None,
+                "Mistral API access",
+                Some("MISTRAL_API_KEY"),
+                false,
+            ),
+            opt(
+                "nebius",
+                None,
+                "Nebius API access",
+                Some("NEBIUS_API_KEY"),
+                false,
+            ),
+            opt(
+                "openai",
+                None,
+                "OpenAI API access",
+                Some("OPENAI_API_KEY"),
+                false,
+            ),
+            opt(
+                "openrouter",
+                None,
+                "OpenRouter API access",
+                Some("OPENROUTER_API_KEY"),
+                false,
+            ),
+            opt("xai", None, "xAI API access", Some("XAI_API_KEY"), false),
+        ],
+        "droid" => vec![opt(
+            "droid",
+            None,
+            "Factory API access for Droid (API key or WorkOS OAuth)",
+            Some("FACTORY_API_KEY"),
+            true,
+        )],
+        "gemini" => vec![opt(
+            "google",
+            None,
+            "Google AI API access (Gemini API key)",
+            Some("GEMINI_API_KEY"),
+            false,
+        )],
+        "opencode" => vec![
+            opt(
+                "github",
+                None,
+                "GitHub and Copilot access",
+                Some("GITHUB_TOKEN"),
+                false,
+            ),
+            opt(
+                "google",
+                None,
+                "Google AI API access",
+                Some("GOOGLE_GENERATIVE_AI_API_KEY"),
+                false,
+            ),
+            opt("groq", None, "Groq API access", Some("GROQ_API_KEY"), false),
+            opt(
+                "openai",
+                None,
+                "OpenAI API access (API key or ChatGPT OAuth)",
+                Some("OPENAI_API_KEY"),
+                true,
+            ),
+            opt(
+                "anthropic",
+                None,
+                "Anthropic API access",
+                Some("ANTHROPIC_API_KEY"),
+                false,
+            ),
+            opt(
+                "openrouter",
+                None,
+                "OpenRouter API access",
+                Some("OPENROUTER_API_KEY"),
+                false,
+            ),
+            opt("xai", None, "xAI API access", Some("XAI_API_KEY"), false),
+        ],
+        // `shell`, `kiro`, and custom agents declare no built-in credentials.
+        _ => Vec::new(),
+    }
+}
+
 fn append_builtins(catalog: &mut Catalog) {
     // Since sbx v0.51.0 the built-in agent names resolve to published v3 kits (docker.io/sbx/<name>:latest), so they must combine only with v3 mixins. They must also be merged before caching: a cache hit has to return the same catalog a fresh discovery would, otherwise the frontend would keep flagging the built-ins as unverified on every discovery.
     for name in BUILTIN_AGENTS {
@@ -280,6 +451,7 @@ fn append_builtins(catalog: &mut Catalog) {
             required_agent: None,
             reference: None,
             arguments: Vec::new(),
+            credentials: builtin_credentials(name),
         });
     }
 }

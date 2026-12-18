@@ -321,6 +321,10 @@ describe("template MCP servers", () => {
 
     await setValue(inputFor("Sandbox name"), "fresh", "Sandbox name");
     await waitFor(
+      () => button("Continue to secrets") !== undefined && !button("Continue to secrets")!.disabled,
+    );
+    await clickButton("Continue to secrets");
+    await waitFor(
       () => button("Launch sandbox") !== undefined && !button("Launch sandbox")!.disabled,
     );
     await clickButton("Launch sandbox");

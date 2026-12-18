@@ -4,6 +4,7 @@
 //!
 //! Templates may omit the workspace entirely: the sandbox is then mountless, with no host bind mount, isolated from the host file system.
 
+mod credentials;
 mod launch;
 mod library;
 mod source_policy;
