@@ -52,7 +52,7 @@ Preconditions:
 
 ## Gotchas
 
-- Only **View sandbox** navigates to the dashboard. **Back to Templates** or **Close** keeps you in Templates and preserves the list row or open detail pane you launched from. In testing mode intermediate launch phases can be too fast to read, but the final console lines remain.
+- Only **View sandbox** navigates to the dashboard. **Back to Templates** or **Close** keeps you in Templates and preserves the list row or open detail pane you launched from, including list scroll position and focus on the returned row (or detail heading). In testing mode intermediate launch phases can be too fast to read, but the final console lines remain.
 - The console keeps earlier attempts above a retry. Assert at least one line from each attempt after a failure, rather than expecting the log to reset.
 - A wizard **Update & launch** from a template with mixins opens on the mixins step, not the agent step. Templates without mixins still open on the agent step.
 - The resume banner appears after an asynchronous `sandboxes` read. Wait for `Resume web`; do not type the workspace while the banner may still be pending.
