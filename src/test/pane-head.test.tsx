@@ -20,13 +20,14 @@ afterEach(async () => {
 const shortName = "Web app";
 const longName = "customer-support-evaluation-template-with-a-very-long-descriptive-name";
 
-const renderHeader = (label: string) => {
+const renderHeader = (label: string, subtitle?: string) => {
   mounted?.unmount();
   mounted = mountApp(
     <div className="pane">
       <PaneHeader
         label={label}
         backLabel="Templates"
+        subtitle={subtitle}
         actions={
           <>
             <button className="btn">Advanced</button>
@@ -71,5 +72,32 @@ describe("pane header long labels", () => {
     expect(Math.abs(long - short)).toBeLessThan(2);
     // Clipped by CSS, so the DOM still carries the whole name.
     expect(heading.scrollWidth).toBeGreaterThan(heading.clientWidth);
+  }, 30_000);
+
+  it("wraps a long unbroken name in the subtitle without overflowing the header", async () => {
+    const longSandboxName = "a".repeat(128);
+    const subtitleText = `Review and set secrets for ${longSandboxName} before launching.`;
+
+    for (const [width, height] of [
+      [600, 480],
+      [1280, 820],
+    ]) {
+      await page.viewport(width, height);
+      const heading = renderHeader(longName, subtitleText);
+      const subtitle = document.querySelector<HTMLElement>(".panehead-subtitle");
+      const header = document.querySelector<HTMLElement>(".panehead")!;
+
+      expect(subtitle, "no pane subtitle").not.toBeNull();
+      expect(subtitle!.textContent).toBe(subtitleText);
+      expect(getComputedStyle(subtitle!).overflowWrap).toBe("anywhere");
+      expect(subtitle!.scrollWidth).toBeLessThanOrEqual(subtitle!.clientWidth + 1);
+
+      const subtitleRect = subtitle!.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
+      expect(subtitleRect.left).toBeGreaterThanOrEqual(headerRect.left - 0.5);
+      expect(subtitleRect.right).toBeLessThanOrEqual(headerRect.right + 0.5);
+      expect(subtitleRect.top).toBeGreaterThanOrEqual(heading.getBoundingClientRect().bottom - 0.5);
+      expect(getComputedStyle(heading).whiteSpace).toBe("nowrap");
+    }
   }, 30_000);
 });
