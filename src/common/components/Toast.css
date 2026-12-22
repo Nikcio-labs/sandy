@@ -17,6 +17,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  max-width: 100%;
+  min-width: 0;
   padding: 11px 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
@@ -31,9 +33,16 @@
     transform 180ms var(--out);
 }
 
+/* Flex items default to min-width: auto, so an unbroken sandbox name or CLI path would widen the card past the toast region. */
+.toast > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .toast > svg {
   color: var(--green);
   width: 16px;
+  flex-shrink: 0;
 }
 
 .toast.error > svg {
