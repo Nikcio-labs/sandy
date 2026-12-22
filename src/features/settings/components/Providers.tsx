@@ -28,6 +28,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [validationVisible, setValidationVisible] = useState(false);
   const [reload, setReload] = useState(0);
   const trusted = useTrustedProviders();
   const callbacks = useRef({ onChange, onDirtyChange });
@@ -73,6 +74,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   const retry = () => {
     setLoading(true);
     setError(null);
+    setValidationVisible(false);
     trusted.reload();
     setReload((value) => value + 1);
   };
@@ -101,6 +103,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
       (provider) => !providerLocationIsValid(provider.kind, provider.repository),
     );
     if (invalidProviders.length > 0) {
+      setValidationVisible(true);
       const hasInvalidLocal = invalidProviders.some((provider) => provider.kind === "local");
       setError(
         hasInvalidLocal
@@ -127,6 +130,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
       );
       setProviders(result);
       setSaved(JSON.stringify(result));
+      setValidationVisible(false);
       setNotice("Provider configuration saved to disk.");
       callbacks.current.onChange?.(result);
     } catch (failure) {
@@ -138,6 +142,16 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   };
 
   const enabledCount = providers?.filter((provider) => provider.enabled).length ?? 0;
+  const errorBanner = shownError ? (
+    <ErrorBanner
+      title="Provider configuration needs attention."
+      actionLabel={providers === null || trustUnreadable ? "Try again" : undefined}
+      onAction={providers === null || trustUnreadable ? retry : undefined}
+      disabled={loading}
+    >
+      <p>{shownError}</p>
+    </ErrorBanner>
+  ) : null;
 
   return (
     <section
@@ -157,16 +171,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
           <span className="spinner" /> Loading saved providers…
         </p>
       )}
-      {shownError && (
-        <ErrorBanner
-          title="Provider configuration needs attention."
-          actionLabel={providers === null || trustUnreadable ? "Try again" : undefined}
-          onAction={providers === null || trustUnreadable ? retry : undefined}
-          disabled={loading}
-        >
-          <p>{shownError}</p>
-        </ErrorBanner>
-      )}
+      {errorBanner && (providers === null || loading)}
       {providers !== null && !loading && (
         <form noValidate onSubmit={(event) => void save(event)}>
           <fieldset className="catalog-unframed" disabled={disabled || saving}>
@@ -247,6 +252,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                     key={provider.id}
                     provider={provider}
                     disabled={disabled || saving}
+                    showValidation={validationVisible}
                     trust={providerTrustStatus(
                       provider.repository,
                       provider.kind,
@@ -273,6 +279,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
             )}
 
             <div className="actionbar provider-save">
+              {errorBanner}
               <span className="help" role="status">
                 {notice ||
                   (incomplete
