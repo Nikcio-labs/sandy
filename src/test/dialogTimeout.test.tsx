@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi, afterEach } from "vite-plus/test";
 import { act } from "react";
+import App from "../App";
 import { RemoveSandboxDialog } from "../features/dashboard/components/RemoveSandboxDialog";
 import Secrets from "../features/settings/components/Secrets";
 import { LaunchPage } from "../features/templates/components/LaunchPage";
@@ -12,7 +13,9 @@ import {
 } from "../common/lib/actionTimeout";
 import type { SecretListDto } from "../domain/ipc/secrets";
 import type { SandboxInfo } from "../domain/sandbox";
+import type { SavedTemplateDto } from "../domain/ipc/templates";
 import type { SavedTemplate } from "../domain/templates";
+import { applyTemplateYaml, templatesResponse } from "./fixtures";
 import { installTauri, mountApp, type Mounted } from "./mount";
 import { applyOverrides, parseOverrides } from "./mode/overrides";
 import { waitFor } from "./wait";
@@ -129,6 +132,106 @@ describe("surfaces waiting on a hung CLI call", () => {
     });
     await waitFor(() => onClose.mock.calls.length > 0);
   });
+
+  it("times out a stuck YAML save, keeps the draft, unlocks navigation, and retries", async () => {
+    vi.useFakeTimers();
+    const mock = installTauri();
+    const scratch = templatesResponse.find((template) => template.id === "tpl-2")!;
+    let saveCalls = 0;
+    let savedContent = "";
+    let finishFirst: ((value: SavedTemplateDto) => void) | undefined;
+    mock.handle("update_template_yaml", (args) => {
+      saveCalls += 1;
+      if (saveCalls === 1) {
+        return new Promise<SavedTemplateDto>((resolve) => {
+          finishFirst = resolve;
+        });
+      }
+      savedContent = String(args.content);
+      return applyTemplateYaml(scratch, savedContent);
+    });
+    mounted = mountApp(<App />, mock);
+    await flush();
+
+    const clickNow = async (element: HTMLElement | null | undefined, label: string) => {
+      expect(element, `no control labelled ${label}`).toBeTruthy();
+      await act(async () => {
+        element!.click();
+      });
+      await flush();
+    };
+    const settingsRail = () =>
+      document.querySelector<HTMLButtonElement>('.rail [aria-label="Settings"]');
+    const saveButton = () =>
+      document.querySelector<HTMLButtonElement>(".yaml-toolbar-actions button.primary");
+    const deleteButton = () => document.querySelector<HTMLButtonElement>(".template-danger button");
+
+    await clickNow(button("Templates"), "Templates");
+    await clickNow(button("Scratch"), "Scratch");
+    await clickNow(button("Advanced"), "Advanced");
+
+    const area = document.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Saved YAML for Scratch"]',
+    )!;
+    const draft = `${area.value}# edited\n`;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(area, draft);
+      area.setSelectionRange(draft.length, draft.length);
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await flush();
+
+    await clickNow(saveButton(), "Save YAML");
+    expect(saveButton()?.textContent?.trim()).toBe("Saving…");
+    expect(saveButton()?.disabled).toBe(true);
+    expect(deleteButton()?.disabled, "Delete is locked while the save is in flight").toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ACTION_TIMEOUT_MS + 1);
+    });
+    await flush();
+
+    expect(document.body.innerText).toContain("Couldn’t save environment YAML.");
+    expect(document.body.innerText).toContain(
+      "Saving environment YAML did not finish in time. Try again.",
+    );
+    expect(document.body.innerText).not.toContain("ActionTimeoutError");
+    expect(saveButton()?.textContent?.trim()).toBe("Save YAML");
+    expect(saveButton()?.disabled).toBe(false);
+    expect(deleteButton()?.disabled).toBe(false);
+    expect(area.value).toBe(draft);
+
+    // A late success from the timed-out command must not clear the draft or toast.
+    await act(async () => {
+      finishFirst?.(applyTemplateYaml(scratch, `${scratch.content}# stale\n`));
+    });
+    await flush();
+    expect(document.body.innerText).not.toContain("Environment YAML saved.");
+    expect(area.value).toBe(draft);
+
+    // Back and rail navigation are unlocked again: they offer the unsaved-change prompt instead of silently doing nothing.
+    await clickNow(button("Close advanced YAML editor"), "Close advanced");
+    await clickNow(button("Back to Templates"), "Back to Templates");
+    expect(document.body.innerText).toContain("You have unsaved YAML changes.");
+    expect(document.querySelector(".template-inspector-host")).not.toBeNull();
+    await clickNow(button("Keep editing"), "Keep editing");
+    await clickNow(button("Close advanced YAML editor"), "Close advanced");
+    await clickNow(settingsRail(), "Settings");
+    expect(document.body.innerText).toContain("You have unsaved YAML changes.");
+    expect(settingsRail()?.getAttribute("aria-current")).toBeNull();
+    expect(document.querySelector(".template-inspector-host")).not.toBeNull();
+    await clickNow(button("Keep editing"), "Keep editing");
+
+    // Retrying the save succeeds with the retained draft.
+    await clickNow(saveButton(), "Save YAML");
+    expect(savedContent).toBe(draft);
+    expect(document.body.innerText).toContain("Environment YAML saved.");
+    expect(document.body.innerText).not.toContain("Unsaved changes");
+
+    await clickNow(button("Close advanced YAML editor"), "Close advanced");
+    await clickNow(settingsRail(), "Settings");
+    expect(settingsRail()?.getAttribute("aria-current")).toBe("page");
+  }, 90_000);
 
   it("keeps a streaming launch alive while progress keeps arriving", async () => {
     vi.useFakeTimers();
