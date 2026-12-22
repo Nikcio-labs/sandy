@@ -115,6 +115,22 @@ const openDialog = async () => {
 };
 
 describe("MCP servers", () => {
+  it("focuses Name when the add dialog opens for a custom server or catalog preset", async () => {
+    await openMcpPage();
+    await clickButton("Catalog");
+    await clickButton("Custom server");
+    await openDialog();
+    await waitFor(() => document.activeElement === field("Name"));
+    expect(document.activeElement).toBe(field("Name"));
+    await clickButton("Cancel");
+    await waitFor(() => document.querySelector("dialog[open]") === null);
+
+    await clickButton("GitHub");
+    await openDialog();
+    await waitFor(() => document.activeElement === field("Name"));
+    expect(document.activeElement).toBe(field("Name"));
+  });
+
   it("uses only the selected GitHub sign-in method and publishes its loopback callback", async () => {
     const mock = await openMcpPage();
     const requests: McpInputDto[] = [];
@@ -697,6 +713,8 @@ describe("MCP servers", () => {
     );
     expect(document.body.innerText).toContain("Not used in any running sandbox.");
     expect(document.body.innerText).not.toContain("Couldn’t check");
+    expect(document.querySelector("#mcp-sandbox-select")).not.toBeNull();
+    expect(button("Add to sandbox")?.disabled).toBe(false);
 
     mock.handle("mcp_server_sandboxes", () => ({ sandboxes: [], stopped: 0, unchecked: 2 }));
     await clickButton("Refresh sandboxes");
@@ -705,6 +723,8 @@ describe("MCP servers", () => {
     );
     expect(document.body.innerText).toContain("Couldn’t check 2 sandboxes.");
     expect(document.body.innerText).not.toContain("Not used in any sandbox.");
+    expect(document.querySelector("#mcp-sandbox-select")).toBeNull();
+    expect(button("Add to sandbox")).toBeUndefined();
 
     mock.handle("mcp_server_sandboxes", () => {
       throw new Error("sbx inspect failed");
@@ -712,6 +732,10 @@ describe("MCP servers", () => {
     await clickButton("Refresh sandboxes");
     await waitFor(() => document.body.innerText.includes("Couldn’t check sandboxes."));
     expect(document.body.innerText).toContain("sbx inspect failed");
+    expect(document.body.innerText).toContain("Showing the last check.");
+    expect(document.body.innerText).toContain("Not used in any sandbox that could be checked.");
+    expect(document.querySelector("#mcp-sandbox-select")).toBeNull();
+    expect(button("Add to sandbox")).toBeUndefined();
 
     mock.handle("mcp_server_sandboxes", () => ({
       sandboxes: [{ name: "web", state: "running" }],
@@ -720,6 +744,40 @@ describe("MCP servers", () => {
     }));
     await clickButton("Try again");
     await waitFor(() => document.querySelector('[data-mcp-attached="web"]') !== null);
+    expect(document.body.innerText).not.toContain("Couldn’t check sandboxes.");
+    expect(document.querySelector("#mcp-sandbox-select")).toBeNull();
+  }, 90_000);
+
+  it("withholds Add to sandbox when the first usage check fails or is pending", async () => {
+    const mock = await openMcpPage();
+    mock.handle("mcp_server_sandboxes", () => {
+      throw new Error("sbx inspect timed out");
+    });
+    await openServer("filesystem");
+
+    await waitFor(() => document.body.innerText.includes("Couldn’t check sandboxes."));
+    expect(document.body.innerText).toContain("sbx inspect timed out");
+    expect(button("Try again")?.disabled).toBe(false);
+    expect(document.querySelector("#mcp-sandbox-select")).toBeNull();
+    expect(button("Add to sandbox")).toBeUndefined();
+    expect(document.body.innerText).not.toContain("Already added to every running sandbox.");
+
+    let release = () => {};
+    mock.handle(
+      "mcp_server_sandboxes",
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ sandboxes: [], stopped: 0, unchecked: 0 });
+        }),
+    );
+    await clickButton("Try again");
+    await waitFor(() => document.body.innerText.includes("Checking sandboxes…"));
+    expect(document.querySelector("#mcp-sandbox-select")).toBeNull();
+    expect(button("Add to sandbox")).toBeUndefined();
+
+    release();
+    await waitFor(() => document.querySelector("#mcp-sandbox-select") !== null);
+    expect(button("Add to sandbox")?.disabled).toBe(false);
   }, 90_000);
 
   it("keeps a failed load visible and retries once the CLI recovers", async () => {

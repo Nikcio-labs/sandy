@@ -140,6 +140,7 @@ export function AddMcpServerDialog({
 }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
   const mounted = useMountedRef();
@@ -173,7 +174,11 @@ export function AddMcpServerDialog({
   );
 
   useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
+    if (!dialog.current?.open) {
+      dialog.current?.showModal();
+      // showModal() moves focus to the first tabbable control (the Close button), not React's mount-time autoFocus target.
+      nameInput.current?.focus();
+    }
   }, []);
 
   useEffect(() => {
@@ -450,9 +455,9 @@ export function AddMcpServerDialog({
   const nameField = (
     <TextField
       id={`${id}-name`}
+      inputRef={nameInput}
       label="Name"
       required
-      autoFocus
       maxLength={125}
       value={name}
       placeholder="my-server"

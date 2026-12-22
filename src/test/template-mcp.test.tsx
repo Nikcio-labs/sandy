@@ -127,6 +127,22 @@ const openTemplateLaunch = async () => {
 };
 
 describe("template MCP servers", () => {
+  it("focuses Name when adding a catalog server from the template wizard", async () => {
+    const mock = workflowSession();
+    mountNewWizard(mock);
+    await openNewMcp();
+    await clickButton("Browse catalog");
+    await waitFor(() => document.querySelector("dialog[open]") !== null);
+    const catalog = document.querySelector<HTMLDialogElement>("dialog[open]")!;
+    const search = catalog.querySelector<HTMLInputElement>('input[aria-label="Search catalog"]');
+    await waitFor(() => document.activeElement === search);
+    expect(document.activeElement).toBe(search);
+    await clickButton("Sentry", catalog);
+    await waitFor(() => document.querySelector("dialog[open]") !== null);
+    await waitFor(() => document.activeElement === inputFor("Name"));
+    expect(document.activeElement).toBe(inputFor("Name"));
+  });
+
   it("adds a catalog server without submitting the wizard or putting credentials in YAML", async () => {
     const mock = workflowSession();
     const savedRequest = captureRequest<SaveTemplateRequestDto>(mock, "save_template");

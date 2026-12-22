@@ -153,6 +153,54 @@ describe("sandbox settings edits", () => {
     await waitFor(() => calls.length === 2);
     expect(calls[1]).toEqual({ key: "kit.allowedSources", valueJson: '["docker.io/"]' });
   });
+
+  it("shows a rejected apply inline on the row and keeps the draft for retry", async () => {
+    const mock = installTauri();
+    let settings = structuredClone(realSettingsResponse);
+    let reject = true;
+    const attempts: string[] = [];
+    mock.handle("list_settings", () => structuredClone(settings));
+    mock.handle("set_setting", (args) => {
+      const key = String(args.key);
+      attempts.push(key);
+      if (reject) throw new Error("sbx rejected the new value (exit 1)");
+      const value: unknown = JSON.parse(String(args.valueJson));
+      settings = settings.map((setting) =>
+        setting.key === key ? { ...setting, value, source: "override" } : setting,
+      );
+      return "Updated";
+    });
+    mounted = mountApp(<SandboxSettings />, mock);
+
+    await waitFor(() => control("secret.custom.defaultHeaders") !== null);
+    const row = settingRow("secret.custom.defaultHeaders")!;
+    const textarea = control("secret.custom.defaultHeaders")!;
+    const draft = '["Authorization","X-Api-Key"]';
+    await setValue(textarea, draft);
+    await clickApply("secret.custom.defaultHeaders");
+
+    await waitFor(() => row.querySelector(".banner.error") !== null);
+    const alert = row.querySelector(".banner.error")!;
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.textContent).toContain("The settings change could not be applied.");
+    expect(alert.textContent).toContain("sbx rejected the new value (exit 1)");
+    expect(document.querySelectorAll(".banner.error")).toHaveLength(1);
+    expect(control("secret.custom.defaultHeaders")!.value).toBe(draft);
+    expect(
+      [...row.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Apply"),
+    ).toBe(true);
+    expect(attempts).toEqual(["secret.custom.defaultHeaders"]);
+
+    reject = false;
+    await clickApply("secret.custom.defaultHeaders");
+    await waitFor(() => attempts.length === 2);
+    await waitFor(() => row.querySelector(".banner.error") === null);
+    await waitFor(() => row.textContent?.includes("override") === true);
+    expect(JSON.parse(control("secret.custom.defaultHeaders")!.value)).toEqual([
+      "Authorization",
+      "X-Api-Key",
+    ]);
+  });
 });
 
 describe("sandbox settings re-read after a write", () => {
@@ -253,6 +301,9 @@ describe("sandbox settings re-read after a write", () => {
     await waitFor(() =>
       document.body.innerText.includes("Saved, but the updated list could not be read."),
     );
+    const row = switchFor("claude.chrome")!.closest("article")!;
+    expect(row.textContent).toContain("Saved, but the updated list could not be read.");
+    expect(row.querySelector(".banner.error")?.getAttribute("role")).toBe("alert");
     expect(document.body.innerText).not.toContain("The settings change could not be applied.");
     // The prior list stays, so the switch still renders the pre-write value.
     expect(switchFor("claude.chrome")!.getAttribute("aria-checked")).toBe("false");
