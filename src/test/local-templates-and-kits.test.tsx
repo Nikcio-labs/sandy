@@ -93,6 +93,46 @@ describe("local kit providers and local template files", () => {
     expect(versionCalls).toBe(0);
   }, 60_000);
 
+  it("marks invalid provider fields on save and shows the error in the sticky save action", async () => {
+    const mock = installTauri();
+    let saveCalls = 0;
+    mock.handle("get_providers", () => []);
+    mock.handle("trusted_sources", () => []);
+    mock.handle("save_providers", () => {
+      saveCalls += 1;
+      return [];
+    });
+
+    mounted = mountApp(<Providers />, mock);
+    await waitFor(() => button("Add GitHub repo") !== undefined);
+    await click(button("Add GitHub repo"), "Add GitHub repo");
+    await click(button("Add GitHub repo"), "Add GitHub repo");
+    expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
+
+    await click(button("Save providers"), "Save providers");
+    await waitFor(() => document.querySelectorAll(".field-feedback.invalid").length === 2);
+    expect(saveCalls).toBe(0);
+
+    const repositories = [
+      ...document.querySelectorAll<HTMLInputElement>('input[id$="-repository"]'),
+    ];
+    expect(repositories).toHaveLength(2);
+    for (const input of repositories) {
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      const field = input.closest(".field");
+      expect(field?.classList.contains("is-invalid")).toBe(true);
+      expect(field?.querySelector(".field-feedback.invalid")?.textContent).toContain(
+        "Enter a repository or GitHub URL.",
+      );
+    }
+
+    const banner = document.querySelector(".banner.error");
+    expect(banner?.getAttribute("role")).toBe("alert");
+    expect(banner?.textContent).toContain("Provider configuration needs attention.");
+    expect(banner?.textContent).toContain("Give each provider a valid repository before saving.");
+    expect(banner?.closest(".provider-save")).not.toBeNull();
+  }, 60_000);
+
   it("edits a GitHub provider with the combined Version combobox and inline rename", async () => {
     const mock = installTauri();
     let savedProviders: ProviderDto[] = [];
