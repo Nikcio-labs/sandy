@@ -1,6 +1,7 @@
 /** Launch secrets step tests: covers Templates → Launch, Create → Save & launch, Create → Save template → Launch sandbox, Update & launch, global vs sandbox scopes, already-set secret clarity and rotation, multi-provider focus management, no-credential templates, error handling, and WCAG 2.1 AA scans. */
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { act } from "react";
 import type { SavedTemplate, TemplateCredential } from "../domain/templates";
 import type { SecretListDto, SecretRecordDto } from "../domain/ipc/secrets";
@@ -154,6 +155,90 @@ describe("LaunchPage secrets step", () => {
       name: "zeldoc",
       value: "zd-live-token-123",
     });
+  }, 60_000);
+
+  it("keeps scope controls and header subtitle within the card for a long sandbox name", async () => {
+    const mock = installTauri();
+    const longName = "a".repeat(128);
+
+    mock.handle("sandboxes", () => []);
+    mock.handle("list_secrets", () => emptySecrets());
+    mock.handle("launch_template", () => ({ resumed: false, summary: "Created" }));
+
+    mounted = mountApp(
+      <LaunchPage
+        template={{
+          ...baseTemplate,
+          credentials: [cred("zeldoc", { label: "Zeldoc API", required: false })],
+        }}
+        onLaunched={() => {}}
+        onClose={() => {}}
+      />,
+      mock,
+    );
+
+    await waitFor(() => findButton("Continue to secrets") !== undefined);
+    const nameInput = document.querySelector<HTMLInputElement>('input[id*="-launch-name"]')!;
+    await setInput(nameInput, longName);
+    await clickButton("Continue to secrets");
+    await waitFor(() => findButton("Set value") !== undefined);
+    await clickButton("Set value");
+    await waitFor(() => document.querySelector(".launch-secret-scope label") !== null);
+
+    const labels = [...document.querySelectorAll<HTMLElement>(".launch-secret-scope label")];
+    expect(labels).toHaveLength(2);
+    expect(labels[0].textContent).toContain(`This sandbox (${longName})`);
+    expect(labels[1].textContent).toContain("Global (all sandboxes)");
+
+    const radios = [
+      ...document.querySelectorAll<HTMLInputElement>('.launch-secret-scope input[type="radio"]'),
+    ];
+    expect(radios).toHaveLength(2);
+    expect(radios[0].checked).toBe(true);
+    await act(async () => {
+      radios[1].click();
+      await settle(20);
+    });
+    expect(radios[1].checked).toBe(true);
+    await act(async () => {
+      radios[0].click();
+      await settle(20);
+    });
+    expect(radios[0].checked).toBe(true);
+
+    for (const [width, height] of [
+      [600, 480],
+      [1280, 820],
+    ]) {
+      await page.viewport(width, height);
+      await act(async () => {
+        await settle(20);
+      });
+
+      const card = document.querySelector<HTMLElement>(".launch-secret-card")!;
+      const stage = document.querySelector<HTMLElement>(".launch-stage")!;
+      const secrets = document.querySelector<HTMLElement>(".launch-secrets")!;
+      const subtitle = document.querySelector<HTMLElement>(".panehead-subtitle")!;
+      expect(stage.scrollWidth).toBeLessThanOrEqual(stage.clientWidth + 1);
+      expect(secrets.scrollWidth).toBeLessThanOrEqual(secrets.clientWidth + 1);
+      expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1);
+      expect(subtitle.scrollWidth).toBeLessThanOrEqual(subtitle.clientWidth + 1);
+      expect(subtitle.textContent).toContain(longName);
+
+      const cardRect = card.getBoundingClientRect();
+      for (const label of labels) {
+        const rect = label.getBoundingClientRect();
+        expect(rect.left).toBeGreaterThanOrEqual(cardRect.left - 0.5);
+        expect(rect.right).toBeLessThanOrEqual(cardRect.right + 0.5);
+        expect(rect.left).toBeGreaterThanOrEqual(0);
+        expect(rect.right).toBeLessThanOrEqual(width + 0.5);
+        const radioRect = label.querySelector<HTMLInputElement>('input[type="radio"]')!.getBoundingClientRect();
+        expect(radioRect.width).toBeGreaterThan(0);
+        expect(radioRect.left).toBeGreaterThanOrEqual(0);
+        expect(radioRect.right).toBeLessThanOrEqual(width + 0.5);
+      }
+    }
+    await desktopViewport();
   }, 60_000);
 
   it("shows already-set global secrets clearly and allows overriding for this sandbox without rotating global", async () => {

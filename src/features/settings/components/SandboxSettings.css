@@ -144,3 +144,12 @@
     justify-content: flex-start;
   }
 }
+
+.settingrow-error {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.settingrow-error .banner.error {
+  margin: 0;
+}
