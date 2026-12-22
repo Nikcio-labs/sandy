@@ -67,7 +67,7 @@ pub fn open_linux_terminal(program: &std::path::Path, args: &[&str]) -> Result<(
     ];
     let mut failures = Vec::new();
     for (terminal, separator) in TERMINALS {
-        if let Ok(launcher) = which::which(terminal) {
+        if let Some(launcher) = crate::which::which(terminal) {
             let mut command = Command::new(launcher);
             command.arg(separator).arg(program).args(args);
             match spawn_terminal(command) {
@@ -114,7 +114,7 @@ pub fn open_windows_terminal(
 ) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
 
-    if let Ok(launcher) = which::which("wt.exe") {
+    if let Some(launcher) = crate::which::which("wt.exe") {
         let mut command = Command::new(launcher);
         command.args(["new-tab", "--"]).arg(program).args(args);
         // `wt.exe` is a console-subsystem launcher stub: without this flag the release build briefly flashes a console for the stub itself. The real terminal window is opened by the stub and stays visible.

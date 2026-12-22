@@ -3,6 +3,7 @@ mod commands;
 mod environments;
 mod logging;
 mod mcp;
+mod paths;
 mod preferences;
 mod progress;
 mod sbx;
@@ -12,13 +13,6 @@ mod storage;
 use tauri::Manager;
 use tauri_plugin_log::{Target, TargetKind, log};
 use tauri_plugin_window_state::{Builder as WindowStateBuilder, StateFlags};
-use time::OffsetDateTime;
-use time::format_description::FormatItem;
-use time::macros::format_description;
-
-// Mirrors the plugin's default desktop timestamp format so the stdout target keeps its shape after `clear_format()` below.
-const STDOUT_TIME_FORMAT: &[FormatItem<'static>] =
-    format_description!("[[[year]-[month]-[day]][[[hour]:[minute]:[second]]");
 
 // App entry point: there is no caller to return an error to, so a fatal startup failure may panic.
 #[allow(clippy::expect_used, clippy::panic)]
@@ -63,9 +57,7 @@ pub fn run() {
             let stdout_target = Target::new(TargetKind::Stdout).format(|out, message, record| {
                 out.finish(format_args!(
                     "{}[{}][{}] {}",
-                    OffsetDateTime::now_utc()
-                        .format(&STDOUT_TIME_FORMAT)
-                        .unwrap_or_default(),
+                    logging::stdout_timestamp(),
                     record.target(),
                     record.level(),
                     message

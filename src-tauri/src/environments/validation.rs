@@ -56,7 +56,7 @@ pub(super) fn validate_additional_target(target: &str) -> Result<(), String> {
 
 /// `std::fs::canonicalize` returns Windows verbatim paths (`\\?\C:\...`). The `sbx` CLI and ordinary users cannot use those, so simplify them back to regular paths (a no-op on other platforms).
 pub(super) fn canonicalize(path: impl AsRef<Path>) -> Result<PathBuf, String> {
-    dunce::canonicalize(path).map_err(|e| e.to_string())
+    crate::paths::canonicalize(path).map_err(|e| e.to_string())
 }
 
 pub(super) fn path_string(path: &Path) -> Result<String, String> {
