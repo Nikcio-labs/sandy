@@ -164,6 +164,8 @@
   font-size: var(--type-label);
   color: var(--muted);
   margin: 2px 0 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* The content area fills the pane below the header so pane bodies can stretch their own content (e.g. a growing code block); its own overflow keeps the internal scroll here. */
