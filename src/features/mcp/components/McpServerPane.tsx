@@ -111,6 +111,9 @@ export function McpServerPane({
     (attachments.value?.sandboxes ?? []).map((sandbox) => sandbox.name),
   );
   const available = running.filter((sandbox) => !attachedNames.has(sandbox.name));
+  // Missing or incomplete usage data cannot rule out an existing attachment, so only a complete check may offer an add.
+  const usageReady =
+    attachments.value !== null && !attachments.error && attachments.value.unchecked === 0;
   // A refreshed list or new attachment may drop the chosen sandbox; pick the first remaining running sandbox without an effect lagging a render behind.
   const sandboxName = available.some((sandbox) => sandbox.name === chosenSandbox)
     ? chosenSandbox
@@ -160,7 +163,7 @@ export function McpServerPane({
     );
 
   const addToSandbox = () => {
-    if (!sandboxName) return;
+    if (!sandboxName || !usageReady) return;
     void run(
       "load",
       ACTION_TIMEOUT_MS,
@@ -362,16 +365,16 @@ export function McpServerPane({
         {sandboxes !== null && running.length === 0 && (
           <p className="help">Start a sandbox to use this server.</p>
         )}
-        {running.length > 0 && available.length === 0 && !attachments.loading && (
+        {usageReady && running.length > 0 && available.length === 0 && !attachments.loading && (
           <p className="help mcp-checknote">Already added to every running sandbox.</p>
         )}
-        {available.length > 0 && (
+        {usageReady && available.length > 0 && (
           <div className="mcp-loadrow">
             <SelectField
               id="mcp-sandbox-select"
               label="Add to sandbox"
               value={sandboxName}
-              disabled={busy !== null}
+              disabled={busy !== null || attachments.loading}
               onChange={(event) => setChosenSandbox(event.target.value)}
             >
               {available.map((sandbox) => (
@@ -384,7 +387,13 @@ export function McpServerPane({
               <button
                 type="button"
                 className="btn primary"
-                disabled={busy !== null || !sandboxName || needsSignIn || attachments.loading}
+                disabled={
+                  busy !== null ||
+                  !sandboxName ||
+                  needsSignIn ||
+                  attachments.loading ||
+                  !usageReady
+                }
                 onClick={addToSandbox}
               >
                 {busy === "load" ? (
