@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TemplateCredential } from "../../../domain/templates";
 import {
   SERVICE_SECRET_TYPE,
@@ -125,6 +125,7 @@ export function LaunchSecretsStep({
   // Rows explicitly opened by the user (for optional setup, sandbox override, or rotation).
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const pendingFocus = useRef<string | null>(null);
   const autoFocused = useRef(false);
 
   const loadSecrets = useCallback(async () => {
@@ -213,14 +214,20 @@ export function LaunchSecretsStep({
     }
   }, [loadState.status, requiredMissing]);
 
+  // Focus in a layout effect after the editor renders; animation frames are paused in background tabs and can leave focus on the pane heading.
+  useLayoutEffect(() => {
+    const service = pendingFocus.current;
+    if (!service || !expanded[service]) return;
+    pendingFocus.current = null;
+    inputRefs.current[service]?.focus();
+  }, [expanded]);
+
   const openEditor = (service: string, defaultScope: LaunchSecretScope) => {
+    pendingFocus.current = service;
     setExpanded((previous) => ({ ...previous, [service]: true }));
     if (!drafts[service]) {
       onDraftChange(service, { value: "", scope: defaultScope });
     }
-    window.requestAnimationFrame(() => {
-      inputRefs.current[service]?.focus();
-    });
   };
 
   const closeEditor = (service: string) => {
