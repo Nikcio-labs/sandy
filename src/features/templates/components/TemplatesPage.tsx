@@ -13,6 +13,7 @@ import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import { ToastHost, type ToastNotice } from "../../../common/components/Toast";
 import { SearchField } from "../../../common/components/SearchField";
 import { copyText } from "../../../common/lib/clipboard";
+import { ACTION_TIMEOUT_MS, withActionTimeout } from "../../../common/lib/actionTimeout";
 import { DeleteTemplateDialog } from "./DeleteTemplateDialog";
 import { TemplateInspector } from "./TemplateInspector";
 import { PageHead } from "../../../common/components/PageHead";
@@ -123,7 +124,11 @@ export default function TemplatesPage({
   };
 
   const saveYaml = async (template: SavedTemplate, content: string) => {
-    const updated = await updateTemplateYaml(template, content);
+    const updated = await withActionTimeout(
+      ACTION_TIMEOUT_MS,
+      "Saving environment YAML did not finish in time. Try again.",
+      () => updateTemplateYaml(template, content),
+    );
     if (!mounted.current) return;
     setTemplates((previous) =>
       previous ? previous.map((item) => (item.id === updated.id ? updated : item)) : [updated],
