@@ -306,7 +306,9 @@ export function McpServerPane({
                 {attachments.value.sandboxes.map((sandbox) => (
                   <li key={sandbox.name} data-mcp-attached={sandbox.name}>
                     <Icon name="box" size={15} />
-                    <span className="mcp-attached-name">{sandbox.name}</span>
+                    <span className="mcp-attached-name" title={sandbox.name}>
+                      {sandbox.name}
+                    </span>
                     <span className="badge">{attachmentState(sandbox.state)}</span>
                     {stateKind(sandbox.state) === "running" && (
                       <button
