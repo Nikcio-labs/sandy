@@ -32,6 +32,8 @@ Leaving the Updates card does not cancel an in-flight download, but the progress
 
 ## Release signing
 
+Windows x64 compiles once. The job saves the regular MSI and NSIS installers before rebundling the same executable with offline WebView installation for the Store. Verify that the Store installer works without a network connection on a machine without WebView2, and that only the regular NSIS installer is offered to Windows x64 updaters.
+
 Every release must carry updater signatures made with the long-lived key whose public half is in `plugins.updater.pubkey`. The release workflow keeps that key away from code that runs during the build and keeps release-asset writes away from the build:
 
 - Each platform build signs its updater bundles with a throwaway key generated on the runner. `createUpdaterArtifacts` requires a key to produce the bundles, but those signatures are never published, and the Microsoft Store build only ever sees the throwaway key. Build jobs have read-only repository access and upload their outputs as this workflow run's artifacts, never to the draft release.
