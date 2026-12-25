@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    paths:
+    paths: &ci-files
       - 'src/**'
       - 'packages/**'
       - 'scripts/**'
@@ -18,24 +18,10 @@ on:
       - 'vite.config.ts'
       - 'tsconfig.json'
       - 'index.html'
+      - 'splash.html'
   push:
     branches: [ main ]
-    paths:
-      - 'src/**'
-      - 'packages/**'
-      - 'scripts/**'
-      - 'docs/**'
-      - '.storybook/**'
-      - 'public/**'
-      - 'src-tauri/**'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/release-build.yml'
-      - 'pnpm-lock.yaml'
-      - 'package.json'
-      - 'pnpm-workspace.yaml'
-      - 'vite.config.ts'
-      - 'tsconfig.json'
-      - 'index.html'
+    paths: *ci-files
   workflow_dispatch:
 
 permissions:
@@ -76,12 +62,20 @@ jobs:
             rust=false
             while IFS= read -r file; do
               case "$file" in
-                src/*|packages/*|scripts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|vite.config.ts|tsconfig.json|index.html|.storybook/*|public/*|.github/workflows/ci.yml|.github/workflows/release-build.yml)
+                src-tauri/tauri.conf.json)
+                  # Storybook derives its viewports from the window configuration, not the release version.
+                  if ! before=$(git show "$BASE_SHA:$file" | jq -ceS '.app.windows') ||
+                     ! after=$(jq -ceS '.app.windows' "$file") ||
+                     [[ "$before" != "$after" ]]; then
+                    frontend=true
+                  fi
+                  ;;
+                src/*|packages/*|scripts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|vite.config.ts|tsconfig.json|index.html|splash.html|.storybook/*|public/*|.github/workflows/ci.yml|.github/workflows/release-build.yml)
                   frontend=true
                   ;;
               esac
               case "$file" in
-                src-tauri/*|.github/workflows/ci.yml)
+                src-tauri/*|src/common/lib/providerTrustCases.json|.github/workflows/ci.yml)
                   rust=true
                   ;;
               esac
