@@ -43,11 +43,6 @@ jobs:
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
             label: Windows (ARM)
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            label: Windows (Microsoft Store)
-            store: true
-            suffix: -microsoft-store
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             label: Linux
@@ -98,14 +93,7 @@ jobs:
         run: node node_modules/@tauri-apps/cli/tauri.js signer generate --ci --write-keys src-tauri/.ephemeral-updater.key
 
       - name: Build regular installers
-        if: ${{ !matrix.store }}
         run: pnpm tauri build --target ${{ matrix.target }}
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: .ephemeral-updater.key
-
-      - name: Build Microsoft Store installer
-        if: matrix.store
-        run: pnpm tauri build --target ${{ matrix.target }} --config src-tauri/tauri.microsoftstore.conf.json
         env:
           TAURI_SIGNING_PRIVATE_KEY: .ephemeral-updater.key
 
@@ -134,22 +122,40 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-          if ("${{ matrix.store }}" -eq "true") {
-            # Suffix the Store installer so both variants fit on the same release (the file names would otherwise collide).
-            $store = Get-ChildItem "src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
-            Copy-Item $store.FullName "artifacts/$($store.BaseName)-microsoft-store$($store.Extension)"
-          } else {
-            $bundle = "src-tauri/target/${{ matrix.target }}/release/bundle"
-            Copy-Item "$bundle/msi/*.msi" artifacts
-            Copy-Item "$bundle/nsis/*-setup.exe" artifacts
-          }
+          $bundle = "src-tauri/target/${{ matrix.target }}/release/bundle"
+          Copy-Item "$bundle/msi/*.msi" artifacts
+          Copy-Item "$bundle/nsis/*-setup.exe" artifacts
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          # Includes the Store suffix in the duplicate x86_64 Windows target so the two legs never collide.
-          name: sandy-${{ matrix.target }}${{ matrix.suffix }}
+          name: sandy-${{ matrix.target }}
           path: artifacts/
+          if-no-files-found: error
+          retention-days: 3
+
+      # Both NSIS variants write the same filename. Only the WebView installation mode differs.
+      - name: Build Microsoft Store installer
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: .ephemeral-updater.key
+        run: |
+          $nsis = "src-tauri/target/${{ matrix.target }}/release/bundle/nsis"
+          Remove-Item -Recurse -Force $nsis
+          pnpm tauri bundle --target ${{ matrix.target }} --bundles nsis --config src-tauri/tauri.microsoftstore.conf.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $store = @(Get-ChildItem "$nsis/*-setup.exe" -File)
+          if ($store.Count -ne 1) { throw "Expected one Store installer" }
+          New-Item -ItemType Directory -Path store-artifacts | Out-Null
+          Copy-Item $store[0].FullName "store-artifacts/$($store[0].BaseName)-microsoft-store.exe"
+
+      - name: Upload Microsoft Store artifact
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sandy-${{ matrix.target }}-microsoft-store
+          path: store-artifacts/
           if-no-files-found: error
           retention-days: 3
 

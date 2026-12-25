@@ -7,8 +7,8 @@ import { test } from "node:test";
 import { parse } from "yaml";
 
 /**
- * @typedef {{ target: string, suffix?: string }} Target
- * @typedef {{ name: string, run?: string, uses?: string, with?: Record<string, unknown>, env?: Record<string, string> }} Step
+ * @typedef {{ target: string }} Target
+ * @typedef {{ name: string, run?: string, uses?: string, if?: string, with?: Record<string, unknown>, env?: Record<string, string> }} Step
  * @typedef {{ steps: Step[], needs?: string | string[], permissions?: unknown, strategy?: { matrix: { include: Target[] } } }} Job
  */
 const source = readFileSync(new URL("../.github/workflows/release-build.yml", import.meta.url), "utf8");
@@ -63,12 +63,21 @@ await test("builds use a throwaway key and can only upload run artifacts", () =>
   for (const name of ["Build regular installers", "Build Microsoft Store installer"]) {
     assert.equal(step(sandy, name).env?.TAURI_SIGNING_PRIVATE_KEY, ".ephemeral-updater.key");
   }
-  const upload = step(sandy, "Upload build artifacts");
-  assert.match(upload.uses ?? "", /^actions\/upload-artifact@[0-9a-f]{40}$/);
-  assert.equal(upload.with?.name, "sandy-${{ matrix.target }}${{ matrix.suffix }}");
-  assert.equal(upload.with?.path, "artifacts/");
-  assert.equal(upload.with?.["if-no-files-found"], "error");
-  assert.ok(upload.with?.["retention-days"]);
+  const regular = step(sandy, "Upload build artifacts");
+  const rebundle = step(sandy, "Build Microsoft Store installer");
+  const store = step(sandy, "Upload Microsoft Store artifact");
+  assert.ok(sandy.steps.indexOf(regular) < sandy.steps.indexOf(rebundle));
+  assert.ok(sandy.steps.indexOf(rebundle) < sandy.steps.indexOf(store));
+  assert.equal(rebundle.if, "matrix.target == 'x86_64-pc-windows-msvc'");
+  assert.equal(store.if, rebundle.if);
+  assert.match(rebundle.run ?? "", /tauri bundle .*--bundles nsis --config src-tauri\/tauri.microsoftstore.conf.json/);
+  assert.equal(regular.with?.path, "artifacts/");
+  assert.equal(store.with?.path, "store-artifacts/");
+  for (const upload of [regular, store]) {
+    assert.match(upload.uses ?? "", /^actions\/upload-artifact@[0-9a-f]{40}$/);
+    assert.equal(upload.with?.["if-no-files-found"], "error");
+    assert.ok(upload.with?.["retention-days"]);
+  }
 });
 
 // Published names vary by bundler, even for the same CPU architecture.
@@ -83,8 +92,13 @@ const assets = {
 };
 
 await test("each matrix build downloads into its own directory", () => {
-  const targets = sandy.strategy?.matrix.include.map(({ target, suffix }) => target + (suffix ?? ""));
-  assert.deepEqual(targets?.sort(), Object.keys(assets).sort());
+  const regular = step(sandy, "Upload build artifacts");
+  const store = step(sandy, "Upload Microsoft Store artifact");
+  const targets = sandy.strategy?.matrix.include.flatMap(({ target }) => {
+    const uploads = target === "x86_64-pc-windows-msvc" ? [regular, store] : [regular];
+    return uploads.map((upload) => String(upload.with?.name).replace("${{ matrix.target }}", target));
+  });
+  assert.deepEqual(targets?.sort(), Object.keys(assets).map((target) => `sandy-${target}`).sort());
   const download = step(sign, "Download build artifacts");
   assert.match(download.uses ?? "", /^actions\/download-artifact@[0-9a-f]{40}$/);
   assert.deepEqual(download.with, { pattern: "sandy-*", path: "artifacts" });
