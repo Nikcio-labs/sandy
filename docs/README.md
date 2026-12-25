@@ -65,6 +65,8 @@ pnpm build
 
 Rust checks run from `src-tauri`. Parser and validation modules keep unit tests beside them; use the same lint gate as CI:
 
+The Release Please bot's version-only PR runs the Linux Rust checks. The detector requires exactly the changelog, manifest and Tauri config, agreeing versions, and no other edits to either JSON file. Changes to Cargo files, updater settings or any extra path retain the normal matrix. Check this by comparing a generated release PR with a manual full run.
+
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
