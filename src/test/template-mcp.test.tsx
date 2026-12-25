@@ -191,6 +191,59 @@ describe("template MCP servers", () => {
     expect(yaml).not.toContain("repos,issues");
   });
 
+  it("blocks invalid local folder and variable values from the wizard catalog", async () => {
+    const mock = workflowSession();
+    const add = mock.handlers.get("add_mcp_server")!;
+    const registrations: McpInputDto[] = [];
+    mock.handle("add_mcp_server", (args) => {
+      registrations.push(args.input as McpInputDto);
+      return add(args);
+    });
+    mountNewWizard(mock);
+    await openNewMcp();
+    await clickButton("Browse catalog");
+    await waitFor(() => document.querySelector("dialog[open]") !== null);
+    await clickButton("Custom server", document.querySelector("dialog")!);
+    await waitFor(() => document.querySelector("dialog .options") !== null);
+    const local = [
+      ...document.querySelectorAll<HTMLLabelElement>("dialog label.option"),
+    ].find((candidate) => candidate.textContent?.includes("Local app"));
+    await click(local?.querySelector("input"), "Local app");
+    await waitFor(() => inputFor("Program") !== null);
+    await setValue(inputFor("Name"), "wizard-local", "Name");
+    await setValue(inputFor("Program"), "/usr/local/bin/local-tool", "Program");
+    await setValue(inputFor("Folder"), "relative/wizard", "Folder");
+    await clickButton("Add variable", document.querySelector("dialog")!);
+    await waitFor(() => document.querySelectorAll(".mcp-envrow input").length >= 1);
+    await setValue(inputFor("Environment variable name, row 1"), "WIZARD_EMPTY", "Variable");
+
+    await clickButton("Add & select", document.querySelector("dialog")!);
+    expect(registrations).toHaveLength(0);
+    expect(document.querySelector("dialog[open]")?.textContent).toContain(
+      "Enter an absolute folder path.",
+    );
+    expect(document.activeElement).toBe(inputFor("Folder"));
+
+    await setValue(inputFor("Folder"), "/tmp/wizard", "Folder");
+    await clickButton("Add & select", document.querySelector("dialog")!);
+    expect(registrations).toHaveLength(0);
+    expect(document.querySelector("dialog[open]")?.textContent).toContain(
+      "Enter a value, or remove this row.",
+    );
+    expect(document.activeElement).toBe(inputFor("Environment variable value, row 1"));
+
+    await setValue(inputFor("Environment variable value, row 1"), "present", "Variable value");
+    await clickButton("Add & select", document.querySelector("dialog")!);
+    await waitFor(() => registrations.length === 1);
+    expect(registrations[0]).toMatchObject({
+      name: "wizard-local",
+      kind: "command",
+      dir: "/tmp/wizard",
+      env: [{ key: "WIZARD_EMPTY", value: "present" }],
+    });
+    await waitFor(() => mcpCheckbox("wizard-local")?.checked === true);
+  }, 90_000);
+
   it("saves the servers chosen on the MCP step with matching lifecycle YAML", async () => {
     const mock = workflowSession();
     const savedRequest = captureRequest<SaveTemplateRequestDto>(mock, "save_template");
