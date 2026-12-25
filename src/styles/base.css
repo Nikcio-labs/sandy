@@ -120,13 +120,14 @@ button {
     background-color 120ms var(--out);
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.48;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  button:not(:disabled):active {
+  button:not(:disabled, [aria-disabled="true"]):active {
     transform: scale(0.985);
     transition-duration: var(--press);
   }

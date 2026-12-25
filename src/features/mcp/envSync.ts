@@ -1,6 +1,12 @@
 import type { McpEnvVar } from "../../domain/mcp";
+import { invalid, neutral, valid, type FieldValidation } from "../../common/lib/validation";
 
 export type SecretRow = McpEnvVar & { id: number };
+
+export function secretRowValueValidation(key: string, value: string): FieldValidation {
+  if (!key.trim()) return neutral();
+  return value.trim() ? valid() : invalid("Enter a value, or remove this row.");
+}
 
 const sameKey = (left: string, right: string) =>
   left.trim().toUpperCase() === right.trim().toUpperCase();

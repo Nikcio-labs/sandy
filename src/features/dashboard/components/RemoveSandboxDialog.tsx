@@ -83,8 +83,11 @@ export function RemoveSandboxDialog({
             type="button"
             className="iconbtn"
             aria-label="Close remove dialog"
-            disabled={busy}
-            onClick={close}
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (busy) return;
+              close();
+            }}
           >
             <Icon name="close" size={20} />
           </button>
@@ -101,14 +104,25 @@ export function RemoveSandboxDialog({
           </ErrorBanner>
         )}
         <div className="actionbar end">
-          <button type="button" className="btn" onClick={close} disabled={busy}>
+          <button
+            type="button"
+            className="btn"
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (busy) return;
+              close();
+            }}
+          >
             Cancel
           </button>
           <button
             type="button"
             className="btn danger"
-            onClick={() => void remove()}
-            disabled={busy}
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (busy) return;
+              void remove();
+            }}
           >
             {busy ? (
               <>

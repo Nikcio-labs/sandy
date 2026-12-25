@@ -13,7 +13,7 @@ export function ErrorBanner({
   title: string;
   children: ReactNode;
   actionLabel?: string;
-  onAction?: () => void;
+  onAction?: (trigger?: HTMLButtonElement) => void;
   disabled?: boolean;
   /** Status banners announce politely; alerts (the default) interrupt. */
   role?: "alert" | "status";
@@ -25,7 +25,15 @@ export function ErrorBanner({
       <strong>{title}</strong>
       {children}
       {actionLabel && onAction && (
-        <button className="btn small" disabled={disabled} onClick={onAction}>
+        <button
+          type="button"
+          className="btn small"
+          aria-disabled={disabled || undefined}
+          onClick={(event) => {
+            if (disabled) return;
+            onAction(event.currentTarget);
+          }}
+        >
           {actionLabel}
         </button>
       )}
