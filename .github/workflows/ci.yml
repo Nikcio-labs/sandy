@@ -49,9 +49,14 @@ jobs:
   changes:
     name: Detect changed areas
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       frontend: ${{ steps.diff.outputs.frontend }}
       rust: ${{ steps.diff.outputs.rust }}
+      reuse: ${{ steps.equivalent.outputs.verified == 'true' && vars.CI_REUSE_FRONTEND == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,7 +64,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Classify changed files
+      # The Actions runs API reports the PR head, not the merge commit actually tested by checkout.
+      - name: Classify changed files (${{ github.sha }})
         id: diff
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -90,9 +96,66 @@ jobs:
           echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
 
+      - name: Look for a successful PR build of the exact push tree
+        id: equivalent
+        if: github.event_name == 'push' && steps.diff.outputs.frontend == 'true' && steps.diff.outputs.rust == 'false'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        shell: python
+        run: |
+          from datetime import datetime, timedelta, timezone
+          import json, os, re, subprocess
+
+          repo, sha, before = (os.environ[key] for key in ("GITHUB_REPOSITORY", "GITHUB_SHA", "BEFORE"))
+
+          def api(path):
+              return json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/{path}"]))
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).strip()
+
+          # Never suppress dependency/cache refreshes, workflow edits or multi-commit pushes.
+          if git("show", "-s", "--format=%P", sha) != before:
+              exit()
+          paths = git("diff", "--no-renames", "--name-only", "-z", before, sha).split("\0")
+          if any(p and not p.startswith(("src/", "public/", "docs/", ".agents/")) for p in paths):
+              exit()
+          prs = [p for p in api(f"commits/{sha}/pulls") if p["merged_at"] and p["merge_commit_sha"] == sha
+                 and p["base"]["ref"] == "main" and p["head"]["repo"]["full_name"] == repo]
+          if len(prs) != 1:
+              exit()
+          head = prs[0]["head"]["sha"]
+          runs = api(f"actions/workflows/ci.yml/runs?event=pull_request&head_sha={head}&per_page=1")["workflow_runs"]
+          if not runs or runs[0]["conclusion"] != "success":
+              exit()
+          run = runs[0]
+          if run["head_repository"]["full_name"] != repo or run["run_attempt"] != 1:
+              exit()
+          if datetime.now(timezone.utc) - datetime.fromisoformat(run["created_at"].replace("Z", "+00:00")) > timedelta(days=1):
+              exit()
+          jobs = api(f"actions/runs/{run['id']}/jobs")["jobs"]
+          passed = {j["name"]: j for j in jobs if j["conclusion"] == "success"}
+          if not {"Detect changed areas", "Frontend (lint, typecheck, build)", "A11y (axe, WCAG 2.1 AA)"} <= passed.keys():
+              exit()
+          for step in passed["Detect changed areas"]["steps"]:
+              match = re.fullmatch(r"Classify changed files \(([0-9a-f]{40})\)", step["name"])
+              if match and step["conclusion"] == "success":
+                  merge = api(f"git/commits/{match[1]}")
+                  if [p["sha"] for p in merge["parents"]] != [before, head] or merge["tree"]["sha"] != git("rev-parse", sha + "^{tree}"):
+                      exit()
+                  with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                      print(f"Equivalent successful frontend checks: {run['html_url']}", file=summary)
+                  with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                      print("verified=true", file=output)
+                  break
+
   frontend:
     name: Frontend (lint, typecheck, build)
     needs: changes
+    if: needs.changes.outputs.reuse != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -132,7 +195,7 @@ jobs:
   a11y:
     name: A11y (axe, WCAG 2.1 AA)
     needs: changes
-    if: needs.changes.outputs.frontend == 'true'
+    if: needs.changes.outputs.frontend == 'true' && needs.changes.outputs.reuse != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
