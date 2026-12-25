@@ -133,8 +133,11 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
       <button
         className="iconbtn dialogclose"
         aria-label="Close connection dialog"
-        disabled={!!busy}
-        onClick={close}
+        aria-disabled={!!busy || undefined}
+        onClick={() => {
+          if (busy) return;
+          close();
+        }}
       >
         <Icon name="close" />
       </button>
@@ -205,15 +208,26 @@ export default function ConnectDialog({ sandbox, onOpenTerminal, onClose }: Conn
       </div>
 
       <div className="dialogfoot">
-        <button type="button" className="btn" disabled={!!busy} onClick={close}>
+        <button
+          type="button"
+          className="btn"
+          aria-disabled={!!busy || undefined}
+          onClick={() => {
+            if (busy) return;
+            close();
+          }}
+        >
           Done
         </button>
         {method === "terminal" && (
           <button
             ref={terminalButton}
             className="btn primary"
-            disabled={!!busy || !running}
-            onClick={() => void launchTerminal()}
+            aria-disabled={!!busy || !running || undefined}
+            onClick={() => {
+              if (busy || !running) return;
+              void launchTerminal();
+            }}
           >
             {busy === "terminal" ? (
               <span className="spinner" aria-hidden="true" />
