@@ -23,8 +23,11 @@ export function ConnectionMethods({
           type="button"
           aria-pressed={method === item.id}
           aria-controls="connection-method"
-          disabled={busy}
-          onClick={() => onSelect(item.id)}
+          aria-disabled={busy || undefined}
+          onClick={() => {
+            if (busy) return;
+            onSelect(item.id);
+          }}
         >
           {item.label}
         </button>

@@ -60,6 +60,17 @@ pub(crate) fn validate_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+// Mirrors the frontend absolutePathCheck so accepted paths stay consistent across platforms.
+fn is_absolute_path(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    value.starts_with('/')
+        || value.starts_with("\\\\")
+        || (bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && matches!(bytes[2], b'\\' | b'/'))
+}
+
 impl Input {
     fn validate(&mut self) -> Result<(), String> {
         validate_name(&self.name)?;
@@ -90,12 +101,16 @@ impl Input {
             }
             return Ok(());
         }
+        self.dir = self.dir.trim().to_string();
         if self.command.trim().is_empty()
             || self.command.contains('\0')
             || self.args.iter().any(|arg| arg.contains('\0'))
             || self.dir.contains('\0')
         {
             return Err("Enter a valid executable, arguments and working directory.".into());
+        }
+        if !self.dir.is_empty() && !is_absolute_path(&self.dir) {
+            return Err("Enter an absolute working folder path.".into());
         }
         let mut keys = HashSet::new();
         for Variable { key, value } in &self.env {
@@ -106,6 +121,11 @@ impl Input {
                 || value.contains('\0')
             {
                 return Err("Use unique environment names starting with a letter or underscore and containing only letters, numbers or underscores. Values cannot contain NUL.".into());
+            }
+            if value.trim().is_empty() {
+                return Err(
+                    "Enter a value for each environment variable, or remove the row.".into(),
+                );
             }
         }
         Ok(())
@@ -395,6 +415,36 @@ mod tests {
             });
             assert!(!registration.validate().unwrap_err().contains("private"));
         }
+    }
+
+    #[test]
+    fn rejects_relative_working_folders_and_blank_environment_values() {
+        let mut registration = input();
+        for dir in ["relative/path", "./relative", "C:relative"] {
+            registration.dir = dir.into();
+            assert!(registration.validate().is_err());
+        }
+        for dir in ["/tmp/work", "C:\\work", "C:/work", "\\\\server\\share"] {
+            registration.dir = format!(" {dir} ");
+            registration.validate().unwrap();
+            assert_eq!(registration.dir, dir);
+        }
+        registration.dir = String::new();
+        registration.validate().unwrap();
+
+        let mut registration = input();
+        registration.env[0].value = String::new();
+        assert_eq!(
+            registration.validate().unwrap_err(),
+            "Enter a value for each environment variable, or remove the row."
+        );
+        registration.env[0].value = "   ".into();
+        assert_eq!(
+            registration.validate().unwrap_err(),
+            "Enter a value for each environment variable, or remove the row."
+        );
+        registration.env[0].value = "private".into();
+        registration.validate().unwrap();
     }
 
     #[test]
