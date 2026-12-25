@@ -55,6 +55,7 @@ export function Combobox({
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const pointerOnList = useRef(false);
   const [open, setOpen] = useState(false);
   // Only filter after the user types while the popup is open, so opening a prefilled combobox (e.g. a saved version or "global") still shows all options.
   const [filtering, setFiltering] = useState(false);
@@ -83,33 +84,51 @@ export function Combobox({
   });
   useScrollActiveOption(open, listRef, activeIndex, placement);
 
+  const closePopup = () => {
+    pointerOnList.current = false;
+    setOpen(false);
+    setFiltering(false);
+  };
+
   const openPopup = () => {
     if (!open) {
+      pointerOnList.current = false;
       setOpen(true);
       setFiltering(false);
       onOpen?.();
     }
   };
 
-  // A pointerdown anywhere else closes the popup; outside clicks must not race the option's own pointerdown selection. The list is portaled, so it has to be checked separately from the field.
+  // The list is portaled, so outside pointer/focus checks must cover both the field and the list. Pointer presses on the list's own background or scrollbar keep it open while dragging; focus leaving both closes it.
   useEffect(() => {
     if (!open) return;
-    const close = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!root.current?.contains(target) && !listRef.current?.contains(target)) {
-        setOpen(false);
-        setFiltering(false);
-      }
+    const outside = (target: Node | null) =>
+      !root.current?.contains(target) && !listRef.current?.contains(target);
+    const onPointerDown = (event: PointerEvent) => {
+      if (outside(event.target as Node)) closePopup();
     };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    const onFocusIn = (event: FocusEvent) => {
+      if (outside(event.target as Node)) closePopup();
+    };
+    const clearPointer = () => {
+      pointerOnList.current = false;
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("pointerup", clearPointer);
+    document.addEventListener("pointercancel", clearPointer);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("pointerup", clearPointer);
+      document.removeEventListener("pointercancel", clearPointer);
+    };
   }, [open]);
 
   const pick = (option: string) => {
     markTouched();
     onChange(option);
-    setOpen(false);
-    setFiltering(false);
+    closePopup();
   };
 
   const keyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -134,8 +153,7 @@ export function Combobox({
       // The popup closes first; a second Escape reaches the dialog.
       event.preventDefault();
       event.stopPropagation();
-      setOpen(false);
-      setFiltering(false);
+      closePopup();
     }
   };
 
@@ -167,8 +185,13 @@ export function Combobox({
             setOpen(true);
             setFiltering(true);
           }}
-          onBlur={() => markTouched()}
-          onFocus={openPopup}
+          onBlur={(event) => {
+            markTouched();
+            const next = event.relatedTarget as Node | null;
+            if (next && (root.current?.contains(next) || listRef.current?.contains(next))) return;
+            if (!next && pointerOnList.current) return;
+            closePopup();
+          }}
           onClick={openPopup}
           onKeyDown={keyDown}
         />
@@ -182,6 +205,21 @@ export function Combobox({
               role="listbox"
               id={`${id}-list`}
               aria-label={label}
+              // A scrollable list would otherwise become a sequential tab stop; keep it click-focusable only so Tab moves between real form controls.
+              tabIndex={-1}
+              onPointerDown={(event) => {
+                if (!(event.target as Element).closest('[role="option"]')) {
+                  pointerOnList.current = true;
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  closePopup();
+                  root.current?.querySelector("input")?.focus();
+                }
+              }}
               style={
                 placement
                   ? {
