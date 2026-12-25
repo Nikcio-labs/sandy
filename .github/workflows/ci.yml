@@ -210,21 +210,30 @@ jobs:
             libayatana-appindicator3-dev librsvg2-dev libxdo-dev file
 
       - name: Install Rust
+        id: toolchain
+        shell: bash
         run: |
-          rustup toolchain install stable --profile minimal --component clippy --component rustfmt
+          components=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            components=(--component clippy --component rustfmt)
+          fi
+          rustup toolchain install stable --profile minimal "${components[@]}"
           rustup default stable
+          compiler=$(rustc -vV | git hash-object --stdin)
+          echo "prefix=rust-ci-v2-debug-$RUNNER_OS-$RUNNER_ARCH-${ImageOS:-unknown}-$compiler-" >> "$GITHUB_OUTPUT"
 
       - name: Restore Rust cache
         id: rust-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src-tauri/target
-          key: rust-ci-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          path: &rust-cache-paths |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            src-tauri/target/debug
+          key: ${{ steps.toolchain.outputs.prefix }}${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: |
-            rust-ci-${{ runner.os }}-
+            ${{ steps.toolchain.outputs.prefix }}
 
       - name: rustfmt
         if: runner.os == 'Linux'
@@ -247,18 +256,15 @@ jobs:
         working-directory: src-tauri
         run: cargo check --workspace --all-targets --locked
 
-      # Drop incremental artifacts carried by caches saved before they were disabled.
-      - name: Prune incremental Rust artifacts
+      # The next checkout rebuilds the workspace crates; keep only their compiled dependencies.
+      - name: Prune workspace binaries before caching
         if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: rm -rf src-tauri/target/debug/incremental
+        working-directory: src-tauri
+        run: cargo clean --locked -p sandy -p sandy-external
 
       - name: Save Rust cache
         if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src-tauri/target
+          path: *rust-cache-paths
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
