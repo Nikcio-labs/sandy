@@ -77,18 +77,19 @@ export function Combobox({
   const activeIndex = Math.min(active, Math.max(matches.length - 1, 0));
   if (activeIndex !== active) setActive(activeIndex);
 
-  // The input is the anchor: `.combobox` wraps it exactly, so measuring the root keeps the popup flush with the field.
-  const { placement, portalTarget } = useAnchoredMenu(open, root, {
-    preferred: 200,
-    maxHeight: 200,
-  });
-  useScrollActiveOption(open, listRef, activeIndex, placement);
-
   const closePopup = () => {
     pointerOnList.current = false;
     setOpen(false);
     setFiltering(false);
   };
+
+  // The input is the anchor: `.combobox` wraps it exactly, so measuring the root keeps the popup flush with the field.
+  const { placement, portalTarget } = useAnchoredMenu(open, root, {
+    preferred: 200,
+    maxHeight: 200,
+    onAnchorHidden: closePopup,
+  });
+  useScrollActiveOption(open, listRef, activeIndex, placement);
 
   const openPopup = () => {
     if (!open) {

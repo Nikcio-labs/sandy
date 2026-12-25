@@ -2,9 +2,10 @@
 
 import { afterAll, afterEach, describe, expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import { act, useState } from "react";
+import { act, useEffect, useRef, useState } from "react";
 import App from "../App";
 import { Combobox } from "../common/components/Combobox";
+import { SelectField } from "../common/components/SelectField";
 import Secrets from "../features/settings/components/Secrets";
 import { providerTags } from "./fixtures";
 import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
@@ -115,6 +116,100 @@ function BottomHarness({ options }: { options: string[] }) {
         placeholder="Pick one"
         label="Clipped probe"
       />
+    </div>
+  );
+}
+
+/** A scroll pane that clips its field, beside an unrelated scroll pane. */
+function PaneScrollHarness({ options }: { options: string[] }) {
+  const [value, setValue] = useState("");
+  return (
+    <div style={{ display: "flex", gap: 24 }}>
+      <div
+        id="clipped-pane"
+        style={{ width: 280, height: 120, overflowY: "auto", border: "1px solid #ccc" }}
+      >
+        <div style={{ height: 180 }} />
+        <Combobox
+          value={value}
+          onChange={setValue}
+          options={options}
+          placeholder="Pick one"
+          label="Clipped pane probe"
+        />
+        <div style={{ height: 180 }} />
+      </div>
+      <div
+        id="unrelated-pane"
+        style={{ width: 80, height: 120, overflowY: "auto", border: "1px solid #ccc" }}
+      >
+        <div style={{ height: 400 }} />
+      </div>
+    </div>
+  );
+}
+
+function SelectPaneHarness({ options }: { options: string[] }) {
+  const [value, setValue] = useState(options[0] ?? "");
+  return (
+    <div
+      id="select-pane"
+      style={{ width: 280, height: 120, overflowY: "auto", border: "1px solid #ccc" }}
+    >
+      <div style={{ height: 180 }} />
+      <SelectField
+        label="Select pane probe"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+      >
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </SelectField>
+      <div style={{ height: 180 }} />
+    </div>
+  );
+}
+
+/** A top-layer dialog that scrolls its own content and sits inside a tiny clipping ancestor. */
+function DialogScrollHarness({ options }: { options: string[] }) {
+  const [value, setValue] = useState("");
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+  return (
+    <div style={{ width: 10, height: 10, overflow: "hidden" }}>
+      <dialog
+        ref={dialogRef}
+        id="scroll-dialog"
+        style={{
+          width: 400,
+          height: 320,
+          padding: 0,
+          border: 0,
+          margin: "auto",
+          overflowY: "auto",
+        }}
+      >
+        <div style={{ height: 12 }} />
+        <div style={{ padding: "0 16px" }}>
+          <Combobox
+            value={value}
+            onChange={setValue}
+            options={options}
+            placeholder="Pick one"
+            label="Dialog probe"
+          />
+        </div>
+        <div style={{ height: 400 }} />
+      </dialog>
     </div>
   );
 }
@@ -485,5 +580,117 @@ describe("combobox placement", () => {
     await pressKey(input, "Enter");
     await waitFor(() => input.value === "v1.0.0");
     expect(document.activeElement).toBe(input);
+  }, 90_000);
+
+  it("closes when its field leaves a clipping pane, but not on menu or unrelated scroll", async () => {
+    await page.viewport(600, 480);
+    mounted = mountApp(<PaneScrollHarness options={VERSIONS} />, installTauri());
+
+    const pane = document.querySelector<HTMLDivElement>("#clipped-pane")!;
+    const unrelated = document.querySelector<HTMLDivElement>("#unrelated-pane")!;
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await act(async () => {
+      pane.scrollTop = 140;
+      await settle(50);
+    });
+    const list = await openCombobox(input);
+
+    // Scrolling an unrelated pane changes nothing about the field.
+    await act(async () => {
+      unrelated.scrollTop = 120;
+      await settle(60);
+    });
+    expect(document.querySelector(".comboboxlist")).toBe(list);
+
+    // Scrolling inside the menu itself must not dismiss it.
+    await act(async () => {
+      list.scrollTop = list.scrollHeight;
+      list.dispatchEvent(new Event("scroll"));
+      await settle(60);
+    });
+    expect(document.querySelector(".comboboxlist")).toBe(list);
+    expect(list.scrollTop).toBeGreaterThan(0);
+
+    // Partial clipping still leaves the field visible, so the menu stays attached.
+    await act(async () => {
+      const paneTop = pane.getBoundingClientRect().top;
+      pane.scrollTop += input.getBoundingClientRect().top - (paneTop - 34);
+      await settle(80);
+    });
+    expect(pane.getBoundingClientRect().top - input.getBoundingClientRect().top).toBeLessThan(44);
+    expect(document.querySelector(".comboboxlist")).toBe(list);
+
+    // Once the field is fully above the pane's clip edge, the menu closes cleanly.
+    await act(async () => {
+      pane.scrollTop += 20;
+      await settle(80);
+    });
+    await waitFor(() => document.querySelector(".comboboxlist") === null);
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+  }, 90_000);
+
+  it("closes a scrolled-out SelectField menu while keeping its list scroll and focus intact", async () => {
+    await page.viewport(600, 480);
+    mounted = mountApp(<SelectPaneHarness options={VERSIONS} />, installTauri());
+
+    const pane = document.querySelector<HTMLDivElement>("#select-pane")!;
+    const trigger = document.querySelector<HTMLButtonElement>(".select-control")!;
+    await act(async () => {
+      pane.scrollTop = 140;
+      trigger.focus();
+      trigger.click();
+      await settle(60);
+    });
+    await waitFor(() => document.querySelector(".select-list") !== null);
+    const list = document.querySelector<HTMLSpanElement>(".select-list")!;
+
+    await act(async () => {
+      list.scrollTop = list.scrollHeight;
+      list.dispatchEvent(new Event("scroll"));
+      await settle(60);
+    });
+    expect(document.querySelector(".select-list")).toBe(list);
+    expect(list.scrollTop).toBeGreaterThan(0);
+
+    await act(async () => {
+      pane.scrollTop = 420;
+      await settle(80);
+    });
+    await waitFor(() => document.querySelector(".select-list") === null);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+  }, 90_000);
+
+  it("keeps a dialog combobox popup inside the dialog and closes when its field scrolls out", async () => {
+    await page.viewport(600, 480);
+    mounted = mountApp(<DialogScrollHarness options={VERSIONS} />, installTauri());
+    await waitFor(() => document.querySelector("dialog[open]") !== null);
+
+    const dialog = document.querySelector<HTMLDialogElement>("#scroll-dialog")!;
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const list = await openCombobox(input);
+    const dialogBounds = dialog.getBoundingClientRect();
+    const bounds = listRect(list);
+    expect(bounds.top).toBeGreaterThanOrEqual(dialogBounds.top);
+    expect(bounds.bottom).toBeLessThanOrEqual(dialogBounds.bottom);
+    expect(bounds.left).toBeGreaterThanOrEqual(dialogBounds.left);
+    expect(bounds.right).toBeLessThanOrEqual(dialogBounds.right);
+
+    // Scrolling the menu itself keeps it open.
+    await act(async () => {
+      list.scrollTop = list.scrollHeight;
+      list.dispatchEvent(new Event("scroll"));
+      await settle(60);
+    });
+    expect(document.querySelector(".comboboxlist")).toBe(list);
+
+    // Scrolling the dialog so the field leaves its bounds closes the menu.
+    await act(async () => {
+      dialog.scrollTop = dialog.scrollHeight;
+      await settle(80);
+    });
+    await waitFor(() => document.querySelector(".comboboxlist") === null);
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+    expect(dialog.open).toBe(true);
   }, 90_000);
 });
