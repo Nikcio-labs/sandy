@@ -165,11 +165,8 @@ jobs:
       - name: Install Chromium for the browser test runner
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Run frontend and axe accessibility checks
-        run: pnpm test
-
-      - name: Run Storybook story checks
-        run: pnpm test:storybook
+      - name: Run Node checks and both browser projects
+        run: pnpm test:ci
 
       # PR-scoped caches are never reused after merge.
       - name: Save the browser test runner's Chromium

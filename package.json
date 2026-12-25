@@ -13,7 +13,9 @@
     "check:tauri-versions": "node scripts/check-tauri-versions.mjs",
     "test:a11y": "vp test --project=app src/test",
     "test:storybook": "vp test --project=storybook",
-    "test": "node --test scripts/boundaries.test.mjs scripts/release-signing.test.mjs && vp test --project=app",
+    "test:node": "node --test scripts/boundaries.test.mjs scripts/release-signing.test.mjs",
+    "test": "pnpm test:node && vp test --project=app",
+    "test:ci": "pnpm test:node && vp test --project=app --project=storybook --run",
     "tauri": "tauri"
   },
   "dependencies": {
