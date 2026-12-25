@@ -1,6 +1,7 @@
 /** The MCP servers surface registers host-wide servers with the CLI, then authorizes, loads, or removes them. These tests drive the real page through the mocked bridge: the list reloads after every mutation, command environment values stay masked, and a failed action leaves the pane usable. */
 
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { act } from "react";
 import type { McpInputDto } from "../domain/ipc/mcp";
 import App from "../App";
@@ -580,6 +581,57 @@ describe("MCP servers", () => {
     await waitFor(() => document.body.innerText.includes("Removed linear from web."));
     await waitFor(() => document.body.innerText.includes("Not used in any sandbox."));
     await waitFor(() => document.querySelector("#mcp-sandbox-select") !== null);
+  }, 90_000);
+
+  it("keeps long attached sandbox names inside the pane with Stop using visible", async () => {
+    const mock = await openMcpPage();
+    const realisticName = "feature-add-payment-webhook-verification";
+    const maximumName = "w" + "a".repeat(127);
+    mock.handle("mcp_server_sandboxes", () => ({
+      sandboxes: [
+        { name: realisticName, state: "running" },
+        { name: maximumName, state: "stopped" },
+      ],
+      stopped: 0,
+      unchecked: 0,
+    }));
+
+    await page.viewport(600, 700);
+    try {
+      await openServer("notion");
+      await waitFor(() => document.querySelector(`[data-mcp-attached="${maximumName}"]`) !== null);
+      const pane = document.querySelector<HTMLElement>(".panecontent")!;
+      const list = document.querySelector<HTMLElement>(".mcp-attached")!;
+      const paneRect = pane.getBoundingClientRect();
+
+      expect(pane.scrollWidth).toBeLessThanOrEqual(pane.clientWidth + 1);
+      expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth + 1);
+
+      const runningRow = document.querySelector<HTMLElement>(
+        `[data-mcp-attached="${realisticName}"]`,
+      )!;
+      const runningName = runningRow.querySelector<HTMLElement>(".mcp-attached-name")!;
+      const stop = runningRow.querySelector<HTMLButtonElement>(".mcp-attached-remove")!;
+      const stopRect = stop.getBoundingClientRect();
+      expect(runningRow.getBoundingClientRect().right).toBeLessThanOrEqual(paneRect.right);
+      expect(stopRect.left).toBeGreaterThanOrEqual(paneRect.left);
+      expect(stopRect.right).toBeLessThanOrEqual(paneRect.right);
+      expect(stopRect.right).toBeLessThanOrEqual(window.innerWidth);
+      expect(runningRow.textContent).toContain("Running");
+      // The full name remains available to assistive tech and on hover while the visible label ellipsizes.
+      expect(runningName.textContent).toBe(realisticName);
+      expect(runningName.title).toBe(realisticName);
+      expect(runningName.scrollWidth).toBeGreaterThan(runningName.clientWidth);
+
+      const stoppedRow = document.querySelector<HTMLElement>(
+        `[data-mcp-attached="${maximumName}"]`,
+      )!;
+      const stoppedName = stoppedRow.querySelector<HTMLElement>(".mcp-attached-name")!;
+      expect(stoppedRow.getBoundingClientRect().right).toBeLessThanOrEqual(paneRect.right);
+      expect(stoppedName.scrollWidth).toBeGreaterThan(stoppedName.clientWidth);
+    } finally {
+      await desktopViewport();
+    }
   }, 90_000);
 
   it("reports stopped sandboxes that were not checked separately from unreadable sandboxes", async () => {

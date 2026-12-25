@@ -6,6 +6,7 @@ import {
   previewTemplate,
   validateAdditionalWorkspaceTarget,
   validateTemplateName,
+  validateTemplateSavePath,
   validateWorkspaceHostPath,
 } from "../kit";
 import type { SaveTemplateRequest } from "../../../domain/templates";
@@ -15,7 +16,7 @@ import InfoTip from "../../../common/components/InfoTip";
 import { CheckboxField } from "../../../common/components/CheckboxField";
 import { PathField } from "../../../common/components/PathField";
 import { TextField } from "../../../common/components/TextField";
-import { validateWith, absolutePathCheck } from "../../../common/lib/validation";
+import { validateWith } from "../../../common/lib/validation";
 import "./ReviewStep.css";
 
 const CLONE_MODE_TIP =
@@ -199,8 +200,9 @@ export function ReviewStep({
 
   // sbx rejects additional workspaces without a main workspace. Do not drop them automatically: the user either adds a main workspace or removes them.
   const extraOnly = !hasWorkspace && additionalWorkspaces.length > 0;
+  const savePathError = editing ? null : validateTemplateSavePath(savePath);
 
-  const canSubmit = nameValid && !mainPathError && additionalValid && !extraOnly;
+  const canSubmit = nameValid && !mainPathError && additionalValid && !extraOnly && !savePathError;
 
   const workspaceCount = (hasWorkspace ? 1 : 0) + additionalWorkspaces.length;
 
@@ -532,9 +534,7 @@ export function ReviewStep({
                     value={savePath}
                     disabled={busy}
                     placeholder="Sandy’s default location"
-                    validate={validateWith((value) => absolutePathCheck(value, "template file"), {
-                      optional: true,
-                    })}
+                    validate={validateWith(validateTemplateSavePath, { optional: true })}
                     onChange={(event) => onSavePath(event.target.value)}
                     onKeyDown={(event) => {
                       // The drawer lives inside the review form; Enter here must not trigger Save template behind the backdrop.
