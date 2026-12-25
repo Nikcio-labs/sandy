@@ -52,6 +52,8 @@ jobs:
     outputs:
       frontend: ${{ steps.diff.outputs.frontend }}
       rust: ${{ steps.diff.outputs.rust }}
+      alignment: ${{ steps.diff.outputs.alignment }}
+      signing: ${{ steps.diff.outputs.signing }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,13 +73,25 @@ jobs:
              ! files="$(git diff --name-only --no-renames "$BASE_SHA" "$GITHUB_SHA")"; then
             frontend=true
             rust=true
+            alignment=true
+            signing=true
           else
             frontend=false
             rust=false
+            alignment=false
+            signing=false
+            docs=false
             while IFS= read -r file; do
               case "$file" in
-                src/*|packages/*|scripts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|vite.config.ts|tsconfig.json|index.html|.storybook/*|public/*|.github/workflows/ci.yml|.github/workflows/release-build.yml)
+                docs/*) docs=true ;;
+                .github/workflows/release-build.yml) signing=true ;;
+                src/*|packages/*|scripts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|vite.config.ts|tsconfig.json|index.html|.storybook/*|public/*|.github/workflows/ci.yml)
                   frontend=true
+                  ;;
+              esac
+              case "$file" in
+                src-tauri/Cargo.lock|src-tauri/*Cargo.toml|package.json|packages/*/package.json|pnpm-lock.yaml|pnpm-workspace.yaml|scripts/check-tauri-versions.mjs|.github/workflows/ci.yml)
+                  alignment=true
                   ;;
               esac
               case "$file" in
@@ -86,13 +100,19 @@ jobs:
                   ;;
               esac
             done <<< "$files"
+            if [[ "$docs" == true && "$frontend" == false ]]; then
+              node scripts/check-features.mjs
+            fi
           fi
           echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "alignment=$alignment" >> "$GITHUB_OUTPUT"
+          echo "signing=$signing" >> "$GITHUB_OUTPUT"
 
   frontend:
     name: Frontend (lint, typecheck, build)
     needs: changes
+    if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.alignment == 'true' || needs.changes.outputs.signing == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -116,9 +136,16 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check Tauri npm/Rust version alignment
+        if: needs.changes.outputs.alignment == 'true'
         run: pnpm check:tauri-versions
 
+      - name: Verify release packaging and signing
+        # Frontend changes already run this suite as part of the browser job.
+        if: needs.changes.outputs.signing == 'true' && needs.changes.outputs.frontend != 'true'
+        run: node --test scripts/release-signing.test.mjs
+
       - name: Check quality, module boundaries and feature documentation
+        if: needs.changes.outputs.frontend == 'true'
         run: pnpm lint
 
       - name: Typecheck and build frontend
