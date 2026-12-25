@@ -16,7 +16,7 @@ export function StatusStrip({
   /** The raw failure, shown clamped with the full text in `title`. */
   detail?: string | null;
   actionLabel?: string;
-  onAction?: () => void;
+  onAction?: (trigger?: HTMLButtonElement) => void;
   disabled?: boolean;
 }) {
   return (
@@ -32,7 +32,15 @@ export function StatusStrip({
             )}
           </div>
           {actionLabel && onAction && (
-            <button className="btn small" disabled={disabled} onClick={onAction}>
+            <button
+              type="button"
+              className="btn small"
+              aria-disabled={disabled || undefined}
+              onClick={(event) => {
+                if (disabled) return;
+                onAction(event.currentTarget);
+              }}
+            >
               {actionLabel}
             </button>
           )}

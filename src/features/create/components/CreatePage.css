@@ -210,8 +210,9 @@
 
 .provider-list li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   min-width: 0;
   padding: 11px 13px;
   border: 1px solid var(--line);
@@ -220,12 +221,13 @@
   box-shadow: var(--shadow-panel);
 }
 
-.provider-toggle {
-  flex: 1;
+/* A non-zero flex basis makes the toggle force a wrap before its label can be starved by non-shrinking trust, version, and refresh controls. Scope the rule because Settings reuses .provider-toggle for its switch label. */
+.provider-list .provider-toggle {
+  flex: 1 1 200px;
   min-width: 0;
 }
 
-.provider-toggle > svg {
+.provider-list .provider-toggle > svg {
   flex-shrink: 0;
   color: var(--brand-dark);
 }
@@ -269,9 +271,12 @@
 /* The trust status cell while the list is loading or unreadable. It replaces the trust action rather than falling back to it: an unknown list must not look like a provider that needs trusting. */
 .provider-trust-state {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   font-size: 13px;
   line-height: 1.4;
   color: var(--muted);
@@ -385,11 +390,7 @@ pre.catalog-yaml {
 }
 
 @media (max-width: 720px) {
-  .provider-list li {
-    flex-wrap: wrap;
-  }
-
-  .provider-refresh {
+  .provider-list .provider-refresh {
     margin-left: auto;
   }
 }
