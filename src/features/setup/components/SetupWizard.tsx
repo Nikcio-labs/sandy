@@ -28,6 +28,10 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
   const [sshFailed, setSshFailed] = useState(false);
   const step = SETUP_STEPS[current];
   const busy = Object.values(states).includes("running");
+  /** Prevents a second click starting the same step while its result is still pending, even before React paints the disabled button. */
+  const runningRef = useRef(false);
+  /** Bumped whenever a pending action is abandoned so its late result cannot touch the wizard. */
+  const runGeneration = useRef(0);
   const isDone = (item: SetupStep) => item.isDone(status) || states[item.id] === "done";
   const allDone = SETUP_STEPS.every(isDone);
   const done = isDone(step);
@@ -51,8 +55,35 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
       .finally(() => setSshBusy(false));
   }, [loginDone]);
 
+  /** Mark any in-flight step action as abandoned without dropping the pending command; Tauri invokes cannot be cancelled, so its late result is ignored instead. */
+  const invalidateRun = () => {
+    runningRef.current = false;
+    runGeneration.current += 1;
+  };
+
+  /** Leave the pending step behind (navigation, defer or dismissal) so its spinner and disabled action no longer stick to the wizard. */
+  const abandonRun = () => {
+    if (!runningRef.current) return;
+    invalidateRun();
+    setStates((previous) => {
+      const next = { ...previous };
+      for (const [id, state] of Object.entries(next)) {
+        if (state === "running") delete next[id];
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      // A login awaiting browser OAuth can resolve after the wizard unmounts on Set up later/Start using Sandy; drop its result.
+      runningRef.current = false;
+      runGeneration.current += 1;
+    };
+  }, []);
+
   const run = async () => {
-    if (busy || checking) return;
+    if (busy || checking || runningRef.current) return;
     setErrorOutput(null);
     if (runsInTerminal) {
       // The install runs in a visible terminal: sudo and winget prompts need a real console the user can answer, so Sandy cannot capture it. The check decides when the step flips done.
@@ -64,12 +95,20 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
       }
       return;
     }
+    const generation = ++runGeneration.current;
+    runningRef.current = true;
     setStates((previous) => ({ ...previous, [step.id]: "running" }));
     try {
       await step.run();
+      if (generation !== runGeneration.current) return;
+      // Login waits on the browser OAuth flow and can legitimately take minutes; only its own result or leaving the step ends the pending state.
       await onCheckSetup();
+      if (generation !== runGeneration.current) return;
+      runningRef.current = false;
       setStates((previous) => ({ ...previous, [step.id]: "done" }));
     } catch (error) {
+      if (generation !== runGeneration.current) return;
+      runningRef.current = false;
       setStates((previous) => ({ ...previous, [step.id]: "error" }));
       setErrorOutput(String(error));
     }
@@ -77,7 +116,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
 
   /** Re-run the setup check after a terminal-driven step may have finished. */
   const checkNow = async () => {
-    if (checking || busy) return;
+    if (checking || busy || runningRef.current) return;
     setChecking(true);
     setErrorOutput(null);
     try {
@@ -93,14 +132,21 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
   };
 
   const jumpTo = (index: number) => {
+    if (index !== current) abandonRun();
     setCurrent(index);
     setFinished(false);
     setErrorOutput(null);
   };
 
   const next = () => {
+    abandonRun();
     if (current === SETUP_STEPS.length - 1) setFinished(true);
     else jumpTo(current + 1);
+  };
+
+  const leave = () => {
+    invalidateRun();
+    onDone();
   };
 
   return (
@@ -116,7 +162,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
               }
               aria-current={current === index && !finished ? "step" : undefined}
               aria-label={`Step ${index + 1}: ${item.label}`}
-              disabled={busy || checking}
+              disabled={checking}
               onClick={() => jumpTo(index)}
             >
               <span className="step-number">
@@ -145,7 +191,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
               : "You can use Sandy now; the remaining steps can wait."}
           </p>
           <div className="actionbar">
-            <button className="btn primary" onClick={onDone}>
+            <button className="btn primary" onClick={leave}>
               Start using Sandy <Icon name="arrow" size={18} />
             </button>
           </div>
@@ -203,14 +249,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
           )}
           <div className="actionbar">
             {current > 0 && (
-              <button
-                className="btn"
-                disabled={busy || checking}
-                onClick={() => {
-                  setCurrent((value) => value - 1);
-                  setErrorOutput(null);
-                }}
-              >
+              <button className="btn" disabled={checking} onClick={() => jumpTo(current - 1)}>
                 Back
               </button>
             )}
@@ -259,7 +298,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
                   {failed ? "Try again" : step.action}
                   {!busy && <Icon name="arrow" size={17} />}
                 </button>
-                <button className="textbtn" disabled={busy || checking} onClick={next}>
+                <button className="textbtn" disabled={checking} onClick={next}>
                   Decide later
                 </button>
               </>
@@ -269,7 +308,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
       )}
       {!finished && (
         <div className="setup-footer">
-          <button className="textbtn" disabled={busy || checking} onClick={onDone}>
+          <button className="textbtn" disabled={checking} onClick={leave}>
             Set up later
           </button>
         </div>
