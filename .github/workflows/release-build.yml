@@ -51,9 +51,11 @@ jobs:
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             label: Linux
+            bundle_args: --bundles deb,appimage
           - os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
             label: Linux (ARM)
+            bundle_args: --bundles deb,appimage
 
     # Builds have read-only repository access. Only the signing job can attach their outputs to the release.
     runs-on: ${{ matrix.os }}
@@ -99,7 +101,7 @@ jobs:
 
       - name: Build regular installers
         if: ${{ !matrix.store }}
-        run: pnpm tauri build --target ${{ matrix.target }}
+        run: pnpm tauri build --target ${{ matrix.target }} ${{ matrix.bundle_args }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: .ephemeral-updater.key
 

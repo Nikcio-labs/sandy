@@ -32,6 +32,8 @@ Leaving the Updates card does not cancel an in-flight download, but the progress
 
 ## Release signing
 
+Linux release builds package deb and AppImage on both architectures. The Microsoft Store configuration packages only NSIS with the offline WebView installer. Check the staged installer names against the release tag for each target before publishing.
+
 Every release must carry updater signatures made with the long-lived key whose public half is in `plugins.updater.pubkey`. The release workflow keeps that key away from code that runs during the build and keeps release-asset writes away from the build:
 
 - Each platform build signs its updater bundles with a throwaway key generated on the runner. `createUpdaterArtifacts` requires a key to produce the bundles, but those signatures are never published, and the Microsoft Store build only ever sees the throwaway key. Build jobs have read-only repository access and upload their outputs as this workflow run's artifacts, never to the draft release.
