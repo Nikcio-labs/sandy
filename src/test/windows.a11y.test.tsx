@@ -70,6 +70,7 @@ describe("Boot splash", () => {
     const status = document.querySelector('[role="status"]');
     expect(status?.textContent).toContain("Getting Sandy ready…");
     expect(document.documentElement.classList.contains("splash-window-root")).toBe(false);
+    expect(getComputedStyle(document.body).backgroundColor).toBe("rgb(250, 249, 246)");
     await expectNoViolations("boot splash");
   }, 90_000);
 
@@ -79,6 +80,7 @@ describe("Boot splash", () => {
     mounted = mountApp(<BootSplash transparent />, tauri);
     await settle(950);
     expect(document.documentElement.classList.contains("splash-window-root")).toBe(true);
+    expect(getComputedStyle(document.body).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     await expectNoViolations("boot splash transparent");
     mounted.unmount();
     mounted = null;

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { ConnectionInfo } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
@@ -19,8 +20,30 @@ export function ServerInfo({
   onReload: () => void;
   onCopy: (text: string, label: string) => void;
 }) {
+  const section = useRef<HTMLElement>(null);
+  const retryIntent = useRef(false);
+  useLayoutEffect(() => {
+    if (!retryIntent.current) return;
+    const summary = section.current?.closest("details")?.querySelector<HTMLElement>("summary");
+    const active = document.activeElement;
+    if (loading) {
+      if (!active || active === document.body) summary?.focus();
+      return;
+    }
+    retryIntent.current = false;
+    if (active && active !== document.body) return;
+    const details = section.current?.closest("details");
+    const copyButton = details?.open
+      ? section.current?.querySelector<HTMLButtonElement>(".command button")
+      : null;
+    const target = error
+      ? section.current?.querySelector<HTMLButtonElement>(".banner button")
+      : (copyButton ?? summary);
+    target?.focus();
+  }, [error, info, loading]);
   return (
     <section
+      ref={section}
       className="connection-server"
       aria-labelledby="connection-server-title"
       aria-busy={loading}
@@ -37,7 +60,10 @@ export function ServerInfo({
         <ErrorBanner
           title="Couldn’t read SSH connection information."
           actionLabel="Try again"
-          onAction={onReload}
+          onAction={(trigger) => {
+            retryIntent.current = !!trigger && document.activeElement === trigger;
+            onReload();
+          }}
           disabled={loading || busy}
         >
           <p>{error}</p>
@@ -50,8 +76,11 @@ export function ServerInfo({
             className="iconbtn"
             aria-label="Copy SSH command"
             title="Copy SSH command"
-            disabled={busy}
-            onClick={() => onCopy(info.command, "SSH command")}
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (busy) return;
+              onCopy(info.command, "SSH command");
+            }}
           >
             <Icon name="clipboard" size={19} />
           </button>
