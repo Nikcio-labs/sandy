@@ -1,6 +1,13 @@
 import { useEffect, useId } from "react";
 import "./BootSplash.css";
 
+const SPLASH_ROOT_CLASS = "splash-window-root";
+
+/** The app stylesheet paints `--paper` on `body`; a root class keeps the splash transparent under `style-src 'self'` CSP. */
+export function setSplashWindowRoot(active: boolean) {
+  document.documentElement.classList.toggle(SPLASH_ROOT_CLASS, active);
+}
+
 /**
  * Seamless animated startup graphic modeled directly on the Sandy app icon.
  *
@@ -12,10 +19,9 @@ export default function BootSplash({ transparent = false }: { transparent?: bool
 
   useEffect(() => {
     if (!transparent) return;
-    // The app stylesheet paints `--paper` on `body`; toggling a class keeps root transparency under `style-src 'self'` CSP and restores it on unmount.
-    document.documentElement.classList.add("splash-window-root");
+    setSplashWindowRoot(true);
     return () => {
-      document.documentElement.classList.remove("splash-window-root");
+      setSplashWindowRoot(false);
     };
   }, [transparent]);
 

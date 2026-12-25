@@ -34,8 +34,18 @@ export function SandboxInspector({
   onNotice: (notice: ToastNotice) => void;
 }) {
   const busy = !!pending;
+  const blocked = busy || !installed;
   const back = useRef<HTMLButtonElement>(null);
   const inspector = useRef<HTMLElement>(null);
+  const primary = useRef<HTMLButtonElement>(null);
+  const stop = useRef<HTMLButtonElement>(null);
+  const restart = useRef<HTMLButtonElement>(null);
+  // Lifecycle actions can replace the focused control once a delayed list read lands. Remember which control started the action so focus can move to its replacement, not a random poll update.
+  const focusIntent = useRef<{
+    name: string;
+    action: SandboxAction;
+    element: HTMLButtonElement;
+  } | null>(null);
   useLayoutEffect(() => {
     // The panel reuses one scroll container across selections, so each sandbox starts at the top; polling replaces `detail` for the same sandbox and must keep the reader's place.
     if (inspector.current) inspector.current.scrollTop = 0;
@@ -43,7 +53,35 @@ export function SandboxInspector({
     back.current?.focus({ preventScroll: true });
     back.current?.scrollIntoView({ block: "start" });
   }, [compact, detail.name]);
-  // The spinner lives only in the button the user pressed; other controls keep their labels and stay disabled until the action settles.
+  useLayoutEffect(() => {
+    const intent = focusIntent.current;
+    if (!intent) return;
+    if (intent.name !== detail.name) {
+      focusIntent.current = null;
+      return;
+    }
+    const active = document.activeElement;
+    // React reuses the first button position for Stop and Remove, so a stopped sandbox can leave focus on the destructive control unless it is moved explicitly to the replacement primary action.
+    if (!running && (intent.action === "stop" || intent.action === "restart")) {
+      if (!active || active === document.body || active === intent.element) {
+        primary.current?.focus({ preventScroll: true });
+      }
+      focusIntent.current = null;
+      return;
+    }
+    if (active && active !== document.body) {
+      if (active !== intent.element) focusIntent.current = null;
+      return;
+    }
+    let target: HTMLButtonElement | null = primary.current;
+    if (running) {
+      if (intent.action === "restart") target = restart.current ?? primary.current;
+      else if (intent.action === "stop") target = stop.current ?? primary.current;
+    }
+    target?.focus({ preventScroll: true });
+    focusIntent.current = null;
+  }, [busy, detail, running]);
+  // The spinner lives only in the button the user pressed; in-flight buttons use aria-disabled and guarded clicks so the pressed control keeps focus instead of blurring to <body> when Chromium disables it.
   const starting = pending?.action === "start" && pending.source === "inspector";
   const stopping = pending?.action === "stop";
   const restarting = pending?.action === "restart";
@@ -79,7 +117,22 @@ export function SandboxInspector({
         <StatePill state={detail.state} />
       </div>
       <div className="insbody" aria-busy={busy}>
-        <button className="btn ink" disabled={busy || !installed} onClick={onOpen}>
+        <button
+          ref={primary}
+          className="btn ink"
+          aria-disabled={blocked || undefined}
+          onClick={(event) => {
+            if (blocked) return;
+            if (!running && document.activeElement === event.currentTarget) {
+              focusIntent.current = {
+                name: detail.name,
+                action: "start",
+                element: event.currentTarget,
+              };
+            }
+            onOpen();
+          }}
+        >
           {starting ? (
             <span className="spinner" aria-hidden="true" />
           ) : (
@@ -91,9 +144,17 @@ export function SandboxInspector({
           {running ? (
             <>
               <button
+                ref={stop}
                 className="btn"
-                disabled={busy || !installed}
-                onClick={() => onAction("stop")}
+                aria-disabled={blocked || undefined}
+                onClick={(event) => {
+                  if (blocked) return;
+                  focusIntent.current =
+                    document.activeElement === event.currentTarget
+                      ? { name: detail.name, action: "stop", element: event.currentTarget }
+                      : null;
+                  onAction("stop");
+                }}
               >
                 {stopping ? (
                   <span className="spinner" aria-hidden="true" />
@@ -103,9 +164,17 @@ export function SandboxInspector({
                 {stopping ? SandboxActionLabels.stop : "Stop"}
               </button>
               <button
+                ref={restart}
                 className="btn"
-                disabled={busy || !installed}
-                onClick={() => onAction("restart")}
+                aria-disabled={blocked || undefined}
+                onClick={(event) => {
+                  if (blocked) return;
+                  focusIntent.current =
+                    document.activeElement === event.currentTarget
+                      ? { name: detail.name, action: "restart", element: event.currentTarget }
+                      : null;
+                  onAction("restart");
+                }}
               >
                 {restarting ? (
                   <span className="spinner" aria-hidden="true" />
@@ -116,7 +185,14 @@ export function SandboxInspector({
               </button>
             </>
           ) : (
-            <button className="btn danger" disabled={busy || !installed} onClick={onRemove}>
+            <button
+              className="btn danger"
+              aria-disabled={blocked || undefined}
+              onClick={() => {
+                if (blocked) return;
+                onRemove();
+              }}
+            >
               <Icon name="trash" size={14} />
               Remove
             </button>
