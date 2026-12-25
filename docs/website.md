@@ -10,4 +10,4 @@ Use [testing mode](testing-mode.md) with synthetic projects for product images. 
 
 Check desktop and mobile layouts, both download buttons, all six installer links, keyboard selection in the feature tour, and FAQ expansion. Check the canonical URL, social preview and sitemap against the custom domain.
 
-Pull requests build the site without publishing it. Only `website/dist` is deployed.
+Pull requests build the site without publishing it. A new commit supersedes an older build of the same PR. Main and release builds run independently and deployments are serialized. Only `website/dist` is deployed.
