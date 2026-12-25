@@ -1,6 +1,6 @@
 # Sandy website
 
-[sandy.nikcio.com](https://sandy.nikcio.com/) is a static Astro site. From the repository root, run `pnpm install --frozen-lockfile` and `pnpm -C website dev`. Use `pnpm -C website build` and `pnpm -C website preview` to check the published output.
+[sandy.nikcio.com](https://sandy.nikcio.com/) is a static Astro site. From the repository root, run `pnpm --filter @sandy/website install --frozen-lockfile` and `pnpm -C website dev`. Use `pnpm -C website build` and `pnpm -C website preview` to check the published output.
 
 ## Downloads and previews
 
