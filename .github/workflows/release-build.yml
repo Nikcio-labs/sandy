@@ -33,8 +33,7 @@ jobs:
           - os: macos-latest
             target: aarch64-apple-darwin
             label: macOS (Apple silicon)
-          # macos-15 is the last Intel-capable runner image (x86_64 support ends mid-2028), and Intel runners are free on public repos only.
-          - os: macos-15-intel
+          - os: macos-latest
             target: x86_64-apple-darwin
             label: macOS (Intel)
           - os: windows-latest
@@ -123,6 +122,12 @@ jobs:
         shell: bash
         # Both macOS targets bundle an identically named Sandy.app.tar.gz, so the updater artifacts get an arch suffix to coexist on the release.
         run: |
+          target="${{ matrix.target }}"
+          contents="src-tauri/target/$target/release/bundle/macos/Sandy.app/Contents"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$contents/Info.plist")
+          arch="${target%%-*}"
+          if [[ "$arch" == aarch64 ]]; then arch=arm64; fi
+          lipo "$contents/MacOS/$executable" -verify_arch "$arch"
           mkdir -p artifacts
           find src-tauri/target -path '*release/bundle*' -name '*.dmg' -exec cp {} artifacts/ \;
           find src-tauri/target/${{ matrix.target }}/release/bundle/macos -name '*.app.tar.gz' \
