@@ -52,6 +52,7 @@ jobs:
     outputs:
       frontend: ${{ steps.diff.outputs.frontend }}
       rust: ${{ steps.diff.outputs.rust }}
+      release_only: ${{ steps.metadata.outputs.release_only }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,6 +90,55 @@ jobs:
           fi
           echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
+
+      - name: Verify release-only version bump
+        id: metadata
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.user.login == 'sandy-release[bot]' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'release-please--branches--main' && github.base_ref == 'main'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: python
+        run: |
+          import json, os, re, subprocess
+
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+
+          def metadata_only():
+              base = os.environ["BASE_SHA"]
+              manifest = ".release-please-manifest.json"
+              config = "src-tauri/tauri.conf.json"
+              paths = {manifest, config, "CHANGELOG.md"}
+              changed = git("diff", "--no-renames", "--name-only", "-z", base, "HEAD")
+              if set(changed.decode().split("\0")[:-1]) != paths:
+                  return False
+              for ref in (base, "HEAD"):
+                  if any(not git("ls-tree", ref, path).startswith(b"100644 blob ") for path in paths):
+                      return False
+              old = json.loads(git("show", f"{base}:{manifest}"))["."]
+              new = json.loads(git("show", f"HEAD:{manifest}"))["."]
+              if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", new):
+                  return False
+              if tuple(map(int, new.split("."))) <= tuple(map(int, old.split("."))):
+                  return False
+              for path, key in [(manifest, "."), (config, "version")]:
+                  before = git("show", f"{base}:{path}").decode()
+                  after = git("show", f"HEAD:{path}").decode()
+                  if json.loads(before)[key] != old or json.loads(after)[key] != new:
+                      return False
+                  if before.replace(f'"{key}": "{old}"', f'"{key}": "{new}"', 1) != after:
+                      return False
+              return git("show", "HEAD:CHANGELOG.md").decode().startswith(f"# Changelog\n\n## [{new}](")
+
+          try:
+              verified = metadata_only()
+          except (ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError):
+              verified = False
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"release_only={str(verified).lower()}", file=output)
 
   frontend:
     name: Frontend (lint, typecheck, build)
@@ -186,13 +236,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            label: Linux
-          - os: macos-latest
-            label: macOS
-          - os: windows-latest
-            label: Windows
+        include: >-
+          ${{ fromJSON(needs.changes.outputs.release_only == 'true'
+            && '[{"os":"ubuntu-latest","label":"Linux"}]'
+            || '[{"os":"ubuntu-latest","label":"Linux"},{"os":"macos-latest","label":"macOS"},{"os":"windows-latest","label":"Windows"}]') }}
     runs-on: ${{ matrix.os }}
     env:
       CARGO_INCREMENTAL: '0'
