@@ -18,6 +18,7 @@ import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import { requiredValue, validateWith } from "../../../common/lib/validation";
 import {
   ACTION_TIMEOUT_MS,
+  ActionTimeoutError,
   actionErrorMessage,
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
@@ -25,6 +26,9 @@ import "./Secrets.css";
 
 /** The scope string the CLI uses for secrets every sandbox can use. */
 const GLOBAL_SCOPE = "global";
+
+const REREAD_TIMEOUT_MESSAGE =
+  "The updated secret list did not finish loading. The sandbox CLI may be stuck; refresh to try again.";
 
 /** Select sentinel for the "type it myself" branch of scope/name picks. */
 const CUSTOM_OPTION = "\u0000custom";
@@ -153,14 +157,38 @@ export default function Secrets() {
     setBusyKey(key);
     setError(null);
     setSavedUnread(false);
+    let abandoned = false;
+    let wrote = false;
+    let readTicket: number | null = null;
     try {
       await withActionTimeout(
         ACTION_TIMEOUT_MS,
         "The secret change did not finish. The sandbox CLI may be stuck; try again.",
-        () => action(),
+        async () => {
+          await action();
+          // A timed-out write can still resolve later; ignore it rather than starting an untimed re-read after the dialog unlocked.
+          if (abandoned) return;
+          wrote = true;
+          // Add, set and remove all change the stored list, so this read must not join one that started before the write.
+          const pending = refresh(true);
+          readTicket = latestRead.current;
+          await pending;
+        },
       );
-      // Add, set and remove all change the stored list, so this read must not join one that started before the write.
-      await refresh(true);
+    } catch (failure) {
+      abandoned = true;
+      if (!wrote) throw failure;
+      // The write landed and only the list re-read overran the deadline. Ignore that read if it answers late, keep the previous list, and surface the same saved-unread state as a failed re-read rather than reporting a failed write.
+      if (readTicket !== null && readTicket === latestRead.current) {
+        latestRead.current += 1;
+        setLoading(false);
+        setError(
+          failure instanceof ActionTimeoutError
+            ? REREAD_TIMEOUT_MESSAGE
+            : actionErrorMessage(failure),
+        );
+        setSavedUnread(true);
+      }
     } finally {
       setBusyKey(null);
     }
