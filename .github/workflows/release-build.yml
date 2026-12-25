@@ -270,14 +270,14 @@ jobs:
           release_url="https://github.com/${GH_REPO}/releases/download/${TAG_NAME}"
           # Values are collected into standalone assignments: inside inline command substitutions bash would swallow their failures even with set -e, and a malformed manifest must abort before it uploads.
           notes="$(gh release view "${TAG_NAME}" --json body --jq .body | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))')"
+          signatures="$(mktemp -d)"
+          gh release download "${TAG_NAME}" --pattern '*.sig' --dir "$signatures"
           # The URL must name the exact uploaded asset, so take it from the downloaded `.sig` file's real name (the bundle name plus .sig) instead of assuming the bundler's version-in-file-name scheme.
           collect() {
             local pattern="$1"
-            local dir signature asset
-            dir="$(mktemp -d)"
-            gh release download "${TAG_NAME}" --pattern "${pattern}.sig" --dir "$dir"
+            local signature asset
             # Resolve the single matching file by name instead of redirecting through a glob: `"$dir"/*.sig` fails hard on more than one match and reads nothing on none, and an ambiguous glob here means the release carries a stale or misnamed signature.
-            mapfile -t matches < <(find "$dir" -name '*.sig')
+            mapfile -t matches < <(find "$signatures" -maxdepth 1 -type f -name "${pattern}.sig")
             if [ "${#matches[@]}" -ne 1 ]; then
               echo "Expected exactly one signature for ${pattern}, found ${#matches[@]}" >&2
               exit 1
@@ -288,7 +288,6 @@ jobs:
               echo "Empty signature for ${pattern}" >&2
               exit 1
             fi
-            rm -rf "$dir"
             printf '"%s": { "signature": "%s", "url": "%s/%s" }' "$2" "$signature" "$release_url" "$asset"
           }
           linux="$(collect 'Sandy_*_amd64.AppImage' 'linux-x86_64')"
