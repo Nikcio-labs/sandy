@@ -8,7 +8,7 @@ The browser tests (`pnpm test:storybook` and `pnpm test`) use Playwright's Chrom
 pnpm exec playwright install chromium
 ```
 
-On Linux, add `--with-deps` if the browser's system libraries are missing (`pnpm exec playwright install --with-deps chromium`), as CI does.
+On Linux, add `--with-deps` if the browser's system libraries are missing (`pnpm exec playwright install --with-deps chromium`). Both CI projects run headless, so CI installs only the Chromium headless shell and its dependencies with `pnpm exec playwright install --with-deps --only-shell chromium`. The browser cache follows the installed Playwright version, runner OS and architecture. Install the full browser locally for headed runs.
 
 ## What the sidebar contains
 
