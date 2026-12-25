@@ -18,8 +18,8 @@ The dialog also offers guided setup for **OpenCode Desktop** and **VS Code**. Bo
 - The SSH host is `<sandbox-name>.sbx` with user `_default_user_`. The user placeholder lets the image choose its own user rather than the host account.
 - The command is `ssh <sandbox-name>.sbx`. SSH is proxied through the Docker Sandboxes daemon's local socket or named pipe, not TCP port 22.
 - The alias depends on SSH client configuration produced by `sbx setup ssh`. Setup runs this automatically after sign-in; if it failed there, the user can run that command later.
-- **SSH connection details** starts collapsed for Terminal and expanded for editors or a read failure. Switch methods to see only the relevant steps. Verify **Open Terminal** stays in the footer for Terminal, and **Copy SSH command** is available when the details are open.
-- Connection information is read when the dialog opens. A read failure shows an error with a retry, and the instructions fall back to the same `<name>.sbx` host. Retrying keeps focus inside the dialog while loading and after recovery.
+- **SSH connection details** starts collapsed for Terminal and expanded for editors or a read failure. It can be toggled manually, and switching methods resets it to that method's default (still expanded for Terminal while a read failure stands). Switch methods to see only the relevant steps. Verify **Open Terminal** stays in the footer for Terminal, and **Copy SSH command** is available when the details are open.
+- Connection information is read when the dialog opens. A read failure shows an error with a retry, and the instructions fall back to the same `<name>.sbx` host. Retrying from the expanded failure keeps **SSH connection details** open through loading and the result, shows the loading state and then the SSH command or a new error, and keeps keyboard focus inside the dialog on the details summary; focus stays inside the dialog while loading and after recovery.
 
 Editor instructions are intentionally static and short:
 
@@ -43,5 +43,5 @@ An SSH connection may resume a stopped sandbox by itself, but the dialog still e
 ## Testing notes
 
 - The accessibility suite scans the connect dialog with a running sandbox fixture.
-- Fixture tests should cover: terminal success, terminal launch failure, connection-info loading and failure with retry, copy success and failure, and the non-running banner with an unavailable terminal button. Keep keyboard focus inside the dialog through terminal success/failure, connection-info retry, and close; `dashboard-action-focus.test.tsx` covers those focus journeys.
+- Fixture tests should cover: terminal success, terminal launch failure, connection-info loading and failure with retry (pending, success, and repeated failure, with the details panel open, loading/command/error visible, and focus staying in the dialog), manual details toggling, method switching, copy success and failure, and the non-running banner with an unavailable terminal button. Keep keyboard focus inside the dialog through terminal success/failure, connection-info retry, and close; `dashboard-action-focus.test.tsx` covers those focus journeys.
 - Rust tests cover the managed SSH alias, the image-chosen user, no port, and the terminal launcher's argument handling. Platform terminal discovery and AppleScript/PowerShell escaping need platform-specific smoke tests.

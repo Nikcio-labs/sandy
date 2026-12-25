@@ -7,7 +7,7 @@ Connect takes a running sandbox and helps the user work inside it: open a shell 
 - `connect-open` — a running sandbox's **Open** row action and **Open sandbox** inspector action open the dialog.
 - `connect-terminal` — **Open Terminal** launches the native terminal and reports success or failure in the dialog.
 - `connect-editors` — OpenCode Desktop and VS Code instructions use the `<name>.sbx` SSH host.
-- `connect-info` — connection information loads on open; a read failure shows an error and keeps the editor fallback host.
+- `connect-info` — connection information loads on open; a read failure expands the error with a retry and keeps the editor fallback host; retrying keeps **SSH connection details** open and focus inside the dialog.
 - `connect-guards` — the terminal action is disabled when the sandbox is not running or an operation is in flight.
 - `connect-close` — **Done**, the close button, Escape, and a backdrop click close the dialog when nothing is running.
 
@@ -29,7 +29,7 @@ Preconditions:
 - **Switch to VS Code.** In the `Connection method` group, click **VS Code**: `await page.getByRole("group", { name: "Connection method" }).getByRole("button", { name: "VS Code" }).click()`. The heading becomes `Connect with VS Code`; the ordered steps include the host `web.sbx` and **Connect to Host…**.
 - **Switch to OpenCode Desktop.** Click **OpenCode Desktop** in the same group. The heading becomes `Connect with OpenCode Desktop`; the steps name **Settings → Server → Add SSH Server** and the host `web.sbx`.
 - **Copy the SSH command.** Grant clipboard permissions first: `await context.grantPermissions(["clipboard-read", "clipboard-write"])`. Click `Copy SSH command`: `await page.getByRole("button", { name: "Copy SSH command" }).click()`. Wait for `SSH command copied.` and read `await page.evaluate(() => navigator.clipboard.readText())`; it is `ssh web.sbx`.
-- **Connection-info failure.** Set `await page.evaluate(() => window.sandyTesting.setOverrides({connection_info:{error:"ssh config unavailable"}}))` and open the dialog. Assert the expanded alert `Couldn’t read SSH connection information.` and fallback editor host `web.sbx`. Restore `setOverrides({})`, then `await page.getByRole("button", {name:"Try again"}).click()` and verify the SSH command in the editor; focus stays inside the open dialog while retrying and after recovery.
+- **Connection-info failure.** Set `await page.evaluate(() => window.sandyTesting.setOverrides({connection_info:{error:"ssh config unavailable"}}))` and open the dialog. Assert the expanded alert `Couldn’t read SSH connection information.` and fallback editor host `web.sbx`. Restore `setOverrides({})`, then `await page.getByRole("button", {name:"Try again"}).click()` and verify **SSH connection details** stays open with the loading/status and `ssh web.sbx` visible and focus inside the dialog rather than on `BODY`; focus stays inside the open dialog while retrying and after recovery. For the pending path, set `connection_info:{pending:true}` before clicking **Try again** from the error and verify the open panel shows `Reading connection information…` with focus on the details summary.
 - **Close.** Choose **Done**: `await page.getByRole("button", { name: "Done" }).click()`. The dialog closes and the dashboard remains selected on `web`.
 - **Proof.** Use `capture("terminal-opened")`, set `report.action` and `report.expected`, and attach `report.aria = await page.locator("dialog").ariaSnapshot()`. `report.calls` must contain `connection_info` and `open_terminal` for the terminal journey.
 
@@ -37,6 +37,6 @@ Preconditions:
 
 - A stopped sandbox has no **Open** action; the row and inspector offer **Start** instead. The dialog's non-running banner is only reachable if the fixture state changes under an already-open dialog, so do not claim it from the stopped `experiments` row.
 - The mock `open_terminal` has no native effect; the in-dialog success line and `open_terminal` in `calls` are the available proof.
-- `connection_info` is read when the dialog mounts. A failed read does not stop the terminal method or the editor host fallback.
+- `connection_info` is read when the dialog mounts. A failed read does not stop the terminal method or the editor host fallback. The initial Terminal load starts with **SSH connection details** collapsed; only editors and read failures open it by default, while a retry from a failure keeps it open through loading and the result.
 - Clipboard reads depend on browser permissions and focus. A denied copy exercises the app's `Couldn’t copy:` error path instead; do not report it as success.
 - Closing is blocked while **Open Terminal** is in flight; wait for its status line before pressing **Done**. The busy dialog controls stay focusable with `aria-disabled="true"` rather than native `disabled`.

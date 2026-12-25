@@ -31,7 +31,7 @@ export function ServerInfo({
       return;
     }
     retryIntent.current = false;
-    if (active && active !== document.body && active !== summary) return;
+    if (active && active !== document.body) return;
     const details = section.current?.closest("details");
     const copyButton = details?.open
       ? section.current?.querySelector<HTMLButtonElement>(".command button")
