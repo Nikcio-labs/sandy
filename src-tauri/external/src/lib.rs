@@ -4,4 +4,5 @@ pub mod kit;
 pub mod launcher;
 pub mod sbx;
 mod text;
+mod which;
 pub mod yaml;

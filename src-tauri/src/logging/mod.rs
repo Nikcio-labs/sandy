@@ -43,25 +43,54 @@ struct LogRecord<'a> {
     outcome: Option<&'static str>,
 }
 
-/// Milliseconds since the Unix epoch, formatted as RFC 3339 UTC. The `time` crate is already in the dependency tree via Tauri, but its formatting features are not enabled, so the timestamp is composed from the epoch duration directly (no timezone math beyond the UTC offset of zero). The current time as RFC 3339 UTC, shared with caches that stamp when a payload was fetched.
+struct UtcParts {
+    year: i64,
+    month: u32,
+    day: u32,
+    hour: u64,
+    minute: u64,
+    second: u64,
+    millis: u32,
+}
+
+/// Current UTC time composed directly from the Unix epoch, with no timezone math beyond the zero offset.
+fn utc_now() -> UtcParts {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let secs = now.as_secs();
+    let seconds_of_day = secs % 86_400;
+    let (year, month, day) = civil_from_days((secs / 86_400) as i64);
+    UtcParts {
+        year,
+        month,
+        day,
+        hour: seconds_of_day / 3600,
+        minute: (seconds_of_day % 3600) / 60,
+        second: seconds_of_day % 60,
+        millis: now.subsec_millis(),
+    }
+}
+
+/// The current time as RFC 3339 UTC, shared with caches that stamp when a payload was fetched.
 pub(crate) fn now_rfc3339() -> String {
     rfc3339_now()
 }
 
 fn rfc3339_now() -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    let secs = now.as_secs();
-    let millis = now.subsec_millis();
-    let days = secs / 86_400;
-    let seconds_of_day = secs % 86_400;
-    let (year, month, day) = civil_from_days(days as i64);
+    let now = utc_now();
     format!(
-        "{year:04}-{month:02}-{day:02}T{h:02}:{m:02}:{s:02}.{millis:03}Z",
-        h = seconds_of_day / 3600,
-        m = (seconds_of_day % 3600) / 60,
-        s = seconds_of_day % 60,
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
+        now.year, now.month, now.day, now.hour, now.minute, now.second, now.millis,
+    )
+}
+
+/// `[YYYY-MM-DD][HH:MM:SS]`, matching the shape the logging plugin's default timestamp format gives the file target.
+pub(crate) fn stdout_timestamp() -> String {
+    let now = utc_now();
+    format!(
+        "[{:04}-{:02}-{:02}][{:02}:{:02}:{:02}]",
+        now.year, now.month, now.day, now.hour, now.minute, now.second,
     )
 }
 

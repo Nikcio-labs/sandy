@@ -2,7 +2,8 @@
 #[allow(unused_imports)]
 use super::{
     DiagnosticLogFile, REDACTED, civil_from_days, clear_path, failure_body, file_line, log_path,
-    redact_args, redact_setting_values, redact_text, rfc3339_now, withholds_output,
+    redact_args, redact_setting_values, redact_text, rfc3339_now, stdout_timestamp,
+    withholds_output,
 };
 use tauri_plugin_log::log;
 
@@ -22,6 +23,19 @@ fn timestamp_is_rfc3339_utc() {
     assert_eq!(&stamp[16..17], ":");
     assert_eq!(&stamp[19..20], ".");
     assert!(stamp.ends_with('Z'), "{stamp}");
+}
+
+#[test]
+fn stdout_timestamp_matches_the_logger_shape() {
+    let stamp = stdout_timestamp();
+    assert_eq!(stamp.len(), 22, "{stamp}");
+    assert_eq!(&stamp[0..1], "[");
+    assert_eq!(&stamp[5..6], "-");
+    assert_eq!(&stamp[8..9], "-");
+    assert_eq!(&stamp[11..13], "][");
+    assert_eq!(&stamp[15..16], ":");
+    assert_eq!(&stamp[18..19], ":");
+    assert!(stamp.ends_with(']'), "{stamp}");
 }
 
 #[test]
