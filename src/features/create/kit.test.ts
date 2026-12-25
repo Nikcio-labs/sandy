@@ -16,6 +16,7 @@ import {
   validateAdditionalWorkspaceTarget,
   validateKitInputs,
   validateTemplateName,
+  validateTemplateSavePath,
   validateWorkspaceHostPath,
   type KitArguments,
   type KitOption,
@@ -287,6 +288,17 @@ describe("review validation and YAML preview", () => {
     expect(validateAdditionalWorkspaceTarget("/workspace/libs")).toBeNull();
     expect(validateAdditionalWorkspaceTarget("workspace/libs")).toMatch(/starting with \//);
     expect(validateAdditionalWorkspaceTarget("/workspace:ro")).toMatch(/without ':'/);
+  });
+
+  it("validates an optional template save path against the shared absolute-path rule", () => {
+    expect(validateTemplateSavePath("")).toBeNull();
+    expect(validateTemplateSavePath("   ")).toBeNull();
+    expect(validateTemplateSavePath("/home/user/templates/app.yaml")).toBeNull();
+    expect(validateTemplateSavePath("C:\\Users\\app\\app.yaml")).toBeNull();
+    expect(validateTemplateSavePath("\\\\server\\share\\app.yaml")).toBeNull();
+    expect(validateTemplateSavePath("relative/path.yaml")).toMatch(
+      /Enter an absolute template file path/,
+    );
   });
 
   it("renders mountless, clone, and additionalWorkspaces in YAML preview", () => {

@@ -1,10 +1,37 @@
-/* Markdown body of the update changelog dialog. Release notes are authored as GitHub release markdown, so the renderer's output needs typography the app stylesheets don't provide inside .appdialog: headings, lists, code, and blockquotes. */
+/* Changelog dialog chrome and markdown body. The dialog itself does not scroll, following the connect-dialog pattern, so the close button stays pinned while only the notes scroll. Release notes are authored as GitHub release markdown, so the renderer's output needs typography the app stylesheets don't provide inside .appdialog: headings, lists, code, and blockquotes. */
+
+/* Two classes to out-rank the shared .appdialog chrome: bundling can emit
+   that rule after this file regardless of import order. */
+.appdialog.changelog-dialog {
+  height: fit-content;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.changelog-dialog .changelog-head {
+  flex-shrink: 0;
+  padding: var(--dialog-pad) var(--dialog-pad) 0;
+}
+
+.changelog-dialog .changelog-head h2 {
+  margin: 0 35px 0 0;
+}
+
+.changelog-dialog .changelog-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin-top: 0;
+  padding: 14px var(--dialog-pad) var(--dialog-pad);
+  scroll-padding-block: 14px var(--dialog-pad);
+}
 
 .changelog-body {
   font-size: 14px;
   line-height: 1.7;
   color: var(--ink);
-  margin-top: 14px;
   overflow-wrap: anywhere;
 }
 
