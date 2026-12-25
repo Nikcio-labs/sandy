@@ -150,6 +150,8 @@ jobs:
           # Includes the Store suffix in the duplicate x86_64 Windows target so the two legs never collide.
           name: sandy-${{ matrix.target }}${{ matrix.suffix }}
           path: artifacts/
+          # Installers and updater archives already contain compressed payloads.
+          compression-level: 0
           if-no-files-found: error
           retention-days: 3
 
