@@ -53,6 +53,8 @@ The real key is the `UPDATER_SIGNING_KEY` repository secret; `UPDATER_SIGNING_KE
 
 ## Testing notes
 
+The Apple silicon runner builds both Mac targets in separate jobs. Check the executable architecture in each `.app` with `lipo -archs` and smoke-test each architecture's DMG and updater archive on matching hardware, especially the cross-built Intel release.
+
 - In [browser testing mode](../testing-mode.md), open `?testing=update` and click the marked version label. Settings must open on the Updates card, whose automatic check shows **Download update** even under React StrictMode. Follow the simulated download through **Restart now**.
 
 - The accessibility suite uses a mocked available update to check that the rail shortcut covers the whole footer strip under the rule, opens the Updates card from a settings pane, and stays inert when no update exists.
