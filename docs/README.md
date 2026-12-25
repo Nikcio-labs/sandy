@@ -72,4 +72,6 @@ cargo check --workspace --all-targets --locked
 cargo test --workspace --locked
 ```
 
+The macOS check targets Apple silicon from an Intel host to avoid ARM runner shortages. To reproduce it on a Mac with Xcode, run `rustup target add aarch64-apple-darwin` and `cargo check --workspace --all-targets --locked --target aarch64-apple-darwin`. Review runner availability before the Intel image retires.
+
 Each feature guide ends with scenarios worth covering. Behavior that depends on a real daemon, browser OAuth, a platform terminal, or a signed update should also be smoke-tested manually on macOS, Windows, and Linux.
