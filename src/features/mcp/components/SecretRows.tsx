@@ -12,7 +12,7 @@ import {
   valid,
   type FieldValidation,
 } from "../../../common/lib/validation";
-import { nextRowId, type SecretRow } from "../envSync";
+import { nextRowId, secretRowValueValidation, type SecretRow } from "../envSync";
 
 export type { SecretRow };
 
@@ -50,10 +50,8 @@ export function SecretRows({
     return duplicate ? invalid("This name is already used in another row.") : valid();
   };
 
-  const valueValidation = (row: SecretRow, value: string): FieldValidation => {
-    if (!row.key.trim()) return neutral();
-    return value.trim() ? valid() : invalid("Enter a value, or remove this row.");
-  };
+  const valueValidation = (row: SecretRow, value: string): FieldValidation =>
+    secretRowValueValidation(row.key, value);
 
   const helpText = headers
     ? synced
@@ -73,7 +71,7 @@ export function SecretRows({
         const rowTitle = row.key.trim() || `row ${index + 1}`;
         const secret = headers || isSecret(row.key);
         return (
-          <div className="mcp-envrow" key={row.id}>
+          <div className="mcp-envrow" key={row.id} data-secret-row={row.id}>
             <TextField
               id={keyId}
               hideLabel
@@ -86,7 +84,9 @@ export function SecretRows({
               onChange={(event) => update(row.id, { key: event.target.value })}
             />
             {secret ? (
-              <div className={`field${fieldStateClass(valueValidation(row, row.value))}`}>
+              <div
+                className={`field mcp-env-value${fieldStateClass(valueValidation(row, row.value))}`}
+              >
                 <label className="sr-only" htmlFor={valueId}>
                   {label} value, row {index + 1}
                 </label>
@@ -110,6 +110,7 @@ export function SecretRows({
             ) : (
               <TextField
                 id={valueId}
+                containerClassName="mcp-env-value"
                 label={`${label} value, row ${index + 1}`}
                 hideLabel
                 type="text"
