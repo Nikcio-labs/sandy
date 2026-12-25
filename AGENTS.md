@@ -12,6 +12,8 @@ git fetch origin main
 
 Work in a git worktree placed under `.worktrees/`, and keep the base directory checked out on an up-to-date `main`.
 
+When maintaining open PRs, refresh branches that have conflicts, need an upstream fix, or are about to merge. Batch other updates after a series of merges settles rather than merging each new `main` commit into every branch. For runner allocation or package download failures, use **Re-run failed jobs** on the existing run instead of pushing a new commit.
+
 ## Documentation
 
 - Start with the [feature index](docs/README.md) and [architecture](docs/architecture.md). Read the relevant guides before changing behavior.

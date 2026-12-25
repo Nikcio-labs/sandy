@@ -37,6 +37,8 @@ Sandy is organized into feature slices. Each feature owns its components, hooks,
 
 ## Testing
 
+The [December 2026 CI review](ci-review.md) records baseline timings, duplicate runs, and experiments for improving feedback time.
+
 `pnpm test` runs the import-boundary tests in Node and the model mapping and UI tests in Chromium. The browser harness mounts the real app with Tauri commands answered by fixtures for WCAG 2.1 AA scans, interaction tests, and failure cases.
 
 To preview the app and reproduce states in a browser against synthetic fixtures, see [Testing mode](testing-mode.md).
