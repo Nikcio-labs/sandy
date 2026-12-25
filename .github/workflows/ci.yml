@@ -163,6 +163,7 @@ jobs:
           key: playwright-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Chromium for the browser test runner
+        timeout-minutes: 10
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run frontend and axe accessibility checks
@@ -204,9 +205,11 @@ jobs:
 
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev libgtk-3-dev \
+          sudo apt-get -o Acquire::Retries=1 update
+          sudo apt-get -o Acquire::Retries=1 install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libssl-dev libgtk-3-dev \
             libayatana-appindicator3-dev librsvg2-dev libxdo-dev file
 
       - name: Install Rust
