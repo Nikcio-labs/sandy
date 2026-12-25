@@ -47,7 +47,7 @@ export function ChangelogDialog({
   return (
     <dialog
       ref={dialog}
-      className="appdialog"
+      className="appdialog changelog-dialog"
       aria-labelledby={`${id}-changelog-title`}
       onClose={onClose}
     >
@@ -59,7 +59,9 @@ export function ChangelogDialog({
       >
         <Icon name="close" size={20} />
       </button>
-      <h2 id={`${id}-changelog-title`}>Changes in Sandy {version}</h2>
+      <div className="changelog-head">
+        <h2 id={`${id}-changelog-title`}>Changes in Sandy {version}</h2>
+      </div>
       {rendered.kind === "html" ? (
         <div
           className="changelog-body"

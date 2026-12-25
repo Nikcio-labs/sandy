@@ -1,6 +1,7 @@
 /** The MCP servers surface registers host-wide servers with the CLI, then authorizes, loads, or removes them. These tests drive the real page through the mocked bridge: the list reloads after every mutation, command environment values stay masked, and a failed action leaves the pane usable. */
 
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { act } from "react";
 import type { McpInputDto } from "../domain/ipc/mcp";
 import App from "../App";
@@ -480,6 +481,127 @@ describe("MCP servers", () => {
     expect(document.body.textContent).not.toContain("GITHUB_TOKEN");
   }, 90_000);
 
+  it("blocks a local server with an invalid folder or blank variable value until corrected", async () => {
+    const mock = await openMcpPage();
+    const add = mock.handlers.get("add_mcp_server")!;
+    const requests: McpInputDto[] = [];
+    mock.handle("add_mcp_server", (args) => {
+      requests.push(args.input as McpInputDto);
+      return add(args);
+    });
+    await clickButton("Add server");
+    await clickButton("Custom server");
+    const dialog = await openDialog();
+    const local = [
+      ...document.querySelectorAll<HTMLLabelElement>(".options.three label.option"),
+    ].find((candidate) => candidate.textContent?.includes("Local app"));
+    await click(local?.querySelector("input"), "Local app");
+    await waitFor(() => field("Program") !== null);
+    await setValue(field("Name"), "validate-local", "Name");
+    await setValue(field("Program"), "npx", "Program");
+    await setValue(field("Arguments"), "-y\nsome-package", "Arguments");
+    await setValue(field("Folder"), "relative/path", "Folder");
+    await clickButton("Add variable", dialog);
+    await waitFor(() => document.querySelectorAll(".mcp-envrow input").length >= 1);
+    await setValue(field("Environment variable name, row 1"), "EMPTY_VALUE", "Variable");
+
+    await clickButton("Add server", dialog);
+    expect(requests).toHaveLength(0);
+    expect(dialog.textContent).toContain("Enter an absolute folder path.");
+    expect(field("Folder")?.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field("Folder"));
+
+    await setValue(field("Folder"), "/tmp/work", "Folder");
+    await clickButton("Add server", dialog);
+    expect(requests).toHaveLength(0);
+    expect(dialog.textContent).toContain("Enter a value, or remove this row.");
+    expect(field("Environment variable value, row 1")?.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field("Environment variable value, row 1"));
+
+    await setValue(field("Environment variable value, row 1"), "usable", "Variable value");
+    await clickButton("Add server", dialog);
+    await waitFor(() => requests.length === 1);
+    expect(requests[0]).toMatchObject({
+      name: "validate-local",
+      kind: "command",
+      dir: "/tmp/work",
+      env: [{ key: "EMPTY_VALUE", value: "usable" }],
+    });
+    await waitFor(() => document.querySelector("dialog[open]") === null);
+  }, 90_000);
+
+  it("allows a local server without a folder and with an untouched variable row", async () => {
+    const mock = await openMcpPage();
+    const add = mock.handlers.get("add_mcp_server")!;
+    const requests: McpInputDto[] = [];
+    mock.handle("add_mcp_server", (args) => {
+      requests.push(args.input as McpInputDto);
+      return add(args);
+    });
+    await clickButton("Add server");
+    await clickButton("Custom server");
+    const dialog = await openDialog();
+    const local = [
+      ...document.querySelectorAll<HTMLLabelElement>(".options.three label.option"),
+    ].find((candidate) => candidate.textContent?.includes("Local app"));
+    await click(local?.querySelector("input"), "Local app");
+    await waitFor(() => field("Program") !== null);
+    await setValue(field("Name"), "no-folder-local", "Name");
+    await setValue(field("Program"), "npx", "Program");
+    await setValue(field("Arguments"), "-y\nsome-package", "Arguments");
+    await clickButton("Add variable", dialog);
+    await waitFor(() => document.querySelectorAll(".mcp-envrow input").length >= 1);
+    await clickButton("Add server", dialog);
+    await waitFor(() => requests.length === 1);
+    expect(requests[0]).toMatchObject({
+      name: "no-folder-local",
+      kind: "command",
+      dir: "",
+      env: [],
+    });
+  }, 90_000);
+
+  it("validates folder and variable values in local preset settings", async () => {
+    const mock = await openMcpPage();
+    const add = mock.handlers.get("add_mcp_server")!;
+    const requests: McpInputDto[] = [];
+    mock.handle("add_mcp_server", (args) => {
+      requests.push(args.input as McpInputDto);
+      return add(args);
+    });
+    await clickButton("Catalog");
+    await clickButton("Playwright");
+    const dialog = await openDialog();
+    const advanced = [...dialog.querySelectorAll("summary")].find((summary) =>
+      summary.textContent?.trim().startsWith("Advanced"),
+    );
+    await click(advanced, "Advanced");
+    await setValue(field("Folder"), "relative/preset", "Folder");
+    await clickButton("Add server", dialog);
+    expect(requests).toHaveLength(0);
+    expect(dialog.textContent).toContain("Enter an absolute folder path.");
+    expect(document.activeElement).toBe(field("Folder"));
+
+    await setValue(field("Folder"), "/tmp/preset", "Folder");
+    await clickButton("Add variable", dialog);
+    await waitFor(() => document.querySelectorAll(".mcp-envrow input").length >= 1);
+    await setValue(field("Environment variable name, row 1"), "PRESET_EMPTY", "Variable");
+    await clickButton("Add server", dialog);
+    expect(requests).toHaveLength(0);
+    expect(dialog.textContent).toContain("Enter a value, or remove this row.");
+    expect(document.activeElement).toBe(field("Environment variable value, row 1"));
+
+    await setValue(field("Environment variable value, row 1"), "present", "Variable value");
+    await clickButton("Add server", dialog);
+    await waitFor(() => requests.length === 1);
+    expect(requests[0]).toMatchObject({
+      name: "playwright",
+      kind: "command",
+      dir: "/tmp/preset",
+      env: [{ key: "PRESET_EMPTY", value: "present" }],
+    });
+  }, 90_000);
+
   it("signs in and uses the server in the selected running sandbox", async () => {
     const mock = await openMcpPage();
     let reads = 0;
@@ -580,6 +702,57 @@ describe("MCP servers", () => {
     await waitFor(() => document.body.innerText.includes("Removed linear from web."));
     await waitFor(() => document.body.innerText.includes("Not used in any sandbox."));
     await waitFor(() => document.querySelector("#mcp-sandbox-select") !== null);
+  }, 90_000);
+
+  it("keeps long attached sandbox names inside the pane with Stop using visible", async () => {
+    const mock = await openMcpPage();
+    const realisticName = "feature-add-payment-webhook-verification";
+    const maximumName = "w" + "a".repeat(127);
+    mock.handle("mcp_server_sandboxes", () => ({
+      sandboxes: [
+        { name: realisticName, state: "running" },
+        { name: maximumName, state: "stopped" },
+      ],
+      stopped: 0,
+      unchecked: 0,
+    }));
+
+    await page.viewport(600, 700);
+    try {
+      await openServer("notion");
+      await waitFor(() => document.querySelector(`[data-mcp-attached="${maximumName}"]`) !== null);
+      const pane = document.querySelector<HTMLElement>(".panecontent")!;
+      const list = document.querySelector<HTMLElement>(".mcp-attached")!;
+      const paneRect = pane.getBoundingClientRect();
+
+      expect(pane.scrollWidth).toBeLessThanOrEqual(pane.clientWidth + 1);
+      expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth + 1);
+
+      const runningRow = document.querySelector<HTMLElement>(
+        `[data-mcp-attached="${realisticName}"]`,
+      )!;
+      const runningName = runningRow.querySelector<HTMLElement>(".mcp-attached-name")!;
+      const stop = runningRow.querySelector<HTMLButtonElement>(".mcp-attached-remove")!;
+      const stopRect = stop.getBoundingClientRect();
+      expect(runningRow.getBoundingClientRect().right).toBeLessThanOrEqual(paneRect.right);
+      expect(stopRect.left).toBeGreaterThanOrEqual(paneRect.left);
+      expect(stopRect.right).toBeLessThanOrEqual(paneRect.right);
+      expect(stopRect.right).toBeLessThanOrEqual(window.innerWidth);
+      expect(runningRow.textContent).toContain("Running");
+      // The full name remains available to assistive tech and on hover while the visible label ellipsizes.
+      expect(runningName.textContent).toBe(realisticName);
+      expect(runningName.title).toBe(realisticName);
+      expect(runningName.scrollWidth).toBeGreaterThan(runningName.clientWidth);
+
+      const stoppedRow = document.querySelector<HTMLElement>(
+        `[data-mcp-attached="${maximumName}"]`,
+      )!;
+      const stoppedName = stoppedRow.querySelector<HTMLElement>(".mcp-attached-name")!;
+      expect(stoppedRow.getBoundingClientRect().right).toBeLessThanOrEqual(paneRect.right);
+      expect(stoppedName.scrollWidth).toBeGreaterThan(stoppedName.clientWidth);
+    } finally {
+      await desktopViewport();
+    }
   }, 90_000);
 
   it("reports stopped sandboxes that were not checked separately from unreadable sandboxes", async () => {

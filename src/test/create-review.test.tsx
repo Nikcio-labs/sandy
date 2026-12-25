@@ -296,6 +296,73 @@ describe("Create wizard review step", () => {
     expect(savedCount).toBe(1);
   }, 90_000);
 
+  it("blocks both save actions for a relative save location and re-enables them when fixed or cleared", async () => {
+    const mock = await openReviewStep();
+    let savedCount = 0;
+    let capturedRequest: SaveTemplateRequestDto | null = null;
+    const defaultSave = mock.handlers.get("save_template")!;
+    mock.handle("save_template", (args) => {
+      savedCount += 1;
+      capturedRequest = args.request as SaveTemplateRequestDto;
+      return defaultSave(args);
+    });
+
+    const nameInput = document.querySelector<HTMLInputElement>('input[placeholder="Template name"]')!;
+    await setInputValue(nameInput, "save-path-check");
+
+    await clickButton("Advanced");
+    const savePathInput = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Sandy’s default location"]',
+    )!;
+    await setInputValue(savePathInput, "relative/path.yaml");
+    await act(async () => {
+      savePathInput.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+      await settle();
+    });
+
+    expect(savePathInput.getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector(".field-feedback")?.textContent).toMatch(
+      /Enter an absolute template file path\./,
+    );
+    expect(findButton("Save template")!.disabled).toBe(true);
+    expect(findButton("Save & launch")!.disabled).toBe(true);
+
+    const form = document.querySelector<HTMLFormElement>(".review-step")!;
+    await act(async () => {
+      const submit = new Event("submit", { bubbles: true, cancelable: true });
+      form.dispatchEvent(submit);
+      await settle();
+    });
+    expect(savedCount).toBe(0);
+
+    // Correcting the path to an absolute location enables both actions and still saves the custom path.
+    await setInputValue(savePathInput, "/home/user/templates/save-path-check.yaml");
+    expect(savePathInput.getAttribute("aria-invalid")).toBeNull();
+    expect(findButton("Save template")!.disabled).toBe(false);
+    expect(findButton("Save & launch")!.disabled).toBe(false);
+
+    // A relative path blocks again; clearing to Sandy's storage re-enables saving immediately.
+    await setInputValue(savePathInput, "relative/again.yaml");
+    expect(findButton("Save template")!.disabled).toBe(true);
+    expect(findButton("Save & launch")!.disabled).toBe(true);
+    await clickButton("Use Sandy’s storage");
+    expect(savePathInput.value).toBe("");
+    expect(savePathInput.getAttribute("aria-invalid")).toBeNull();
+    expect(findButton("Save template")!.disabled).toBe(false);
+    expect(findButton("Save & launch")!.disabled).toBe(false);
+    expect(document.querySelector(".review-advanced-dot")).toBeNull();
+
+    await setInputValue(savePathInput, "/home/user/templates/save-path-check.yaml");
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await settle();
+    });
+    await clickButton("Save template");
+    await waitFor(() => document.body.innerText.includes("Template saved"));
+    expect(savedCount).toBe(1);
+    expect(capturedRequest!.save_path).toBe("/home/user/templates/save-path-check.yaml");
+  }, 90_000);
+
   it("takes over the rail with steps and dunes on desktop and uses the top bar in compact view", async () => {
     await openReviewStep();
 
