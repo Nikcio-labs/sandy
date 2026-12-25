@@ -1,5 +1,6 @@
 /** Stateful browser-mode handlers for the workflows backed by persisted data: templates, launches, settings, secrets, providers, MCP registrations, and the debug log. State lives for the lifetime of the mock, so a browser session behaves like a real one instead of resetting on every read. */
 
+import { absolutePathCheck } from "../../common/lib/validation";
 import type { ProviderDto } from "../../domain/ipc/catalog";
 import type { SandboxInfoDto } from "../../domain/ipc/sandbox";
 import type { SecretListDto, SecretRecordDto } from "../../domain/ipc/secrets";
@@ -122,8 +123,12 @@ export function workflowHandlers(
 
   mock.handle("save_template", (args) => {
     const request = args.request as SaveTemplateRequestDto;
+    const customPath = request.save_path?.trim();
+    if (customPath && absolutePathCheck(customPath, "template file") !== null) {
+      throw new Error("Choose an absolute template file path");
+    }
     const id = `tpl-${nextTemplateId++}`;
-    const path = request.save_path?.trim() || `${TEMPLATES_DIR}/${id}.yaml`;
+    const path = customPath || `${TEMPLATES_DIR}/${id}.yaml`;
     if ([...templates.values()].some(({ template }) => template.path === path)) {
       throw new Error(`A template already exists at ${path}.`);
     }

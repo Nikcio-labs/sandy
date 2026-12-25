@@ -92,7 +92,7 @@ export const storyRules = {
   ],
   splash: [
     "The splash root is role=status with aria-live=polite; the SVG artwork and sheen are aria-hidden so only the status text is announced.",
-    "With transparent, it adds splash-window-root to documentElement for CSP-safe root transparency and removes the class on unmount.",
+    "With transparent, it adds splash-window-root to documentElement for CSP-safe root transparency and removes the class on unmount; the window entry applies it before the first render so the splash never flashes the paper background.",
     "The main-window view centers over --paper; the transparent splash-window view uses a frameless layout.",
     "Animations only run under prefers-reduced-motion: no-preference; reduced motion renders the completed static graphic.",
   ],
