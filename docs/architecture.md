@@ -24,6 +24,12 @@ Start with the [guide for the feature](README.md#feature-guides) you are changin
 
 Use the provider's field names, optionality and nesting in its wire types. Convert at the edge to an independently owned application model. An absent value must remain distinguishable from a negative verdict. For example, an unavailable authentication check is not a sign-out. Test real payload shapes, optional fields and failure cases at that boundary. UI fixtures should describe Sandy's contract, not GitHub or CLI responses.
 
+## Post-merge CI
+
+For frontend source pushes, the change detector reports a link to equivalent PR checks in the run summary. Initially the same checks still run. After comparing the summaries and confirming branch requirements, set the Actions repository variable `CI_REUSE_FRONTEND` to `true` to reuse verified results. Unset it to return to observation mode.
+
+Reuse requires a single squash commit, a recent successful same-repository CI run with both frontend jobs, and identical tested merge parents and Git tree. Changes outside `src/`, `docs/`, `public/` and `.agents/`, missing metadata, failed queries, manual dispatches and Rust jobs keep the usual checks. Verify with a freshly merged PR and a PR whose base advanced; only the former should qualify.
+
 ## Command capabilities
 
 Tauri enforces the ACL on custom commands only when the app declares an ACL manifest. `src-tauri/build.rs` declares every command registered in `src-tauri/src/commands/mod.rs`, so tauri-build generates an `allow-<command>`/`deny-<command>` permission for each. The capability files in `src-tauri/capabilities/` grant those permissions per window: `main` gets every command except the setup-window-only ones (`reveal_main`, `close_splash`, `quit_app`, `open_installer_terminal`, `setup_ssh`, `login`), `setup` gets only those six plus the shared `check_setup`, and `splash` gets none. A new command needs its name in both `commands::handlers()` and the `COMMANDS` list in `build.rs`, plus an `allow-*` grant in every window that invokes it; otherwise the runtime rejects the call. The main and setup windows are borderless and drag by a `data-tauri-drag-region` header, so both grant `core:window:allow-start-dragging`; `core:window:default` does not include it. `src-tauri/tests/app_command_capabilities.rs` fails when a window's grants drift from these sets or it loses the drag permission. Plugin permissions are separate and keep their existing scopes.
