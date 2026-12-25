@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import type { SavedTemplate } from "../../../domain/templates";
 import {
   addLocalTemplate,
@@ -53,9 +53,67 @@ export default function TemplatesPage({
   const [addingLocal, setAddingLocal] = useState(false);
   const [addLocalError, setAddLocalError] = useState<string | null>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
+  const paneOrigin = useRef<{
+    kind: "list" | "detail";
+    templateId?: string;
+    trigger?: HTMLElement | null;
+    mainScrollTop: number;
+    detailScrollTop: number;
+  } | null>(null);
+  const wasActive = useRef(active);
   const loadingLock = useRef(false);
   const addLocalLock = useRef(false);
   const generation = useRef(0);
+
+  // The shell hides this page and clamps `.main` to overflow:hidden while a full-height pane is open, so remember the page scroll and originating control before the pane takes over.
+  const rememberOrigin = (origin: {
+    kind: "list" | "detail";
+    templateId?: string;
+    trigger?: HTMLElement | null;
+  }) => {
+    const main = document.querySelector<HTMLElement>(".main");
+    const detailScroller = document.querySelector<HTMLElement>(
+      ".template-inspector-host .panecontent",
+    );
+    paneOrigin.current = {
+      ...origin,
+      trigger: origin.trigger ?? null,
+      mainScrollTop: main?.scrollTop ?? 0,
+      detailScrollTop: detailScroller?.scrollTop ?? 0,
+    };
+  };
+
+  useLayoutEffect(() => {
+    const previous = wasActive.current;
+    wasActive.current = active;
+    if (!active || previous) return;
+    const origin = paneOrigin.current;
+    paneOrigin.current = null;
+    if (!origin) return;
+    const main = document.querySelector<HTMLElement>(".main");
+    const detailScroller = document.querySelector<HTMLElement>(
+      ".template-inspector-host .panecontent",
+    );
+    if (origin.kind === "list") {
+      const row = origin.templateId
+        ? document.querySelector<HTMLButtonElement>(
+            `[data-template-row="${CSS.escape(origin.templateId)}"]`,
+          )
+        : null;
+      const trigger = origin.trigger?.isConnected ? origin.trigger : null;
+      const target: HTMLElement | null =
+        row ?? trigger ?? document.getElementById("main-content");
+      target?.focus({ preventScroll: true });
+    } else {
+      document
+        .querySelector<HTMLElement>(".template-inspector-host .panehead .pane-title")
+        ?.focus({ preventScroll: true });
+    }
+    if (main) main.scrollTop = origin.mainScrollTop;
+    if (origin.kind === "detail" && detailScroller) {
+      detailScroller.scrollTop = origin.detailScrollTop;
+    }
+  }, [active]);
 
   const refresh = useCallback(async () => {
     if (loadingLock.current) return;
@@ -172,12 +230,22 @@ export default function TemplatesPage({
                 ?.focus(),
             );
           }}
-          onEdit={onEdit}
+          onEdit={
+            onEdit
+              ? (templateId) => {
+                  rememberOrigin({ kind: "detail", templateId });
+                  onEdit(templateId);
+                }
+              : undefined
+          }
           onDelete={(template, trigger) => {
             returnFocus.current = trigger;
             setDeleting(template);
           }}
-          onLaunch={onLaunch}
+          onLaunch={(template) => {
+            rememberOrigin({ kind: "detail", templateId: template.id });
+            onLaunch(template);
+          }}
           onCopyYaml={(content) => void copyYaml(content)}
           onCopyPath={(path) => void copyPath(path)}
           onSaveYaml={(content) => saveYaml(detail, content)}
@@ -199,7 +267,14 @@ export default function TemplatesPage({
                     <Icon name="folder" size={16} />{" "}
                     <span>{addingLocal ? "Adding…" : "Add local file"}</span>
                   </button>
-                  <button type="button" className="btn primary" onClick={onCreate}>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={(event) => {
+                      rememberOrigin({ kind: "list", trigger: event.currentTarget });
+                      onCreate();
+                    }}
+                  >
                     <Icon name="plus" size={18} /> <span>Create template</span>
                   </button>
                 </div>
@@ -303,7 +378,14 @@ export default function TemplatesPage({
                       <Icon name="folder" size={16} />{" "}
                       <span>{addingLocal ? "Adding…" : "Add local file"}</span>
                     </button>
-                    <button type="button" className="btn primary" onClick={onCreate}>
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={(event) => {
+                        rememberOrigin({ kind: "list", trigger: event.currentTarget });
+                        onCreate();
+                      }}
+                    >
                       Create template
                     </button>
                   </div>
@@ -357,7 +439,14 @@ export default function TemplatesPage({
                       <button
                         className="btn small"
                         aria-label={`Launch ${template.name}`}
-                        onClick={() => onLaunch(template)}
+                        onClick={(event) => {
+                          rememberOrigin({
+                            kind: "list",
+                            templateId: template.id,
+                            trigger: event.currentTarget,
+                          });
+                          onLaunch(template);
+                        }}
                       >
                         <Icon name="play" size={15} /> Launch
                       </button>
