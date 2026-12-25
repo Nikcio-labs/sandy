@@ -4,12 +4,14 @@ import { describe, expect, it, vi, afterEach } from "vite-plus/test";
 import { act } from "react";
 import App from "../App";
 import { RemoveSandboxDialog } from "../features/dashboard/components/RemoveSandboxDialog";
+import Secrets from "../features/settings/components/Secrets";
 import { LaunchPage } from "../features/templates/components/LaunchPage";
 import {
   ACTION_TIMEOUT_MS,
   LAUNCH_STALL_TIMEOUT_MS,
   withActionTimeout,
 } from "../common/lib/actionTimeout";
+import type { SecretListDto } from "../domain/ipc/secrets";
 import type { SandboxInfo } from "../domain/sandbox";
 import type { SavedTemplateDto } from "../domain/ipc/templates";
 import type { SavedTemplate } from "../domain/templates";
@@ -283,5 +285,403 @@ describe("surfaces waiting on a hung CLI call", () => {
       button("View sandbox")?.click();
     });
     expect(launched).toHaveBeenCalledWith("web2");
+  });
+});
+
+describe("secrets write and re-read deadlines", () => {
+  const secretList = (secrets: SecretListDto["secrets"] = []): SecretListDto => ({
+    secrets,
+    customSecrets: [],
+    shadowedServices: [],
+    envOnlyCount: 0,
+  });
+
+  const githubRow = (preview: string): SecretListDto["secrets"][number] => ({
+    scope: "global",
+    scopeKind: "global",
+    type: "service",
+    name: "github",
+    secret: preview,
+  });
+
+  const openSecretsDialog = () => document.querySelector<HTMLDialogElement>("dialog[open]");
+
+  const buttonIn = (root: ParentNode, label: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+      (candidate) =>
+        candidate.getAttribute("aria-label") === label || candidate.textContent?.trim() === label,
+    );
+
+  const toolbarButton = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (candidate) => !candidate.closest("dialog") && candidate.textContent?.trim() === label,
+    );
+
+  const fieldFor = (label: string) => {
+    const field = [...document.querySelectorAll("label")].find((candidate) =>
+      candidate.textContent?.includes(label),
+    );
+    return (field?.control ?? null) as HTMLInputElement | null;
+  };
+
+  const flushAsync = async (rounds = 8) => {
+    for (let index = 0; index < rounds; index += 1) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+  };
+
+  const fill = async (label: string, value: string) => {
+    const input = fieldFor(label);
+    expect(input, `no field labelled ${label}`).not.toBeNull();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+      input!.dispatchEvent(new Event("input", { bubbles: true }));
+      await Promise.resolve();
+    });
+  };
+
+  const advancePastDeadline = async () => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ACTION_TIMEOUT_MS + 1);
+    });
+    await flushAsync();
+  };
+
+  const openAddDialog = async () => {
+    await flushAsync();
+    const open = toolbarButton("Add secret");
+    expect(open, "no Add secret button").toBeDefined();
+    expect(open!.disabled).toBe(false);
+    await act(async () => {
+      open!.click();
+    });
+    await flushAsync();
+    const dialog = openSecretsDialog();
+    expect(dialog, "Add secret dialog did not open").not.toBeNull();
+    await fill("Scope", "global");
+    await fill("Secret name", "github");
+    await fill("New value", "synthetic-token");
+    return dialog!;
+  };
+
+  it("closes the add dialog at the deadline when the post-write re-read hangs and ignores a late answer", async () => {
+    vi.useFakeTimers();
+    const mock = installTauri();
+    const initial = secretList([githubRow("****1111")]);
+    let stored = structuredClone(initial);
+    let reads = 0;
+    let releaseLate: ((value: SecretListDto) => void) | null = null;
+    mock.handle("list_secrets", () => {
+      reads += 1;
+      if (reads === 1) return structuredClone(initial);
+      if (reads === 2) {
+        return new Promise<SecretListDto>((resolve) => {
+          releaseLate = resolve;
+        });
+      }
+      return structuredClone(stored);
+    });
+    const writes: string[] = [];
+    mock.handle("set_secret", (args) => {
+      writes.push(`${String(args.scope)}:${String(args.name)}`);
+      stored = secretList([githubRow("****2222")]);
+      return "Stored";
+    });
+    mounted = mountApp(<Secrets />, mock);
+
+    const dialog = await openAddDialog();
+    const submit = buttonIn(dialog, "Add secret");
+    expect(submit, "no Add secret submit").toBeDefined();
+    expect(submit!.disabled).toBe(false);
+    await act(async () => {
+      submit!.click();
+    });
+    await flushAsync();
+    expect(writes).toEqual(["global:github"]);
+    expect(reads).toBe(2);
+    expect(openSecretsDialog()).not.toBeNull();
+    expect(dialog.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("true");
+    expect(buttonIn(dialog, "Cancel")?.disabled).toBe(true);
+    expect(buttonIn(dialog, "Close add-secret dialog")?.disabled).toBe(true);
+
+    await advancePastDeadline();
+
+    expect(openSecretsDialog()).toBeNull();
+    const text = document.body.innerText;
+    expect(text).toContain("Saved, but the updated list could not be read.");
+    expect(text).toContain("The change was saved. Refresh to see the updated list.");
+    expect(text).toContain("did not finish loading");
+    expect(text).not.toContain("The secret change did not finish.");
+    expect(text).toContain("****1111");
+    expect(text).not.toContain("****2222");
+    expect(document.querySelector(".pane-section")?.getAttribute("aria-busy")).toBe("false");
+    expect(toolbarButton("Refresh")?.disabled).toBe(false);
+    expect(toolbarButton("Add secret")?.disabled).toBe(false);
+    expect(releaseLate).not.toBeNull();
+
+    // The abandoned read still answers later with a different list; it must not overwrite the saved-unread state.
+    await act(async () => {
+      releaseLate!(secretList([githubRow("****9999")]));
+    });
+    await flushAsync();
+    expect(document.body.innerText).not.toContain("****9999");
+    expect(document.body.innerText).toContain("****1111");
+    expect(document.body.innerText).toContain("Saved, but the updated list could not be read.");
+
+    const retry = document.querySelector<HTMLButtonElement>(".banner.error button");
+    expect(retry, "no saved-unread Refresh action").not.toBeNull();
+    await act(async () => {
+      retry!.click();
+    });
+    await flushAsync();
+    expect(reads).toBe(3);
+    expect(document.body.innerText).toContain("****2222");
+    expect(document.body.innerText).not.toContain("Saved, but the updated list could not be read.");
+  });
+
+  it("unlocks the add dialog on a write timeout and lets Cancel and Escape work", async () => {
+    vi.useFakeTimers();
+    const mock = installTauri();
+    mock.handle("list_secrets", () => secretList());
+    mock.handle("set_secret", () => new Promise<never>(() => {}));
+    mounted = mountApp(<Secrets />, mock);
+
+    const dialog = await openAddDialog();
+    const submit = buttonIn(dialog, "Add secret");
+    await act(async () => {
+      submit!.click();
+    });
+    await flushAsync();
+    expect(buttonIn(dialog, "Cancel")?.disabled).toBe(true);
+    const lockedCancel = new Event("cancel", { cancelable: true });
+    dialog.dispatchEvent(lockedCancel);
+    expect(lockedCancel.defaultPrevented, "Escape stays suppressed while the write runs").toBe(true);
+
+    await advancePastDeadline();
+
+    expect(openSecretsDialog()).not.toBeNull();
+    expect(dialog.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("false");
+    expect(document.body.innerText).toContain("The secret change did not finish.");
+    const unlockedCancel = new Event("cancel", { cancelable: true });
+    dialog.dispatchEvent(unlockedCancel);
+    expect(unlockedCancel.defaultPrevented, "Escape is released after the deadline").toBe(false);
+    expect(buttonIn(dialog, "Cancel")?.disabled).toBe(false);
+    await act(async () => {
+      buttonIn(dialog, "Cancel")!.click();
+    });
+    await flushAsync();
+    expect(openSecretsDialog()).toBeNull();
+  });
+
+  it("ignores an add write that resolves after the deadline", async () => {
+    vi.useFakeTimers();
+    const mock = installTauri();
+    let reads = 0;
+    let writes = 0;
+    let resolveWrite: (() => void) | null = null;
+    mock.handle("list_secrets", () => {
+      reads += 1;
+      if (reads === 2) return new Promise<SecretListDto>(() => {});
+      return secretList([githubRow("****1111")]);
+    });
+    mock.handle("set_secret", () => {
+      writes += 1;
+      return new Promise<string>((resolve) => {
+        resolveWrite = () => resolve("Stored");
+      });
+    });
+    mounted = mountApp(<Secrets />, mock);
+
+    const dialog = await openAddDialog();
+    const submit = buttonIn(dialog, "Add secret");
+    await act(async () => {
+      submit!.click();
+    });
+    await flushAsync();
+    expect(writes).toBe(1);
+    expect(reads).toBe(1);
+
+    await advancePastDeadline();
+
+    expect(openSecretsDialog()).not.toBeNull();
+    expect(dialog.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("false");
+    expect(document.body.innerText).toContain("The secret change did not finish.");
+    expect(document.querySelector(".banner.error")).toBeNull();
+    expect(document.querySelector(".pane-section")?.getAttribute("aria-busy")).toBe("false");
+    expect(resolveWrite).not.toBeNull();
+
+    await act(async () => {
+      resolveWrite!();
+    });
+    await flushAsync();
+
+    expect(reads, "a late write must not start a re-read").toBe(1);
+    expect(writes).toBe(1);
+    expect(document.querySelector(".banner.error")).toBeNull();
+    expect(document.body.innerText).not.toContain("Saved, but the updated list could not be read.");
+    expect(document.querySelector(".pane-section")?.getAttribute("aria-busy")).toBe("false");
+    expect(dialog.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("false");
+    expect(document.body.innerText).toContain("The secret change did not finish.");
+    expect(buttonIn(dialog, "Cancel")?.disabled).toBe(false);
+  });
+
+  it("closes the set dialog at the deadline when the post-write re-read hangs", async () => {
+    vi.useFakeTimers();
+    const mock = installTauri();
+    let reads = 0;
+    mock.handle("list_secrets", () => {
+      reads += 1;
+      if (reads === 2) return new Promise<SecretListDto>(() => {});
+      return secretList([githubRow("****1111")]);
+    });
+    mock.handle("set_secret", () => "Stored");
+    mounted = mountApp(<Secrets />, mock);
+    await flushAsync();
+
+    const row = [...document.querySelectorAll<HTMLElement>("article.secret")].find(
+      (candidate) => candidate.querySelector("strong")?.textContent === "github",
+    );
+    expect(row, "no github row").toBeDefined();
+    await act(async () => {
+      buttonIn(row!, "Set value")!.click();
+    });
+    await flushAsync();
+    const dialog = openSecretsDialog();
+    expect(dialog, "Set secret dialog did not open").not.toBeNull();
+    await fill("New value", "ghp_new");
+    await act(async () => {
+      buttonIn(dialog!, "Set secret")!.click();
+    });
+    await flushAsync();
+    expect(reads).toBe(2);
+    expect(dialog!.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("true");
+
+    await advancePastDeadline();
+
+    expect(openSecretsDialog()).toBeNull();
+    expect(document.body.innerText).toContain("Saved, but the updated list could not be read.");
+    expect(document.body.innerText).toContain("****1111");
+    expect(document.querySelector(".pane-section")?.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("closes the remove dialog at the deadline when the post-write re-read hangs", async () => {
+    vi.useFakeTimers();
+    const mock = installTauri();
+    let stored = secretList([githubRow("****1111")]);
+    let reads = 0;
+    mock.handle("list_secrets", () => {
+      reads += 1;
+      if (reads === 2) return new Promise<SecretListDto>(() => {});
+      return structuredClone(stored);
+    });
+    mock.handle("remove_secret", () => {
+      stored = secretList();
+      return "Removed";
+    });
+    mounted = mountApp(<Secrets />, mock);
+    await flushAsync();
+
+    const row = [...document.querySelectorAll<HTMLElement>("article.secret")].find(
+      (candidate) => candidate.querySelector("strong")?.textContent === "github",
+    );
+    expect(row, "no github row").toBeDefined();
+    await act(async () => {
+      buttonIn(row!, "Remove")!.click();
+    });
+    await flushAsync();
+    const dialog = openSecretsDialog();
+    expect(dialog, "Remove secret dialog did not open").not.toBeNull();
+    await act(async () => {
+      buttonIn(dialog!, "Remove secret")!.click();
+    });
+    await flushAsync();
+    expect(reads).toBe(2);
+    expect(dialog!.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("true");
+
+    await advancePastDeadline();
+
+    expect(openSecretsDialog()).toBeNull();
+    expect(document.body.innerText).toContain("Saved, but the updated list could not be read.");
+    // The removal was saved, but the hung re-read leaves the prior list on screen until Refresh succeeds.
+    expect(document.body.innerText).toContain("github");
+    expect(document.querySelector(".pane-section")?.getAttribute("aria-busy")).toBe("false");
+
+    const retry = document.querySelector<HTMLButtonElement>(".banner.error button");
+    expect(retry, "no saved-unread Refresh action").not.toBeNull();
+    await act(async () => {
+      retry!.click();
+    });
+    await flushAsync();
+    expect(reads).toBe(3);
+    expect(document.body.innerText).not.toContain("github");
+    expect(document.body.innerText).toContain("The CLI reported no stored secrets.");
+    expect(document.body.innerText).not.toContain("Saved, but the updated list could not be read.");
+  });
+
+  it("ignores a remove write that resolves after the deadline", async () => {
+    vi.useFakeTimers();
+    const mock = installTauri();
+    let reads = 0;
+    let writes = 0;
+    let resolveWrite: (() => void) | null = null;
+    let stored = secretList([githubRow("****1111")]);
+    mock.handle("list_secrets", () => {
+      reads += 1;
+      if (reads === 2) return new Promise<SecretListDto>(() => {});
+      return structuredClone(stored);
+    });
+    mock.handle("remove_secret", () => {
+      writes += 1;
+      return new Promise<string>((resolve) => {
+        resolveWrite = () => {
+          stored = secretList();
+          resolve("Removed");
+        };
+      });
+    });
+    mounted = mountApp(<Secrets />, mock);
+    await flushAsync();
+
+    const row = [...document.querySelectorAll<HTMLElement>("article.secret")].find(
+      (candidate) => candidate.querySelector("strong")?.textContent === "github",
+    );
+    expect(row, "no github row").toBeDefined();
+    await act(async () => {
+      buttonIn(row!, "Remove")!.click();
+    });
+    await flushAsync();
+    const dialog = openSecretsDialog();
+    expect(dialog, "Remove secret dialog did not open").not.toBeNull();
+    await act(async () => {
+      buttonIn(dialog!, "Remove secret")!.click();
+    });
+    await flushAsync();
+    expect(writes).toBe(1);
+    expect(reads).toBe(1);
+
+    await advancePastDeadline();
+
+    expect(openSecretsDialog()).not.toBeNull();
+    expect(dialog!.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("false");
+    expect(document.body.innerText).toContain("The secret change did not finish.");
+    expect(document.querySelector(".banner.error")).toBeNull();
+    expect(document.querySelector(".pane-section")?.getAttribute("aria-busy")).toBe("false");
+    expect(resolveWrite).not.toBeNull();
+
+    await act(async () => {
+      resolveWrite!();
+    });
+    await flushAsync();
+
+    expect(reads, "a late write must not start a re-read").toBe(1);
+    expect(writes).toBe(1);
+    expect(document.body.innerText).toContain("github");
+    expect(document.querySelector(".banner.error")).toBeNull();
+    expect(document.body.innerText).not.toContain("Saved, but the updated list could not be read.");
+    expect(document.querySelector(".pane-section")?.getAttribute("aria-busy")).toBe("false");
+    expect(dialog!.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("false");
+    expect(buttonIn(dialog!, "Cancel")?.disabled).toBe(false);
   });
 });

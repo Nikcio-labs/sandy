@@ -15,6 +15,7 @@ import {
   transferInputs,
   validateAdditionalWorkspaceTarget,
   validateTemplateName,
+  validateTemplateSavePath,
   validateWorkspaceHostPath,
   type AdditionalWorkspaceDraft,
 } from "../kit";
@@ -478,12 +479,14 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
     );
     // Save and Save & launch are both blocked: the wizard only writes environments sbx can launch, and it never drops configured folders.
     const extraOnly = !hasWorkspace && additionalWorkspaces.length > 0;
+    const savePathError = editingId ? null : validateTemplateSavePath(savePath);
     if (
       !validation.inputValid ||
       nameError !== null ||
       mainError !== null ||
       !additionalValid ||
       extraOnly ||
+      savePathError !== null ||
       !mixins.every((kit) => isCompatibleMixin(kit, request.agent))
     ) {
       setError(
@@ -491,6 +494,7 @@ export function useCreateFlow({ onBusyChange, templateId, onSaved }: CreateFlowO
           ? "Docker Sandboxes requires a main workspace for additional workspaces. Add one, or remove the additional workspaces."
           : (nameError ??
               mainError ??
+              savePathError ??
               "Choose a compatible agent and tools, complete required inputs, and fix any workspace validation issues."),
       );
       return;
