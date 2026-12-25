@@ -43,7 +43,7 @@ pnpm build-storybook
 - `pnpm build-storybook` creates the production static bundle in `storybook-static/`. The directory is generated and ignored by Git. Serve it locally with `python3 -m http.server 8080 -d storybook-static` and open `http://localhost:8080`; opening `storybook-static/index.html` through `file://` can block ES modules.
 - `pnpm lint` checks the module boundaries, feature documentation, lint, and types; `pnpm build` type-checks and builds the app.
 
-CI runs `pnpm build-storybook` in the frontend job after `pnpm build`, and runs `pnpm test:storybook` in the accessibility job after `pnpm test`, reusing the cached Chromium.
+CI runs `pnpm build-storybook` in the frontend job after `pnpm build`. Use `pnpm test:ci` to reproduce the accessibility job, including both browser projects in one run.
 
 ## Contributing a story
 
