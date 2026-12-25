@@ -33,6 +33,19 @@ export function useSandboxDashboard({
   const generation = useRef(0);
   // A failed read shows a banner; polling it again would start a fresh read that keeps that banner's retry disabled. Retry and window focus still read.
   const failing = useRef(false);
+  // Successful removals stay hidden until a list read that started after them confirms the CLI no longer reports the sandbox. A read that started earlier may still contain the deleted row.
+  const removed = useRef(new Map<string, number>());
+  const removalEpoch = useRef(0);
+  const sandboxesRef = useRef<SandboxInfo[] | null>(null);
+
+  const publishList = useCallback(
+    (list: SandboxInfo[]) => {
+      sandboxesRef.current = list;
+      setSandboxes(list);
+      onCount(list.length);
+    },
+    [onCount],
+  );
 
   const refresh = useCallback(
     async (afterAction = false): Promise<void> => {
@@ -50,14 +63,18 @@ export function useSandboxDashboard({
       if (requestGeneration !== generation.current) return;
       const request = { generation: requestGeneration, promise: Promise.resolve() };
       inFlight.current = request;
+      const startRemovalEpoch = removalEpoch.current;
       setRefreshing(true);
       request.promise = (async () => {
         try {
           const list = await listSandboxes();
           if (requestGeneration !== generation.current) return;
+          for (const [name, epoch] of removed.current) {
+            if (epoch <= startRemovalEpoch) removed.current.delete(name);
+          }
+          const visible = list.filter((item) => !removed.current.has(item.name));
           failing.current = false;
-          setSandboxes(list);
-          onCount(list.length);
+          publishList(visible);
           setError(null);
         } catch (failure) {
           if (requestGeneration === generation.current) {
@@ -73,7 +90,7 @@ export function useSandboxDashboard({
       })();
       await request.promise;
     },
-    [onCount],
+    [publishList],
   );
 
   useEffect(() => {
@@ -99,7 +116,32 @@ export function useSandboxDashboard({
     };
   }, [refresh, installed]);
 
+  const recordRemoved = useCallback(
+    (name: string) => {
+      removalEpoch.current += 1;
+      removed.current.set(name, removalEpoch.current);
+      busySandboxes.current.delete(name);
+      setPending((current) => {
+        if (!current.has(name)) return current;
+        const next = new Map(current);
+        next.delete(name);
+        return next;
+      });
+      const current = sandboxesRef.current;
+      if (current) {
+        const next = current.filter((item) => item.name !== name);
+        if (next.length !== current.length) publishList(next);
+      }
+      setNotice({ kind: "success", text: `Removed ${name}.` });
+      void refresh(true);
+    },
+    [publishList, refresh],
+  );
+
   const runAction = async (name: string, action: SandboxAction, source?: ActionSource) => {
+    if (removed.current.has(name)) {
+      throw new Error(`Sandbox ${name} was removed.`);
+    }
     if (busySandboxes.current.has(name)) {
       throw new Error(`An action is already in progress for ${name}.`);
     }
@@ -143,7 +185,8 @@ export function useSandboxDashboard({
     dismissNotice: () => setNotice(null),
     notify: setNotice,
     refresh,
+    recordRemoved,
     runAction,
-    isActionInFlight: (name: string) => busySandboxes.current.has(name),
+    isActionInFlight: (name: string) => busySandboxes.current.has(name) || removed.current.has(name),
   };
 }
