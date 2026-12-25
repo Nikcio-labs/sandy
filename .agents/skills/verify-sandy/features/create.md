@@ -65,5 +65,6 @@ Preconditions:
 - Later steps cannot be opened without a catalog. Going back is allowed; trying to jump ahead sends the wizard to the Providers step.
 - All 11 built-in agents are v3 workloads and pair with the 24 real v3 mixins from `nikcio/docker-sandboxing`.
 - `Save & launch` and `Update & launch` keep the finished panel open, including after an instant success. The panel navigates and selects the sandbox only through **View sandbox**; **Done** closes without selecting.
+- A failed launch at 600 × 480 keeps the console above the pinned action bar: scroll the console (`Launch console output`) to its end and verify the last diagnostic line is visible and not covered, the error banner scrolls (keyboard-focusable) when space is tight, and **Retry launch**, **Configure secrets** when credentials are declared, and **Done** stay clickable.
 - A save path is optional and a non-blank custom path must be absolute; browser testing mode rejects a relative `save_path` with the backend’s `Choose an absolute template file path` error. A custom path must also be outside the workspace, which remains backend-authoritative. Choosing mountless avoids depending on a real folder and keeps the fixture self-contained.
 - Reload discards the wizard, saved templates, and launched sandboxes.
