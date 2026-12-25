@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 
@@ -124,6 +125,12 @@ export default defineConfig(async () => {
       target: "es2021",
       minify: !process.env.TAURI_ENV_DEBUG ? "oxc" : false,
       sourcemap: !!process.env.TAURI_ENV_DEBUG,
+      rollupOptions: {
+        input: {
+          main: fileURLToPath(new URL("./index.html", import.meta.url)),
+          splash: fileURLToPath(new URL("./splash.html", import.meta.url)),
+        },
+      },
     },
   };
 });

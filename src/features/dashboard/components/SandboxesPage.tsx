@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { SandboxInfo, SetupStatus } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
@@ -15,6 +15,19 @@ import { openSetupWindow, restartDaemon } from "../../../domain/sandbox";
 import { ConnectDialog } from "../../connect";
 import { PageHead } from "../../../common/components/PageHead";
 import "./SandboxesPage.css";
+
+/** Move focus back into the dashboard when a control that triggered recovery unmounts with its notice. */
+const focusDashboardFallback = (focused: boolean, list: HTMLDivElement | null) => {
+  if (focused) {
+    const inspector = document.querySelector<HTMLElement>(".inspector");
+    const target = inspector?.querySelector<HTMLButtonElement>(
+      ".inspector-back, .insbody > .btn",
+    );
+    target?.focus();
+    return;
+  }
+  list?.querySelector<HTMLInputElement>("input")?.focus();
+};
 
 export interface SandboxesPageProps {
   status: SetupStatus | null;
@@ -46,6 +59,8 @@ export default function SandboxesPage({
   const [search, setSearch] = useState("");
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
+  const retryIntent = useRef<HTMLElement | null>(null);
+  const restartIntent = useRef<HTMLElement | null>(null);
   const installed = !!status?.sbxInstalled;
   const daemonRestartRequired = status?.daemonRestartRequired === true;
   const {
@@ -185,6 +200,41 @@ export default function SandboxesPage({
           detail: failure,
         }
       : null;
+  const hasStatusNotice = statusNotice !== null;
+
+  useLayoutEffect(() => {
+    const intent = retryIntent.current;
+    if (!intent) return;
+    if (hasStatusNotice) {
+      const active = document.activeElement;
+      if (intent.isConnected && active && active !== document.body && active !== intent) {
+        retryIntent.current = null;
+      }
+      return;
+    }
+    retryIntent.current = null;
+    if (intent.isConnected) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    focusDashboardFallback(focused, list.current);
+  }, [focused, hasStatusNotice]);
+
+  useLayoutEffect(() => {
+    const intent = restartIntent.current;
+    if (!intent) return;
+    if (daemonRestartRequired) {
+      const active = document.activeElement;
+      if (intent.isConnected && active && active !== document.body && active !== intent) {
+        restartIntent.current = null;
+      }
+      return;
+    }
+    restartIntent.current = null;
+    if (intent.isConnected) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    focusDashboardFallback(focused, list.current);
+  }, [daemonRestartRequired, focused]);
 
   // The wide board keeps its inspector column while the list has no row to select, so the list does not narrow when the first read lands. A list with rows that the user filtered away, or closed the inspector on, stays single-column: that is the user's own layout choice.
   const reserveInspector = !compact && (sandboxes === null || all.length === 0);
@@ -211,7 +261,11 @@ export default function SandboxesPage({
           title="Docker Sandboxes needs to restart."
           actionLabel={restarting ? "Restarting…" : "Restart service"}
           disabled={restarting}
-          onAction={() => void restartDaemonService()}
+          onAction={(trigger) => {
+            restartIntent.current =
+              trigger && document.activeElement === trigger ? trigger : null;
+            void restartDaemonService();
+          }}
         >
           <p>
             The sbx CLI was updated while its background service was still running. Restart the
@@ -237,7 +291,15 @@ export default function SandboxesPage({
       <StatusStrip
         detail={statusNotice?.detail}
         actionLabel={statusNotice ? (refreshing ? "Retrying…" : "Try again") : undefined}
-        onAction={statusNotice ? () => void refresh() : undefined}
+        onAction={
+          statusNotice
+            ? (trigger) => {
+                retryIntent.current =
+                  trigger && document.activeElement === trigger ? trigger : null;
+                void refresh();
+              }
+            : undefined
+        }
         disabled={refreshing}
       >
         {statusNotice?.sentence}
