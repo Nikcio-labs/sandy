@@ -32,6 +32,24 @@ impl Console {
         Self::spawn(cmd, cols, rows)
     }
 
+    pub fn installed_agent(
+        host: &str,
+        cols: u16,
+        rows: u16,
+    ) -> Result<(Self, Reader, String), String> {
+        let agent = ssh::detect_agent(host)?;
+        let mut cmd = CommandBuilder::new(ssh::executable()?);
+        cmd.args(ssh::OPTIONS);
+        cmd.args([
+            "-tt",
+            "--",
+            host,
+            &format!("{}; exec {agent}", ssh::AGENT_PATH),
+        ]);
+        let (console, reader) = Self::spawn(cmd, cols, rows)?;
+        Ok((console, reader, agent.into()))
+    }
+
     fn spawn(mut cmd: CommandBuilder, cols: u16, rows: u16) -> Result<(Self, Reader), String> {
         cmd.env("TERM", "xterm-256color");
         let pair = native_pty_system()

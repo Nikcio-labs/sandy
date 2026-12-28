@@ -131,6 +131,12 @@
   flex-shrink: 0;
 }
 
+.rail-nav-btn > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .rail .rail-nav-btn[aria-current="page"] {
   background: var(--surface);
   color: var(--ink);

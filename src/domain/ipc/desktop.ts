@@ -7,6 +7,7 @@ export interface DirectoryDto {
 
 export interface PreviewDto {
   text: string | null;
+  image: string | null;
   truncated: boolean;
 }
 
@@ -14,6 +15,8 @@ export const directory = (name: string, path: string) =>
   invoke<DirectoryDto>("desktop_directory", { name, path });
 export const preview = (name: string, path: string) =>
   invoke<PreviewDto>("desktop_preview", { name, path });
+export const save = (name: string, path: string, original: string, text: string) =>
+  invoke<void>("desktop_save", { name, path, original, text });
 export const download = (name: string, path: string) =>
   invoke<boolean>("desktop_download", { name, path });
 export const upload = (name: string, path: string, dropId?: string) =>
@@ -21,7 +24,7 @@ export const upload = (name: string, path: string, dropId?: string) =>
 export const ports = (name: string, binding?: { host: number; remote: number; publish: boolean }) =>
   invoke<string>("desktop_ports", { name, binding });
 export const session = (name: string, chat: boolean, cols: number, rows: number) =>
-  invoke<string>("desktop_session", { name, chat, cols, rows });
+  invoke<{ id: string; agent: string | null }>("desktop_session", { name, chat, cols, rows });
 export const read = (id: string) => invoke<ArrayBuffer>("desktop_read", { id });
 export const control = (
   id: string,

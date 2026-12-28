@@ -1,6 +1,6 @@
 import * as ipc from "./ipc/desktop";
 
-export const { download, upload, ports } = ipc;
+export const { download, upload, ports, save } = ipc;
 
 export async function folder(name: string, path: string) {
   const result = await ipc.directory(name, path);
@@ -15,12 +15,12 @@ export async function folder(name: string, path: string) {
 }
 
 export async function preview(name: string, path: string) {
-  const { text, truncated } = await ipc.preview(name, path);
-  return { text, truncated };
+  const { text, image, truncated } = await ipc.preview(name, path);
+  return { text, image, truncated };
 }
 
 export async function connect(name: string, chat: boolean, cols: number, rows: number) {
-  const id = await ipc.session(name, chat, cols, rows);
+  const { id, agent } = await ipc.session(name, chat, cols, rows);
   // Serialize keystrokes, pastes and resizes even when native workers start out of order.
   let pending = Promise.resolve();
   function send(action: Parameters<typeof ipc.control>[1]) {
@@ -28,6 +28,7 @@ export async function connect(name: string, chat: boolean, cols: number, rows: n
     return pending;
   }
   return {
+    agent,
     read: async () => new Uint8Array(await ipc.read(id)),
     write: (input: string) => send({ input }),
     resize: (width: number, height: number) => send({ resize: { cols: width, rows: height } }),

@@ -17,6 +17,8 @@ const COMMANDS: &[&str] = &[
     "restart_sandbox",
     "remove_sandbox",
     "open_terminal",
+    "open_vscode",
+    "desktop_save",
     "connection_info",
     "desktop_directory",
     "desktop_preview",

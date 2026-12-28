@@ -1,6 +1,6 @@
 use crate::sbx;
 use sandy_external::sbx::console::{Console, Reader};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::{Arc, Mutex};
@@ -12,6 +12,12 @@ struct Session {
 
 #[derive(Default)]
 pub struct Sessions(Mutex<HashMap<String, Session>>);
+
+#[derive(Serialize)]
+pub struct Attachment {
+    id: String,
+    agent: Option<String>,
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -28,17 +34,18 @@ impl Sessions {
         }
     }
 
-    pub fn open(&self, name: &str, chat: bool, cols: u16, rows: u16) -> Result<String, String> {
+    pub fn open(&self, name: &str, chat: bool, cols: u16, rows: u16) -> Result<Attachment, String> {
         let sandbox = super::running(name)?;
-        let (console, reader) = if chat {
-            if sandbox.agent.is_empty() || sandbox.agent == "shell" {
-                return Err(
-                    "This sandbox has no chat agent. Choose a sandbox with an agent.".into(),
-                );
-            }
-            Console::chat(name, cols, rows)?
+        let host = sbx::connection_info(name)?.host;
+        let (console, reader, agent) = if !chat {
+            let (console, reader) = Console::shell(&host, cols, rows)?;
+            (console, reader, None)
+        } else if sandbox.agent.trim().is_empty() || sandbox.agent.eq_ignore_ascii_case("shell") {
+            let (console, reader, agent) = Console::installed_agent(&host, cols, rows)?;
+            (console, reader, Some(agent))
         } else {
-            Console::shell(&sbx::connection_info(name)?.host, cols, rows)?
+            let (console, reader) = Console::chat(name, cols, rows)?;
+            (console, reader, Some(sandbox.agent))
         };
         let id = uuid::Uuid::new_v4().to_string();
         self.0.lock().map_err(|_| "Session unavailable.")?.insert(
@@ -48,7 +55,7 @@ impl Sessions {
                 reader: Arc::new(Mutex::new(reader)),
             },
         );
-        Ok(id)
+        Ok(Attachment { id, agent })
     }
 
     // Pull one bounded chunk per render. An idle reader must never hold a lock needed to type or disconnect.

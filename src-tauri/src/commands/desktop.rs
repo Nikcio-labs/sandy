@@ -20,6 +20,16 @@ pub(super) async fn desktop_preview(
 }
 
 #[tauri::command]
+pub(super) async fn desktop_save(
+    name: String,
+    path: String,
+    original: String,
+    text: String,
+) -> Result<(), String> {
+    blocking(move || desktop::save(&name, &path, &original, &text)).await
+}
+
+#[tauri::command]
 pub(super) async fn desktop_download(
     app: AppHandle,
     name: String,
@@ -53,7 +63,7 @@ pub(super) async fn desktop_session(
     chat: bool,
     cols: u16,
     rows: u16,
-) -> Result<String, String> {
+) -> Result<desktop::Attachment, String> {
     blocking(move || app.state::<Sessions>().open(&name, chat, cols, rows)).await
 }
 

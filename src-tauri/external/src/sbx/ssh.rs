@@ -56,7 +56,7 @@ fn run(
             Ok(bytes)
         })
     };
-    let out = stdout.map(|pipe| drain(Box::new(pipe), 4 * 1024 * 1024));
+    let out = stdout.map(|pipe| drain(Box::new(pipe), 8 * 1024 * 1024 + 1));
     let err = stderr.map(|pipe| drain(Box::new(pipe), 8192));
     let deadline = Instant::now() + Duration::from_secs(if transfer { 600 } else { 20 });
     let status = loop {
@@ -100,7 +100,54 @@ fn list_script(path: &str) -> String {
 }
 
 pub fn list(host: &str, path: &str) -> Result<Vec<u8>, String> {
-    run(host, &list_script(path), None, None)
+    let result = run(host, &list_script(path), None, None)?;
+    if result.len() > 4 * 1024 * 1024 {
+        return Err("Folder too large. Enter a smaller folder’s path.".into());
+    }
+    Ok(result)
+}
+
+// Non-interactive SSH shells may skip the PATH additions made by user-local agent installers.
+pub(super) const AGENT_PATH: &str =
+    r#"export PATH="$PATH:$HOME/.opencode/bin:$HOME/.local/bin:$HOME/.kiro/bin""#;
+
+const AGENTS: &[&str] = &[
+    "opencode",
+    "claude",
+    "codex",
+    "copilot",
+    "cursor-agent",
+    "agent",
+    "cursor",
+    "devin",
+    "docker-agent",
+    "droid",
+    "gemini",
+    "kiro-cli",
+    "kiro",
+];
+
+fn agent_probe() -> String {
+    format!(
+        r#"{AGENT_PATH}; for candidate in {}; do if command -v "$candidate" >/dev/null 2>&1; then printf '%s' "$candidate"; break; fi; done"#,
+        AGENTS.join(" ")
+    )
+}
+
+pub(super) fn detect_agent(host: &str) -> Result<&'static str, String> {
+    let installed = run(host, &agent_probe(), None, None)?;
+    // Never interpolate raw probe output into the interactive command.
+    AGENTS
+        .iter()
+        .copied()
+        .find(|agent| agent.as_bytes() == installed)
+        .ok_or_else(|| {
+            "No supported chat agent found. Install one in Terminal, then reconnect.".into()
+        })
+}
+
+pub fn vscode_uri(host: &str) -> String {
+    format!("vscode://vscode-remote/ssh-remote+{host}/")
 }
 
 pub fn preview(host: &str, path: &str, limit: usize) -> Result<Vec<u8>, String> {
@@ -125,14 +172,45 @@ pub fn download(host: &str, path: &str, output: File) -> Result<(), String> {
 }
 
 fn upload_script(path: &str, size: u64) -> String {
-    // Stage alongside the target so publishing is atomic and never follows or replaces an existing link.
     let file = shell_quote(path);
     format!(
         r#"dest={file}
+cd -P "${{dest%/*}}/" || exit 1
+case "$(stat -c %m .)" in
+    /) ;;
+    *) echo 'Choose a sandbox-local folder. Mounted folders may share files with your computer.' >&2; exit 1 ;;
+esac
+dest="./${{dest##*/}}"
 tmp=$(mktemp -- "${{dest}}.XXXXXX") || exit 1
 trap 'rm -f -- "$tmp"' EXIT
-cat > "$tmp" && test "$(wc -c < "$tmp")" = {size} && ln -T -- "$tmp" "$dest""#
+cat > "$tmp" && test "$(wc -c < "$tmp")" = {size} && mv -nT -- "$tmp" "$dest" || exit 1
+if test -e "$tmp"; then echo 'File already exists.' >&2; exit 1; fi"#
     )
+}
+
+fn save_script(path: &str, original: usize, size: usize) -> String {
+    let file = shell_quote(path);
+    // Both versions travel over stdin. Compare the original with the current file before committing the replacement.
+    format!(
+        r#"dest={file}
+dir=$(mktemp -d -- "${{dest}}.XXXXXX") || exit 1
+trap 'rm -f -- "$dir/new" "$dir/old"; rmdir -- "$dir"' EXIT
+head -c {original} > "$dir/old" && cat > "$dir/new" && test "$(wc -c < "$dir/new")" = {size} || exit 1
+if ! test -f "$dest" || test -L "$dest" || ! cmp -s -- "$dest" "$dir/old"; then
+    echo 'File changed outside the editor. Copy your edits and reload before saving.' >&2; exit 1
+fi
+test -w "$dest" && chmod --reference="$dest" "$dir/new" && mv -fT -- "$dir/new" "$dest""#
+    )
+}
+
+pub fn save(
+    host: &str,
+    path: &str,
+    original: usize,
+    size: usize,
+    input: File,
+) -> Result<(), String> {
+    run(host, &save_script(path, original, size), Some(input), None).map(drop)
 }
 
 pub fn upload(host: &str, path: &str, input: File) -> Result<(), String> {
@@ -145,6 +223,56 @@ pub fn upload(host: &str, path: &str, input: File) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn prefers_user_local_opencode_then_the_next_installed_agent() {
+        let home = std::env::temp_dir().join(format!("sandy-agents-{}", std::process::id()));
+        std::fs::create_dir_all(home.join(".opencode/bin")).unwrap();
+        let probe = || {
+            Command::new("/bin/sh")
+                .env("PATH", &home)
+                .env("HOME", &home)
+                .arg("-c")
+                .arg(agent_probe())
+                .output()
+                .unwrap()
+                .stdout
+        };
+        assert!(probe().is_empty());
+        std::os::unix::fs::symlink("/bin/true", home.join("codex")).unwrap();
+        assert_eq!(probe(), b"codex");
+        std::os::unix::fs::symlink("/bin/true", home.join(".opencode/bin/opencode")).unwrap();
+        assert_eq!(probe(), b"opencode");
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn saves_do_not_overwrite_concurrent_edits() {
+        let path = std::env::temp_dir().join(format!("sandy-edit-{}", std::process::id()));
+        std::fs::write(&path, "original").unwrap();
+        let save = || {
+            let mut child = Command::new("sh")
+                .arg("-c")
+                .arg(save_script(path.to_str().unwrap(), 8, 3))
+                .stdin(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(b"originalnew")
+                .unwrap();
+            child.wait().unwrap().success()
+        };
+        assert!(save());
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        std::fs::write(&path, "external").unwrap();
+        assert!(!save());
+        assert_eq!(std::fs::read(&path).unwrap(), b"external");
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn remote_scripts_preserve_binary_data_and_hostile_names_without_overwriting() {

@@ -1,28 +1,46 @@
 import { lazy, Suspense, useState } from "react";
 import Icon from "../../common/components/Icon";
-import { WindowControls } from "../../common/components/WindowControls";
-import { stateKind } from "../../common/lib/sandboxState";
-import type { SandboxInfo } from "../../domain/sandbox";
-import { Explorer, FilePreview } from "./Explorer";
+import { Explorer } from "./Explorer";
+import { FilePreview, type Content } from "./FilePreview";
 import { Ports } from "./Ports";
 import "./Desktop.css";
 
 const Console = lazy(() => import("./Console"));
 type Tab = "Terminal" | "Chat" | "Ports" | "Preview";
 
-export function Desktop({ sandbox, onClose }: { sandbox: SandboxInfo; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>("Terminal");
-  const [chatStarted, setChatStarted] = useState(false);
+export function Desktop({
+  name,
+  running,
+  active,
+  onDirty,
+  onClose,
+}: {
+  name: string;
+  running: boolean;
+  active: boolean;
+  onDirty: (value: boolean) => void;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>("Chat");
+  const [terminalStarted, setTerminalStarted] = useState(false);
+  const [portsStarted, setPortsStarted] = useState(false);
   const [showExplorer, setShowExplorer] = useState(true);
   const [file, setFile] = useState("");
-  const { name, agent } = sandbox;
-  const running = stateKind(sandbox.state) === "running";
-  const tabs: Tab[] = ["Terminal", "Chat", "Ports"];
+  const [cache] = useState(() => new Map<string, Content>());
+  const [dirty, setDirty] = useState(false);
+  const [message, setMessage] = useState(false);
+  const tabs: Tab[] = ["Chat", "Terminal", "Ports"];
   if (file) tabs.push("Preview");
+
+  const leaveFile = (next: () => void) => {
+    if (!dirty) return next();
+    setTab("Preview");
+    setMessage(true);
+  };
 
   return (
     <>
-      <header className="desktop-head" data-tauri-drag-region="deep">
+      <header className="desktop-head">
         <button
           className="iconbtn"
           aria-label="Toggle explorer"
@@ -34,57 +52,74 @@ export function Desktop({ sandbox, onClose }: { sandbox: SandboxInfo; onClose: (
         <h2 id="desktop-title" title={name}>
           Sandy Desktop · {name}
         </h2>
-        <button className="btn small" onClick={onClose}>
+        <button className="btn small" onClick={() => leaveFile(onClose)}>
           Disconnect
         </button>
-        <WindowControls />
       </header>
-      {!running ? (
+      {!running && (
         <p className="banner" role="alert">
-          This sandbox isn’t running. Disconnect and start it on the dashboard.
+          This sandbox isn’t running. Start it on the dashboard to resume.
         </p>
-      ) : (
-        <div className="desktop-workspace">
+      )}
+      <div className="desktop-workspace">
+        {running && (
           <Explorer
             name={name}
             hidden={!showExplorer}
+            active={active}
             selected={file}
             onPreview={(path) => {
-              setFile(path);
-              setTab("Preview");
+              if (path === file) setTab("Preview");
+              else
+                leaveFile(() => {
+                  setFile(path);
+                  setTab("Preview");
+                });
             }}
           />
-          <section className="desktop-pane" aria-label="Workspace">
-            <div className="desktop-tabs" role="group" aria-label="Desktop tabs">
-              {tabs.map((item) => (
-                <button
-                  key={item}
-                  aria-pressed={tab === item}
-                  onClick={() => {
-                    if (item === "Chat") setChatStarted(true);
-                    setTab(item);
-                  }}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-            <Suspense fallback={<p role="status">Loading terminal…</p>}>
-              <Console name={name} active={tab === "Terminal"} />
-              {chatStarted &&
-                (agent && agent !== "shell" ? (
-                  <Console name={name} agent={agent} active={tab === "Chat"} />
-                ) : (
-                  <p hidden={tab !== "Chat"} className="banner">
-                    This sandbox has no chat agent. Choose a sandbox with an agent to use Chat.
-                  </p>
-                ))}
+        )}
+        <section className="desktop-pane" aria-label="Workspace">
+          <div className="desktop-tabs" role="group" aria-label="Desktop tabs">
+            {tabs.map((item) => (
+              <button
+                key={item}
+                aria-pressed={tab === item}
+                onClick={() => {
+                  if (item === "Terminal") setTerminalStarted(true);
+                  if (item === "Ports") setPortsStarted(true);
+                  setTab(item);
+                }}
+              >
+                {item}
+                {item === "Preview" && dirty ? " •" : ""}
+              </button>
+            ))}
+          </div>
+          {running && (
+            <Suspense fallback={null}>
+              <Console name={name} chat active={active && tab === "Chat"} />
+              {terminalStarted && <Console name={name} active={active && tab === "Terminal"} />}
             </Suspense>
-            {tab === "Ports" && <Ports name={name} />}
-            {tab === "Preview" && <FilePreview key={file} name={name} path={file} />}
-          </section>
-        </div>
-      )}
+          )}
+          {running && portsStarted && <Ports name={name} hidden={tab !== "Ports"} />}
+          {file && (
+            <FilePreview
+              key={file}
+              name={name}
+              path={file}
+              cache={cache}
+              hidden={tab !== "Preview"}
+              running={running}
+              message={message}
+              onDirty={(value) => {
+                setDirty(value);
+                onDirty(value);
+                if (!value) setMessage(false);
+              }}
+            />
+          )}
+        </section>
+      </div>
     </>
   );
 }

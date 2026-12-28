@@ -3334,6 +3334,7 @@ dependencies = [
 name = "sandy"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "dunce",
  "regex",
  "sandy-external",

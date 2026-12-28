@@ -1,7 +1,9 @@
 use crate::sbx;
+use base64::{Engine, engine::general_purpose::STANDARD};
 use sandy_external::sbx::ssh;
 use serde::Serialize;
 use std::fs::File;
+use std::io::{Seek, Write};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
@@ -22,6 +24,7 @@ struct Entry {
 #[derive(Serialize)]
 pub struct Preview {
     text: Option<String>,
+    image: Option<String>,
     truncated: bool,
 }
 
@@ -72,14 +75,70 @@ pub fn directory(name: &str, path: &str) -> Result<Directory, String> {
     parse_directory(&ssh::list(&host, path)?)
 }
 
+const IMAGE_LIMIT: usize = 8 * 1024 * 1024;
+const TEXT_LIMIT: usize = 1024 * 1024;
+
+fn content(bytes: Vec<u8>, path: &str) -> Preview {
+    let mime = match bytes.as_slice() {
+        [137, 80, 78, 71, 13, 10, 26, 10, ..] => Some("png"),
+        [255, 216, 255, ..] => Some("jpeg"),
+        [71, 73, 70, 56, 55 | 57, 97, ..] => Some("gif"),
+        [66, 77, ..] => Some("bmp"),
+        [0, 0, 1, 0, ..] => Some("x-icon"),
+        _ if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") => Some("webp"),
+        _ if bytes.get(4..12) == Some(b"ftypavif") => Some("avif"),
+        _ if path.to_ascii_lowercase().ends_with(".svg") => Some("svg+xml"),
+        _ => None,
+    };
+    if let Some(mime) = mime {
+        let truncated = bytes.len() > IMAGE_LIMIT;
+        return Preview {
+            image: (!truncated)
+                .then(|| format!("data:image/{mime};base64,{}", STANDARD.encode(bytes))),
+            truncated,
+            text: None,
+        };
+    }
+    let truncated = bytes.len() > TEXT_LIMIT;
+    let text = if bytes.contains(&0) {
+        None
+    } else {
+        let prefix = &bytes[..bytes.len().min(TEXT_LIMIT)];
+        match std::str::from_utf8(prefix) {
+            Ok(text) => Some(text.into()),
+            Err(error) if truncated && error.error_len().is_none() => {
+                Some(String::from_utf8_lossy(prefix).into_owned())
+            }
+            Err(_) => None,
+        }
+    };
+    Preview {
+        text,
+        image: None,
+        truncated,
+    }
+}
+
 pub fn preview(name: &str, path: &str) -> Result<Preview, String> {
-    const LIMIT: usize = 128 * 1024;
-    let bytes = ssh::preview(&host(name, path)?, path, LIMIT + 1)?;
-    Ok(Preview {
-        text: (!bytes.contains(&0))
-            .then(|| String::from_utf8_lossy(&bytes[..bytes.len().min(LIMIT)]).into_owned()),
-        truncated: bytes.len() > LIMIT,
-    })
+    let bytes = ssh::preview(&host(name, path)?, path, IMAGE_LIMIT + 1)?;
+    Ok(content(bytes, path))
+}
+
+pub fn save(name: &str, path: &str, original: &str, text: &str) -> Result<(), String> {
+    if [original, text]
+        .iter()
+        .any(|value| value.len() > TEXT_LIMIT || value.contains('\0'))
+    {
+        return Err("Only UTF-8 text files up to 1 MiB can be saved.".into());
+    }
+    let host = host(name, path)?;
+    let mut input = tempfile::tempfile().map_err(|e| e.to_string())?;
+    input
+        .write_all(original.as_bytes())
+        .and_then(|_| input.write_all(text.as_bytes()))
+        .and_then(|_| input.rewind())
+        .map_err(|e| e.to_string())?;
+    ssh::save(&host, path, original.len(), text.len(), input)
 }
 
 pub fn download(app: &tauri::AppHandle, name: &str, path: &str) -> Result<bool, String> {
@@ -112,13 +171,22 @@ pub struct DroppedFiles(Mutex<Option<(String, Vec<PathBuf>)>>);
 
 impl DroppedFiles {
     pub fn record(app: &tauri::AppHandle, event: &tauri::DragDropEvent) {
-        if let tauri::DragDropEvent::Drop { paths, .. } = event {
-            let id = uuid::Uuid::new_v4().to_string();
-            if let Ok(mut pending) = app.state::<Self>().0.lock() {
-                *pending = Some((id.clone(), paths.clone()));
-                let _ = app.emit_to("main", "desktop-drop", id);
+        use tauri::DragDropEvent;
+        let (position, id) = match event {
+            DragDropEvent::Drop { paths, position } => {
+                let id = uuid::Uuid::new_v4().to_string();
+                if let Ok(mut pending) = app.state::<Self>().0.lock() {
+                    *pending = Some((id.clone(), paths.clone()));
+                }
+                (Some(position), Some(id))
             }
-        }
+            DragDropEvent::Enter { position, .. } | DragDropEvent::Over { position } => {
+                (Some(position), None)
+            }
+            DragDropEvent::Leave => (None, None),
+            _ => return,
+        };
+        let _ = app.emit_to("main", "desktop-drop", (position, id));
     }
 
     fn take(&self, id: &str) -> Result<Vec<PathBuf>, String> {
@@ -178,6 +246,19 @@ pub fn upload(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previews_are_typed_and_binary_is_never_editable() {
+        assert!(
+            content(b"\x89PNG\r\n\x1a\n".to_vec(), "no-extension")
+                .image
+                .unwrap()
+                .starts_with("data:image/png;base64,")
+        );
+        assert!(content(vec![0xff, 0xff], "file.txt").text.is_none());
+        assert!(content(vec![b'x'; TEXT_LIMIT + 1], "a").truncated);
+        assert_eq!(content(b"hi\r\n".to_vec(), "notes").text.unwrap(), "hi\r\n");
+    }
 
     #[test]
     fn listing_requires_complete_records_and_preserves_unusual_names() {

@@ -27,11 +27,11 @@ function rendererDocument() {
 
 export default function Console({
   name,
-  agent,
+  chat = false,
   active,
 }: {
   name: string;
-  agent?: string;
+  chat?: boolean;
   active: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -39,17 +39,21 @@ export default function Console({
   const [attempt, setAttempt] = useState(0);
   const [ended, setEnded] = useState("");
   const [opening, setOpening] = useState(true);
+  const [agent, setAgent] = useState<string | null>(null);
 
   useEffect(() => {
     const node = container.current;
     if (!node) return;
     let disposed = false;
     let session: Session | undefined;
+    let queuedInput = "";
     const term = new Terminal({
       documentOverride: rendererDocument(),
       fontSize: 14,
       fontFamily: "ui-monospace, Consolas, monospace",
       cursorBlink: true,
+      scrollback: 10000,
+      smoothScrollDuration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 70,
       screenReaderMode: true,
       theme: { background: "#24231f", foreground: "#faf9f6", cursor: "#ffcd84" },
       linkHandler: { activate: () => {} },
@@ -58,7 +62,7 @@ export default function Console({
     term.loadAddon(fit);
     term.open(node);
     terminal.current = term;
-    term.textarea?.setAttribute("aria-label", agent ? `Chat with ${agent}` : "Terminal input");
+    term.textarea?.setAttribute("aria-label", chat ? "Chat input" : "Terminal input");
     // Let keyboard users leave the PTY while preserving Tab completion and Escape for remote applications.
     term.attachCustomKeyEventHandler((event) => !(event.key === "Tab" && event.shiftKey));
     const resize = () => {
@@ -80,21 +84,27 @@ export default function Console({
       }
     };
 
+    const input = term.onData((data) => {
+      if (session) void session.write(data).catch(finish);
+      else queuedInput += data;
+    });
+
     const start = async () => {
       if (disposed) return;
       resize();
       setEnded("");
       setOpening(true);
-      session = await connect(name, !!agent, term.cols, term.rows);
+      session = await connect(name, chat, term.cols, term.rows);
       if (disposed) return disconnect();
+      setAgent(session.agent);
       setOpening(false);
-      term.onData((data) => {
-        void session?.write(data).catch(finish);
-      });
       term.onResize(({ cols, rows }) => {
         void session?.resize(cols, rows).catch(finish);
       });
-      await session.resize(term.cols, term.rows);
+      // Chat has focus before the remote probe completes. Enqueue early keystrokes before yielding to newer input.
+      void session.resize(term.cols, term.rows).catch(finish);
+      if (queuedInput) void session.write(queuedInput).catch(finish);
+      queuedInput = "";
       while (!disposed && session) {
         const bytes = await session.read();
         if (disposed || !session) return;
@@ -104,7 +114,9 @@ export default function Console({
     };
     // StrictMode can discard a mount before the first frame; don't attach a second agent.
     const frame = requestAnimationFrame(() => {
-      void start().catch(finish);
+      void start()
+        .catch(finish)
+        .finally(() => input.dispose());
     });
     return () => {
       disposed = true;
@@ -114,7 +126,7 @@ export default function Console({
       terminal.current = null;
       term.dispose();
     };
-  }, [name, agent, attempt]);
+  }, [name, chat, attempt]);
 
   useEffect(() => {
     if (active) terminal.current?.focus();
@@ -124,11 +136,13 @@ export default function Console({
     <section
       hidden={!active}
       className="desktop-console"
-      aria-label={agent ? "Agent chat" : "SSH terminal"}
+      aria-label={chat ? "Agent chat" : "SSH terminal"}
     >
-      <div className="desktop-screen" ref={container} />
+      <div className="desktop-screen">
+        <div className="desktop-terminal" ref={container} />
+      </div>
       <div className="desktop-status">
-        <span role="status">
+        <span role="status" title={ended}>
           {ended || (opening ? "Connecting…" : agent ? `Chat · ${agent}` : `SSH · ${name}.sbx`)}
         </span>
         {ended ? (

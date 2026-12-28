@@ -110,4 +110,5 @@ export {
   restartSandbox,
   removeSandbox,
   openTerminal,
+  openVSCode,
 } from "./ipc/sandbox";

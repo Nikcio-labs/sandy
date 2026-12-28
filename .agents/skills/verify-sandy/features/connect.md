@@ -4,18 +4,18 @@ Connect takes a running sandbox and helps the user work inside it: open a shell 
 
 ## Sub-features
 
-- `connect-open` — a running sandbox's **Open** row action and **Open sandbox** inspector action open the dialog.
+- `connect-open` — **Open** and **Open sandbox** remember the last method, initially Sandy Desktop.
 - `connect-desktop` — **Sandy Desktop** opens the in-app workspace.
 - `connect-terminal` — **Open Terminal** launches the native terminal and reports success or failure in the dialog.
-- `connect-editors` — OpenCode Desktop and VS Code instructions use the `<name>.sbx` SSH host.
+- `connect-editors` — VS Code launches directly; OpenCode Desktop instructions use the `<name>.sbx` SSH host.
 - `connect-info` — connection information loads on open; a read failure shows an error and keeps the editor fallback host.
 - `connect-guards` — the terminal action is disabled when the sandbox is not running or an operation is in flight.
 - `connect-close` — **Done**, the close button, Escape, and a backdrop click close the dialog when nothing is running.
 
 ## How to get to it (user POV)
 
-- Dashboard → a running row's **Open** button.
-- Dashboard → inspector → **Open sandbox**.
+- Dashboard → a running row's **Open** button or **Open options for web** chevron.
+- Dashboard → inspector → **Open sandbox** or **Open sandbox options** chevron.
 - The dialog is not offered for a stopped sandbox; its primary action is **Start**.
 
 ## Driving it with Playwright
@@ -23,12 +23,12 @@ Connect takes a running sandbox and helps the user work inside it: open a shell 
 Preconditions:
 
 - Run inside `withSandy("ready", async ({ page, capture, report }) => { ... })`; the doctor gates, and `web` is running and selected.
-- Every journey starts from a fresh reload; `open_terminal` and `connection_info` are fixture commands, not native calls.
+- Start with a fresh browser context. Reloading retains the selected method. `open_vscode`, `open_terminal` and `connection_info` are fixture commands.
 
-- **Open the terminal dialog.** Click `await page.getByRole("button", { name: "Open web", exact: true }).click()` or use **Open sandbox** in the inspector. Assert `page.getByRole("dialog", { name: "Open web" })`, the `Connection method` group, and the default **Terminal** section. `await page.getByText("SSH connection details").click()` reveals `ssh web.sbx`. Choosing an editor expands it automatically.
-- **Open Sandy Desktop.** Click `await page.getByRole("button", {name:"Sandy Desktop"}).click()` then `await page.getByRole("button", {name:"Open Desktop"}).click()`. Follow the [Desktop journey](desktop.md).
+- **Open the terminal dialog.** Use `const button = name => page.getByRole("button", {name, exact:true})`. Click `await button("Open options for web").click()` or `await button("Open sandbox options").click()` then `await button("Terminal").click()`. Assert `page.getByRole("dialog", { name: "Open web" })` and only **Terminal** and **OpenCode Desktop** in the `Connection method` group. `await page.getByText("SSH connection details").click()` reveals `ssh web.sbx`.
+- **Open Sandy Desktop.** Click `await button("Open web").click()` on first use, or use either chevron then `await button("Sandy Desktop").click()`. Follow the [Desktop journey](desktop.md).
 - **Open Terminal.** Click `Open Terminal`: `await page.getByRole("button", { name: "Open Terminal", exact: true }).click()`. Wait for the status `Opened your computer’s terminal for web.`; calls contain `open_terminal`. The dialog stays open because the terminal is a separate window. Focus **Open Terminal** with the keyboard, press Enter, and assert focus stays on it (inside the open dialog) while `Opening terminal…` shows and after the success or failure settles.
-- **Switch to VS Code.** In the `Connection method` group, click **VS Code**: `await page.getByRole("group", { name: "Connection method" }).getByRole("button", { name: "VS Code" }).click()`. The heading becomes `Connect with VS Code`; the ordered steps include the host `web.sbx` and **Connect to Host…**.
+- **Launch VS Code.** From the dashboard click `await button("Open sandbox options").click()` then `await button("VS Code").click()`. Assert `open_vscode` and no dialog. `await page.reload()` retains **Open sandbox VS Code**. Click `await button("Open web").click()` and verify `open_vscode` again.
 - **Switch to OpenCode Desktop.** Click **OpenCode Desktop** in the same group. The heading becomes `Connect with OpenCode Desktop`; the steps name **Settings → Server → Add SSH Server** and the host `web.sbx`.
 - **Copy the SSH command.** Grant clipboard permissions first: `await context.grantPermissions(["clipboard-read", "clipboard-write"])`. Click `Copy SSH command`: `await page.getByRole("button", { name: "Copy SSH command" }).click()`. Wait for `SSH command copied.` and read `await page.evaluate(() => navigator.clipboard.readText())`; it is `ssh web.sbx`.
 - **Connection-info failure.** Set `await page.evaluate(() => window.sandyTesting.setOverrides({connection_info:{error:"ssh config unavailable"}}))` and open the dialog. Assert the expanded alert `Couldn’t read SSH connection information.` and fallback editor host `web.sbx`. Restore `setOverrides({})`, then `await page.getByRole("button", {name:"Try again"}).click()` and verify the SSH command in the editor; focus stays inside the open dialog while retrying and after recovery.

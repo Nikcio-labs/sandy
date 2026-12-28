@@ -7,7 +7,7 @@ import { useRailSlotTarget } from "../common/components/RailSlot";
 import { useUpdateProbe } from "../features/updates";
 import "./AppShell.css";
 
-export type View = "sandboxes" | "templates" | "mcp" | "settings";
+export type View = "sandboxes" | "desktop" | "templates" | "mcp" | "settings";
 
 const primaryNavigation: {
   id: View;
@@ -40,12 +40,14 @@ export function Titlebar() {
 
 export function Rail({
   view,
+  desktopName,
   busy,
   count,
   onNavigate,
   onShowUpdates,
 }: {
   view: View;
+  desktopName?: string | null;
   busy: boolean;
   count: number | null;
   onNavigate: (view: View) => void;
@@ -59,9 +61,7 @@ export function Rail({
     const active = view === item.id;
     // The name must contain the button's rendered text, count badge included — an accessible name that omits visible text is worse than none for speech-interaction users.
     const name =
-      item.id === "sandboxes" && count !== null
-        ? `${item.label}, ${count} sandboxes`
-        : item.label;
+      item.id === "sandboxes" && count !== null ? `${item.label}, ${count} sandboxes` : item.label;
     return (
       <button
         key={item.id}
@@ -89,6 +89,8 @@ export function Rail({
     <aside className="rail" aria-label="App navigation">
       <nav className="railnav" aria-label="Primary navigation">
         {primaryNavigation.map(renderNavButton)}
+        {desktopName &&
+          renderNavButton({ id: "desktop", icon: "terminal", label: `Desktop · ${desktopName}` })}
       </nav>
       <div className="rail-slot" ref={setRailSlot} />
       {renderNavButton(settingsNavigation)}

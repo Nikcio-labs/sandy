@@ -94,7 +94,8 @@ describe("Dialogs", () => {
     tauri.handle("sandboxes", () => sandboxRows);
     mounted = mountApp(<App />, tauri);
     await waitFor(() => document.querySelector(".rowselect") !== null);
-    await clickButton("Open web");
+    await clickButton("Open options for web");
+    await clickButton("Terminal");
     await waitFor(() => document.querySelector("dialog[open]") !== null);
     await expectNoViolations("connect dialog");
   }, 90_000);

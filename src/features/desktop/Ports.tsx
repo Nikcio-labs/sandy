@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
 import { ports } from "../../domain/desktop";
 
-export function Ports({ name }: { name: string }) {
+export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<string>();
   const [error, setError] = useState("");
@@ -43,7 +43,7 @@ export function Ports({ name }: { name: string }) {
   };
 
   return (
-    <section className="desktop-content" aria-label="Ports">
+    <section hidden={hidden} className="desktop-content" aria-label="Ports">
       <h3>Publish a port</h3>
       <p>
         Run a service on 0.0.0.0 inside the sandbox. Access it on this computer at 127.0.0.1. TCP

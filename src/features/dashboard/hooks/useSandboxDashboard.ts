@@ -10,6 +10,7 @@ const successLabels: Record<SandboxAction, string> = {
   stop: "Stopped",
   restart: "Restarted",
   terminal: "Opened a terminal for",
+  vscode: "Requested VS Code for",
 };
 
 /** The sandbox list data engine: periodic refresh with in-flight dedup, and running per-sandbox actions with toasts. The page component only renders. */
@@ -158,7 +159,7 @@ export function useSandboxDashboard({
       if (actionGeneration === generation.current) {
         setNotice({
           kind: "error",
-          text: `Couldn’t ${action === "terminal" ? "open a terminal for" : action} ${name}: ${String(failure)}`,
+          text: `Couldn’t ${action === "terminal" ? "open a terminal for" : action === "vscode" ? "open VS Code for" : action} ${name}: ${String(failure)}`,
         });
       }
       throw failure;
@@ -187,6 +188,7 @@ export function useSandboxDashboard({
     refresh,
     recordRemoved,
     runAction,
-    isActionInFlight: (name: string) => busySandboxes.current.has(name) || removed.current.has(name),
+    isActionInFlight: (name: string) =>
+      busySandboxes.current.has(name) || removed.current.has(name),
   };
 }

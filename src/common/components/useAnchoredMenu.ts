@@ -10,6 +10,7 @@ export type MenuPlacement = {
 };
 
 type AnchoredMenuOptions = {
+  minWidth?: number;
   /** Keep this much space between the menu and the window edge. */
   margin?: number;
   /** Space between the anchor and the menu. */
@@ -39,6 +40,7 @@ export function useAnchoredMenu(
   anchorRef: RefObject<HTMLElement | null>,
   {
     margin = 8,
+    minWidth = 120,
     gap = 4,
     preferred = 160,
     maxHeight: ceiling = 240,
@@ -60,7 +62,7 @@ export function useAnchoredMenu(
       const above = anchor.top - gap - margin;
       const placeBelow = below >= preferred || below >= above;
       const maxHeight = Math.max(minHeight, Math.min(ceiling, placeBelow ? below : above));
-      const width = Math.min(Math.max(anchor.width, 120), window.innerWidth - margin * 2);
+      const width = Math.min(Math.max(anchor.width, minWidth), window.innerWidth - margin * 2);
       const left = Math.min(
         Math.max(anchor.left, margin),
         Math.max(window.innerWidth - width - margin, margin),
@@ -81,7 +83,7 @@ export function useAnchoredMenu(
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [open, anchorRef, ceiling, gap, margin, minHeight, preferred]);
+  }, [open, anchorRef, ceiling, gap, margin, minHeight, preferred, minWidth]);
 
   return {
     placement: open ? placement : null,

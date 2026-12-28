@@ -79,8 +79,8 @@ Keep implementation details out of the map. Name only user paths, stable roles a
 - [Setup](./setup.md) covers first-run install, sign-in, the one-time clipboard image-paste tip, finish routing, and the dashboard banner round trip.
 - [Dashboard](./dashboard.md) covers the sandbox list, lifecycle actions, removal, search, refresh failures, and empty/error states.
 - [Create](./create.md) covers kit discovery, agent and mixin selection, project details, save, save-and-launch, and edit mode.
-- [Connect](./connect.md) covers opening a terminal, editor SSH instructions, connection information, and dialog close rules.
-- [Desktop](./desktop.md) covers the in-app explorer, transfers, terminal, agent chat and published ports.
+- [Connect](./connect.md) covers the remembered open method, direct VS Code launch, native terminal, OpenCode Desktop instructions, connection information and dialog close rules.
+- [Desktop](./desktop.md) covers the in-app explorer, image previews, text editing, transfers, terminal, agent chat and published ports.
 - [Templates](./templates.md) covers browsing, launching (new and resume), editing, deleting, warnings, and list errors.
 - [MCP servers](./mcp.md) covers the catalog, saved server list, custom web/package/local setup, sign-in, use and stop, removal, refresh failures, and empty states.
 - [Settings](./settings.md) covers kit providers, secrets, sandbox settings, the diagnostic log, and setup-check notices.

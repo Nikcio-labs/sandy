@@ -17,7 +17,7 @@ export default {
 
 export const Terminal = screen(
   "ready",
-  ["Open web"],
+  ["Open options for web", "Terminal"],
   /Open Terminal/,
   undefined,
   "Connect dialog for the running web sandbox in Terminal mode, showing the Open Terminal action and collapsible SSH connection details.",
@@ -25,12 +25,12 @@ export const Terminal = screen(
 export const Editor = {
   ...screen(
     "ready",
-    ["Open web", "VS Code"],
-    /Connect with VS Code/,
+    ["Open options for web"],
+    /VS Code/,
     undefined,
-    "Connect dialog switched to VS Code, showing Remote SSH editor steps for the web.sbx host and SSH connection details.",
+    "Open options menu with the direct VS Code Remote SSH action.",
   ),
-  name: "VS Code",
+  name: "Open options",
 };
 export const CompactEditor = {
   ...Editor,
@@ -38,17 +38,16 @@ export const CompactEditor = {
   parameters: {
     docs: {
       description: {
-        story:
-          "Compact-window VS Code connect dialog for the running web sandbox, showing the editor steps and SSH connection details.",
+        story: "Compact-window open options for a running sandbox.",
       },
     },
   },
-  name: "Compact VS Code",
+  name: "Compact open options",
 };
 export const Server = {
   ...screen(
     "ready",
-    ["Open web", "OpenCode Desktop"],
+    ["Open options for web", "OpenCode Desktop"],
     /web\.sbx/,
     undefined,
     "Connect dialog switched to OpenCode Desktop, showing SSH server setup steps for the web.sbx host.",

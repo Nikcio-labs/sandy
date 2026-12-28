@@ -2,16 +2,20 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { ErrorBanner } from "../../common/components/ErrorBanner";
 import Icon from "../../common/components/Icon";
 import { onDesktopDrop } from "../../common/platform";
-import { download, folder, preview, upload } from "../../domain/desktop";
+import { download, folder, upload } from "../../domain/desktop";
 
 interface ExplorerProps {
   name: string;
   hidden: boolean;
+  active: boolean;
   selected: string;
   onPreview: (path: string) => void;
 }
 
-export function Explorer({ name, hidden, selected, onPreview }: ExplorerProps) {
+export function Explorer({ name, active, hidden, selected, onPreview }: ExplorerProps) {
+  const [cache] = useState(() => new Map<string, Awaited<ReturnType<typeof folder>>>());
+  const root = useRef<HTMLElement>(null);
+  const [dropTarget, setDropTarget] = useState("");
   const [directory, setDirectory] = useState<Awaited<ReturnType<typeof folder>>>();
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState("");
@@ -23,37 +27,41 @@ export function Explorer({ name, hidden, selected, onPreview }: ExplorerProps) {
   const navigate = useCallback(
     async (target: string) => {
       const id = ++request.current;
-      setBusy("Reading folder…");
+      const cached = cache.get(target);
+      if (cached) setDirectory(cached);
+      setAddress(target);
       setError("");
       setNotice("");
       try {
         const result = await folder(name, target);
         if (request.current !== id) return;
+        if (cache.size >= 20) cache.delete(cache.keys().next().value!);
+        cache.set(result.path, result);
         setDirectory(result);
-        setAddress(result.path);
+        setAddress((current) => (current === target ? result.path : current));
       } catch (failure) {
         if (request.current === id) setError(String(failure));
-      } finally {
-        if (request.current === id) setBusy("");
       }
     },
-    [name],
+    [name, cache],
   );
 
   useEffect(() => {
-    void navigate("");
+    const frame = requestAnimationFrame(() => void navigate(""));
+    return () => cancelAnimationFrame(frame);
   }, [navigate]);
 
-  const transfer = async (dropId?: string) => {
+  const transfer = async (target: string, dropId?: string) => {
     if (!path || busy || address !== path) return;
     setBusy("Uploading…");
     setNotice("");
     setError("");
     try {
-      const count = await upload(name, path, dropId);
+      const count = await upload(name, target, dropId);
       if (count) {
-        await navigate(path);
-        setNotice(`Uploaded ${count} ${count === 1 ? "file" : "files"}.`);
+        cache.delete(target);
+        if (target === path) await navigate(path);
+        setNotice(`Uploaded ${count} ${count === 1 ? "file" : "files"} to ${target}.`);
       }
     } catch (failure) {
       await navigate(path);
@@ -62,14 +70,23 @@ export function Explorer({ name, hidden, selected, onPreview }: ExplorerProps) {
       setBusy("");
     }
   };
-  const handleDrop = useEffectEvent((id: string) => {
-    if (!hidden) void transfer(id);
+  const handleDrop = useEffectEvent((point: { x: number; y: number } | null, id: string | null) => {
+    const element =
+      point && active && !hidden && !busy && address === path
+        ? document.elementFromPoint(point.x, point.y)
+        : null;
+    const target =
+      element && root.current?.contains(element)
+        ? (element.closest<HTMLElement>("[data-folder]")?.dataset.folder ?? path)
+        : "";
+    setDropTarget(id ? "" : target);
+    if (target && id) void transfer(target, id);
   });
 
   useEffect(() => {
     let active = true;
-    const registered = onDesktopDrop((id) => {
-      if (active) handleDrop(id);
+    const registered = onDesktopDrop((point, id) => {
+      if (active) handleDrop(point, id);
     });
     void registered.catch((failure: unknown) => {
       if (active) setError(String(failure));
@@ -94,7 +111,13 @@ export function Explorer({ name, hidden, selected, onPreview }: ExplorerProps) {
   };
 
   return (
-    <aside className="desktop-explorer" hidden={hidden} aria-label="Explorer">
+    <aside
+      ref={root}
+      className="desktop-explorer"
+      hidden={hidden}
+      aria-label="Explorer"
+      data-drop={!!path && dropTarget === path}
+    >
       <div className="desktop-tools">
         <h3>Explorer</h3>
         <button
@@ -139,9 +162,18 @@ export function Explorer({ name, hidden, selected, onPreview }: ExplorerProps) {
             <p>{error}</p>
           </ErrorBanner>
         )}
+        {!directory && !error && (
+          <span className="spinner desktop-delayed" role="status" aria-label="Reading folder" />
+        )}
         {!busy && directory?.entries.length === 0 && <p>This folder is empty.</p>}
         {directory?.entries.map((entry) => (
-          <div className="desktop-entry" key={entry.path} data-selected={entry.path === selected}>
+          <div
+            className="desktop-entry"
+            key={entry.path}
+            data-selected={entry.path === selected}
+            data-folder={entry.isFolder ? entry.path : undefined}
+            data-drop={entry.isFolder && dropTarget === entry.path}
+          >
             <button
               className="desktop-file"
               title={entry.name}
@@ -169,54 +201,19 @@ export function Explorer({ name, hidden, selected, onPreview }: ExplorerProps) {
         <button
           className="btn small"
           disabled={!!busy || !directory || address !== path}
-          onClick={() => void transfer()}
+          onClick={() => void transfer(path)}
         >
           <Icon name="plus" size={16} /> Upload files
         </button>
         <span role="status">
-          {busy ||
-            (address !== path
-              ? "Open the folder before uploading"
-              : notice || "Or drop files into this folder")}
+          {dropTarget
+            ? `Drop into ${dropTarget}`
+            : busy ||
+              (address !== path
+                ? "Open the folder before uploading"
+                : notice || "Or drop files into this folder")}
         </span>
       </div>
     </aside>
-  );
-}
-
-export function FilePreview({ name, path }: { name: string; path: string }) {
-  const [content, setContent] = useState<Awaited<ReturnType<typeof preview>>>();
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    void preview(name, path)
-      .then((value) => {
-        if (active) setContent(value);
-      })
-      .catch((failure: unknown) => {
-        if (active) setError(String(failure));
-      });
-    return () => {
-      active = false;
-    };
-  }, [name, path]);
-  return (
-    <section className="desktop-content" aria-label="File preview">
-      <code>{path}</code>
-      {error ? (
-        <ErrorBanner title="Preview unavailable">
-          <p>{error}</p>
-        </ErrorBanner>
-      ) : !content ? (
-        <p role="status">Loading…</p>
-      ) : content.text === null ? (
-        <p>Binary file. Use Download in Explorer to save it.</p>
-      ) : (
-        <>
-          {content.truncated && <p>Showing the first 128 KiB.</p>}
-          <pre>{content.text || "Empty file"}</pre>
-        </>
-      )}
-    </section>
   );
 }

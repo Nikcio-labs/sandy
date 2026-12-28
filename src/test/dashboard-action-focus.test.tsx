@@ -37,7 +37,8 @@ const rowElement = (name: string): HTMLElement | undefined =>
     (candidate) => candidate.querySelector(".rowname")?.textContent === name,
   );
 
-const rowSelect = (name: string) => rowElement(name)?.querySelector<HTMLButtonElement>(".rowselect");
+const rowSelect = (name: string) =>
+  rowElement(name)?.querySelector<HTMLButtonElement>(".rowselect");
 const rowAction = (name: string) =>
   rowElement(name)?.querySelector<HTMLButtonElement>(".rowaction button");
 const filterButton = (label: string) =>
@@ -150,7 +151,9 @@ describe("dashboard action focus", () => {
     const start = button("Start sandbox", document.querySelector(".inspector")!);
     await waitFor(() => document.activeElement === start);
     expect(accessibleName(document.activeElement as Element)).toBe("Start sandbox");
-    expect(document.activeElement).not.toBe(button("Remove", document.querySelector(".inspector")!));
+    expect(document.activeElement).not.toBe(
+      button("Remove", document.querySelector(".inspector")!),
+    );
 
     await escape();
     await waitFor(() => document.querySelector(".inspector") === null);
@@ -282,7 +285,9 @@ describe("dashboard action focus", () => {
     mock.handle("sandboxes", reads.handler);
     mounted = mountApp(<App />, mock);
     await waitFor(() => rowSelect("web") !== undefined);
-    const refresh = document.querySelector<HTMLButtonElement>('button[aria-label="Refresh sandboxes"]');
+    const refresh = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Refresh sandboxes"]',
+    );
     reads.holdAll();
     await press(refresh, "Refresh sandboxes");
     expect(document.activeElement).toBe(refresh);
@@ -358,8 +363,9 @@ describe("dashboard action focus", () => {
     });
     mounted = mountApp(<App />, mock);
     await waitFor(() => rowAction("web") !== undefined);
-    const opener = button("Open web");
-    await press(opener, "Open web");
+    const opener = button("Open options for web");
+    await press(opener, "Open options for web");
+    await press(button("Terminal"), "Terminal");
     await waitFor(() => dialog() !== null);
     const terminal = button("Open Terminal", dialog()!);
     await waitFor(() => document.activeElement === terminal);
@@ -412,7 +418,8 @@ describe("dashboard action focus", () => {
     });
     mounted = mountApp(<App />, mock);
     await waitFor(() => rowAction("web") !== undefined);
-    await press(button("Open web"), "Open web");
+    await press(button("Open options for web"), "Open options for web");
+    await press(button("Terminal"), "Terminal");
     await waitFor(
       () => dialog()?.textContent?.includes("Couldn’t read SSH connection information.") ?? false,
     );

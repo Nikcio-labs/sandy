@@ -5,6 +5,15 @@ use crate::sbx;
 use super::helpers::{blocking, logged};
 
 #[tauri::command]
+pub(super) async fn open_vscode(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    logged(
+        "open_vscode",
+        blocking(move || crate::desktop::open_vscode(&app, &name)),
+    )
+    .await
+}
+
+#[tauri::command]
 pub(super) async fn open_terminal(name: String) -> Result<(), String> {
     logged("open_terminal", async move {
         blocking(move || sbx::open_terminal(&name)).await

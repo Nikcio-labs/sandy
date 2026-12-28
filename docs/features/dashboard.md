@@ -26,14 +26,14 @@ The dashboard paints its final width before the list reports anything, so a slow
 
 ## Sandbox actions
 
-The row's primary button is **Open** for a running sandbox and **Start** for any other. Opening a running sandbox opens the Connect dialog. The detail pane adds **Stop** and **Restart** while running, or **Remove** otherwise.
+The row's primary button is **Open** for a running sandbox and **Start** for any other. **Open** and the inspector's **Open sandbox** reuse the last [connection method](connect.md), initially **Sandy Desktop**. Use the chevron on either button to choose a different method. The detail pane adds **Stop** and **Restart** while running, or **Remove** otherwise.
 
 | Action | Behavior |
 | ------ | -------- |
 | Start | Resumes the existing sandbox with its recorded agent, kits, and workspace. Sandy does not recreate it. |
 | Stop | Stops the sandbox but keeps its internal files. |
 | Restart | Stops and then starts the sandbox. If stopping fails, starting is not attempted; if starting fails after a successful stop, the error says the sandbox is now stopped. |
-| Open / Open Terminal | Opens the connect flow for a running sandbox. |
+| Open | Opens the [desktop pane](desktop.md), launches VS Code Remote – SSH, or shows the Terminal / OpenCode Desktop dialog. |
 | Remove | Offered only while the sandbox is not running. |
 
 Only one lifecycle action can run per sandbox at a time. While it runs, that sandbox's row and inspector controls are unavailable (announced as disabled) but stay focusable so pressing an action never drops keyboard focus to the page body; the spinner appears only in the button that was pressed. Success and failure are announced through a toast that stays within the bottom-right region at every supported window size: long unbroken sandbox names, CLI paths, and URLs wrap across lines instead of widening the card offscreen, and the icon and dismiss control stay visible. Removal reports failure in its confirmation dialog and success through the same toast. The controls become available as soon as the action itself settles. Keyboard focus stays on the same control for **Restart**, **Refresh**, and retry actions, moves to the replacement primary action (**Start sandbox**) after **Stop** once the state updates, and is never left on **Remove**. Every completed action triggers a fresh list read, because the CLI is the source of truth for the resulting state; that read can land after the controls are usable again, so a row may briefly show its previous state until it arrives. A following lifecycle action started in that window is allowed and reported by its own toast. Removal hides the sandbox immediately and re-reads the list; see [Removing a sandbox](#removing-a-sandbox).
@@ -72,7 +72,7 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 
 - Setup status: whether the CLI is installed and signed in.
 - The sandbox command service for listing, start/stop/restart, removal, terminal, and SSH connection info.
-- Connect for the open-sandbox dialog.
+- Connect for method selection, direct editor launch and the connection dialog. Desktop uses the dashboard's live list while the pane is open, including when another page is visible.
 - Create and Templates, which launch sandboxes and hand the new name back to the dashboard.
 
 ## Testing notes
