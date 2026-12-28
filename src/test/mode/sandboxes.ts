@@ -9,6 +9,7 @@ import {
   setupLoginPendingResponse,
 } from "../fixtures";
 import type { TauriMock } from "../tauri-mock";
+import { desktopHandlers } from "./desktop";
 
 interface UpdateChannel {
   onmessage?: (
@@ -28,6 +29,7 @@ const pause = (ms: number) =>
   });
 
 export function sandboxHandlers(mock: TauriMock, preset: string) {
+  desktopHandlers(mock);
   const setup = structuredClone(
     preset === "setup"
       ? setupCliMissingResponse

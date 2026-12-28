@@ -44,6 +44,7 @@ const paths = {
     </>
   ),
   plus: <path d="M12 4v16M4 12h16" />,
+  download: <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />,
   kit: (
     <>
       <path d="m3 7 9-4 9 4-9 4z" />

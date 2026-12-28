@@ -1,6 +1,6 @@
 # Connect
 
-Connect takes a running sandbox and helps the user work inside it: open a shell in the computer's native terminal, or connect an editor to the sandbox over SSH.
+Connect takes a running sandbox and helps the user work inside it: open Sandy Desktop, start a shell in the computer's native terminal, or connect an editor to the sandbox over SSH.
 
 It is opened from the dashboard — the row's **Open** button or **Open sandbox** in the detail pane — and its header names the sandbox. The dialog is only offered for running sandboxes; a stopped sandbox must be started from the dashboard first.
 
@@ -10,6 +10,10 @@ It is opened from the dashboard — the row's **Open** button or **Open sandbox*
 - Sandy launches the platform's terminal application (macOS Terminal, Windows Terminal or PowerShell, or a Linux terminal emulator) and reports a failure inline if no supported terminal can be opened. The sandbox stays untouched.
 - The button is unavailable (announced as disabled) while the sandbox is not running or while a terminal is being opened, and stays focusable so keyboard focus remains inside the open dialog through success and failure. Closing the dialog is blocked during that operation; if it does not finish within 30 seconds, the dialog reports a retryable error and unlocks for a retry.
 - Success is announced in the dialog; the new terminal is a separate window that stays open independently of Sandy. Closing the dialog returns focus to the dashboard opener.
+
+## Sandy Desktop
+
+Choose **Sandy Desktop** → **Open Desktop** to expand the dialog into an [in-app desktop](desktop.md) with an SSH explorer, terminal, agent chat and port publishing. SSH connection details start collapsed unless there was an error. Opening requires a running sandbox. **Disconnect** returns to the dashboard. While working in Desktop, Escape belongs to the remote application.
 
 ## SSH with an editor
 
@@ -43,5 +47,6 @@ An SSH connection may resume a stopped sandbox by itself, but the dialog still e
 ## Testing notes
 
 - The accessibility suite scans the connect dialog with a running sandbox fixture.
+- Open Sandy Desktop from both dashboard entry points. Verify that opening another method before connecting does not start an SSH session, and that Disconnect returns to the opener.
 - Fixture tests should cover: terminal success, terminal launch failure, connection-info loading and failure with retry, copy success and failure, and the non-running banner with an unavailable terminal button. Keep keyboard focus inside the dialog through terminal success/failure, connection-info retry, and close; `dashboard-action-focus.test.tsx` covers those focus journeys.
 - Rust tests cover the managed SSH alias, the image-chosen user, no port, and the terminal launcher's argument handling. Platform terminal discovery and AppleScript/PowerShell escaping need platform-specific smoke tests.

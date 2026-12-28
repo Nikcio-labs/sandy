@@ -6,6 +6,8 @@ export const openUrl = (url: string) => desktop.openUrl(url);
 export const relaunch = () => desktop.relaunch();
 export const emit = (event: string) => desktop.emit(event);
 export const listen = (event: string, handler: () => void) => desktop.listen(event, handler);
+export const onDesktopDrop = (handler: (id: string) => void) =>
+  desktop.getCurrentWindow().listen<string>("desktop-drop", ({ payload }) => handler(payload));
 
 export function getCurrentWindow() {
   const window = desktop.getCurrentWindow();

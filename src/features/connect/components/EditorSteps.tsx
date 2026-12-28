@@ -6,7 +6,7 @@ export function EditorSteps({
   info,
   sandboxName,
 }: {
-  method: Exclude<Method, "terminal">;
+  method: Exclude<Method, "terminal" | "desktop">;
   info: ConnectionInfo | null;
   sandboxName: string;
 }) {

@@ -1,4 +1,4 @@
-import { getCurrentWindow } from "../common/platform";
+import { WindowControls } from "../common/components/WindowControls";
 import type { IconName } from "../common/components/Icon";
 import Icon from "../common/components/Icon";
 import logo from "../assets/logo.png";
@@ -24,50 +24,6 @@ const settingsNavigation: {
   icon: IconName;
   label: string;
 } = { id: "settings", icon: "settings", label: "Settings" };
-
-/** The window has no OS decorations, so the custom buttons must cover minimize, maximize-restore, and close. Without OS decorations there is no native close-requested flow to interrupt, so closing directly is the whole behavior; nothing in the app listens for close requests. */
-function WindowControls() {
-  const window = getCurrentWindow();
-  // Rejections only occur if the capability grants are removed; they are swallowed to avoid unhandled rejections, matching the splash close in App.tsx.
-  const controls: { label: string; action: () => void; icon: React.ReactNode }[] = [
-    {
-      label: "Minimize window",
-      action: () => {
-        void window.minimize().catch(() => {});
-      },
-      icon: <span className="wincontrol-minimize" />,
-    },
-    {
-      label: "Maximize or restore window",
-      action: () => {
-        void window.toggleMaximize().catch(() => {});
-      },
-      icon: <span className="wincontrol-maximize" />,
-    },
-    {
-      label: "Close window",
-      action: () => {
-        void window.close().catch(() => {});
-      },
-      icon: <Icon name="close" size={12} />,
-    },
-  ];
-
-  return (
-    <div className="wincontrols">
-      {controls.map((control) => (
-        <button
-          key={control.label}
-          type="button"
-          aria-label={control.label}
-          onClick={control.action}
-        >
-          {control.icon}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export function Titlebar() {
   return (

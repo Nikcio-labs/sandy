@@ -12,7 +12,9 @@
 
 pub mod cli;
 pub mod commands;
+pub mod console;
 pub mod mcp;
+pub mod ssh;
 pub mod terminal;
 pub mod wire;
 

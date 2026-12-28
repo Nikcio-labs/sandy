@@ -29,6 +29,24 @@ pub fn sandbox_start(name: &str) -> CommandLine {
     CommandLine::new(["run", "--detach", "--name", name])
 }
 
+pub fn attach_agent(name: &str) -> CommandLine {
+    CommandLine::new(["run", "--name", name])
+}
+
+pub fn published_ports(name: &str) -> CommandLine {
+    CommandLine::new(["port", "ls", name])
+}
+
+pub fn port_binding(name: &str, host: u16, remote: u16, publish: bool) -> CommandLine {
+    let action = if publish { "publish" } else { "unpublish" };
+    CommandLine::new([
+        "port",
+        action,
+        name,
+        &format!("127.0.0.1:{host}:{remote}/tcp4"),
+    ])
+}
+
 pub fn sandbox_stop(name: &str) -> CommandLine {
     CommandLine::new(["stop", name])
 }

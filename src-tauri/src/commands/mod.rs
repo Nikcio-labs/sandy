@@ -7,6 +7,7 @@
 mod connect;
 mod create;
 mod dashboard;
+mod desktop;
 mod helpers;
 mod mcp;
 mod preferences;
@@ -32,6 +33,14 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         dashboard::remove_sandbox,
         connect::open_terminal,
         connect::connection_info,
+        desktop::desktop_directory,
+        desktop::desktop_preview,
+        desktop::desktop_download,
+        desktop::desktop_upload,
+        desktop::desktop_ports,
+        desktop::desktop_session,
+        desktop::desktop_read,
+        desktop::desktop_control,
         preferences::get_preferences,
         preferences::dismiss_clipboard_tip,
         settings::list_settings,

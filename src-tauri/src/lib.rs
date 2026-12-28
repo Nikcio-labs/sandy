@@ -1,5 +1,6 @@
 mod catalog;
 mod commands;
+mod desktop;
 mod environments;
 mod logging;
 mod mcp;
@@ -32,6 +33,22 @@ pub fn run() {
         }));
     }
     tauri::Builder::default()
+        .manage(desktop::Sessions::default())
+        .manage(desktop::DroppedFiles::default())
+        .on_page_load(|view, payload| {
+            if view.label() == "main"
+                && matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
+            {
+                view.state::<desktop::Sessions>().clear();
+            }
+        })
+        .on_webview_event(|view, event| {
+            if view.label() == "main"
+                && let tauri::WebviewEvent::DragDrop(drop) = event
+            {
+                desktop::DroppedFiles::record(view.app_handle(), drop);
+            }
+        })
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -91,6 +108,15 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == "main" {
+                match event {
+                    tauri::WindowEvent::DragDrop(drop) => {
+                        desktop::DroppedFiles::record(window.app_handle(), drop)
+                    }
+                    tauri::WindowEvent::Destroyed => window.state::<desktop::Sessions>().clear(),
+                    _ => {}
+                }
+            }
             // The setup window is the only thing on screen during first-run setup; if the user closes it anyway (Alt+F4, taskbar), the app must not stay hidden behind it.
             if window.label() != "setup" || !matches!(event, tauri::WindowEvent::Destroyed) {
                 return;

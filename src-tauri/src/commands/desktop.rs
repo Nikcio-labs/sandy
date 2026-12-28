@@ -1,0 +1,77 @@
+use super::helpers::blocking;
+use crate::desktop::{self, Sessions};
+use tauri::{AppHandle, Manager};
+
+// Remote error text, PTY traffic and file contents must stay out of the diagnostic log.
+#[tauri::command]
+pub(super) async fn desktop_directory(
+    name: String,
+    path: String,
+) -> Result<desktop::Directory, String> {
+    blocking(move || desktop::directory(&name, &path)).await
+}
+
+#[tauri::command]
+pub(super) async fn desktop_preview(
+    name: String,
+    path: String,
+) -> Result<desktop::Preview, String> {
+    blocking(move || desktop::preview(&name, &path)).await
+}
+
+#[tauri::command]
+pub(super) async fn desktop_download(
+    app: AppHandle,
+    name: String,
+    path: String,
+) -> Result<bool, String> {
+    blocking(move || desktop::download(&app, &name, &path)).await
+}
+
+#[tauri::command]
+pub(super) async fn desktop_upload(
+    app: AppHandle,
+    name: String,
+    path: String,
+    drop_id: Option<String>,
+) -> Result<usize, String> {
+    blocking(move || desktop::upload(&app, &name, &path, drop_id)).await
+}
+
+#[tauri::command]
+pub(super) async fn desktop_ports(
+    name: String,
+    binding: Option<desktop::Binding>,
+) -> Result<String, String> {
+    blocking(move || desktop::ports(&name, binding)).await
+}
+
+#[tauri::command]
+pub(super) async fn desktop_session(
+    app: AppHandle,
+    name: String,
+    chat: bool,
+    cols: u16,
+    rows: u16,
+) -> Result<String, String> {
+    blocking(move || app.state::<Sessions>().open(&name, chat, cols, rows)).await
+}
+
+#[tauri::command]
+pub(super) async fn desktop_read(
+    app: AppHandle,
+    id: String,
+) -> Result<tauri::ipc::Response, String> {
+    blocking(move || app.state::<Sessions>().read(&id))
+        .await
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+pub(super) async fn desktop_control(
+    app: AppHandle,
+    id: String,
+    action: desktop::Control,
+) -> Result<(), String> {
+    blocking(move || app.state::<Sessions>().control(&id, action)).await
+}

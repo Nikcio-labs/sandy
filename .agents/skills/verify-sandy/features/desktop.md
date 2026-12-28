@@ -1,0 +1,28 @@
+# Desktop
+
+Work in a running sandbox inside the main window, with a file explorer and separate Terminal, Chat and Ports tabs.
+
+## Sub-features
+
+- `desktop-files` — browse, preview, upload and download regular files.
+- `desktop-sessions` — use separate interactive sessions and disconnect.
+- `desktop-ports` — publish and unpublish a local port.
+
+## How to get to it (user POV)
+
+- Dashboard → **Open web** or inspector → **Open sandbox** → **Sandy Desktop** → **Open Desktop**.
+
+## Driving it with Playwright
+
+Preconditions: use `withSandy("ready", ...)` and `const button = name => page.getByRole("button", { name, exact: true })`. Run from each entry point.
+
+- **Open.** `await button("Open web").click()` or `await button("Open sandbox").click()` then `await button("Sandy Desktop").click()` and `await button("Open Desktop").click()`. Expect `SSH · web.sbx`, `desktop_session`, `desktop_read` and `desktop_directory`.
+- **Files.** `await button("src").click()` and `await button("app.ts").click()` show `Hello Sandy` via `desktop_preview`. `await button("Download app.ts").click()` shows `Download complete.` and `desktop_download`. `await button("Upload files").click()` calls `desktop_upload`; `await button("Refresh folder").click()` then `await button("upload.txt").click()` shows `Uploaded from this computer.`. `await button("Parent folder").click()` returns to `README.md`.
+- **Sessions.** `await button("Terminal").click()` then `await page.keyboard.type("pwd")`. Click `await button("Chat").click()` and wait for `Chat · claude`. Type `await page.keyboard.type("hello")`. Return to Terminal, check `pwd` remains and `desktop_control` was called. Press Escape and verify the desktop stays open.
+- **Ports.** `await button("Ports").click()` then `await page.getByLabel("Sandbox port").fill("8080")` and `await button("Publish").click()`. `await button("Refresh ports").click()` shows `127.0.0.1:8080 → 8080/tcp` in the report via `desktop_ports`. `await button("Unpublish").click()` restores `No published ports.`.
+- **Leave.** `await button("Disconnect").click()` returns to the dashboard.
+
+## Gotchas
+
+- Testing mode echoes terminal input and simulates uploads, downloads and ports. OS drops, file pickers, SSH, actual agent replies and service availability need native verification.
+- **Preview** appears only after choosing a file. An unavailable folder reports an error alongside the previous listing. Wait for the session label before typing.

@@ -1,0 +1,198 @@
+.appdialog.desktop-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100dvh;
+  border: none;
+  border-radius: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+.desktop-head,
+.desktop-tools,
+.desktop-entry,
+.desktop-file,
+.desktop-status,
+.desktop-path,
+.desktop-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.desktop-head {
+  height: 50px;
+  padding-left: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.desktop-head h2,
+.desktop-tools h3,
+.desktop-file span,
+.desktop-status span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0;
+  font-size: 17px;
+}
+
+.desktop-workspace,
+.desktop-explorer,
+.desktop-pane,
+.desktop-console,
+.desktop-screen {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* xterm's scrollbar uses the host document rather than the nonce-aware renderer document. */
+.desktop-screen .xterm-scrollable-element > .scrollbar > .slider {
+  background: #faf9f644;
+}
+
+.desktop-screen .xterm-scrollable-element > .scrollbar > .slider:hover {
+  background: #faf9f677;
+}
+
+.desktop-explorer,
+.desktop-pane,
+.desktop-console {
+  flex-direction: column;
+}
+
+.desktop-explorer {
+  flex: 0 0 clamp(206px, 26vw, 360px);
+  padding: 10px;
+  border-right: 1px solid var(--line);
+  background: var(--surface-soft);
+  gap: 8px;
+}
+
+.desktop-tools {
+  gap: 2px;
+  padding-left: 6px;
+}
+
+.desktop-path {
+  gap: 2px;
+}
+
+.desktop-path input {
+  padding: 7px;
+  font: 13px var(--mono);
+}
+
+.desktop-files {
+  flex: 1;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.desktop-entry {
+  gap: 0;
+  border-radius: var(--radius-md);
+}
+
+.desktop-entry:hover {
+  background: var(--surface-sunken);
+}
+
+.desktop-entry[data-selected="true"],
+.desktop-head .iconbtn[aria-pressed="true"] {
+  color: var(--brand-dark);
+  background: var(--brand-soft);
+}
+
+.desktop-file {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  padding: 6px;
+}
+
+.desktop-file span {
+  font-size: 14px;
+}
+
+.desktop-upload {
+  display: grid;
+  gap: 5px;
+  text-align: center;
+  padding: 9px;
+  border: 1px dashed var(--field-border);
+  border-radius: var(--radius-lg);
+}
+
+.desktop-tabs {
+  gap: 0;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--line);
+}
+
+.desktop-tabs button {
+  flex: 1;
+  max-width: 124px;
+  padding: 12px 4px;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-bottom: 2px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.desktop-tabs button[aria-pressed="true"],
+.desktop-tabs button:hover {
+  background: var(--surface);
+  border-color: var(--brand);
+  color: var(--brand-dark);
+}
+
+.desktop-screen {
+  display: block;
+  overflow: hidden;
+  background: var(--ink);
+  padding: 12px;
+}
+
+.desktop-status,
+.desktop-upload {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.desktop-status {
+  padding: 7px 12px;
+}
+
+.desktop-status span:first-child {
+  font-size: inherit;
+}
+
+.desktop-content {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 18px;
+  font-size: 15px;
+}
+
+.desktop-content p {
+  margin: 12px 0;
+}
+
+.desktop-content pre {
+  max-height: none;
+  white-space: pre;
+  line-height: 1.5;
+}

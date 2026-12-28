@@ -1,7 +1,8 @@
-export type Method = "terminal" | "opencode" | "vscode";
+export type Method = "terminal" | "desktop" | "opencode" | "vscode";
 
 const methods: { id: Method; label: string }[] = [
   { id: "terminal", label: "Terminal" },
+  { id: "desktop", label: "Sandy Desktop" },
   { id: "opencode", label: "OpenCode Desktop" },
   { id: "vscode", label: "VS Code" },
 ];

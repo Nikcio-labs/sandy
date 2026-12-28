@@ -5,6 +5,7 @@ Connect takes a running sandbox and helps the user work inside it: open a shell 
 ## Sub-features
 
 - `connect-open` — a running sandbox's **Open** row action and **Open sandbox** inspector action open the dialog.
+- `connect-desktop` — **Sandy Desktop** opens the in-app workspace.
 - `connect-terminal` — **Open Terminal** launches the native terminal and reports success or failure in the dialog.
 - `connect-editors` — OpenCode Desktop and VS Code instructions use the `<name>.sbx` SSH host.
 - `connect-info` — connection information loads on open; a read failure shows an error and keeps the editor fallback host.
@@ -25,6 +26,7 @@ Preconditions:
 - Every journey starts from a fresh reload; `open_terminal` and `connection_info` are fixture commands, not native calls.
 
 - **Open the terminal dialog.** Click `await page.getByRole("button", { name: "Open web", exact: true }).click()` or use **Open sandbox** in the inspector. Assert `page.getByRole("dialog", { name: "Open web" })`, the `Connection method` group, and the default **Terminal** section. `await page.getByText("SSH connection details").click()` reveals `ssh web.sbx`. Choosing an editor expands it automatically.
+- **Open Sandy Desktop.** Click `await page.getByRole("button", {name:"Sandy Desktop"}).click()` then `await page.getByRole("button", {name:"Open Desktop"}).click()`. Follow the [Desktop journey](desktop.md).
 - **Open Terminal.** Click `Open Terminal`: `await page.getByRole("button", { name: "Open Terminal", exact: true }).click()`. Wait for the status `Opened your computer’s terminal for web.`; calls contain `open_terminal`. The dialog stays open because the terminal is a separate window. Focus **Open Terminal** with the keyboard, press Enter, and assert focus stays on it (inside the open dialog) while `Opening terminal…` shows and after the success or failure settles.
 - **Switch to VS Code.** In the `Connection method` group, click **VS Code**: `await page.getByRole("group", { name: "Connection method" }).getByRole("button", { name: "VS Code" }).click()`. The heading becomes `Connect with VS Code`; the ordered steps include the host `web.sbx` and **Connect to Host…**.
 - **Switch to OpenCode Desktop.** Click **OpenCode Desktop** in the same group. The heading becomes `Connect with OpenCode Desktop`; the steps name **Settings → Server → Add SSH Server** and the host `web.sbx`.

@@ -11,6 +11,7 @@ export type TauriMock = {
   handle: (command: string, handler: Handler) => void;
   /** The handlers currently installed. */
   handlers: Map<string, Handler>;
+  emit: (event: string, payload: unknown) => void;
 };
 
 export function installTauriMock(label = "main", onInvoke?: (command: string) => void): TauriMock {
@@ -67,7 +68,10 @@ export function installTauriMock(label = "main", onInvoke?: (command: string) =>
     }
     return listeners.length;
   });
-  handlers.set("plugin:event|unlisten", () => {});
+  handlers.set("plugin:event|unlisten", ({ eventId }) => {
+    const listener = listeners[Number(eventId) - 1];
+    if (listener) listener.handler = () => {};
+  });
   // Window getters and window-control actions (the frameless window's minimize/maximize/close and the reveal flow).
   handlers.set("plugin:window|get_all_windows", () => [label]);
   for (const action of [
@@ -116,5 +120,11 @@ export function installTauriMock(label = "main", onInvoke?: (command: string) =>
   return {
     handle: (command, handler) => handlers.set(command, handler),
     handlers,
+    emit: (event, payload) => {
+      listeners.forEach((listener, index) => {
+        if (listener.event === event)
+          listener.handler({ event, payload, id: index + 1, windowLabel: label });
+      });
+    },
   };
 }
