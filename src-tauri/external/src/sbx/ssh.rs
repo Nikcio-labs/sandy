@@ -327,16 +327,33 @@ pub fn delete(host: &str, path: &str) -> Result<(), String> {
     run(host, &delete_script(path), None, None).map(drop)
 }
 
+// Prefer GNU stat --printf for NUL-delimited fields, but fall back to portable stat/find flags on sandbox images that ship BusyBox tools.
 fn properties_script(path: &str) -> String {
     let path = shell_quote(path);
     format!(
-        r#"target={path}
+        r#"export LC_ALL=C
+target={path}
 if ! test -e "$target" || test -L "$target"; then
     echo 'Item not found.' >&2; exit 1
 fi
-stat --printf='%F\0%s\0%a\0%A\0%U\0%G\0%Y\0%W\0' -- "$target" || exit 1
+if stat --printf='%F\0%s\0%a\0%A\0%U\0%G\0%Y\0%W\0' -- "$target" >/dev/null 2>&1; then
+    stat --printf='%F\0%s\0%a\0%A\0%U\0%G\0%Y\0%W\0' -- "$target" || exit 1
+else
+    kind=$(stat -c %F -- "$target") || exit 1
+    size=$(stat -c %s -- "$target") || exit 1
+    mode=$(stat -c %a -- "$target") || exit 1
+    permissions=$(stat -c %A -- "$target") || exit 1
+    owner=$(stat -c %U -- "$target") || exit 1
+    group=$(stat -c %G -- "$target") || exit 1
+    modified=$(stat -c %Y -- "$target") || exit 1
+    created=$(stat -c %W -- "$target" 2>/dev/null) || created=0
+    case "$created" in
+        ''|*[!0-9]*) created=0 ;;
+    esac
+    printf '%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0' "$kind" "$size" "$mode" "$permissions" "$owner" "$group" "$modified" "$created"
+fi
 if test -d "$target"; then
-    entries=$(find "$target" -mindepth 1 -maxdepth 1 -printf 'x') || exit 1
+    entries=$(find "$target" -mindepth 1 -maxdepth 1 -exec sh -c 'for arg do printf x; done' sh {{}} +) || exit 1
     printf '%s\0' "${{#entries}}"
 else
     printf '\0'
@@ -579,5 +596,107 @@ mod tests {
         assert_eq!(dir_fields[8].trim(), "2");
 
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn properties_script_falls_back_when_stat_and_find_reject_gnu_format_options() {
+        let root = std::env::temp_dir().join(format!(
+            "sandy-props-portable-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let bin = root.join("bin");
+        let work = root.join("work");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&work).unwrap();
+        let real_stat = which::which("stat").unwrap();
+        let real_find = which::which("find").unwrap();
+        let sh = which::which("sh").unwrap();
+
+        let stat_script = format!(
+            r#"#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in
+        --printf*) echo "stat: unrecognized option" >&2; exit 1 ;;
+    esac
+done
+if [ "$1" = "-c" ] && [ "$2" = "%W" ]; then printf 'W\n'; exit 0; fi
+exec {} "$@"
+"#,
+            shell_quote(real_stat.to_str().unwrap())
+        );
+        let find_script = format!(
+            r#"#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in
+        -printf) echo "find: unrecognized: -printf" >&2; exit 1 ;;
+    esac
+done
+exec {} "$@"
+"#,
+            shell_quote(real_find.to_str().unwrap())
+        );
+        for (name, contents) in [("stat", stat_script), ("find", find_script)] {
+            let path = bin.join(name);
+            std::fs::write(&path, contents).unwrap();
+            std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+        }
+
+        let file = work.join("note '1'\n.txt");
+        std::fs::write(&file, "hello").unwrap();
+        let folder = work.join("sub");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("a"), "1").unwrap();
+        std::fs::write(folder.join("b"), "2").unwrap();
+
+        let original_path = std::env::var_os("PATH").unwrap_or_default();
+        let path = format!("{}:{}", bin.display(), original_path.to_string_lossy());
+        let run_script = |script: String| {
+            Command::new(&sh)
+                .arg("-c")
+                .arg(script)
+                .env("PATH", &path)
+                .output()
+                .unwrap()
+        };
+
+        let file_out = run_script(properties_script(file.to_str().unwrap()));
+        assert!(
+            file_out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&file_out.stderr)
+        );
+        let file_fields: Vec<&str> = std::str::from_utf8(&file_out.stdout)
+            .unwrap()
+            .strip_suffix('\0')
+            .unwrap()
+            .split('\0')
+            .collect();
+        assert_eq!(file_fields.len(), 9);
+        assert_eq!(file_fields[0], "regular file");
+        assert_eq!(file_fields[1], "5");
+        assert_eq!(file_fields[8], "");
+
+        let dir_out = run_script(properties_script(folder.to_str().unwrap()));
+        assert!(
+            dir_out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&dir_out.stderr)
+        );
+        let dir_fields: Vec<&str> = std::str::from_utf8(&dir_out.stdout)
+            .unwrap()
+            .strip_suffix('\0')
+            .unwrap()
+            .split('\0')
+            .collect();
+        assert_eq!(dir_fields.len(), 9);
+        assert_eq!(dir_fields[0], "directory");
+        assert_eq!(dir_fields[8].trim(), "2");
+
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
