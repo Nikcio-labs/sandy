@@ -67,7 +67,36 @@ const MAX_BLOCK_DEPTH = 16;
 const MAX_INLINE_DEPTH = 32;
 
 const MARKDOWN_EXTENSION = /\.(?:md|markdown|mdown|mkd|mkdn)$/i;
-const SAFE_CLASS = /^(?:md-|hl-|sr-only$)/;
+// Raw HTML can reuse these generated class names on the wrong elements, but unknown md-/hl- names are dropped and task controls are authenticated separately by marker attributes and role assignment.
+const ALLOWED_CLASS_NAMES = new Set([
+  "md-task",
+  "md-check",
+  "md-checked",
+  "md-task-body",
+  "md-align-left",
+  "md-align-center",
+  "md-align-right",
+  "md-img",
+  "md-img-fallback",
+  "md-codeblock",
+  "md-code-lang",
+  "md-table-wrap",
+  "md-fnref",
+  "md-footnotes",
+  "md-footnotes-list",
+  "md-fn-back",
+  "sr-only",
+  "hl-diff-hunk",
+  "hl-diff-meta",
+  "hl-diff-add",
+  "hl-diff-del",
+  "hl-comment",
+  "hl-tag",
+  "hl-string",
+  "hl-attr",
+  "hl-keyword",
+  "hl-number",
+]);
 const SAFE_DOCUMENT_ID = /^md-(?:h-[\p{L}\p{N}-]+|task-\d+|fn-[\p{L}\p{N}-]+|fnref-[\p{L}\p{N}-]+)$/u;
 const TASK_LINE_PATTERN = /^([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])(\])(?=[ \t]+\S)/;
 const FOOTNOTE_DEF_PATTERN = /^\[\^([^\s\]]+)\]:\s*(.*)$/;
@@ -75,7 +104,16 @@ const LINK_DEFINITION_PATTERN = /^ {0,3}\[[^\]\n]+\]:/;
 const TASK_MARKER_ATTR = "data-md-task";
 const TASK_MARKER_VALUE = "1";
 const TASK_MARKER_PATTERN = /\s+data-md-task(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/gi;
+// Generated IDs carry a per-parse nonce so raw HTML (including entity-encoded attribute values that decode inside the DOM) cannot collide with heading, footnote, reference, or task IDs.
+const ID_MARKER_ATTR = "data-md-id";
 const RESERVED_TASK_CLASSES = new Set(["md-check", "md-checked"]);
+let markupNonceCounter = 0;
+
+function createMarkupNonce(): string {
+  markupNonceCounter += 1;
+  const random = Math.floor(Math.random() * 0xffffffff).toString(36);
+  return `n${markupNonceCounter}-${random}`;
+}
 const HTML_BLOCK_TAG =
   /^<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
 
@@ -115,32 +153,31 @@ function splitSourceLines(source: string): SourceLine[] {
 }
 
 function parseBlockquotePrefix(text: string): { prefix: string; content: string; depth: number } {
-  let index = 0;
-  let column = 0;
-  let contentColumn = 0;
+  let originalIndex = 0;
+  let pending = "";
   let depth = 0;
-  let normalized = "";
-  while (index < text.length) {
-    let probe = index;
-    let probeColumn = column;
-    while (probe < text.length && (text[probe] === " " || text[probe] === "\t")) {
-      probeColumn += text[probe] === "\t" ? 4 - (probeColumn % 4) : 1;
+  while (true) {
+    const current = pending + text.slice(originalIndex);
+    if (!current) break;
+    let probe = 0;
+    let column = 0;
+    while (probe < current.length && (current[probe] === " " || current[probe] === "\t")) {
+      column += current[probe] === "\t" ? 4 - (column % 4) : 1;
       probe += 1;
     }
-    if (text[probe] !== ">" || probeColumn - contentColumn > 3) break;
-    index = probe + 1;
-    column = probeColumn + 1;
+    if (current[probe] !== ">" || column > 3) break;
+    const leadingOriginalChars = probe - pending.length;
+    originalIndex += leadingOriginalChars + 1;
+    pending = "";
     depth += 1;
-    if (text[index] === " ") {
-      index += 1;
-      column += 1;
-      contentColumn = column;
+    if (text[originalIndex] === " ") {
+      originalIndex += 1;
       continue;
     }
-    if (text[index] === "\t") {
-      const startColumn = column;
-      let probeIndex = index;
-      let probeTabColumn = column;
+    if (text[originalIndex] === "\t") {
+      const markerColumn = column + 1;
+      let probeIndex = originalIndex;
+      let probeTabColumn = markerColumn;
       let expanded = "";
       while (probeIndex < text.length && (text[probeIndex] === " " || text[probeIndex] === "\t")) {
         if (text[probeIndex] === "\t") {
@@ -153,17 +190,13 @@ function parseBlockquotePrefix(text: string): { prefix: string; content: string;
         }
         probeIndex += 1;
       }
-      normalized += expanded.slice(1);
-      index = probeIndex;
-      column = probeTabColumn;
-      contentColumn = startColumn + 1;
+      originalIndex = probeIndex;
+      pending = expanded.slice(1);
       continue;
     }
-    contentColumn = column;
   }
-  return { prefix: text.slice(0, index), content: normalized + text.slice(index), depth };
+  return { prefix: text.slice(0, originalIndex), content: pending + text.slice(originalIndex), depth };
 }
-
 function stripUpToThreeSpaces(text: string): string {
   let index = 0;
   while (index < 3 && text[index] === " ") index += 1;
@@ -388,21 +421,116 @@ function htmlTagEnd(text: string, index: number): number | null {
   return null;
 }
 
-function inlineDestinationEnd(text: string, openParen: number): number | null {
-  let depth = 0;
-  for (let probe = openParen; probe < text.length; probe += 1) {
-    const char = text[probe];
-    if (char === "\\") {
-      probe += 1;
-      continue;
+function inlineDestinationEnd(
+  text: string,
+  openParen: number,
+  failedOpens: Set<number>,
+): number | null {
+  if (failedOpens.has(openParen)) return null;
+  const openStack: number[] = [openParen];
+  const markFailed = () => {
+    for (const position of openStack) failedOpens.add(position);
+    failedOpens.add(openParen);
+    return null;
+  };
+  let index = openParen + 1;
+  while (index < text.length && (text[index] === " " || text[index] === "\t")) index += 1;
+  if (text[index] === "<") {
+    index += 1;
+    let closed = false;
+    while (index < text.length) {
+      const char = text[index];
+      if (char === "\\") {
+        index += 2;
+        continue;
+      }
+      if (char === ">") {
+        index += 1;
+        closed = true;
+        break;
+      }
+      index += 1;
     }
-    if (char === "(") depth += 1;
-    else if (char === ")") {
-      depth -= 1;
-      if (depth === 0) return probe + 1;
+    if (!closed) return markFailed();
+  } else {
+    while (index < text.length) {
+      const char = text[index];
+      if (char === "\\") {
+        index += 2;
+        continue;
+      }
+      if (char === "(") {
+        openStack.push(index);
+        index += 1;
+        continue;
+      }
+      if (char === ")") {
+        if (openStack.length === 1) break;
+        openStack.pop();
+        index += 1;
+        continue;
+      }
+      if (char === " " || char === "\t") break;
+      index += 1;
     }
   }
-  return null;
+  if (index >= text.length) return markFailed();
+  if (text[index] === ")") return index + 1;
+  while (index < text.length && (text[index] === " " || text[index] === "\t")) index += 1;
+  if (text[index] === ")") return index + 1;
+  const titleOpen = text[index];
+  if (titleOpen === '"' || titleOpen === "'") {
+    index += 1;
+    let closed = false;
+    while (index < text.length) {
+      const char = text[index];
+      if (char === "\\") {
+        index += 2;
+        continue;
+      }
+      if (char === titleOpen) {
+        index += 1;
+        closed = true;
+        break;
+      }
+      index += 1;
+    }
+    if (!closed) return markFailed();
+  } else if (titleOpen === "(") {
+    let depth = 1;
+    index += 1;
+    let closed = false;
+    while (index < text.length) {
+      const char = text[index];
+      if (char === "\\") {
+        index += 2;
+        continue;
+      }
+      if (char === "(") depth += 1;
+      else if (char === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          index += 1;
+          closed = true;
+          break;
+        }
+      }
+      index += 1;
+    }
+    if (!closed) return markFailed();
+  } else {
+    return markFailed();
+  }
+  while (index < text.length && (text[index] === " " || text[index] === "\t")) index += 1;
+  if (text[index] === ")") return index + 1;
+  return markFailed();
+}
+function isEscapedAt(text: string, index: number): boolean {
+  let backslashes = 0;
+  for (let probe = index - 1; probe >= 0 && text[probe] === "\\"; probe -= 1) {
+    backslashes += 1;
+  }
+  return backslashes % 2 === 1;
 }
 
 interface FootnoteEntry {
@@ -416,11 +544,14 @@ function substituteFootnoteReferences(
   text: string,
   definitions: ReadonlyMap<string, string>,
   used: Map<string, FootnoteEntry>,
-  usedFootnoteSlugs: Set<string>,
-  usedRefIds: Set<string>,
+  usedFootnoteSlugs: UniqueIdAllocator,
+  usedRefIds: UniqueIdAllocator,
   counter: { next: number },
+  idMarker: string,
 ): string {
   const codeRanges = inlineCodeRanges(text);
+  const failedOpens = new Set<number>();
+  const bracketStack: number[] = [];
   let codeIndex = 0;
   let out = "";
   let last = 0;
@@ -441,60 +572,74 @@ function substituteFootnoteReferences(
         continue;
       }
     }
-    if (text[index] === "]" && text[index + 1] === "(") {
-      const destinationEnd = inlineDestinationEnd(text, index + 1);
-      if (destinationEnd !== null) {
-        index = destinationEnd;
-        continue;
-      }
-    }
-    if (text.startsWith("[^", index)) {
-      let backslashes = 0;
-      let probe = index - 1;
-      while (probe >= 0 && text[probe] === "\\") {
-        backslashes += 1;
-        probe -= 1;
-      }
-      if (backslashes % 2 === 1) {
+    if (text[index] === "[") {
+      if (isEscapedAt(text, index)) {
         index += 1;
         continue;
       }
-      let end = index + 2;
-      while (end < text.length && !/[\s\]]/.test(text[end]) && text[end] !== "[") end += 1;
-      if (end > index + 2 && text[end] === "]") {
-        const label = text.slice(index + 2, end);
-        const definition = definitions.get(label);
-        if (definition !== undefined) {
-          let entry = used.get(label);
-          if (!entry) {
-            entry = {
-              slug: allocateUniqueSlug(slugifyHeading(label), usedFootnoteSlugs),
-              num: counter.next++,
-              text: definition,
-              refIds: [],
-            };
-            used.set(label, entry);
+      if (text.startsWith("[^", index)) {
+        let footnoteEnd = index + 2;
+        while (
+          footnoteEnd < text.length &&
+          !/[\s\]]/.test(text[footnoteEnd]) &&
+          text[footnoteEnd] !== "["
+        ) {
+          footnoteEnd += 1;
+        }
+        if (footnoteEnd > index + 2 && text[footnoteEnd] === "]") {
+          const label = text.slice(index + 2, footnoteEnd);
+          const definition = definitions.get(label);
+          if (definition !== undefined) {
+            let entry = used.get(label);
+            if (!entry) {
+              entry = {
+                slug: usedFootnoteSlugs.allocate(slugifyHeading(label)),
+                num: counter.next++,
+                text: definition,
+                refIds: [],
+              };
+              used.set(label, entry);
+            }
+            const refId = usedRefIds.allocate(entry.slug);
+            entry.refIds.push(refId);
+            out += text.slice(last, index);
+            out += `<sup class="md-fnref"><a ${ID_MARKER_ATTR}="${idMarker}" id="${refId}" href="#md-fn-${entry.slug}">[${entry.num}]</a></sup>`;
+            index = footnoteEnd + 1;
+            last = index;
+            continue;
           }
-          const refId = allocateUniqueId("md-fnref-", entry.slug, usedRefIds);
-          entry.refIds.push(refId);
-          out += text.slice(last, index);
-          out += `<sup class="md-fnref"><a id="${refId}" href="#md-fn-${entry.slug}">[${entry.num}]</a></sup>`;
-          index = end + 1;
-          last = index;
+          index = footnoteEnd + 1;
           continue;
         }
-        index = end + 1;
+        if (footnoteEnd === text.length) break;
+        index = text[footnoteEnd] === "]" ? footnoteEnd + 1 : footnoteEnd;
         continue;
       }
-      if (end === text.length) break;
-      index = text[end] === "]" ? end + 1 : end;
+      bracketStack.push(index);
+      index += 1;
+      continue;
+    }
+    if (text[index] === "]") {
+      if (isEscapedAt(text, index)) {
+        index += 1;
+        continue;
+      }
+      const hasOpen = bracketStack.length > 0;
+      bracketStack.pop();
+      if (hasOpen && text[index + 1] === "(") {
+        const destinationEnd = inlineDestinationEnd(text, index + 1, failedOpens);
+        if (destinationEnd !== null) {
+          index = destinationEnd;
+          continue;
+        }
+      }
+      index += 1;
       continue;
     }
     index += 1;
   }
   return out + text.slice(last);
 }
-
 export function toggleMarkdownTask(source: string, taskIndex: number): string {
   const lines = splitSourceLines(source);
   const { classified } = classifyMarkdownLines(lines);
@@ -628,28 +773,24 @@ export function slugifyHeading(text: string): string {
   return slugifyHeadingBase(text) || "section";
 }
 
-function allocateUniqueSlug(base: string, used: Set<string>): string {
-  const fallback = base || "section";
-  let candidate = fallback;
-  let suffix = 1;
-  while (used.has(candidate)) {
-    candidate = `${fallback}-${suffix}`;
-    suffix += 1;
-  }
-  used.add(candidate);
-  return candidate;
-}
+class UniqueIdAllocator {
+  private readonly used = new Set<string>();
+  private readonly nextSuffix = new Map<string, number>();
 
-function allocateUniqueId(prefix: string, base: string, used: Set<string>): string {
-  let candidate = base;
-  let suffix = 1;
-  while (used.has(`${prefix}${candidate}`)) {
-    candidate = `${base}-${suffix}`;
-    suffix += 1;
+  constructor(private readonly prefix = "") {}
+
+  allocate(base: string): string {
+    const key = base || "section";
+    let suffix = this.nextSuffix.get(key) ?? 0;
+    let candidate = suffix === 0 ? key : `${key}-${suffix}`;
+    while (this.used.has(`${this.prefix}${candidate}`)) {
+      suffix += 1;
+      candidate = `${key}-${suffix}`;
+    }
+    this.used.add(`${this.prefix}${candidate}`);
+    this.nextSuffix.set(key, suffix + 1);
+    return `${this.prefix}${candidate}`;
   }
-  const id = `${prefix}${candidate}`;
-  used.add(id);
-  return id;
 }
 
 export function findMarkdownAnchorTarget(
@@ -704,9 +845,11 @@ function stripTaskMarker(text: string): string {
   return text.replace(TASK_MARKER_PATTERN, "");
 }
 
-function stripRawHtmlDecorations(text: string): string {
-  return stripTaskMarker(text).replace(
-    /\s+id\s*=\s*(?:"md-(?:h-|task-|fn-)[^"]*"|'md-(?:h-|task-|fn-)[^']*'|md-(?:h-|task-|fn-)[^\s"'=<>`]+)/gi,
+function stripRawHtmlDecorations(text: string, idMarker: string): string {
+  const stripped = stripTaskMarker(text);
+  if (stripped.includes(`${ID_MARKER_ATTR}="${idMarker}"`)) return stripped;
+  return stripped.replace(
+    /\s+id\s*=\s*(?:"md-(?:h-|task-|fn-|fnref-)[^"]*"|'md-(?:h-|task-|fn-|fnref-)[^']*'|md-(?:h-|task-|fn-|fnref-)[^\s"'=<>`]+)/gi,
     "",
   );
 }
@@ -763,7 +906,10 @@ function splitDetailsLine(line: ClassifiedLine): DetailsLine {
   };
 }
 
-function preprocessFootnotesAndDetails(source: string): {
+function preprocessFootnotesAndDetails(
+  source: string,
+  idMarker: string,
+): {
   body: string;
   footnotes: FootnoteEntry[];
 } {
@@ -842,8 +988,8 @@ function preprocessFootnotesAndDetails(source: string): {
   }
 
   const used = new Map<string, FootnoteEntry>();
-  const usedFootnoteSlugs = new Set<string>();
-  const usedRefIds = new Set<string>();
+  const usedFootnoteSlugs = new UniqueIdAllocator();
+  const usedRefIds = new UniqueIdAllocator("md-fnref-");
   const counter = { next: 1 };
   if (definitions.size > 0) {
     for (const item of bodyLines) {
@@ -855,6 +1001,7 @@ function preprocessFootnotesAndDetails(source: string): {
         usedFootnoteSlugs,
         usedRefIds,
         counter,
+        idMarker,
       );
     }
   }
@@ -867,12 +1014,13 @@ function preprocessFootnotesAndDetails(source: string): {
 function sanitizeDocumentHtml(
   rawHtml: string,
   interactiveTasks: boolean,
-  imageOptions?: {
+  imageOptions: {
     basePath?: string;
     resolvedImages?: ReadonlyMap<string, string | null>;
     imagePaths?: Set<string>;
     fallbackPaths?: Set<string>;
-  },
+  } | undefined,
+  idMarker: string,
 ): string {
   const clean = DOMPurify.sanitize(rawHtml, {
     ALLOWED_TAGS: DOCUMENT_ALLOWED_TAGS,
@@ -889,6 +1037,7 @@ function sanitizeDocumentHtml(
       "referrerpolicy",
       "loading",
       TASK_MARKER_ATTR,
+      ID_MARKER_ATTR,
     ],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
@@ -898,7 +1047,9 @@ function sanitizeDocumentHtml(
   const doc = new DOMParser().parseFromString(clean, "text/html");
   for (const el of doc.body.querySelectorAll("*")) {
     const markerValue = el.getAttribute(TASK_MARKER_ATTR);
+    const idMarkerValue = el.getAttribute(ID_MARKER_ATTR);
     el.removeAttribute(TASK_MARKER_ATTR);
+    el.removeAttribute(ID_MARKER_ATTR);
     const originalId = el.getAttribute("id");
     const isGeneratedTask =
       markerValue === TASK_MARKER_VALUE &&
@@ -906,16 +1057,16 @@ function sanitizeDocumentHtml(
       originalId !== null &&
       /^md-task-\d+$/.test(originalId) &&
       el.classList.contains("md-check");
+    const isGeneratedId = idMarkerValue === idMarker;
     if (originalId !== null) {
-      const reservedTaskId = /^md-task-\d+$/.test(originalId);
-      if (!SAFE_DOCUMENT_ID.test(originalId) || (reservedTaskId && !isGeneratedTask)) {
-        el.removeAttribute("id");
-      }
+      const keepId =
+        SAFE_DOCUMENT_ID.test(originalId) && (isGeneratedTask || isGeneratedId);
+      if (!keepId) el.removeAttribute("id");
     }
     const cls = el.getAttribute("class");
     if (cls !== null) {
       const kept = cls.split(/\s+/).filter((token) => {
-        if (!SAFE_CLASS.test(token)) return false;
+        if (!ALLOWED_CLASS_NAMES.has(token)) return false;
         if (!isGeneratedTask && RESERVED_TASK_CLASSES.has(token)) return false;
         return true;
       });
@@ -1103,7 +1254,8 @@ function splitMermaidTokens(tokens: Token[]): MermaidPart[] {
           continue;
         }
         let itemTokens: Token[] = [];
-        for (const part of itemParts) {
+        for (let partIndex = 0; partIndex < itemParts.length; partIndex += 1) {
+          const part = itemParts[partIndex];
           if (!isMermaidMarker(part)) {
             itemTokens.push(part);
             continue;
@@ -1114,8 +1266,13 @@ function splitMermaidTokens(tokens: Token[]): MermaidPart[] {
           }
           flushList();
           parts.push(part);
+          const hasFollowingTokens = itemParts
+            .slice(partIndex + 1)
+            .some((itemPart) => !isMermaidMarker(itemPart));
           currentStart =
-            list.ordered && typeof list.start === "number" ? list.start + itemIndex : list.start;
+            list.ordered && typeof list.start === "number"
+              ? list.start + itemIndex + (hasFollowingTokens ? 0 : 1)
+              : list.start;
         }
         if (itemTokens.length) currentItems.push({ ...item, tokens: itemTokens });
       }
@@ -1159,11 +1316,12 @@ export function parseMarkdownDocument(
   const { bounded, truncated } = truncateMarkdown(source, maxLength);
   const imagePaths = new Set<string>();
   const imageFallbackPaths = new Set<string>();
-  const headingSlugs = new Set<string>();
+  const headingSlugs = new UniqueIdAllocator("md-h-");
+  const idMarker = createMarkupNonce();
   let taskIndex = 0;
 
   try {
-    const { body, footnotes } = preprocessFootnotesAndDetails(bounded);
+    const { body, footnotes } = preprocessFootnotesAndDetails(bounded, idMarker);
     const lexer = new DepthLimitedLexer({ gfm: true });
     const tokens = lexer.lex(body);
 
@@ -1171,13 +1329,13 @@ export function parseMarkdownDocument(
     docMarked.use({
       renderer: {
         html(token: Tokens.HTML | Tokens.Tag) {
-          return stripRawHtmlDecorations(token.text);
+          return stripRawHtmlDecorations(token.text, idMarker);
         },
         heading(token: Tokens.Heading) {
           const text = this.parser.parseInline(token.tokens);
           const base = slugifyHeadingBase(renderedInlineText(text)) || "section";
-          const id = `md-h-${allocateUniqueSlug(base, headingSlugs)}`;
-          return `<h${token.depth} id="${id}">${text}</h${token.depth}>\n`;
+          const id = headingSlugs.allocate(base);
+          return `<h${token.depth} ${ID_MARKER_ATTR}="${idMarker}" id="${id}">${text}</h${token.depth}>\n`;
         },
         code(token: Tokens.Code) {
           const lang = (token.lang ?? "").trim().split(/\s+/)[0] ?? "";
@@ -1259,7 +1417,12 @@ export function parseMarkdownDocument(
       if (!batch.length) return;
       const list = Object.assign(batch, { links: tokens.links });
       const rawHtml = docMarked.parser(list as TokensList);
-      const html = sanitizeDocumentHtml(rawHtml, Boolean(options.interactiveTasks), imageOptions);
+      const html = sanitizeDocumentHtml(
+        rawHtml,
+        Boolean(options.interactiveTasks),
+        imageOptions,
+        idMarker,
+      );
       if (html.trim()) segments.push({ kind: "html", html });
       batch = [];
     };
@@ -1282,13 +1445,14 @@ export function parseMarkdownDocument(
           const backlinks = fn.refIds
             .map((id) => `<a class="md-fn-back" href="#${id}" title="Back to reference">↩</a>`)
             .join(" ");
-          return `<li id="md-fn-${fn.slug}">${rendered} ${backlinks}</li>`;
+          return `<li ${ID_MARKER_ATTR}="${idMarker}" id="md-fn-${fn.slug}">${rendered} ${backlinks}</li>`;
         })
         .join("\n");
       const footerHtml = sanitizeDocumentHtml(
         `<section class="md-footnotes"><hr><ol class="md-footnotes-list">${items}</ol></section>`,
         false,
         imageOptions,
+        idMarker,
       );
       if (footerHtml.trim()) segments.push({ kind: "html", html: footerHtml });
     }

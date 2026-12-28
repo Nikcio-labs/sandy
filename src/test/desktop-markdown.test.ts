@@ -541,6 +541,160 @@ describe("markdown fuzz audit regressions", () => {
     }
   });
 
+  it("allocates many duplicate heading and footnote reference ids in linear time", () => {
+    const headingSource = "# Foo\n".repeat(20_000);
+    const headingStarted = performance.now();
+    const headings = parseMarkdownDocument(headingSource);
+    const headingElapsed = performance.now() - headingStarted;
+    expect(headings.fallbackText, "heading fallback").toBeUndefined();
+    expect(headings.segments[0]?.kind).toBe("html");
+    expect(headings.segments[0]?.kind === "html" ? headings.segments[0].html : "").toContain(
+      'id="md-h-foo-19999"',
+    );
+    expect(headingElapsed, "20k duplicate headings").toBeLessThan(2_000);
+
+    const referenceSource = `${"X[^n]".repeat(10_000)}\n\n[^n]: note\n`;
+    const referenceStarted = performance.now();
+    const references = parseMarkdownDocument(referenceSource);
+    const referenceElapsed = performance.now() - referenceStarted;
+    expect(references.fallbackText, "reference fallback").toBeUndefined();
+    expect(references.segments[0]?.kind).toBe("html");
+    expect(references.segments[0]?.kind === "html" ? references.segments[0].html : "").toContain(
+      'id="md-fnref-n-9999"',
+    );
+    expect(referenceElapsed, "10k repeated footnote refs").toBeLessThan(2_000);
+  });
+
+  it("rejects raw HTML ids that spoof generated heading, footnote, reference, and marker ids", () => {
+    const source = [
+      '<span id="md-h-foo">fake heading</span>',
+      '<span id="&#109;d-h-foo">entity heading</span>',
+      '<span id="md-fn-n">fake note</span>',
+      '<span id="md-fnref-n">fake ref</span>',
+      '<span id="&#109;d-fnref-n">entity ref</span>',
+      '<span data-md-id="fake" id="md-h-bar" class="md-unknown hl-keyword">fake marker</span>',
+      "",
+      "# Foo",
+      "",
+      "Real[^n]",
+      "",
+      "[^n]: note",
+    ].join("\n");
+    const parsed = parseMarkdownDocument(source, { interactiveTasks: true });
+    const html = parsed.segments
+      .map((segment) => (segment.kind === "html" ? segment.html : ""))
+      .join("");
+    expect(html).not.toContain("data-md-id");
+    const root = mountHtml(html);
+    try {
+      const ids = [...root.querySelectorAll("[id]")].map((node) => node.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids).toEqual(expect.arrayContaining(["md-h-foo", "md-fn-n", "md-fnref-n"]));
+      for (const text of [
+        "fake heading",
+        "entity heading",
+        "fake note",
+        "fake ref",
+        "entity ref",
+      ]) {
+        const fake = [...root.querySelectorAll("span")].find((span) => span.textContent === text)!;
+        expect(fake.hasAttribute("id"), text).toBe(false);
+        expect(fake.getAttribute("role"), text).toBeNull();
+      }
+      const marker = [...root.querySelectorAll("span")].find(
+        (span) => span.textContent === "fake marker",
+      )!;
+      expect(marker.hasAttribute("id")).toBe(false);
+      expect(marker.getAttribute("role")).toBeNull();
+      expect(marker.getAttribute("class")).toBe("hl-keyword");
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("matches marked blockquote tab normalization for nested tasks and decoys", () => {
+    const decoy = "> \t> - [ ] decoy\n> - [ ] real\n";
+    expect(taskMarkers(decoy)).toEqual([false]);
+    expect(toggleMarkdownTask(decoy, 0)).toBe("> \t> - [ ] decoy\n> - [x] real\n");
+    expect(toggleMarkdownTask(decoy, 1)).toBe(decoy);
+    const nested = ">\t>   - [ ] real\n> - [ ] second\n";
+    expect(taskMarkers(nested)).toEqual([false, false]);
+    expect(toggleMarkdownTask(nested, 0)).toBe(
+      ">\t>   - [x] real\n> - [ ] second\n",
+    );
+    expect(toggleMarkdownTask(nested, 1)).toBe(
+      ">\t>   - [ ] real\n> - [x] second\n",
+    );
+    expect(taskMarkers("> \t> - [ ] x\n")).toEqual([]);
+    expect(taskMarkers(">\t>   - [ ] x\n")).toEqual([false]);
+  });
+
+  it("protects quoted link titles with parentheses from footnote substitution", () => {
+    const source = '[x](https://e.com "t) [^1]") real[^1].\n\n[^1]: note\n';
+    const root = mountHtml(documentHtml(source));
+    try {
+      expect(root.querySelectorAll(".md-fnref")).toHaveLength(1);
+      const link = root.querySelector<HTMLAnchorElement>('a[href^="https://e.com"]')!;
+      expect(link.getAttribute("href")).toBe("https://e.com");
+      expect(link.getAttribute("title")).toBe("t) [^1]");
+      expect(link.querySelector(".md-fnref")).toBeNull();
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("handles many unmatched inline destinations in linear time during footnote substitution", () => {
+    const source = `${"[x](".repeat(12_000)}[^1]\n\n[^1]: note\n`;
+    const started = performance.now();
+    const parsed = parseMarkdownDocument(source);
+    const elapsed = performance.now() - started;
+    expect(parsed.fallbackText).toBeUndefined();
+    expect(elapsed).toBeLessThan(2_000);
+    const html = parsed.segments
+      .map((segment) => (segment.kind === "html" ? segment.html : ""))
+      .join("");
+    expect(html).toContain("md-fnref");
+  });
+
+  it("preserves ordered list numbering after extracting nested mermaid fences", () => {
+    const parseOrdered = (start: number) => {
+      const lines = [
+        `${start}. First`,
+        `${start + 1}. \`\`\`mermaid`,
+        "   graph TD; A-->B;",
+        "   ```",
+        `${start + 2}. Third`,
+      ].join("\n");
+      const parsed = parseMarkdownDocument(lines);
+      expect(parsed.segments.map((segment) => segment.kind)).toEqual(["html", "mermaid", "html"]);
+      const before = mountHtml(parsed.segments[0].kind === "html" ? parsed.segments[0].html : "");
+      const after = mountHtml(parsed.segments[2].kind === "html" ? parsed.segments[2].html : "");
+      try {
+        expect(before.querySelector("ol li")?.textContent).toBe("First");
+        const list = after.querySelector("ol")!;
+        expect(list.getAttribute("start")).toBe(String(start + 2));
+        expect(list.querySelector("li")?.textContent).toBe("Third");
+      } finally {
+        before.remove();
+        after.remove();
+      }
+    };
+    parseOrdered(1);
+    parseOrdered(5);
+    const firstFence = ["5. ```mermaid", "   graph TD; A-->B;", "   ```", "6. Second"].join("\n");
+    const parsedFirst = parseMarkdownDocument(firstFence);
+    expect(parsedFirst.segments.map((segment) => segment.kind)).toEqual(["mermaid", "html"]);
+    const second = mountHtml(
+      parsedFirst.segments[1].kind === "html" ? parsedFirst.segments[1].html : "",
+    );
+    try {
+      expect(second.querySelector("ol")?.getAttribute("start")).toBe("6");
+      expect(second.querySelector("ol li")?.textContent).toBe("Second");
+    } finally {
+      second.remove();
+    }
+  });
+
   it("recognizes mermaid info strings and nested mermaid fences", () => {
     const withInfo = parseMarkdownDocument("```Mermaid title=demo\ngraph TD; A-->B;\n```\n");
     expect(withInfo.segments.map((segment) => segment.kind)).toEqual(["mermaid"]);
