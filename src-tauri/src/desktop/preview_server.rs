@@ -89,9 +89,16 @@ fn parent_dir(path: &str) -> &str {
     }
 }
 
+// Mirrors the frontend's String.length limit in UTF-16 code units without splitting a surrogate pair.
 fn bound_html(mut html: String) -> String {
-    if let Some((cut, _)) = html.char_indices().nth(MAX_HTML_CHARS) {
-        html.truncate(cut);
+    let mut units = 0usize;
+    for (index, ch) in html.char_indices() {
+        let next = units + ch.len_utf16();
+        if next > MAX_HTML_CHARS {
+            html.truncate(index);
+            return html;
+        }
+        units = next;
     }
     html
 }
@@ -851,14 +858,30 @@ mod tests {
     }
 
     #[test]
-    fn bounds_stored_html_to_the_documented_preview_limit() {
+    fn bounds_stored_html_to_the_documented_utf16_preview_limit() {
         let exact = "a".repeat(MAX_HTML_CHARS);
         assert_eq!(bound_html(exact.clone()), exact);
-        let oversized = format!("{}z", "é".repeat(MAX_HTML_CHARS));
-        let bounded = bound_html(oversized);
-        assert_eq!(bounded.chars().count(), MAX_HTML_CHARS);
-        assert!(bounded.ends_with('é'));
-        assert!(!bounded.contains('z'));
+
+        let oversized_ascii = format!("{exact}z");
+        assert_eq!(bound_html(oversized_ascii), exact);
+
+        let bmp = "中".repeat(MAX_HTML_CHARS);
+        let bmp_over = format!("{bmp}中");
+        let bounded_bmp = bound_html(bmp_over);
+        assert_eq!(bounded_bmp, bmp);
+        assert_eq!(bounded_bmp.encode_utf16().count(), MAX_HTML_CHARS);
+
+        // Each emoji is two UTF-16 code units, so the limit holds MAX_HTML_CHARS / 2 of them and must not split the boundary emoji.
+        let emoji_budget = MAX_HTML_CHARS / 2;
+        let emoji = "😀".repeat(emoji_budget);
+        let emoji_over = format!("{emoji}z");
+        let bounded_emoji = bound_html(emoji_over);
+        assert_eq!(bounded_emoji, emoji);
+        assert_eq!(bounded_emoji.encode_utf16().count(), MAX_HTML_CHARS);
+        assert!(!bounded_emoji.contains('z'));
+        // Replacing the last emoji with a trailing non-BMP character would exceed the limit and must be dropped whole.
+        let odd_prefix = format!("{}{}", "a".repeat(MAX_HTML_CHARS - 1), "😀");
+        assert_eq!(bound_html(odd_prefix), "a".repeat(MAX_HTML_CHARS - 1));
     }
 
     #[test]

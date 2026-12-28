@@ -337,6 +337,7 @@ pub fn preview(host: &str, path: &str, limit: usize) -> Result<Vec<u8>, String> 
     run(host, &preview_script(path, limit), None, None)
 }
 
+// GNU realpath appends a newline, so append a sentinel before command substitution can strip filename newlines, then drop both the sentinel and realpath's own trailing newline.
 fn preview_in_root_script(root_dir: &str, rel_path: &str, limit: usize) -> String {
     let root = shell_quote(root_dir);
     let rel = shell_quote(rel_path);
@@ -346,7 +347,9 @@ rel={rel}
 case "$rel" in
     ''|/*|*/|*//*) echo 'Invalid asset path.' >&2; exit 1 ;;
 esac
-root_real=$(realpath -e -- "$root") || exit 1
+root_real=$(realpath -e -- "$root" && printf x) || exit 1
+root_real=${{root_real%x}}
+root_real=${{root_real%?}}
 root_real=${{root_real%/}}
 cur="$root_real"
 rest="$rel"
@@ -364,7 +367,9 @@ while :; do
     cur="$cur/$part"
     if test -z "$rest"; then break; fi
 done
-target=$(realpath -e -- "$cur") || exit 1
+target=$(realpath -e -- "$cur" && printf x) || exit 1
+target=${{target%x}}
+target=${{target%?}}
 expected="$root_real/$rel"
 if test "$target" != "$expected" || ! test -f "$target"; then
     echo 'Asset not found.' >&2; exit 1
@@ -1409,4 +1414,130 @@ exec {} "$@"
             "SSH response too large. Try a smaller folder."
         );
     }
+
+    #[test]
+    fn preview_in_root_preserves_newline_paths_and_ignores_prefix_decoys() {
+        let base = std::env::temp_dir().join(format!(
+            "sandy-preview-lines-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let newline_root = base.join("root\n");
+        let decoy_root = base.join("root");
+        let plain_root = base.join("plain");
+        std::fs::create_dir_all(newline_root.join("assets")).unwrap();
+        std::fs::create_dir_all(decoy_root.join("assets")).unwrap();
+        std::fs::create_dir_all(plain_root.join("assets")).unwrap();
+        std::fs::write(newline_root.join("assets/ok.txt"), b"real").unwrap();
+        std::fs::write(decoy_root.join("assets/ok.txt"), b"decoy").unwrap();
+        std::fs::write(decoy_root.join("assets/only-decoy.txt"), b"decoy-only").unwrap();
+        let newline_name = "trailing\n";
+        let quoted_name = "a'\"line\n.txt";
+        std::fs::write(
+            newline_root.join("assets").join(newline_name),
+            b"newline-name",
+        )
+        .unwrap();
+        std::fs::write(
+            newline_root.join("assets").join(quoted_name),
+            b"quoted-name",
+        )
+        .unwrap();
+        std::fs::write(
+            plain_root.join("assets").join(newline_name),
+            b"plain-ending",
+        )
+        .unwrap();
+        std::fs::write(plain_root.join("assets").join(quoted_name), b"plain-quoted").unwrap();
+
+        let exec = |root_dir: &str, rel: &str| {
+            Command::new("sh")
+                .arg("-c")
+                .arg(preview_in_root_script(root_dir, rel, 64))
+                .output()
+                .unwrap()
+        };
+        let newline_root_str = newline_root.to_str().unwrap();
+        let ok = exec(newline_root_str, "assets/ok.txt");
+        assert!(ok.status.success());
+        assert_eq!(ok.stdout, b"real");
+        let only_decoy = exec(newline_root_str, "assets/only-decoy.txt");
+        assert!(!only_decoy.status.success());
+        assert!(only_decoy.stdout.is_empty());
+        let trailing = exec(newline_root_str, &format!("assets/{newline_name}"));
+        assert!(trailing.status.success());
+        assert_eq!(trailing.stdout, b"newline-name");
+        let quoted = exec(newline_root_str, &format!("assets/{quoted_name}"));
+        assert!(quoted.status.success());
+        assert_eq!(quoted.stdout, b"quoted-name");
+
+        let plain_root_str = plain_root.to_str().unwrap();
+        let plain_trailing = exec(plain_root_str, &format!("assets/{newline_name}"));
+        assert!(plain_trailing.status.success());
+        assert_eq!(plain_trailing.stdout, b"plain-ending");
+        let plain_quoted = exec(plain_root_str, &format!("assets/{quoted_name}"));
+        assert!(plain_quoted.status.success());
+        assert_eq!(plain_quoted.stdout, b"plain-quoted");
+
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn run_with_drains_large_stdout_and_stderr_to_eof_before_deciding() {
+        let chunk = "0123456789abcdef0123456789abcdef";
+        let run_script = |body: &str, stdout: u64, stderr: u64| {
+            let (_dir, ssh) = fake_ssh(body);
+            let limits = Limits {
+                timeout: Duration::from_secs(10),
+                stdout,
+                stderr,
+            };
+            run_with(&ssh, "demo.sbx", "true", None, None, &limits)
+        };
+
+        let both_streams = format!(
+            "chunk='{chunk}'
+i=0
+while [ $i -lt 5000 ]; do
+    printf '%s' \"$chunk\"
+    printf '%s' \"$chunk\" >&2
+    i=$((i+1))
+done
+exit 0"
+        );
+        // Both spool files exceed 128 KiB; capture must finish without pipe blocking and retain the full allowed stdout.
+        let stdout = run_script(&both_streams, 160_000, 160_000).unwrap();
+        assert_eq!(stdout.len(), 160_000);
+        assert!(
+            stdout
+                .iter()
+                .all(|&byte| byte == b'0' || byte.is_ascii_hexdigit())
+        );
+
+        let failed_body = format!(
+            "chunk='{chunk}'
+i=0
+while [ $i -lt 5000 ]; do
+    printf '%s' \"$chunk\"
+    i=$((i+1))
+done
+printf '%s' \"$chunk\" >&2
+exit 7"
+        );
+        // A failed status wins over a large stdout capture and reports only the clipped stderr prefix.
+        assert_eq!(
+            run_script(&failed_body, 160_000, 16).unwrap_err(),
+            "SSH failed (exit code 7): 0123456789abcdef…"
+        );
+
+        let overflow = "i=0; while [ $i -lt 100 ]; do printf 'o'; i=$((i+1)); done; exit 0";
+        assert_eq!(
+            run_script(overflow, 32, 16).unwrap_err(),
+            "SSH response too large. Try a smaller folder."
+        );
+    }
+
 }

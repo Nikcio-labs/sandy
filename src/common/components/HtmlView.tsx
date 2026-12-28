@@ -212,7 +212,7 @@ export function HtmlView({
       <p className="html-view-note">
         Isolated preview.
         {bounded.truncated
-          ? " Showing the first 500,000 characters. Switch to Text to inspect the rest."
+          ? " Showing the first 500,000 characters (UTF-16 code units). Switch to Text to inspect the rest."
           : ""}
       </p>
       {source.trim() === "" ? (
