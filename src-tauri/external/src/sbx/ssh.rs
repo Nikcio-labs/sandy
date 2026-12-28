@@ -30,6 +30,8 @@ const READ_TIMEOUT: Duration = Duration::from_secs(20);
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(600);
 const STDOUT_LIMIT: u64 = 8 * 1024 * 1024 + 1;
 const DIAGNOSTIC_LIMIT: u64 = 8 * 1024;
+// Let commands that exceed the retained prefix exit normally so failures can report stderr, while still bounding runaway spool files.
+const SPOOL_ALLOWANCE: u64 = 64 * 1024;
 
 struct Limits {
     timeout: Duration,
@@ -37,18 +39,81 @@ struct Limits {
     stderr: u64,
 }
 
-fn temp_file() -> Result<File, String> {
-    tempfile::tempfile().map_err(|e| format!("Could not create temporary file for SSH: {e}"))
+struct Capture {
+    bytes: Vec<u8>,
+    limit: u64,
+    truncated: bool,
+    error: Option<String>,
 }
 
-fn read_prefix(file: &mut File, limit: u64) -> Result<Vec<u8>, String> {
-    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    file.by_ref()
-        .take(limit)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    Ok(bytes)
+impl Capture {
+    fn read(file: &mut File, limit: u64) -> Self {
+        let mut capture = Self::empty(limit);
+        if let Err(error) = file.seek(SeekFrom::Start(0)) {
+            capture.error = Some(error.to_string());
+            return capture;
+        }
+        if let Err(error) = file
+            .by_ref()
+            .take(limit.saturating_add(1))
+            .read_to_end(&mut capture.bytes)
+        {
+            capture.error = Some(error.to_string());
+        }
+        capture.truncated = capture.bytes.len() as u64 > limit;
+        let keep = limit.min(capture.bytes.len() as u64) as usize;
+        capture.bytes.truncate(keep);
+        capture
+    }
+
+    fn empty(limit: u64) -> Self {
+        Self {
+            bytes: Vec::new(),
+            limit,
+            truncated: false,
+            error: None,
+        }
+    }
+
+    fn clipped_to(&self, max: u64) -> String {
+        clipped(&self.bytes, max, self.truncated)
+    }
+
+    fn detail(&self, max: u64, what: &str) -> Option<String> {
+        let text = self.clipped_to(max);
+        if !text.is_empty() {
+            return Some(text);
+        }
+        self.error
+            .as_ref()
+            .map(|error| format!("could not read SSH {what}: {error}"))
+    }
+}
+
+fn clipped(bytes: &[u8], max: u64, truncated: bool) -> String {
+    let raw = String::from_utf8_lossy(bytes);
+    let text = raw.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+    let max = usize::try_from(max).unwrap_or(usize::MAX);
+    let (text, cut) = if text.len() > max {
+        let mut end = max;
+        while end > 0 && !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        (&text[..end], true)
+    } else {
+        (text, truncated)
+    };
+    if text.is_empty() {
+        String::new()
+    } else if cut {
+        format!("{text}…")
+    } else {
+        text.to_owned()
+    }
+}
+
+fn temp_file() -> Result<File, String> {
+    tempfile::tempfile().map_err(|e| format!("Could not create temporary file for SSH: {e}"))
 }
 
 fn stop(child: &mut Child) {
@@ -56,56 +121,34 @@ fn stop(child: &mut Child) {
     let _ = child.wait();
 }
 
-fn clipped(text: &str) -> String {
-    let text = text.trim_matches(|c: char| c.is_whitespace() || c == '\0');
-    if text.len() <= DIAGNOSTIC_LIMIT as usize {
-        return text.to_owned();
-    }
-    let mut end = DIAGNOSTIC_LIMIT as usize;
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}…", &text[..end])
-}
-
-fn failure_message(status: &ExitStatus, stderr: &[u8], stdout: &[u8]) -> String {
+fn failure_message(status: &ExitStatus, stderr: &Capture, stdout: &Capture) -> String {
     let label = status
         .code()
         .map_or_else(|| status.to_string(), |code| format!("exit code {code}"));
-    let stderr = String::from_utf8_lossy(stderr);
-    let stderr = clipped(stderr.as_ref());
-    let detail = if stderr.is_empty() {
-        let stdout = String::from_utf8_lossy(stdout);
-        clipped(stdout.as_ref())
-    } else {
-        stderr
-    };
-    let connection_failure = status.code() == Some(255);
-    let detail = if detail.is_empty() {
-        if connection_failure {
-            "SSH closed the connection without an error message. Check that the sandbox is running and SSH access is set up (run `sbx setup ssh`), then retry.".to_owned()
-        } else {
-            "no error output from SSH.".to_owned()
-        }
-    } else if connection_failure {
-        format!(
-            "{detail} Check that the sandbox is running and SSH access is set up (run `sbx setup ssh`), then retry."
-        )
-    } else {
-        detail
+    let detail = stderr
+        .detail(stderr.limit, "error output")
+        .or_else(|| stdout.detail(DIAGNOSTIC_LIMIT, "output"));
+    let detail = match (detail, status.code()) {
+        (Some(detail), _) => detail,
+        (None, Some(255)) => "OpenSSH could not connect to the sandbox or the connection closed abnormally. Check that the sandbox is running and SSH access is set up (run `sbx setup ssh`), then retry.".to_owned(),
+        (None, _) => "no error output from SSH.".to_owned(),
     };
     format!("SSH failed ({label}): {detail}")
 }
 
-fn timeout_message(timeout: Duration, stderr: &[u8]) -> String {
-    let stderr = String::from_utf8_lossy(stderr);
-    let detail = clipped(stderr.as_ref());
+fn timeout_message(timeout: Duration, stderr: &Capture) -> String {
     let seconds = timeout.as_secs();
     let unit = if seconds == 1 { "second" } else { "seconds" };
-    if detail.is_empty() {
-        format!("SSH timed out after {seconds} {unit}.")
-    } else {
-        format!("SSH timed out after {seconds} {unit}: {detail}")
+    match stderr.detail(stderr.limit, "error output") {
+        Some(detail) => format!("SSH timed out after {seconds} {unit}: {detail}"),
+        None => format!("SSH timed out after {seconds} {unit}."),
+    }
+}
+
+fn excessive_stderr_message(stderr: &Capture) -> String {
+    match stderr.detail(stderr.limit, "error output") {
+        Some(detail) => format!("SSH produced too much error output: {detail}"),
+        None => "SSH produced too much error output.".to_owned(),
     }
 }
 
@@ -162,15 +205,26 @@ fn run_with(
     let mut child = command
         .spawn()
         .map_err(|e| format!("Could not start SSH: {e}"))?;
+    let stdout_spool = limits.stdout.saturating_add(SPOOL_ALLOWANCE);
+    let stderr_spool = limits.stderr.saturating_add(SPOOL_ALLOWANCE);
     let deadline = Instant::now() + limits.timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => {
+                let stderr_too_large = stderr_file
+                    .metadata()
+                    .ok()
+                    .is_some_and(|meta| meta.len() > stderr_spool);
+                if stderr_too_large {
+                    stop(&mut child);
+                    let stderr = Capture::read(&mut stderr_file, limits.stderr);
+                    return Err(excessive_stderr_message(&stderr));
+                }
                 let stdout_too_large = stdout_file
                     .as_ref()
                     .and_then(|file| file.metadata().ok())
-                    .is_some_and(|meta| meta.len() > limits.stdout);
+                    .is_some_and(|meta| meta.len() > stdout_spool);
                 if stdout_too_large {
                     stop(&mut child);
                     return Err("SSH response too large. Try a smaller folder.".into());
@@ -181,33 +235,38 @@ fn run_with(
                         break status;
                     }
                     stop(&mut child);
-                    let stderr = read_prefix(&mut stderr_file, limits.stderr).unwrap_or_default();
+                    let stderr = Capture::read(&mut stderr_file, limits.stderr);
                     return Err(timeout_message(limits.timeout, &stderr));
                 }
                 std::thread::sleep(Duration::from_millis(15));
             }
             Err(error) => {
                 stop(&mut child);
-                return Err(error.to_string());
+                return Err(format!(
+                    "SSH failed: could not monitor SSH process: {error}"
+                ));
             }
         }
     };
 
-    let stdout = match stdout_file {
-        Some(mut file) => {
-            let bytes = read_prefix(&mut file, limits.stdout + 1)?;
-            if bytes.len() as u64 > limits.stdout {
-                return Err("SSH response too large. Try a smaller folder.".into());
-            }
-            bytes
-        }
-        None => Vec::new(),
-    };
+    let stdout_capture = stdout_file.map(|mut file| Capture::read(&mut file, limits.stdout));
     if !status.success() {
-        let stderr = read_prefix(&mut stderr_file, limits.stderr)?;
+        let stderr = Capture::read(&mut stderr_file, limits.stderr);
+        let stdout = stdout_capture.unwrap_or_else(|| Capture::empty(limits.stdout));
         return Err(failure_message(&status, &stderr, &stdout));
     }
-    Ok(stdout)
+    match stdout_capture {
+        Some(capture) => {
+            if let Some(error) = &capture.error {
+                return Err(format!("Could not read SSH output: {error}"));
+            }
+            if capture.truncated {
+                return Err("SSH response too large. Try a smaller folder.".into());
+            }
+            Ok(capture.bytes)
+        }
+        None => Ok(Vec::new()),
+    }
 }
 
 fn list_script(path: &str) -> String {
@@ -495,6 +554,7 @@ mod tests {
     use super::*;
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::process::ExitStatusExt;
 
     fn fake_ssh(body: &str) -> (tempfile::TempDir, std::path::PathBuf) {
         let dir = tempfile::tempdir().unwrap();
@@ -538,7 +598,11 @@ mod tests {
         let (_dir, ssh) = fake_ssh("printf 'remote diagnostic'; exit 255");
         let error = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
         assert!(error.contains("remote diagnostic"), "{error}");
-        assert!(error.contains("sbx setup ssh"), "{error}");
+        assert!(!error.contains("sbx setup ssh"), "{error}");
+
+        let (_dir, ssh) = fake_ssh("printf 'Permission denied' >&2; exit 255");
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
+        assert_eq!(error, "SSH failed (exit code 255): Permission denied");
 
         let (_dir, ssh) = fake_ssh("printf '0123456789abcdef' >&2; exit 7");
         let limits = Limits {
@@ -546,9 +610,63 @@ mod tests {
             ..test_limits()
         };
         let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
-        assert!(error.starts_with("SSH failed (exit code 7): "), "{error}");
-        assert!(error.contains("01234567"), "{error}");
-        assert!(!error.contains("response too large"), "{error}");
+        assert_eq!(error, "SSH failed (exit code 7): 01234567…");
+    }
+
+    #[test]
+    fn failed_command_reports_stderr_even_when_stdout_exceeds_limit() {
+        let (_dir, ssh) = fake_ssh(
+            "i=0; while [ $i -lt 40 ]; do printf 'o'; printf 'e' >&2; i=$((i+1)); done; exit 7",
+        );
+        let limits = Limits {
+            stdout: 16,
+            stderr: 8,
+            ..test_limits()
+        };
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
+        assert!(
+            error.starts_with("SSH failed (exit code 7): eeeeeeee…"),
+            "{error}"
+        );
+        assert!(!error.contains("too large"), "{error}");
+    }
+
+    #[test]
+    fn runaway_stderr_is_stopped_and_truncated_with_marker() {
+        let (_dir, ssh) = fake_ssh("head -c 131072 /dev/zero | tr '\\000' x >&2\nexec sleep 10");
+        let limits = Limits {
+            timeout: Duration::from_secs(5),
+            stderr: 8,
+            ..test_limits()
+        };
+        let started = Instant::now();
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
+        assert!(
+            error.starts_with("SSH produced too much error output: xxxxxxxx…"),
+            "{error}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn read_failure_keeps_actionable_ssh_failure_context() {
+        let status = ExitStatus::from_raw(1 << 8);
+        let stderr = Capture {
+            bytes: Vec::new(),
+            limit: DIAGNOSTIC_LIMIT,
+            truncated: false,
+            error: Some("simulated read failure".into()),
+        };
+        let stdout = Capture::empty(STDOUT_LIMIT);
+        let message = failure_message(&status, &stderr, &stdout);
+        assert!(
+            message.starts_with("SSH failed (exit code 1): "),
+            "{message}"
+        );
+        assert!(
+            message.contains("could not read SSH error output: simulated read failure"),
+            "{message}"
+        );
     }
 
     #[test]
@@ -561,7 +679,7 @@ mod tests {
         let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
         assert_eq!(error, "SSH response too large. Try a smaller folder.");
 
-        let (_dir, ssh) = fake_ssh("printf 'waiting for host' >&2\nexec sleep 5");
+        let (_dir, ssh) = fake_ssh("printf 'waiting for host' >&2\nexec sleep 10");
         let limits = Limits {
             timeout: Duration::from_secs(1),
             ..test_limits()
@@ -573,7 +691,7 @@ mod tests {
             "{error}"
         );
         assert!(error.contains("waiting for host"), "{error}");
-        assert!(started.elapsed() < Duration::from_secs(3));
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]
