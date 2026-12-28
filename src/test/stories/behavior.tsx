@@ -85,6 +85,13 @@ export const storyRules = {
     "Intercepts link clicks: #anchor links scroll to matching footnotes or headings, relative/absolute paths invoke onOpenFile, external http:// and https:// links open in the system browser, and unsafe schemes stay inert.",
     "Documents above 250,000 characters show a truncation note while keeping the source intact; empty documents render an empty-state note.",
   ],
+  htmlView: [
+    "Renders HTML files inside an isolated <iframe sandbox=\"\" referrerpolicy=\"no-referrer\"> with srcDoc so scripts, same-origin access, forms, popups, downloads, and navigation out of the frame are disabled.",
+    "Sanitizes markup with DOMPurify (stripping script, iframe, object, embed, meta, link, base, foreignObject, use, template, event handlers, and form actions) and emits a strict inner CSP (default-src 'none', script-src 'none', connect-src 'none', frame-src 'none', form-action 'none', img-src data:, font-src data:).",
+    "Strips @import, legacy expression/-moz-binding/behavior rules, and external url() values from CSS, escapes </style> breakouts, and hoists inline style attributes into a single sanitized <style> block compatible with Tauri's nonce-based style-src CSP.",
+    "Resolves relative sandbox images to data URIs via resolveImage while stripping external image URLs and non-fragment link hrefs.",
+    "Documents above 500,000 characters show a truncation note while Text mode retains the loaded content; empty documents render an empty-state note.",
+  ],
   notifications: [
     "Success toasts use role=status and error toasts use role=alert.",
     "ToastHost is a polite aria-live and aria-atomic region fixed to the bottom-right in the app.",

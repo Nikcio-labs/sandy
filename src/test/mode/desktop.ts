@@ -66,6 +66,30 @@ export function desktopHandlers(mock: TauriMock) {
       ].join("\n"),
     ],
     ["/home/agent/src/app.ts", 'console.log("Hello Sandy");'],
+    [
+      "/home/agent/index.html",
+      [
+        "<!doctype html>",
+        '<html lang="en">',
+        "<head>",
+        '<meta charset="utf-8">',
+        "<title>Web preview</title>",
+        "<style>",
+        "  .card { border: 1px solid #d9d1c2; border-radius: 12px; padding: 16px; background: #fffbf5; }",
+        "  .lead { color: #5b5346; margin-top: 6px; }",
+        "</style>",
+        "</head>",
+        "<body>",
+        '  <div class="card">',
+        '    <img src="./logo.svg" alt="Sandy logo" width="48" height="48">',
+        '    <h1 style="margin: 10px 0 0; color: #b7460c;">Isolated HTML preview</h1>',
+        '    <p class="lead">Rendered inside a sandboxed frame with no scripts or external access.</p>',
+        "    <details><summary>Details</summary><p>Styles and local images work safely.</p></details>",
+        "  </div>",
+        "</body>",
+        "</html>",
+      ].join("\n"),
+    ],
   ]);
   const folders = new Set(["/", "/home", "/home/agent", "/home/agent/src"]);
   const join = (dir: string, entryName: string) =>

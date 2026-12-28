@@ -8,6 +8,7 @@ import { CheckboxField, RadioField } from "../../common/components/CheckboxField
 import { Combobox } from "../../common/components/Combobox";
 import { Dunes } from "../../common/components/Dunes";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
+import { HtmlView as HtmlViewComponent } from "../../common/components/HtmlView";
 import Icon from "../../common/components/Icon";
 import InfoTip from "../../common/components/InfoTip";
 import { LaunchConsole } from "../../common/components/LaunchConsole";
@@ -73,7 +74,7 @@ export default {
       subtitle: "Shared controls, form fields, feedback, and layout primitives",
       description: {
         component:
-          "Shared controls and styles from `src/common/components` and `src/styles`: buttons, badges, avatars and state pills, the Dunes SandboxSunrise animation, fields and validation states, selects, comboboxes, and search, choice cards, info tips, banners, status strips, notifications, progress, launch console, markdown view, page headers, panes, and the boot splash. Each story labels its specimens with the component or CSS class and notes when to use it; stories with args expose them in the Controls panel.",
+          "Shared controls and styles from `src/common/components` and `src/styles`: buttons, badges, avatars and state pills, the Dunes SandboxSunrise animation, fields and validation states, selects, comboboxes, and search, choice cards, info tips, banners, status strips, notifications, progress, launch console, markdown view, HTML view, page headers, panes, and the boot splash. Each story labels its specimens with the component or CSS class and notes when to use it; stories with args expose them in the Controls panel.",
       },
     },
   },
@@ -1286,6 +1287,77 @@ export const MarkdownView: StoryObj = {
 
     await expect(canvas.getByText("Advanced notes")).toBeVisible();
     await expect(canvas.getByText(/Footnote details/)).toBeVisible();
+  },
+};
+
+const sampleHtmlDocument = [
+  "<!doctype html>",
+  '<html lang="en"><head><style>',
+  "  .card { border: 1px solid #d9d1c2; border-radius: 12px; padding: 16px; background: #fffbf5; }",
+  "  .lead { color: #5b5346; margin: 6px 0 0; }",
+  "</style></head><body>",
+  '  <div class="card">',
+  '    <img src="./logo.svg" alt="Sample logo" width="44" height="44">',
+  '    <h1 style="margin: 10px 0 0; color: #b7460c; font-size: 22px;">Isolated HTML document</h1>',
+  '    <p class="lead">Scripts, external requests, and navigation are blocked.</p>',
+  "    <details><summary>Details</summary><p>Sanitized styles and local data images render safely.</p></details>",
+  "  </div>",
+  "</body></html>",
+].join("\n");
+
+export const HtmlView: StoryObj = {
+  name: "HTML View",
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Shared HtmlView component rendering untrusted HTML inside a sandbox=\"\" iframe with DOMPurify sanitization, hoisted CSS, strict inner CSP, local SVG resolution, and an empty state.",
+      },
+    },
+  },
+  render: () => (
+    <div className="demo-stack">
+      <BehaviorRules rules={storyRules.htmlView} />
+      <DemoCard
+        title="Isolated document"
+        code='HtmlView · iframe sandbox=""'
+        stack
+        caption="Styled HTML document rendered inside a locked-down iframe with no script execution or external requests."
+      >
+        <div className="html-demo">
+          <HtmlViewComponent
+            source={sampleHtmlDocument}
+            basePath="/home/agent/index.html"
+            label="Isolated HTML sample"
+            resolveImage={resolveSampleImage}
+          />
+        </div>
+      </DemoCard>
+      <DemoCard
+        title="Empty document"
+        code='source=""'
+        stack
+        caption="Empty-state copy rendered when the HTML file has no content."
+      >
+        <HtmlViewComponent source="" label="Empty HTML sample" />
+      </DemoCard>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const frame = await waitFor(() => {
+      const node = canvasElement.querySelector<HTMLIFrameElement>("iframe.html-preview-frame");
+      if (!node) throw new Error("Waiting for isolated HTML iframe.");
+      return node;
+    });
+    await expect(frame.getAttribute("sandbox")).toBe("");
+    await expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+    await waitFor(() => {
+      if (!frame.getAttribute("srcdoc")?.includes("data:image/svg+xml;base64,")) {
+        throw new Error("Waiting for resolved local SVG image inside srcDoc.");
+      }
+    });
+    await expect(frame.getAttribute("srcdoc")).toContain("default-src 'none'");
+    await expect(frame.getAttribute("srcdoc")).toContain("script-src 'none'");
   },
 };
 

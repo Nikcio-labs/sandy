@@ -143,7 +143,7 @@ it("keeps multiple file tabs open independently and guards closing dirty tabs", 
 it("renders rich markdown with mermaid, syntax/diff, clickable checkboxes, footnotes, details, images, links, and fullscreen", async () => {
   const mock = await open();
   let saves = 0;
-  let previews = 0;
+  let readmePreviews = 0;
   const origSave = mock.handlers.get("desktop_save")!;
   const origPreview = mock.handlers.get("desktop_preview")!;
   mock.handle("desktop_save", (args) => {
@@ -151,7 +151,7 @@ it("renders rich markdown with mermaid, syntax/diff, clickable checkboxes, footn
     return origSave(args);
   });
   mock.handle("desktop_preview", (args) => {
-    previews++;
+    if (args.path === "/home/agent/README.md") readmePreviews++;
     return origPreview(args);
   });
 
@@ -217,15 +217,86 @@ it("renders rich markdown with mermaid, syntax/diff, clickable checkboxes, footn
     fileLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   });
   await waitFor(() => !!button("Close app.ts"));
+  await waitFor(() => !!visibleEditor()?.querySelector("textarea"));
   expect(visibleEditor()?.querySelector(".desktop-mode-switch")).toBeNull();
 
   await act(async () => button("README.md •", document.querySelector(".desktop-file-tabs")!)!.click());
   await waitFor(() => !!visibleEditor()?.querySelector(".markdown-body h1"));
-  const previewsBeforeSave = previews;
+  const readmePreviewsBeforeSave = readmePreviews;
   await act(async () => button("Save", visibleEditor()!)!.click());
   await waitFor(() => !!visibleEditor()?.textContent?.includes("Saved"));
   expect(saves).toBe(1);
-  expect(previews).toBe(previewsBeforeSave);
+  expect(readmePreviews).toBe(readmePreviewsBeforeSave);
+});
+
+it("previews HTML files inside an isolated sandboxed iframe and blocks malicious payloads", async () => {
+  const mock = await open();
+  await act(async () => button("index.html")!.click());
+  await waitFor(() => !!visibleEditor()?.querySelector("iframe.html-preview-frame"));
+  const editor = visibleEditor()!;
+  const frame = editor.querySelector<HTMLIFrameElement>("iframe.html-preview-frame")!;
+  expect(frame.getAttribute("sandbox")).toBe("");
+  expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+  await waitFor(() => frame.getAttribute("srcdoc")?.includes("data:image/svg+xml;base64,") ?? false);
+  expect(frame.getAttribute("srcdoc")).toContain("Isolated HTML preview");
+  expect(frame.getAttribute("srcdoc")).toContain("color: #b7460c");
+  expect(frame.getAttribute("srcdoc")).not.toContain(' style="');
+  await expectNoViolations("desktop html preview");
+
+  await act(async () => button("Text", editor)!.click());
+  const textarea = editor.querySelector<HTMLTextAreaElement>("textarea")!;
+  await setInput(textarea, "<p>Updated live</p>");
+  await act(async () => button("Preview", editor)!.click());
+  await waitFor(
+    () =>
+      editor.querySelector<HTMLIFrameElement>("iframe.html-preview-frame")?.getAttribute("srcdoc")?.includes("Updated live") ??
+      false,
+  );
+
+  await act(async () => button("Open fullscreen preview", editor)!.click());
+  const fsDialog = document.querySelector<HTMLDialogElement>(
+    "dialog.markdown-fullscreen-dialog[open]",
+  )!;
+  expect(fsDialog.querySelector("iframe.html-preview-frame")?.getAttribute("sandbox")).toBe("");
+  await clickBackdrop(fsDialog);
+  await waitFor(() => !document.querySelector("dialog.markdown-fullscreen-dialog[open]"));
+
+  const origTitle = document.title;
+  const origPreview = mock.handlers.get("desktop_preview")!;
+  mock.handle("desktop_preview", (args) => {
+    if (args.path === "/home/agent/evil.html") {
+      return {
+        image: null,
+        truncated: false,
+        text: [
+          '<script>window.parent.__pwned = true; document.title = "pwned";</script>',
+          '<meta http-equiv="refresh" content="0;url=https://evil.example">',
+          '<img src="http://127.0.0.1:9999/exfil" onerror="window.parent.__pwned = true">',
+          '<style>@import url("http://127.0.0.1:9999/a.css"); body { background: url(https://evil.example/px.gif); }</style>',
+          "<p>Safe content</p>",
+        ].join("\n"),
+      };
+    }
+    return origPreview(args);
+  });
+  mock.handle("desktop_directory", () => ({
+    path: "/home/agent",
+    entries: [{ name: "evil.html", directory: false }],
+  }));
+  await act(async () => button("Refresh folder")!.click());
+  await waitFor(() => !!button("evil.html"));
+  await act(async () => button("evil.html")!.click());
+  await waitFor(() => !!visibleEditor()?.querySelector("iframe.html-preview-frame"));
+  const evilSrcDoc =
+    visibleEditor()!.querySelector<HTMLIFrameElement>("iframe.html-preview-frame")!.getAttribute("srcdoc") ?? "";
+  expect(evilSrcDoc).toContain("Safe content");
+  expect(evilSrcDoc).not.toContain("<script");
+  expect(evilSrcDoc).not.toContain("onerror");
+  expect(evilSrcDoc).not.toContain("evil.example");
+  expect(evilSrcDoc).not.toContain("127.0.0.1:9999");
+  expect(evilSrcDoc).not.toContain("@import");
+  expect((window as unknown as { __pwned?: boolean }).__pwned).toBeUndefined();
+  expect(document.title).toBe(origTitle);
 });
 
 it("allows safe HTTPS images in markdown while stripping unsafe HTML and links", async () => {

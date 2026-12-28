@@ -358,3 +358,10 @@
 .markdown-demo .markdown-view {
   max-height: 480px;
 }
+
+.html-demo {
+  height: 360px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}

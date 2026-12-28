@@ -39,6 +39,7 @@ export default {
           "Detail Pane",
           "Launch Console",
           "Markdown View",
+          "HTML View",
           "Splash",
         ],
         "Windows",

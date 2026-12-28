@@ -206,6 +206,30 @@ export const ImageFullscreen: StoryObj<typeof App> = {
   name: "Image Fullscreen",
 };
 
+export const HtmlPreview: StoryObj<typeof App> = {
+  ...desktopStory(
+    "HTML file opened in its own tab inside an isolated sandbox=\"\" iframe with HTML view mode switch and fullscreen preview.",
+    async (_context, doc, canvas) => {
+      await userEvent.click(await canvas.findByRole("button", { name: "index.html" }));
+      const frame = await waitFor(() => {
+        const node = doc.querySelector<HTMLIFrameElement>(".desktop-editor iframe.html-preview-frame");
+        if (!node) throw new Error("Waiting for isolated HTML preview iframe.");
+        return node;
+      });
+      await expect(frame.getAttribute("sandbox")).toBe("");
+      await expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+      await waitFor(() => {
+        if (!frame.getAttribute("srcdoc")?.includes("data:image/svg+xml;base64,")) {
+          throw new Error("Waiting for resolved local image in HTML preview.");
+        }
+      });
+      await expectVisible(() => canvas.getByRole("group", { name: "HTML view" }));
+      await expectVisible(() => canvas.getByRole("button", { name: "Open fullscreen preview" }));
+    },
+  ),
+  name: "HTML Preview",
+};
+
 async function openEntryAction(
   doc: Document,
   canvas: Canvas,

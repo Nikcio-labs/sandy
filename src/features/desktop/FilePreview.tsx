@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
+import { HtmlView } from "../../common/components/HtmlView";
 import Icon from "../../common/components/Icon";
 import { MarkdownView } from "../../common/components/MarkdownView";
 import { useDialogBackdropClose } from "../../common/hooks/useDialogBackdropClose";
+import { isHtmlPath } from "../../common/lib/htmlPreview";
 import { isMarkdownPath, toggleMarkdownTask } from "../../common/lib/markdown";
 import { preview, save } from "../../domain/desktop";
 
@@ -44,8 +46,10 @@ export function FilePreview({
   onDirty,
 }: Props) {
   const markdown = isMarkdownPath(path);
+  const html = isHtmlPath(path);
+  const previewable = markdown || html;
   const fullscreenId = useId();
-  const [mode, setMode] = useState<PreviewMode>(() => (markdown ? initialMode : "text"));
+  const [mode, setMode] = useState<PreviewMode>(() => (previewable ? initialMode : "text"));
   const [fullscreen, setFullscreen] = useState(false);
   const fullscreenDialog = useRef<HTMLDialogElement>(null);
   const fullscreenTrigger = useRef<HTMLButtonElement>(null);
@@ -154,7 +158,7 @@ export function FilePreview({
   };
 
   const textValue = draft ?? content?.text ?? "";
-  const canFullscreen = (markdown && content?.text != null) || !!content?.image;
+  const canFullscreen = (previewable && content?.text != null) || !!content?.image;
 
   const handleToggleTask =
     running && content?.text != null && !content.truncated
@@ -171,8 +175,12 @@ export function FilePreview({
         {path}
       </code>
       {saved && <span role="status">Saved</span>}
-      {markdown && content?.text != null && (
-        <div className="desktop-mode-switch" role="group" aria-label="Markdown view">
+      {previewable && content?.text != null && (
+        <div
+          className="desktop-mode-switch"
+          role="group"
+          aria-label={markdown ? "Markdown view" : "HTML view"}
+        >
           <button
             type="button"
             aria-pressed={mode === "preview"}
@@ -247,7 +255,7 @@ export function FilePreview({
     </div>
   );
 
-  const renderMarkdownBody = () => {
+  const renderDocumentBody = () => {
     if (!content || content.text === null) return null;
     if (markdown && mode === "preview") {
       return (
@@ -266,6 +274,18 @@ export function FilePreview({
             anchor={anchor}
             anchorNonce={anchorNonce}
           />
+        </>
+      );
+    }
+    if (html && mode === "preview") {
+      return (
+        <>
+          {content.truncated && (
+            <p className="desktop-partial-note">
+              Showing the first 1 MiB. Editing is disabled for partial files.
+            </p>
+          )}
+          <HtmlView source={textValue} basePath={path} resolveImage={resolveImage} />
         </>
       );
     }
@@ -337,7 +357,7 @@ export function FilePreview({
           Explorer to save it.
         </p>
       ) : !fullscreen ? (
-        renderMarkdownBody()
+        renderDocumentBody()
       ) : null}
       {fullscreen && (
         <dialog
@@ -380,7 +400,7 @@ export function FilePreview({
                 onError={() => setError("This image could not be displayed.")}
               />
             ) : (
-              renderMarkdownBody()
+              renderDocumentBody()
             )}
           </div>
         </dialog>
