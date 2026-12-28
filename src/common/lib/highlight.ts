@@ -151,9 +151,12 @@ function normalizeLang(lang?: string): string {
   }
 }
 
+function splitHighlightLines(code: string): string[] {
+  return code.split(/\r\n|\r|\n/);
+}
+
 function highlightDiff(code: string): string {
-  return code
-    .split("\n")
+  return splitHighlightLines(code)
     .map((line) => {
       if (line.startsWith("@@")) return wrap("diff-hunk", line);
       if (
@@ -237,8 +240,7 @@ function highlightMarkup(code: string): string {
 }
 
 function highlightConfig(code: string): string {
-  return code
-    .split("\n")
+  return splitHighlightLines(code)
     .map((line) => {
       const commentIndex = line.search(/(?:^|\s)#/);
       const content = commentIndex >= 0 ? line.slice(0, commentIndex) : line;
@@ -371,7 +373,7 @@ function highlightMarkdownLine(line: string): string {
 }
 
 function highlightMarkdown(code: string): string {
-  return code.split("\n").map(highlightMarkdownLine).join("\n");
+  return splitHighlightLines(code).map(highlightMarkdownLine).join("\n");
 }
 
 function tokenize(

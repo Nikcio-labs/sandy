@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { highlightCode } from "../common/lib/highlight";
 import {
   parseMarkdownDocument,
@@ -8,6 +8,7 @@ import {
   type ParsedMarkdownDocument,
 } from "../common/lib/markdown";
 import { MermaidBlock } from "../common/components/MermaidBlock";
+import { MarkdownView } from "../common/components/MarkdownView";
 import { renderMermaidSVG } from "beautiful-mermaid";
 import { waitFor } from "./wait";
 
@@ -357,6 +358,21 @@ describe("highlighting DOM invariant fuzz", () => {
     expect(textOfHighlight("a &amp; b", "md"), "md text").toBe("a &amp; b");
     expect(textOfHighlight("a &amp; b", "json"), "json text").toBe("a &amp; b");
   });
+
+  it("normalizes CRLF and CR line endings in line-based highlighters", () => {
+    for (const [lang, code] of [
+      ["diff", "+a\r\n\r\n-b\r\n"],
+      ["yaml", "key: 1\r\n\r\n# comment\r\n"],
+      ["md", "# Title\r\n\r\ntext\r\n"],
+    ] as const) {
+      const normalized = code.replace(/\r\n?/g, "\n");
+      expect(textOfHighlight(code, lang), lang).toBe(normalized);
+      expect(textOfHighlight(normalized.replace(/\n/g, "\r"), lang), `${lang} CR`).toBe(normalized);
+    }
+    expect(textOfHighlight("a\rb", "diff")).toBe("a\nb");
+    expect(textOfHighlight("a\rb", "yaml")).toBe("a\nb");
+    expect(textOfHighlight("a\rb", "md")).toBe("a\nb");
+  });
 });
 
 describe("markdown fenced code integration", () => {
@@ -627,5 +643,123 @@ describe("MermaidBlock integration", () => {
     expect(hasInvalidControl).toBe(false);
     const xml = new DOMParser().parseFromString(svg, "image/svg+xml");
     expect(xml.querySelector("parsererror")).toBeNull();
+  });
+});
+
+
+describe("MarkdownView integration", () => {
+  let host: HTMLDivElement | null = null;
+  let root: ReturnType<typeof createRoot> | null = null;
+
+  afterEach(() => {
+    if (root) {
+      act(() => root!.unmount());
+      root = null;
+    }
+    host?.remove();
+    host = null;
+  });
+
+  const mount = async (props: Parameters<typeof MarkdownView>[0]) => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(<MarkdownView {...props} />);
+    });
+    return host;
+  };
+
+  it("does not retry parent-relative images under the base directory", async () => {
+    const calls: string[] = [];
+    const resolveImage = async (path: string) => {
+      calls.push(path);
+      return null;
+    };
+    await mount({
+      source: "![x](../logo.svg)",
+      basePath: "/home/agent/docs/README.md",
+      resolveImage,
+    });
+    await waitFor(() => calls.length >= 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toEqual(["/home/agent/logo.svg"]);
+  });
+
+  it("retries base-dir fallback only for root-relative image paths", async () => {
+    const calls: string[] = [];
+    const resolveImage = async (path: string) => {
+      calls.push(path);
+      return null;
+    };
+    await mount({
+      source: "![x](/logo.svg)",
+      basePath: "/home/agent/docs/README.md",
+      resolveImage,
+    });
+    await waitFor(() => calls.length >= 2);
+    expect(calls).toEqual(["/logo.svg", "/home/agent/docs/logo.svg"]);
+  });
+
+  it("scrolls to an anchor once per anchor and nonce across reparses", async () => {
+    const scrolled: string[] = [];
+    const spy = vi
+      .spyOn(HTMLElement.prototype, "scrollIntoView")
+      .mockImplementation(function (this: HTMLElement) {
+        scrolled.push(this.id);
+      });
+    const resolveImage = async () => "data:image/png;base64,AAAA";
+    try {
+      await mount({
+        source: "# Target\n\n![x](./pic.png)",
+        basePath: "/home/agent/README.md",
+        anchor: "target",
+        anchorNonce: 1,
+        resolveImage,
+      });
+      await waitFor(() => host!.querySelector('img.md-img[src^="data:image/"]') !== null);
+      expect(scrolled).toEqual(["md-h-target"]);
+      const stableProps = {
+        basePath: "/home/agent/README.md",
+        anchor: "target",
+        anchorNonce: 1,
+        resolveImage,
+      };
+      await act(async () => {
+        root!.render(
+          <MarkdownView source={"# Target\n\nmore\n\n![x](./pic.png)"} {...stableProps} />,
+        );
+      });
+      expect(scrolled).toEqual(["md-h-target"]);
+      await act(async () => {
+        root!.render(
+          <MarkdownView
+            source={"# Target\n\nmore\n\n![x](./pic.png)"}
+            {...stableProps}
+            anchorNonce={2}
+          />,
+        );
+      });
+      expect(scrolled).toEqual(["md-h-target", "md-h-target"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("ignores spoofed raw HTML task controls when toggling", async () => {
+    const toggles: number[] = [];
+    await mount({
+      source:
+        '<span data-md-task="1" id="md-task-0" class="md-check md-checked">fake</span>\n\n- [ ] real',
+      onToggleTask: (index) => toggles.push(index),
+    });
+    const fake = [...host!.querySelectorAll<HTMLElement>("span")].find(
+      (span) => span.textContent === "fake",
+    )!;
+    await act(async () => fake.click());
+    expect(toggles).toEqual([]);
+    const real = host!.querySelector<HTMLElement>('.md-check[role="checkbox"]')!;
+    await act(async () => real.click());
+    expect(toggles).toEqual([0]);
   });
 });

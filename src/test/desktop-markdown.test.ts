@@ -297,6 +297,269 @@ describe("markdown regressions", () => {
   });
 });
 
+describe("markdown fuzz audit regressions", () => {
+  it("aligns task line matching with marked for trailing, digit, and whitespace cases", () => {
+    const source = [
+      "- [ ]",
+      "1234567890. [ ] too many digits",
+      "-\u00a0[ ] nbsp after marker",
+      "- [ ]\u00a0nbsp after box",
+      "- [ ]\u000cformfeed after box",
+      "1. [ ] real",
+    ].join("\n");
+    expect(taskMarkers(source)).toEqual([false]);
+    const toggled = toggleMarkdownTask(source, 0);
+    expect(toggled).toContain("1. [x] real");
+    expect(toggled).not.toContain("- [x]");
+    expect(toggleMarkdownTask(source, 1)).toBe(source);
+    expect(taskMarkers(toggled)).toEqual([true]);
+  });
+
+  it("handles tab whitespace after a blockquote marker for task lines", () => {
+    const source = ">\t- [ ] quoted\n";
+    expect(taskMarkers(source)).toEqual([false]);
+    expect(toggleMarkdownTask(source, 0)).toBe(">\t- [x] quoted\n");
+    expect(taskMarkers("> \t- [ ] code\n")).toEqual([]);
+  });
+
+  it("derives heading ids from rendered text and resolves matching fragments", () => {
+    const source = [
+      "# [Foo](https://example.com)",
+      "",
+      "# A &amp; B",
+      "",
+      "# <https://example.com/path>",
+    ].join("\n");
+    const root = mountHtml(documentHtml(source));
+    try {
+      const headings = [...root.querySelectorAll("h1")];
+      expect(headings.map((heading) => heading.id)).toEqual([
+        "md-h-foo",
+        "md-h-a-b",
+        `md-h-${slugifyHeading("https://example.com/path")}`,
+      ]);
+      const anchor = document.createElement("a");
+      anchor.setAttribute("href", "#a-b");
+      anchor.textContent = "go";
+      root.append(anchor);
+      const spy = vi.fn();
+      headings[1].scrollIntoView = spy;
+      root.addEventListener("click", (event) =>
+        handleMarkdownLinkClick(
+          event as unknown as Parameters<typeof handleMarkdownLinkClick>[0],
+          { container: root },
+        ),
+      );
+      anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("keeps heading and repeated footnote ids globally unique with backlinks per reference", () => {
+    const headings = mountHtml(documentHtml("# Foo\n\n# Foo\n\n# Foo 1\n"));
+    try {
+      expect([...headings.querySelectorAll("h1")].map((heading) => heading.id)).toEqual([
+        "md-h-foo",
+        "md-h-foo-1",
+        "md-h-foo-1-1",
+      ]);
+    } finally {
+      headings.remove();
+    }
+    const source = "One[^n] two[^n] three[^n].\n\n[^n]: Note\n";
+    const root = mountHtml(documentHtml(source));
+    try {
+      const refs = [...root.querySelectorAll<HTMLAnchorElement>(".md-fnref a")];
+      expect(refs.map((ref) => ref.textContent)).toEqual(["[1]", "[1]", "[1]"]);
+      const ids = [...root.querySelectorAll("[id]")].map((node) => node.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      const backs = [...root.querySelectorAll<HTMLAnchorElement>(".md-fn-back")];
+      expect(backs).toHaveLength(3);
+      expect(new Set(backs.map((back) => back.getAttribute("href")))).toEqual(
+        new Set(refs.map((ref) => `#${ref.id}`)),
+      );
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("does not substitute footnote references inside link destinations or raw HTML tags", () => {
+    const source = [
+      'See[^1] [link](https://example.com/[^1]) <span title="[^1]">raw[^1]</span> and [ref][d].',
+      "",
+      "[d]: https://example.com/[^1]",
+      "",
+      "[^1]: note",
+    ].join("\n");
+    const root = mountHtml(documentHtml(source));
+    try {
+      expect(root.querySelectorAll(".md-fnref")).toHaveLength(2);
+      const links = [...root.querySelectorAll<HTMLAnchorElement>('p a[href*="example.com"]')];
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        const href = link.getAttribute("href") ?? "";
+        expect(decodeURIComponent(href)).toContain("[^1]");
+        expect(href).not.toContain("md-fn");
+        expect(link.querySelector(".md-fnref")).toBeNull();
+      }
+      const span = root.querySelector<HTMLElement>("p span[title]")!;
+      expect(span.getAttribute("title")).toBe("[^1]");
+      expect(span.querySelector(".md-fnref")).not.toBeNull();
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("preprocesses details nested in blockquotes and lists", () => {
+    const quoted = "> <details>\n> <summary>More</summary>\n> **inside**\n> </details>\n";
+    const quotedInline = "> <details><summary>Inline</summary> **bold**</details>\n";
+    const listed = "- <details>\n  <summary>Listed</summary>\n  **deep**\n  </details>\n";
+    const quoteRoot = mountHtml(documentHtml(quoted));
+    const inlineRoot = mountHtml(documentHtml(quotedInline));
+    const listRoot = mountHtml(documentHtml(listed));
+    try {
+      expect(quoteRoot.querySelector("blockquote details summary")?.textContent).toBe("More");
+      expect(quoteRoot.querySelector("blockquote details strong")?.textContent).toBe("inside");
+      expect(inlineRoot.querySelector("blockquote details strong")?.textContent).toBe("bold");
+      expect(listRoot.querySelector("li details summary")?.textContent).toBe("Listed");
+      expect(listRoot.querySelector("li details strong")?.textContent).toBe("deep");
+    } finally {
+      quoteRoot.remove();
+      inlineRoot.remove();
+      listRoot.remove();
+    }
+  });
+
+  it("does not scroll punctuation or emoji fragments to the section fallback", () => {
+    const root = mountHtml(
+      '<h1 id="md-h-section">Section</h1><h1 id="md-h-section-1">???</h1><a href="#!!!">one</a><a href="#😀">two</a><a href="#section">three</a>',
+    );
+    try {
+      const scrolled: string[] = [];
+      const heading = root.querySelector<HTMLElement>("#md-h-section")!;
+      heading.scrollIntoView = () => scrolled.push("section");
+      root.addEventListener("click", (event) =>
+        handleMarkdownLinkClick(
+          event as unknown as Parameters<typeof handleMarkdownLinkClick>[0],
+          { container: root },
+        ),
+      );
+      for (const anchor of root.querySelectorAll("a")) {
+        anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      }
+      expect(scrolled).toEqual(["section"]);
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("slugifies long unclosed HTML openers in linear time", () => {
+    const started = performance.now();
+    expect(slugifyHeading("<".repeat(100_000))).toBe("section");
+    expect(slugifyHeading("<a".repeat(50_000)).length).toBeGreaterThan(0);
+    expect(slugifyHeading("<a>".repeat(20_000))).toBe("section");
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it("opens query-and-fragment links relative to the containing file and ignores query-only links", () => {
+    const root = mountHtml(
+      '<a href="?q#f">query</a><a href="?q">only</a><a href="./page.md?q=1#frag">file</a>',
+    );
+    try {
+      const calls: (readonly [string, string | undefined])[] = [];
+      root.addEventListener("click", (event) =>
+        handleMarkdownLinkClick(
+          event as unknown as Parameters<typeof handleMarkdownLinkClick>[0],
+          {
+            basePath: "/home/agent/docs/README.md",
+            onOpenFile: (path, anchor) => calls.push([path, anchor]),
+          },
+        ),
+      );
+      for (const anchor of root.querySelectorAll("a")) {
+        anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      }
+      expect(calls).toEqual([["/home/agent/docs/page.md", "frag"]]);
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("prevents raw HTML from spoofing interactive tasks or duplicate task ids", () => {
+    const source = [
+      '<span data-md-task="1" id="md-task-0" class="md-check md-checked" tabindex="0">fake</span>',
+      "",
+      "- [ ] real",
+    ].join("\n");
+    const root = mountHtml(documentHtml(source, { interactiveTasks: true }));
+    try {
+      const checks = [...root.querySelectorAll<HTMLElement>(".md-check")];
+      expect(checks).toHaveLength(1);
+      expect(checks[0].id).toBe("md-task-0");
+      expect(checks[0].getAttribute("role")).toBe("checkbox");
+      const fake = [...root.querySelectorAll("span")].find(
+        (span) => span.textContent === "fake",
+      );
+      expect(fake?.hasAttribute("id")).toBe(false);
+      expect(fake?.getAttribute("role")).toBeNull();
+      const ids = [...root.querySelectorAll("[id]")].map((node) => node.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("renders raw HTML local images in footnote footers with image options", () => {
+    const source =
+      'See[^1].\n\n[^1]: Raw <img src="./pic.png" alt="Pic"> and ![Mark](./mark.png)\n';
+    const resolvedImages = new Map<string, string | null>([
+      ["/home/agent/docs/pic.png", "data:image/png;base64,AAAA"],
+      ["/home/agent/docs/mark.png", "data:image/png;base64,BBBB"],
+    ]);
+    const parsed = parseMarkdownDocument(source, {
+      basePath: "/home/agent/docs/README.md",
+      resolvedImages,
+    });
+    const html = parsed.segments
+      .map((segment) => (segment.kind === "html" ? segment.html : ""))
+      .join("");
+    const root = mountHtml(html);
+    try {
+      const images = [...root.querySelectorAll<HTMLImageElement>(".md-footnotes img")];
+      expect(images.map((image) => image.getAttribute("src"))).toEqual([
+        "data:image/png;base64,AAAA",
+        "data:image/png;base64,BBBB",
+      ]);
+      expect(parsed.imagePaths.sort()).toEqual([
+        "/home/agent/docs/mark.png",
+        "/home/agent/docs/pic.png",
+      ]);
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("recognizes mermaid info strings and nested mermaid fences", () => {
+    const withInfo = parseMarkdownDocument("```Mermaid title=demo\ngraph TD; A-->B;\n```\n");
+    expect(withInfo.segments.map((segment) => segment.kind)).toEqual(["mermaid"]);
+    expect(withInfo.segments[0]).toEqual({ kind: "mermaid", code: "graph TD; A-->B;" });
+    const quoted = parseMarkdownDocument(
+      "> ```mermaid title=demo\n> graph TD; A-->B;\n> ```\n",
+    );
+    expect(quoted.segments.some((segment) => segment.kind === "mermaid")).toBe(true);
+    const listed = parseMarkdownDocument(
+      "- Before\n- ```mermaid\n  graph TD; A-->B;\n  ```\n",
+    );
+    expect(listed.segments.map((segment) => segment.kind)).toEqual(["html", "mermaid"]);
+    const mermaidSegment = listed.segments.find((segment) => segment.kind === "mermaid");
+    expect(mermaidSegment?.kind === "mermaid" ? mermaidSegment.code : "").toContain(
+      "graph TD; A-->B;",
+    );
+  });
+});
+
 describe("core invariants", () => {
   it("slugify and markdown path helpers behave deterministically", () => {
     expect(isMarkdownPath("a.MD")).toBe(true);

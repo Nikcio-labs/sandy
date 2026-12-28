@@ -8,16 +8,18 @@ import {
   type MouseEvent,
 } from "react";
 import {
+  findMarkdownAnchorTarget,
   handleMarkdownLinkClick,
   parseMarkdownDocument,
-  slugifyHeading,
 } from "../lib/markdown";
 import { MermaidBlock } from "./MermaidBlock";
 import "./MarkdownView.css";
 
 function taskIndexFromTarget(target: EventTarget | null): number | null {
   if (!(target instanceof HTMLElement)) return null;
-  const checkbox = target.closest<HTMLElement>('.md-check[id^="md-task-"]');
+  const checkbox = target.closest<HTMLElement>(
+    '.md-check[role="checkbox"][id^="md-task-"]',
+  );
   if (!checkbox) return null;
   const parsed = Number(checkbox.id.slice("md-task-".length));
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
@@ -51,6 +53,7 @@ export function MarkdownView({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const pendingTaskFocus = useRef<number | null>(null);
+  const scrolledAnchor = useRef<string | null>(null);
   const [images, setImages] = useState<Map<string, string | null>>(() => new Map());
   const mountedRef = useRef(true);
   const inFlightRef = useRef(new Set<string>());
@@ -79,6 +82,7 @@ export function MarkdownView({
     if (!resolveImage || !parsed.imagePaths.length) return;
     const currentBase = basePath;
     const baseDir = currentBase ? baseDirOf(currentBase) : "";
+    const fallbackPaths = new Set(parsed.imageFallbackPaths);
     for (const path of parsed.imagePaths) {
       if (images.has(path) || inFlightRef.current.has(path)) continue;
       inFlightRef.current.add(path);
@@ -92,43 +96,61 @@ export function MarkdownView({
           return next;
         });
       };
-      void resolveImage(path)
-        .then(async (dataUrl) => {
-          if (dataUrl) return record(dataUrl);
-          if (baseDir && path.startsWith("/") && !path.startsWith(`${baseDir}/`)) {
-            const fallback = await resolveImage(`${baseDir}${path}`).catch(() => null);
-            return record(fallback);
+      const load = async (): Promise<string | null> => {
+        let dataUrl: string | null = null;
+        try {
+          dataUrl = await resolveImage(path);
+        } catch {
+          dataUrl = null;
+        }
+        if (dataUrl) return dataUrl;
+        if (
+          fallbackPaths.has(path) &&
+          baseDir &&
+          path.startsWith("/") &&
+          !path.startsWith(`${baseDir}/`)
+        ) {
+          try {
+            return await resolveImage(`${baseDir}${path}`);
+          } catch {
+            return null;
           }
-          record(null);
-        })
-        .catch(async () => {
-          if (baseDir && path.startsWith("/") && !path.startsWith(`${baseDir}/`)) {
-            const fallback = await resolveImage(`${baseDir}${path}`).catch(() => null);
-            return record(fallback);
-          }
-          record(null);
-        });
+        }
+        return null;
+      };
+      void load()
+        .then(record)
+        .catch(() => record(null));
     }
-  }, [parsed.imagePaths, resolveImage, images, basePath]);
+  }, [
+    parsed.imagePaths,
+    parsed.imageFallbackPaths,
+    resolveImage,
+    images,
+    basePath,
+  ]);
 
   useEffect(() => {
-    if (!anchor || !anchor.trim() || !container.current) return;
-    const allIds = [...container.current.querySelectorAll<HTMLElement>("[id]")];
-    const targetId = `md-h-${slugifyHeading(anchor)}`;
-    const target =
-      allIds.find((node) => node.id === anchor) ??
-      allIds.find((node) => node.id === targetId);
-    if (target) {
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    if (!anchor || !anchor.trim() || !container.current) {
+      if (!anchor || !anchor.trim()) scrolledAnchor.current = null;
+      return;
     }
-  }, [anchor, anchorNonce, source, parsed.segments]);
+    const key = `${anchor}\u0000${anchorNonce ?? ""}`;
+    if (scrolledAnchor.current === key) return;
+    const target = findMarkdownAnchorTarget(container.current, anchor);
+    if (!target) return;
+    scrolledAnchor.current = key;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }, [anchor, anchorNonce, parsed.segments]);
 
   useLayoutEffect(() => {
     const idx = pendingTaskFocus.current;
     if (idx === null) return;
     pendingTaskFocus.current = null;
-    const node = container.current?.querySelector<HTMLElement>(`#md-task-${idx}`);
+    const node = container.current?.querySelector<HTMLElement>(
+      `.md-check[role="checkbox"]#md-task-${idx}`,
+    );
     node?.focus({ preventScroll: true });
   }, [parsed.segments, source]);
 

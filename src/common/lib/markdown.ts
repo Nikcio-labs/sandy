@@ -69,8 +69,13 @@ const MAX_INLINE_DEPTH = 32;
 const MARKDOWN_EXTENSION = /\.(?:md|markdown|mdown|mkd|mkdn)$/i;
 const SAFE_CLASS = /^(?:md-|hl-|sr-only$)/;
 const SAFE_DOCUMENT_ID = /^md-(?:h-[\p{L}\p{N}-]+|task-\d+|fn-[\p{L}\p{N}-]+|fnref-[\p{L}\p{N}-]+)$/u;
-const TASK_LINE_PATTERN = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\](?:\s|$))/;
+const TASK_LINE_PATTERN = /^([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])(\])(?=[ \t]+\S)/;
 const FOOTNOTE_DEF_PATTERN = /^\[\^([^\s\]]+)\]:\s*(.*)$/;
+const LINK_DEFINITION_PATTERN = /^ {0,3}\[[^\]\n]+\]:/;
+const TASK_MARKER_ATTR = "data-md-task";
+const TASK_MARKER_VALUE = "1";
+const TASK_MARKER_PATTERN = /\s+data-md-task(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/gi;
+const RESERVED_TASK_CLASSES = new Set(["md-check", "md-checked"]);
 const HTML_BLOCK_TAG =
   /^<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
 
@@ -111,20 +116,52 @@ function splitSourceLines(source: string): SourceLine[] {
 
 function parseBlockquotePrefix(text: string): { prefix: string; content: string; depth: number } {
   let index = 0;
+  let column = 0;
+  let contentColumn = 0;
   let depth = 0;
+  let normalized = "";
   while (index < text.length) {
     let probe = index;
-    let spaces = 0;
-    while (spaces < 3 && text[probe] === " ") {
+    let probeColumn = column;
+    while (probe < text.length && (text[probe] === " " || text[probe] === "\t")) {
+      probeColumn += text[probe] === "\t" ? 4 - (probeColumn % 4) : 1;
       probe += 1;
-      spaces += 1;
     }
-    if (text[probe] !== ">") break;
+    if (text[probe] !== ">" || probeColumn - contentColumn > 3) break;
     index = probe + 1;
-    if (text[index] === " ") index += 1;
+    column = probeColumn + 1;
     depth += 1;
+    if (text[index] === " ") {
+      index += 1;
+      column += 1;
+      contentColumn = column;
+      continue;
+    }
+    if (text[index] === "\t") {
+      const startColumn = column;
+      let probeIndex = index;
+      let probeTabColumn = column;
+      let expanded = "";
+      while (probeIndex < text.length && (text[probeIndex] === " " || text[probeIndex] === "\t")) {
+        if (text[probeIndex] === "\t") {
+          const width = 4 - (probeTabColumn % 4);
+          expanded += " ".repeat(width);
+          probeTabColumn += width;
+        } else {
+          expanded += " ";
+          probeTabColumn += 1;
+        }
+        probeIndex += 1;
+      }
+      normalized += expanded.slice(1);
+      index = probeIndex;
+      column = probeTabColumn;
+      contentColumn = startColumn + 1;
+      continue;
+    }
+    contentColumn = column;
   }
-  return { prefix: text.slice(0, index), content: text.slice(index), depth };
+  return { prefix: text.slice(0, index), content: normalized + text.slice(index), depth };
 }
 
 function stripUpToThreeSpaces(text: string): string {
@@ -278,7 +315,7 @@ function classifyMarkdownLines(lines: SourceLine[]): {
     }
 
     push("normal");
-    const listMatch = /^[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]+|$)/.exec(content);
+    const listMatch = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/.exec(content);
     if (listMatch) stacks.push(columnWidth(listMatch[0]));
   }
   finishDefinition();
@@ -318,11 +355,69 @@ function inlineCodeRanges(text: string): [number, number][] {
   return ranges;
 }
 
+function htmlTagEnd(text: string, index: number): number | null {
+  if (text.startsWith("<!--", index)) {
+    const close = text.indexOf("-->", index + 4);
+    return close === -1 ? text.length : close + 3;
+  }
+  if (text.startsWith("<![CDATA[", index)) {
+    const close = text.indexOf("]]>", index + 9);
+    return close === -1 ? text.length : close + 3;
+  }
+  const next = text[index + 1] ?? "";
+  const tagLike =
+    /[A-Za-z]/.test(next) ||
+    (next === "/" && /[A-Za-z]/.test(text[index + 2] ?? "")) ||
+    next === "!" ||
+    next === "?";
+  if (!tagLike) return null;
+  let quote: string | null = null;
+  for (let probe = index + 1; probe < text.length; probe += 1) {
+    const char = text[probe];
+    if (quote) {
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      continue;
+    }
+    if (char === ">") return probe + 1;
+    if (char === "<") return null;
+  }
+  return null;
+}
+
+function inlineDestinationEnd(text: string, openParen: number): number | null {
+  let depth = 0;
+  for (let probe = openParen; probe < text.length; probe += 1) {
+    const char = text[probe];
+    if (char === "\\") {
+      probe += 1;
+      continue;
+    }
+    if (char === "(") depth += 1;
+    else if (char === ")") {
+      depth -= 1;
+      if (depth === 0) return probe + 1;
+    }
+  }
+  return null;
+}
+
+interface FootnoteEntry {
+  slug: string;
+  num: number;
+  text: string;
+  refIds: string[];
+}
+
 function substituteFootnoteReferences(
   text: string,
   definitions: ReadonlyMap<string, string>,
-  used: Map<string, { slug: string; num: number; text: string }>,
-  slugCounts: Map<string, number>,
+  used: Map<string, FootnoteEntry>,
+  usedFootnoteSlugs: Set<string>,
+  usedRefIds: Set<string>,
   counter: { next: number },
 ): string {
   const codeRanges = inlineCodeRanges(text);
@@ -338,6 +433,20 @@ function substituteFootnoteReferences(
     if (range && index >= range[0] && index < range[1]) {
       index = range[1];
       continue;
+    }
+    if (text[index] === "<") {
+      const tagEnd = htmlTagEnd(text, index);
+      if (tagEnd !== null) {
+        index = tagEnd;
+        continue;
+      }
+    }
+    if (text[index] === "]" && text[index + 1] === "(") {
+      const destinationEnd = inlineDestinationEnd(text, index + 1);
+      if (destinationEnd !== null) {
+        index = destinationEnd;
+        continue;
+      }
     }
     if (text.startsWith("[^", index)) {
       let backslashes = 0;
@@ -358,18 +467,18 @@ function substituteFootnoteReferences(
         if (definition !== undefined) {
           let entry = used.get(label);
           if (!entry) {
-            const base = slugifyHeading(label);
-            const seen = slugCounts.get(base) ?? 0;
-            slugCounts.set(base, seen + 1);
             entry = {
-              slug: seen === 0 ? base : `${base}-${seen}`,
+              slug: allocateUniqueSlug(slugifyHeading(label), usedFootnoteSlugs),
               num: counter.next++,
               text: definition,
+              refIds: [],
             };
             used.set(label, entry);
           }
+          const refId = allocateUniqueId("md-fnref-", entry.slug, usedRefIds);
+          entry.refIds.push(refId);
           out += text.slice(last, index);
-          out += `<sup class="md-fnref"><a id="md-fnref-${entry.slug}" href="#md-fn-${entry.slug}">[${entry.num}]</a></sup>`;
+          out += `<sup class="md-fnref"><a id="${refId}" href="#md-fn-${entry.slug}">[${entry.num}]</a></sup>`;
           index = end + 1;
           last = index;
           continue;
@@ -392,13 +501,18 @@ export function toggleMarkdownTask(source: string, taskIndex: number): string {
   let seen = 0;
   for (let index = 0; index < classified.length; index += 1) {
     const line = classified[index];
-    if (line.kind !== "normal") continue;
-    const match = TASK_LINE_PATTERN.exec(line.text);
+    if (line.kind !== "normal" || !TASK_LINE_PATTERN.test(line.content)) continue;
+    const prefixLength = line.prefix.length;
+    const remainder = line.text.slice(prefixLength);
+    const match = TASK_LINE_PATTERN.exec(remainder);
     if (!match) continue;
     if (seen === taskIndex) {
       const nextMark = match[2] === " " ? "x" : " ";
-      const updated = `${match[1]}${nextMark}${match[3]}${line.text.slice(match[0].length)}`;
-      lines[index] = { ...lines[index], text: updated };
+      const updated = `${match[1]}${nextMark}${match[3]}${remainder.slice(match[0].length)}`;
+      lines[index] = {
+        ...lines[index],
+        text: `${line.text.slice(0, prefixLength)}${updated}`,
+      };
       return lines.map((item) => `${item.text}${item.ending}`).join("");
     }
     seen += 1;
@@ -470,22 +584,92 @@ export interface ParsedMarkdownDocument {
   fallbackText?: string;
   segments: MarkdownSegment[];
   imagePaths: string[];
+  imageFallbackPaths: string[];
 }
 
 export function isMarkdownPath(path: string): boolean {
   return MARKDOWN_EXTENSION.test(path);
 }
 
+function stripHtmlTagsLinear(text: string): string {
+  let out = "";
+  let index = 0;
+  while (index < text.length) {
+    const open = text.indexOf("<", index);
+    if (open === -1) {
+      out += text.slice(index);
+      break;
+    }
+    out += text.slice(index, open);
+    const close = text.indexOf(">", open + 1);
+    if (close === -1) {
+      out += text.slice(open);
+      break;
+    }
+    index = close + 1;
+  }
+  return out;
+}
+
+function slugifyHeadingText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-");
+}
+
+function slugifyHeadingBase(text: string): string {
+  return slugifyHeadingText(stripHtmlTagsLinear(text));
+}
+
 export function slugifyHeading(text: string): string {
-  return (
-    text
-      .toLowerCase()
-      .replace(/<[^>]*>/g, "")
-      .replace(/[^\p{L}\p{N}\s-]/gu, "")
-      .trim()
-      .replace(/\s+/g, "-")
-      .replace(/-+/g, "-") || "section"
-  );
+  return slugifyHeadingBase(text) || "section";
+}
+
+function allocateUniqueSlug(base: string, used: Set<string>): string {
+  const fallback = base || "section";
+  let candidate = fallback;
+  let suffix = 1;
+  while (used.has(candidate)) {
+    candidate = `${fallback}-${suffix}`;
+    suffix += 1;
+  }
+  used.add(candidate);
+  return candidate;
+}
+
+function allocateUniqueId(prefix: string, base: string, used: Set<string>): string {
+  let candidate = base;
+  let suffix = 1;
+  while (used.has(`${prefix}${candidate}`)) {
+    candidate = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  const id = `${prefix}${candidate}`;
+  used.add(id);
+  return id;
+}
+
+export function findMarkdownAnchorTarget(
+  container: ParentNode,
+  fragment: string,
+): HTMLElement | null {
+  let decoded = fragment;
+  try {
+    decoded = decodeURIComponent(fragment);
+  } catch {
+    // Keep raw fragment if malformed.
+  }
+  if (!decoded.trim()) return null;
+  const allIds = [...container.querySelectorAll<HTMLElement>("[id]")];
+  const direct = allIds.find((node) => node.id === decoded);
+  if (direct) return direct;
+  const base = slugifyHeadingBase(decoded);
+  if (!base) return null;
+  const targetId = `md-h-${base}`;
+  return allIds.find((node) => node.id === targetId) ?? null;
 }
 
 export function resolveSandboxPath(baseFilePath: string, href: string): string {
@@ -516,6 +700,17 @@ function escapeAttr(text: string): string {
     .replaceAll(">", "&gt;");
 }
 
+function stripTaskMarker(text: string): string {
+  return text.replace(TASK_MARKER_PATTERN, "");
+}
+
+function stripRawHtmlDecorations(text: string): string {
+  return stripTaskMarker(text).replace(
+    /\s+id\s*=\s*(?:"md-(?:h-|task-|fn-)[^"]*"|'md-(?:h-|task-|fn-)[^']*'|md-(?:h-|task-|fn-)[^\s"'=<>`]+)/gi,
+    "",
+  );
+}
+
 function isExternalUrl(url: string): boolean {
   return /^https?:\/\//i.test(url);
 }
@@ -532,9 +727,45 @@ function isInertScheme(url: string): boolean {
   );
 }
 
+interface DetailsLine {
+  originalPrefix: string;
+  blankPrefix: string;
+  continuationPrefix: string;
+  content: string;
+}
+
+function splitDetailsLine(line: ClassifiedLine): DetailsLine {
+  const quoteRaw = line.prefix;
+  const rest = line.text.slice(quoteRaw.length);
+  let index = 0;
+  while (index < rest.length) {
+    const whitespaceStart = index;
+    while (index < rest.length && (rest[index] === " " || rest[index] === "\t")) index += 1;
+    const marker = /^(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)/.exec(rest.slice(index));
+    if (!marker) {
+      index = whitespaceStart;
+      break;
+    }
+    index += marker[0].length;
+    while (index < rest.length && (rest[index] === " " || rest[index] === "\t")) index += 1;
+  }
+  while (index < rest.length && (rest[index] === " " || rest[index] === "\t")) index += 1;
+  const restPrefix = rest.slice(0, index);
+  const content = rest.slice(index);
+  const quoteTrimmed = quoteRaw.replace(/[ \t]+$/, "");
+  const quoteContinuation = line.depth > 0 ? `${quoteTrimmed} ` : "";
+  const indent = columnWidth(restPrefix);
+  return {
+    originalPrefix: quoteRaw + restPrefix,
+    blankPrefix: line.depth > 0 ? quoteTrimmed : "",
+    continuationPrefix: `${quoteContinuation}${" ".repeat(indent)}`,
+    content,
+  };
+}
+
 function preprocessFootnotesAndDetails(source: string): {
   body: string;
-  footnotes: { slug: string; num: number; text: string }[];
+  footnotes: FootnoteEntry[];
 } {
   const lines = splitSourceLines(source);
   const { classified, definitions } = classifyMarkdownLines(lines);
@@ -549,47 +780,70 @@ function preprocessFootnotesAndDetails(source: string): {
       bodyLines.push({ text: line.text, substitute: false });
       continue;
     }
-    const trimmed = line.text.trim();
-    const opensDetails = /^<details(?:\s+[^>]*)?>/i.test(trimmed);
-    const closesDetails = /^<\/details>\s*$/i.test(trimmed);
-    const startsSummary = /^<summary(?:\s+[^>]*)?>/i.test(trimmed);
-    const closesSummary = /^<\/summary>\s*$/i.test(trimmed);
+    const details = splitDetailsLine(line);
+    const { originalPrefix, blankPrefix, continuationPrefix, content } = details;
+    const pushBlank = () => {
+      bodyLines.push({ text: blankPrefix, substitute: true });
+    };
+    const pushContinuation = (text: string) => {
+      bodyLines.push({ text: `${continuationPrefix}${text}`, substitute: true });
+    };
+    const opensDetails = /^<details(?:\s+[^>]*)?>/i.test(content);
+    const closesDetails = /^<\/details>\s*$/i.test(content);
+    const startsSummary = /^<summary(?:\s+[^>]*)?>/i.test(content);
+    const closesSummary = /^<\/summary>\s*$/i.test(content);
     if (opensDetails) {
       inDetails = true;
-      let transformed = line.text;
-      if (/<\/summary>/i.test(transformed)) {
-        transformed = transformed.replace(/(<\/summary>)/i, "$1\n\n");
+      const summaryClose = /<\/summary>/i.exec(content);
+      if (summaryClose) {
+        const end = summaryClose.index + summaryClose[0].length;
+        bodyLines.push({ text: originalPrefix + content.slice(0, end), substitute: true });
+        pushBlank();
+        const rest = content.slice(end).trimStart();
+        if (rest) pushContinuation(rest);
+      } else {
+        bodyLines.push({ text: originalPrefix + content, substitute: true });
       }
-      if (/<\/details>/i.test(transformed)) inDetails = false;
-      bodyLines.push({ text: transformed, substitute: true });
+      if (/<\/details>/i.test(content)) inDetails = false;
       continue;
     }
     if (inDetails && startsSummary) {
-      const transformed = /<\/summary>/i.test(line.text)
-        ? line.text.replace(/(<\/summary>)/i, "$1\n\n")
-        : `${line.text}\n`;
-      bodyLines.push({ text: transformed, substitute: true });
+      const summaryClose = /<\/summary>/i.exec(content);
+      if (summaryClose) {
+        const end = summaryClose.index + summaryClose[0].length;
+        bodyLines.push({ text: originalPrefix + content.slice(0, end), substitute: true });
+        pushBlank();
+        const rest = content.slice(end).trimStart();
+        if (rest) pushContinuation(rest);
+      } else {
+        bodyLines.push({ text: originalPrefix + content, substitute: true });
+        pushBlank();
+      }
+      if (/<\/details>/i.test(content)) inDetails = false;
       continue;
     }
     if (inDetails && closesSummary) {
-      bodyLines.push({ text: line.text, substitute: true }, { text: "", substitute: true });
+      bodyLines.push({ text: originalPrefix + content, substitute: true });
+      pushBlank();
       continue;
     }
     if (inDetails && closesDetails) {
-      bodyLines.push(
-        { text: "", substitute: true },
-        { text: line.text, substitute: true },
-        { text: "", substitute: true },
-      );
+      pushBlank();
+      bodyLines.push({ text: originalPrefix + content, substitute: true });
+      pushBlank();
       inDetails = false;
       continue;
     }
-    bodyLines.push({ text: line.text, substitute: true });
+    bodyLines.push({
+      text: originalPrefix + content,
+      substitute: !LINK_DEFINITION_PATTERN.test(content),
+    });
     if (closesDetails) inDetails = false;
   }
 
-  const used = new Map<string, { slug: string; num: number; text: string }>();
-  const slugCounts = new Map<string, number>();
+  const used = new Map<string, FootnoteEntry>();
+  const usedFootnoteSlugs = new Set<string>();
+  const usedRefIds = new Set<string>();
   const counter = { next: 1 };
   if (definitions.size > 0) {
     for (const item of bodyLines) {
@@ -598,7 +852,8 @@ function preprocessFootnotesAndDetails(source: string): {
         item.text,
         definitions,
         used,
-        slugCounts,
+        usedFootnoteSlugs,
+        usedRefIds,
         counter,
       );
     }
@@ -609,7 +864,6 @@ function preprocessFootnotesAndDetails(source: string): {
     footnotes: [...used.values()],
   };
 }
-
 function sanitizeDocumentHtml(
   rawHtml: string,
   interactiveTasks: boolean,
@@ -617,6 +871,7 @@ function sanitizeDocumentHtml(
     basePath?: string;
     resolvedImages?: ReadonlyMap<string, string | null>;
     imagePaths?: Set<string>;
+    fallbackPaths?: Set<string>;
   },
 ): string {
   const clean = DOMPurify.sanitize(rawHtml, {
@@ -633,6 +888,7 @@ function sanitizeDocumentHtml(
       "open",
       "referrerpolicy",
       "loading",
+      TASK_MARKER_ATTR,
     ],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
@@ -641,13 +897,28 @@ function sanitizeDocumentHtml(
   });
   const doc = new DOMParser().parseFromString(clean, "text/html");
   for (const el of doc.body.querySelectorAll("*")) {
-    const id = el.getAttribute("id");
-    if (id !== null && !SAFE_DOCUMENT_ID.test(id)) {
-      el.removeAttribute("id");
+    const markerValue = el.getAttribute(TASK_MARKER_ATTR);
+    el.removeAttribute(TASK_MARKER_ATTR);
+    const originalId = el.getAttribute("id");
+    const isGeneratedTask =
+      markerValue === TASK_MARKER_VALUE &&
+      el.tagName === "SPAN" &&
+      originalId !== null &&
+      /^md-task-\d+$/.test(originalId) &&
+      el.classList.contains("md-check");
+    if (originalId !== null) {
+      const reservedTaskId = /^md-task-\d+$/.test(originalId);
+      if (!SAFE_DOCUMENT_ID.test(originalId) || (reservedTaskId && !isGeneratedTask)) {
+        el.removeAttribute("id");
+      }
     }
     const cls = el.getAttribute("class");
     if (cls !== null) {
-      const kept = cls.split(/\s+/).filter((token) => SAFE_CLASS.test(token));
+      const kept = cls.split(/\s+/).filter((token) => {
+        if (!SAFE_CLASS.test(token)) return false;
+        if (!isGeneratedTask && RESERVED_TASK_CLASSES.has(token)) return false;
+        return true;
+      });
       if (kept.length) el.setAttribute("class", kept.join(" "));
       else el.removeAttribute("class");
     }
@@ -667,8 +938,10 @@ function sanitizeDocumentHtml(
         continue;
       }
       if (src && imageOptions?.basePath && !isExternalUrl(src) && !isInertScheme(src)) {
+        const absoluteSrc = src.startsWith("/");
         const resolved = resolveSandboxPath(imageOptions.basePath, src);
         imageOptions.imagePaths?.add(resolved);
+        if (absoluteSrc) imageOptions.fallbackPaths?.add(resolved);
         const dataUrl = imageOptions.resolvedImages?.get(resolved);
         if (dataUrl && dataUrl.startsWith("data:image/")) {
           el.setAttribute("src", dataUrl);
@@ -701,12 +974,7 @@ function sanitizeDocumentHtml(
     if (tabindex !== null && tabindex !== "0") {
       el.removeAttribute("tabindex");
     }
-    if (
-      interactiveTasks &&
-      el.tagName === "SPAN" &&
-      el.classList.contains("md-check") &&
-      /^md-task-\d+$/.test(el.id)
-    ) {
+    if (interactiveTasks && isGeneratedTask) {
       el.setAttribute("role", "checkbox");
       el.setAttribute("aria-checked", el.classList.contains("md-checked") ? "true" : "false");
       el.setAttribute("aria-label", "Toggle task");
@@ -747,6 +1015,137 @@ export function renderMarkdown(source: string, maxLength = MAX_MARKDOWN_LENGTH):
   }
 }
 
+function renderedInlineText(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const collect = (node: Node): string => {
+    if (node.nodeType === 3) return node.textContent ?? "";
+    if (node.nodeType === 1 && (node as Element).tagName === "IMG") {
+      return (node as Element).getAttribute("alt") ?? "";
+    }
+    let text = "";
+    node.childNodes.forEach((child) => {
+      text += collect(child);
+    });
+    return text;
+  };
+  return collect(doc.body);
+}
+
+function isMermaidLanguage(lang: string | undefined): boolean {
+  const language = (lang ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+  return language === "mermaid";
+}
+
+interface MermaidMarker {
+  mermaid: true;
+  code: string;
+}
+
+type MermaidPart = Token | MermaidMarker;
+
+function isMermaidMarker(part: MermaidPart): part is MermaidMarker {
+  return "mermaid" in part;
+}
+
+function tokenHasMermaid(token: Token): boolean {
+  if (token.type === "code" && isMermaidLanguage((token as Tokens.Code).lang)) return true;
+  if (token.type === "list") {
+    return (token as Tokens.List).items.some((item) => item.tokens.some(tokenHasMermaid));
+  }
+  const childTokens = (token as { tokens?: Token[] }).tokens;
+  return Array.isArray(childTokens) ? childTokens.some(tokenHasMermaid) : false;
+}
+
+function splitMermaidTokens(tokens: Token[]): MermaidPart[] {
+  const parts: MermaidPart[] = [];
+  for (const token of tokens) {
+    if (!tokenHasMermaid(token)) {
+      parts.push(token);
+      continue;
+    }
+    if (token.type === "code") {
+      parts.push({ mermaid: true, code: (token as Tokens.Code).text });
+      continue;
+    }
+    if (token.type === "blockquote") {
+      const quote = token as Tokens.Blockquote;
+      let run: Token[] = [];
+      const flushQuote = () => {
+        if (!run.length) return;
+        parts.push({ ...quote, tokens: run });
+        run = [];
+      };
+      for (const part of splitMermaidTokens(quote.tokens)) {
+        if (isMermaidMarker(part)) {
+          flushQuote();
+          parts.push(part);
+        } else {
+          run.push(part);
+        }
+      }
+      flushQuote();
+      continue;
+    }
+    if (token.type === "list") {
+      const list = token as Tokens.List;
+      let currentItems: Tokens.ListItem[] = [];
+      let currentStart = list.start;
+      const flushList = () => {
+        if (!currentItems.length) return;
+        parts.push({ ...list, start: currentStart, items: currentItems });
+        currentItems = [];
+      };
+      for (let itemIndex = 0; itemIndex < list.items.length; itemIndex += 1) {
+        const item = list.items[itemIndex];
+        const itemParts = splitMermaidTokens(item.tokens);
+        if (!itemParts.some(isMermaidMarker)) {
+          currentItems.push(item);
+          continue;
+        }
+        let itemTokens: Token[] = [];
+        for (const part of itemParts) {
+          if (!isMermaidMarker(part)) {
+            itemTokens.push(part);
+            continue;
+          }
+          if (itemTokens.length) {
+            currentItems.push({ ...item, tokens: itemTokens });
+            itemTokens = [];
+          }
+          flushList();
+          parts.push(part);
+          currentStart =
+            list.ordered && typeof list.start === "number" ? list.start + itemIndex : list.start;
+        }
+        if (itemTokens.length) currentItems.push({ ...item, tokens: itemTokens });
+      }
+      flushList();
+      continue;
+    }
+    const childTokens = (token as { tokens?: Token[] }).tokens;
+    if (Array.isArray(childTokens)) {
+      let run: Token[] = [];
+      const flush = () => {
+        if (!run.length) return;
+        parts.push({ ...token, tokens: run } as Token);
+        run = [];
+      };
+      for (const part of splitMermaidTokens(childTokens)) {
+        if (isMermaidMarker(part)) {
+          flush();
+          parts.push(part);
+        } else {
+          run.push(part);
+        }
+      }
+      flush();
+      continue;
+    }
+    parts.push(token);
+  }
+  return parts;
+}
+
 export function parseMarkdownDocument(
   source: string,
   options: {
@@ -759,7 +1158,8 @@ export function parseMarkdownDocument(
   const maxLength = options.maxLength ?? MAX_MARKDOWN_LENGTH;
   const { bounded, truncated } = truncateMarkdown(source, maxLength);
   const imagePaths = new Set<string>();
-  const headingCounts = new Map<string, number>();
+  const imageFallbackPaths = new Set<string>();
+  const headingSlugs = new Set<string>();
   let taskIndex = 0;
 
   try {
@@ -770,12 +1170,13 @@ export function parseMarkdownDocument(
     const docMarked = new Marked({ gfm: true });
     docMarked.use({
       renderer: {
+        html(token: Tokens.HTML | Tokens.Tag) {
+          return stripRawHtmlDecorations(token.text);
+        },
         heading(token: Tokens.Heading) {
           const text = this.parser.parseInline(token.tokens);
-          const base = slugifyHeading(token.text);
-          const seen = headingCounts.get(base) ?? 0;
-          headingCounts.set(base, seen + 1);
-          const id = `md-h-${seen === 0 ? base : `${base}-${seen}`}`;
+          const base = slugifyHeadingBase(renderedInlineText(text)) || "section";
+          const id = `md-h-${allocateUniqueSlug(base, headingSlugs)}`;
           return `<h${token.depth} id="${id}">${text}</h${token.depth}>\n`;
         },
         code(token: Tokens.Code) {
@@ -791,7 +1192,7 @@ export function parseMarkdownDocument(
             const cls = token.checked ? "md-check md-checked" : "md-check";
             const state = options.interactiveTasks ? "" : token.checked ? "Checked: " : "Unchecked: ";
             const sr = state ? `<span class="sr-only">${state}</span>` : "";
-            return `<li class="md-task"><span id="md-task-${idx}" class="${cls}">${sr}</span><span class="md-task-body">${inner}</span></li>\n`;
+            return `<li class="md-task"><span ${TASK_MARKER_ATTR}="${TASK_MARKER_VALUE}" id="md-task-${idx}" class="${cls}">${sr}</span><span class="md-task-body">${inner}</span></li>\n`;
           }
           const inner = this.parser.parse(token.tokens);
           return `<li>${inner}</li>\n`;
@@ -830,8 +1231,10 @@ export function parseMarkdownDocument(
           if (!options.basePath) {
             return `<span class="md-img-fallback">${alt || "Image"}</span>`;
           }
+          const absoluteHref = href.startsWith("/");
           const resolved = resolveSandboxPath(options.basePath, href);
           imagePaths.add(resolved);
+          if (absoluteHref) imageFallbackPaths.add(resolved);
           const dataUrl = options.resolvedImages?.get(resolved);
           if (dataUrl) {
             return `<img class="md-img" src="${escapeAttr(dataUrl)}" alt="${alt}">`;
@@ -846,29 +1249,28 @@ export function parseMarkdownDocument(
 
     const segments: MarkdownSegment[] = [];
     let batch: Token[] = [];
+    const imageOptions = {
+      basePath: options.basePath,
+      resolvedImages: options.resolvedImages,
+      imagePaths,
+      fallbackPaths: imageFallbackPaths,
+    };
     const flush = () => {
       if (!batch.length) return;
       const list = Object.assign(batch, { links: tokens.links });
       const rawHtml = docMarked.parser(list as TokensList);
-      const html = sanitizeDocumentHtml(rawHtml, Boolean(options.interactiveTasks), {
-        basePath: options.basePath,
-        resolvedImages: options.resolvedImages,
-        imagePaths,
-      });
+      const html = sanitizeDocumentHtml(rawHtml, Boolean(options.interactiveTasks), imageOptions);
       if (html.trim()) segments.push({ kind: "html", html });
       batch = [];
     };
 
-    for (const token of tokens) {
-      if (token.type === "code") {
-        const codeToken = token as Tokens.Code;
-        if ((codeToken.lang ?? "").trim().toLowerCase() === "mermaid") {
-          flush();
-          segments.push({ kind: "mermaid", code: codeToken.text });
-          continue;
-        }
+    for (const part of splitMermaidTokens(tokens)) {
+      if (isMermaidMarker(part)) {
+        flush();
+        segments.push({ kind: "mermaid", code: part.code });
+        continue;
       }
-      batch.push(token);
+      batch.push(part);
     }
     flush();
 
@@ -877,23 +1279,33 @@ export function parseMarkdownDocument(
         .map((fn) => {
           const inlineTokens = lexer.inlineTokens(fn.text);
           const rendered = docMarked.Parser.parseInline(inlineTokens, docMarked.defaults);
-          return `<li id="md-fn-${fn.slug}">${rendered} <a class="md-fn-back" href="#md-fnref-${fn.slug}" title="Back to reference">↩</a></li>`;
+          const backlinks = fn.refIds
+            .map((id) => `<a class="md-fn-back" href="#${id}" title="Back to reference">↩</a>`)
+            .join(" ");
+          return `<li id="md-fn-${fn.slug}">${rendered} ${backlinks}</li>`;
         })
         .join("\n");
       const footerHtml = sanitizeDocumentHtml(
         `<section class="md-footnotes"><hr><ol class="md-footnotes-list">${items}</ol></section>`,
         false,
+        imageOptions,
       );
       if (footerHtml.trim()) segments.push({ kind: "html", html: footerHtml });
     }
 
-    return { truncated, segments, imagePaths: [...imagePaths] };
+    return {
+      truncated,
+      segments,
+      imagePaths: [...imagePaths],
+      imageFallbackPaths: [...imageFallbackPaths],
+    };
   } catch {
     return {
       truncated,
       fallbackText: bounded,
       segments: [],
       imagePaths: [],
+      imageFallbackPaths: [],
     };
   }
 }
@@ -919,18 +1331,9 @@ export function handleMarkdownLinkClick(
 
   if (trimmed.startsWith("#")) {
     if (!options?.container) return;
-    let fragment = trimmed.slice(1);
-    try {
-      fragment = decodeURIComponent(fragment);
-    } catch {
-      // Keep raw fragment if malformed.
-    }
+    const fragment = trimmed.slice(1);
     if (!fragment || !fragment.trim()) return;
-    const allIds = [...options.container.querySelectorAll<HTMLElement>("[id]")];
-    const targetId = `md-h-${slugifyHeading(fragment)}`;
-    const target =
-      allIds.find((node) => node.id === fragment) ??
-      allIds.find((node) => node.id === targetId);
+    const target = findMarkdownAnchorTarget(options.container, fragment);
     if (target) {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
@@ -953,8 +1356,10 @@ export function handleMarkdownLinkClick(
 
   if (options?.basePath && options.onOpenFile) {
     const hashIndex = trimmed.indexOf("#");
-    const filePart = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;
     const rawAnchor = hashIndex >= 0 ? trimmed.slice(hashIndex + 1) : undefined;
+    const beforeHash = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;
+    const queryIndex = beforeHash.indexOf("?");
+    const filePart = queryIndex >= 0 ? beforeHash.slice(0, queryIndex) : beforeHash;
     if (!filePart) return;
     const resolved = resolveSandboxPath(options.basePath, filePart);
     let decodedAnchor = rawAnchor;
