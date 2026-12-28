@@ -269,7 +269,7 @@ pub fn sandbox_inspect(name: &str) -> CommandLine {
     CommandLine::new(["inspect", name, "--json"])
 }
 
-/// Encode argv for `--args`, whose pflag `strings` value is parsed as one CSV record. Quotes, commas, and line breaks inside an argument would otherwise split it into several arguments.
+/// Encode argv for `--args`, whose pflag `strings` value is parsed as one CSV record. Quotes, commas, and line breaks inside an argument would otherwise split it into several arguments, and an empty CSV record is read as zero arguments rather than one empty argument.
 fn csv_args(args: &[String]) -> String {
     let mut encoded = String::new();
     for (index, arg) in args.iter().enumerate() {
@@ -279,7 +279,8 @@ fn csv_args(args: &[String]) -> String {
         let quote = arg.contains([',', '"', '\n', '\r'])
             || arg.starts_with(' ')
             || arg.starts_with('\t')
-            || arg == "\\.";
+            || arg == "\\."
+            || (args.len() == 1 && arg.is_empty());
         if !quote {
             encoded.push_str(arg);
             continue;
@@ -540,6 +541,19 @@ mod tests {
         );
         assert_eq!(csv_args(&["line\nbreak".to_string()]), "\"line\nbreak\"");
         assert_eq!(csv_args(&["".to_string(), "x".to_string()]), ",x");
+        assert_eq!(csv_args(&["".to_string()]), "\"\"");
+        assert_eq!(
+            args(mcp_add_command("empty", "program", &["".to_string()], None)),
+            [
+                "mcp",
+                "add",
+                "empty",
+                "--command",
+                "program",
+                "--args",
+                "\"\""
+            ]
+        );
     }
 
     #[test]

@@ -246,21 +246,108 @@ pub struct PublishedPortEntry {
     pub state: Option<String>,
 }
 
-fn port_number(value: &Value, keys: &[&str]) -> Option<u16> {
-    keys.iter()
-        .find_map(|key| value.get(*key))
-        .and_then(|field| field.as_u64())
-        .and_then(|num| u16::try_from(num).ok())
-        .filter(|port| *port > 0)
+fn port_field(
+    entry: &Value,
+    keys: &[&str],
+    field: &str,
+    required: bool,
+) -> Result<Option<u16>, String> {
+    for key in keys {
+        let Some(value) = entry.get(*key) else {
+            continue;
+        };
+        if value.is_null() {
+            continue;
+        }
+        let Some(number) = value.as_u64() else {
+            return Err(format!(
+                "{field} ({key}) must be an integer from 0 to 65535."
+            ));
+        };
+        if number == 0 {
+            if required {
+                return Err(format!("{field} ({key}) must be between 1 and 65535."));
+            }
+            continue;
+        }
+        let port = u16::try_from(number)
+            .map_err(|_| format!("{field} ({key}) must be between 1 and 65535."))?;
+        return Ok(Some(port));
+    }
+    if required {
+        Err(format!("missing {field}."))
+    } else {
+        Ok(None)
+    }
 }
 
-fn string_field(value: &Value, keys: &[&str]) -> Option<String> {
-    keys.iter()
-        .find_map(|key| value.get(*key))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(String::from)
+fn string_field(entry: &Value, keys: &[&str], field: &str) -> Result<Option<String>, String> {
+    for key in keys {
+        let Some(value) = entry.get(*key) else {
+            continue;
+        };
+        if value.is_null() {
+            continue;
+        }
+        let Some(text) = value.as_str() else {
+            return Err(format!("{field} ({key}) must be a string."));
+        };
+        let text = text.trim();
+        if !text.is_empty() {
+            return Ok(Some(text.to_string()));
+        }
+    }
+    Ok(None)
+}
+
+fn bool_field(entry: &Value, key: &str) -> Result<Option<bool>, String> {
+    let Some(value) = entry.get(key) else {
+        return Ok(None);
+    };
+    if value.is_null() {
+        return Ok(None);
+    }
+    value
+        .as_bool()
+        .map(Some)
+        .ok_or_else(|| format!("{key} must be true or false."))
+}
+
+fn parse_port_entry(item: &Value) -> Result<PublishedPortEntry, String> {
+    if !item.is_object() {
+        return Err("entry must be a JSON object.".into());
+    }
+    let sandbox_port = port_field(
+        item,
+        &["sandbox_port", "sandboxPort", "container_port"],
+        "sandbox_port",
+        true,
+    )?
+    .ok_or_else(|| "missing sandbox_port.".to_string())?;
+    let state = string_field(item, &["state"], "state")?;
+    let active_field = bool_field(item, "active")?;
+    let inactive_field = bool_field(item, "inactive")?;
+    let active = active_field
+        .or_else(|| inactive_field.map(|inactive| !inactive))
+        .or_else(|| {
+            state.as_deref().and_then(|value| {
+                if value.eq_ignore_ascii_case("active") {
+                    Some(true)
+                } else if value.eq_ignore_ascii_case("inactive") {
+                    Some(false)
+                } else {
+                    None
+                }
+            })
+        });
+    Ok(PublishedPortEntry {
+        host_ip: string_field(item, &["host_ip", "hostIp", "address"], "host_ip")?,
+        host_port: port_field(item, &["host_port", "hostPort"], "host_port", false)?,
+        sandbox_port,
+        protocol: string_field(item, &["protocol"], "protocol")?,
+        active,
+        state,
+    })
 }
 
 pub fn parse_published_ports(raw: &str) -> Result<Vec<PublishedPortEntry>, String> {
@@ -272,50 +359,33 @@ pub fn parse_published_ports(raw: &str) -> Result<Vec<PublishedPortEntry>, Strin
         serde_json::from_str(trimmed).map_err(|error| format!("Invalid port list: {error}"))?;
     let items = if let Some(array) = parsed.as_array() {
         array
-    } else if let Some(array) = parsed
-        .get("ports")
-        .or_else(|| parsed.get("published"))
-        .and_then(Value::as_array)
-    {
-        array
     } else {
-        return Err("Unexpected port list format.".into());
+        let mut found = None;
+        for key in ["ports", "published"] {
+            let Some(value) = parsed.get(key) else {
+                continue;
+            };
+            if value.is_null() {
+                continue;
+            }
+            let Some(array) = value.as_array() else {
+                return Err("Unexpected port list format.".into());
+            };
+            found = Some(array);
+            break;
+        }
+        found.ok_or_else(|| "Unexpected port list format.".to_string())?
     };
-    let mut entries = Vec::with_capacity(items.len());
-    for item in items {
-        let Some(sandbox_port) =
-            port_number(item, &["sandbox_port", "sandboxPort", "container_port"])
-        else {
-            continue;
-        };
-        let state = string_field(item, &["state"]);
-        let active = item
-            .get("active")
-            .and_then(Value::as_bool)
-            .or_else(|| {
-                item.get("inactive")
-                    .and_then(Value::as_bool)
-                    .map(|inactive| !inactive)
-            })
-            .or_else(|| {
-                state.as_deref().and_then(|value| {
-                    if value.eq_ignore_ascii_case("active") {
-                        Some(true)
-                    } else if value.eq_ignore_ascii_case("inactive") {
-                        Some(false)
-                    } else {
-                        None
-                    }
-                })
-            });
-        entries.push(PublishedPortEntry {
-            host_ip: string_field(item, &["host_ip", "hostIp", "address"]),
-            host_port: port_number(item, &["host_port", "hostPort"]),
-            sandbox_port,
-            protocol: string_field(item, &["protocol"]),
-            active,
-            state,
-        });
+    let entries = items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            parse_port_entry(item)
+                .map_err(|error| format!("Invalid published port entry {}: {error}", index + 1))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if !items.is_empty() && entries.is_empty() {
+        return Err("Published port list contains no valid entries.".into());
     }
     Ok(entries)
 }
@@ -485,5 +555,67 @@ mod tests {
         )
         .expect("inactive");
         assert_eq!(inactive[0].active, Some(false));
+    }
+
+    #[test]
+    fn published_ports_resolve_aliases_past_nulls_and_parse_bracketed_ipv6() {
+        let ports = parse_published_ports(
+            r#"[{"sandbox_port":null,"sandboxPort":9000,"host_port":null,"hostPort":3000,"host_ip":null,"hostIp":"[::1]","protocol":"tcp6","active":null,"state":"active"}]"#,
+        )
+        .expect("aliases");
+        assert_eq!(ports.len(), 1);
+        assert_eq!(ports[0].sandbox_port, 9000);
+        assert_eq!(ports[0].host_port, Some(3000));
+        assert_eq!(ports[0].host_ip.as_deref(), Some("[::1]"));
+        assert_eq!(ports[0].protocol.as_deref(), Some("tcp6"));
+        assert_eq!(ports[0].active, Some(true));
+
+        let aliases = parse_published_ports(
+            r#"[{"container_port":8080,"address":" 127.0.0.1 ","host_port":0,"hostPort":4000}]"#,
+        )
+        .expect("alias fallbacks");
+        assert_eq!(aliases[0].sandbox_port, 8080);
+        assert_eq!(aliases[0].host_ip.as_deref(), Some("127.0.0.1"));
+        assert_eq!(aliases[0].host_port, Some(4000));
+
+        let auto = parse_published_ports(r#"[{"sandbox_port":8080,"host_port":0}]"#)
+            .expect("automatic host port");
+        assert_eq!(auto[0].host_port, None);
+
+        let wrapped = parse_published_ports(
+            r#"{"ports":null,"published":[{"sandbox_port":5173,"address":"[::1]","host_port":0}]}"#,
+        )
+        .expect("wrapper fallback");
+        assert_eq!(wrapped.len(), 1);
+        assert_eq!(wrapped[0].sandbox_port, 5173);
+        assert_eq!(wrapped[0].host_ip.as_deref(), Some("[::1]"));
+        assert_eq!(wrapped[0].host_port, None);
+    }
+
+    #[test]
+    fn published_ports_reject_invalid_fields_and_empty_valid_entries() {
+        for invalid in [
+            r#"[{"host_port":70000,"sandbox_port":8080}]"#,
+            r#"[{"sandbox_port":"8080"}]"#,
+            r#"[{"sandbox_port":70000}]"#,
+            r#"[{"sandbox_port":0}]"#,
+            r#"[{"sandbox_port":null}]"#,
+            r#"[{}]"#,
+            r#"[null]"#,
+            r#"[{"sandbox_port":8080,"host_port":"3000"}]"#,
+            r#"[{"sandbox_port":8080,"host_port":-1}]"#,
+            r#"[{"sandbox_port":8080,"host_ip":7}]"#,
+            r#"[{"sandbox_port":8080,"active":"yes"}]"#,
+            r#"{"ports":false}"#,
+        ] {
+            assert!(
+                parse_published_ports(invalid).is_err(),
+                "{invalid} should be rejected"
+            );
+        }
+        let error = parse_published_ports(r#"[{"sandbox_port":"8080"}]"#)
+            .expect_err("string port must fail");
+        assert!(error.contains("sandbox_port"), "{error}");
+        assert!(parse_published_ports("[]").expect("empty array").is_empty());
     }
 }

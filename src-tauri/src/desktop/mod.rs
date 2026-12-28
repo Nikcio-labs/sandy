@@ -74,13 +74,18 @@ pub struct PublishedPort {
 
 const VALID_PROTOCOLS: &[&str] = &["tcp", "tcp4", "tcp6", "udp", "udp4", "udp6"];
 
-fn validate_host_ip(value: Option<&str>) -> Result<Option<&str>, String> {
+fn validate_host_ip(value: Option<&str>) -> Result<Option<String>, String> {
     let Some(raw) = value.map(str::trim).filter(|ip| !ip.is_empty()) else {
         return Ok(None);
     };
-    raw.parse::<IpAddr>()
+    let unbracketed = raw
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(raw);
+    let ip = unbracketed
+        .parse::<IpAddr>()
         .map_err(|_| "Enter a valid host IP address.".to_owned())?;
-    Ok(Some(raw))
+    Ok(Some(ip.to_string()))
 }
 
 fn validate_protocol(value: Option<&str>) -> Result<Option<&str>, String> {
@@ -103,7 +108,7 @@ pub fn ports(name: &str, binding: Option<Binding>) -> Result<Vec<PublishedPort>,
         let command = if binding.publish {
             commands::port_binding(
                 name,
-                host_ip,
+                host_ip.as_deref(),
                 Some(binding.host.unwrap_or(binding.remote).get()),
                 binding.remote.get(),
                 protocol,
@@ -112,7 +117,7 @@ pub fn ports(name: &str, binding: Option<Binding>) -> Result<Vec<PublishedPort>,
         } else {
             commands::port_binding(
                 name,
-                host_ip,
+                host_ip.as_deref(),
                 binding.host.map(NonZeroU16::get),
                 binding.remote.get(),
                 protocol,
@@ -133,4 +138,57 @@ pub fn ports(name: &str, binding: Option<Binding>) -> Result<Vec<PublishedPort>,
             state: entry.state,
         })
         .collect())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_and_canonicalizes_host_ip() {
+        assert_eq!(validate_host_ip(None).unwrap(), None);
+        assert_eq!(validate_host_ip(Some("  ")).unwrap(), None);
+        assert_eq!(
+            validate_host_ip(Some(" 127.0.0.1 ")).unwrap().as_deref(),
+            Some("127.0.0.1")
+        );
+        assert_eq!(
+            validate_host_ip(Some("::1")).unwrap().as_deref(),
+            Some("::1")
+        );
+        assert_eq!(
+            validate_host_ip(Some("[::1]")).unwrap().as_deref(),
+            Some("::1")
+        );
+        assert_eq!(
+            validate_host_ip(Some("[0:0:0:0:0:0:0:1]"))
+                .unwrap()
+                .as_deref(),
+            Some("::1")
+        );
+        for invalid in [
+            "localhost",
+            "[::1",
+            "::1]",
+            "127.0.0.1:8080",
+            "[::1]:8080",
+            "[]",
+        ] {
+            assert!(validate_host_ip(Some(invalid)).is_err(), "{invalid}");
+        }
+        let host_ip = validate_host_ip(Some("[::1]")).unwrap();
+        assert_eq!(
+            commands::port_binding(
+                "box",
+                host_ip.as_deref(),
+                Some(3000),
+                8080,
+                Some("tcp6"),
+                false,
+            )
+            .arg_refs(),
+            ["port", "unpublish", "box", "[::1]:3000:8080/tcp6"]
+        );
+    }
 }
