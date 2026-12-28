@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef } from "react";
 import { handleMarkdownLinkClick } from "../../../common/lib/markdown";
+import { useDialogBackdropClose } from "../../../common/hooks/useDialogBackdropClose";
 import Icon from "../../../common/components/Icon";
 import { renderReleaseNotes } from "../releaseNotes";
 import "./ChangelogDialog.css";
@@ -25,6 +26,7 @@ export function ChangelogDialog({
   }, []);
 
   const rendered = useMemo(() => renderReleaseNotes(notes), [notes]);
+  const backdrop = useDialogBackdropClose(() => dialog.current?.close());
 
   return (
     <dialog
@@ -32,6 +34,7 @@ export function ChangelogDialog({
       className="appdialog changelog-dialog"
       aria-labelledby={`${id}-changelog-title`}
       onClose={onClose}
+      {...backdrop}
     >
       <button
         type="button"

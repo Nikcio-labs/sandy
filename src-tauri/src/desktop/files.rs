@@ -115,7 +115,16 @@ fn host(name: &str, path: &str) -> Result<String, String> {
 
 pub fn directory(name: &str, path: &str) -> Result<Directory, String> {
     let host = host(name, if path.is_empty() { "/" } else { path })?;
-    parse_directory(&ssh::list(&host, path)?)
+    let target = if path.is_empty() {
+        sbx::run_capture_read(&sandy_external::sbx::commands::workspace_directory(name).arg_refs())
+            .ok()
+            .map(|raw| raw.trim().to_owned())
+            .filter(|ws| ws.starts_with('/') && !ws.chars().any(char::is_control))
+            .unwrap_or_default()
+    } else {
+        path.to_owned()
+    };
+    parse_directory(&ssh::list(&host, &target)?)
 }
 
 const IMAGE_LIMIT: usize = 8 * 1024 * 1024;

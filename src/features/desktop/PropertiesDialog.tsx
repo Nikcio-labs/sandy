@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
+import { useDialogBackdropClose } from "../../common/hooks/useDialogBackdropClose";
 import Icon from "../../common/components/Icon";
 import { properties, type FileProperties } from "../../domain/desktop";
 import type { ExplorerEntry } from "./ExplorerDialog";
@@ -64,6 +65,7 @@ export function PropertiesDialog({
   }, [sandbox, entry.path, revision]);
 
   const close = () => dialog.current?.close();
+  const backdrop = useDialogBackdropClose(close);
 
   return (
     <dialog
@@ -73,18 +75,7 @@ export function PropertiesDialog({
       onClose={(event) => {
         if (!event.currentTarget.open) onClose();
       }}
-      onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        if (
-          event.clientX < bounds.left ||
-          event.clientX > bounds.right ||
-          event.clientY < bounds.top ||
-          event.clientY > bounds.bottom
-        ) {
-          close();
-        }
-      }}
+      {...backdrop}
     >
       <div className="sectionhead">
         <h2 id={`${id}-title`}>{entry.name}</h2>

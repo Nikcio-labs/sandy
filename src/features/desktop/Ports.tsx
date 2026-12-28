@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
 import Icon from "../../common/components/Icon";
+import { ToastHost, type ToastNotice } from "../../common/components/Toast";
 import { copyText } from "../../common/lib/clipboard";
 import { ports, type PublishedPort } from "../../domain/desktop";
 
@@ -9,7 +10,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [list, setList] = useState<PublishedPort[]>();
   const [error, setError] = useState("");
-  const [result, setResult] = useState("");
+  const [notice, setNotice] = useState<ToastNotice | null>(null);
   const [remoteInput, setRemoteInput] = useState("");
   const [hostInput, setHostInput] = useState("");
 
@@ -35,7 +36,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
     const host = hostInput.trim() ? Number(hostInput) : remote;
     if (!Number.isInteger(remote) || remote < 1 || remote > 65535) return;
     if (!Number.isInteger(host) || host < 1 || host > 65535) return;
-    setResult("");
+    setNotice(null);
     setBusy(true);
     setError("");
     try {
@@ -49,9 +50,9 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
       setList(updated);
       setRemoteInput("");
       setHostInput("");
-      setResult(`Published 127.0.0.1:${host} → ${remote}/tcp4`);
+      setNotice({ kind: "success", text: `Published 127.0.0.1:${host} → ${remote}/tcp4` });
     } catch (failure) {
-      setError(String(failure));
+      setNotice({ kind: "error", text: `Couldn’t publish port: ${String(failure)}` });
     } finally {
       setBusy(false);
     }
@@ -59,7 +60,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
 
   const removeMapping = async (entry: PublishedPort) => {
     if (busy || removingId) return;
-    setResult("");
+    setNotice(null);
     setRemovingId(entry.id);
     setError("");
     try {
@@ -71,11 +72,12 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
         publish: false,
       });
       setList(updated);
-      setResult(
-        `Removed ${entry.address ?? `port ${entry.sandboxPort}`} → ${entry.sandboxPort}/${entry.protocol}`,
-      );
+      setNotice({
+        kind: "success",
+        text: `Removed ${entry.address ?? `port ${entry.sandboxPort}`} → ${entry.sandboxPort}/${entry.protocol}`,
+      });
     } catch (failure) {
-      setError(String(failure));
+      setNotice({ kind: "error", text: `Couldn’t remove port: ${String(failure)}` });
     } finally {
       setRemovingId(null);
     }
@@ -84,9 +86,9 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
   const copyAddress = async (address: string) => {
     try {
       await copyText(address);
-      setResult(`Copied ${address}`);
+      setNotice({ kind: "success", text: `Copied ${address}` });
     } catch (failure) {
-      setError(`Couldn’t copy address: ${String(failure)}`);
+      setNotice({ kind: "error", text: `Couldn’t copy address: ${String(failure)}` });
     }
   };
 
@@ -147,11 +149,6 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
         </form>
       </div>
 
-      {result && (
-        <p className="desktop-ports-status" role="status">
-          {result}
-        </p>
-      )}
       {error && (
         <ErrorBanner title="Port command failed">
           <p>{error}</p>
@@ -232,6 +229,8 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
           </ul>
         )}
       </div>
+
+      {!hidden && <ToastHost notice={notice} onDismiss={() => setNotice(null)} />}
     </section>
   );
 }

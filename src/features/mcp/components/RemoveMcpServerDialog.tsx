@@ -4,6 +4,7 @@ import { removeMcpServer } from "../../../domain/mcp";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import { useDialogBackdropClose } from "../../../common/hooks/useDialogBackdropClose";
 import {
   ACTION_TIMEOUT_MS,
   actionErrorMessage,
@@ -43,6 +44,7 @@ export function RemoveMcpServerDialog({
     onClose();
     dialog.current?.close();
   };
+  const backdrop = useDialogBackdropClose(close);
 
   const remove = async () => {
     if (actionLock.current) return;
@@ -84,6 +86,7 @@ export function RemoveMcpServerDialog({
         closed.current = true;
         onClose();
       }}
+      {...backdrop}
     >
       <div aria-busy={busy}>
         <div className="sectionhead">

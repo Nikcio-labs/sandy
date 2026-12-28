@@ -46,6 +46,15 @@ const expectNoViolations = async (label: string) => {
   expect(violations, `${label}:\n${formatViolations(violations)}`).toEqual([]);
 };
 
+const clickBackdrop = async (dialog: HTMLDialogElement) => {
+  await act(async () => {
+    dialog.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, clientX: 2, clientY: 2 }),
+    );
+    dialog.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 2, clientY: 2 }));
+  });
+};
+
 async function open() {
   await desktopViewport();
   const mock = installTauri();
@@ -104,28 +113,34 @@ it("keeps multiple file tabs open independently and guards closing dirty tabs", 
   await act(async () => button("Save", visibleEditor()!)!.click());
   await waitFor(() => !!visibleEditor()?.textContent?.includes("File changed outside"));
 
-  // Opening logo.svg opens a second tab without blocking on README.md's dirty draft.
   await act(async () => button("logo.svg")!.click());
   await waitFor(
     () =>
       !!visibleEditor()?.querySelector<HTMLImageElement>('img[alt="logo.svg"]')?.naturalWidth,
   );
+  // Images also support fullscreen mode and backdrop click-to-close.
+  await act(async () => button("Open fullscreen preview", visibleEditor()!)!.click());
+  const imageDialog = document.querySelector<HTMLDialogElement>(
+    "dialog.markdown-fullscreen-dialog[open]",
+  )!;
+  expect(imageDialog.querySelector('img[alt="logo.svg"]')).not.toBeNull();
+  await clickBackdrop(imageDialog);
+  await waitFor(() => !document.querySelector("dialog.markdown-fullscreen-dialog[open]"));
+
   expect(button("Close README.md")).toBeDefined();
   expect(button("Close logo.svg")).toBeDefined();
 
-  // Closing the dirty README.md tab focuses it and shows the unsaved banner.
   await act(async () => button("Close README.md")!.click());
   await waitFor(() => !!visibleEditor()?.textContent?.includes("Save or discard"));
   expect(visibleEditor()?.querySelector("textarea")?.value).toBe("my draft");
 
-  // Discarding lets README.md close cleanly.
   await act(async () => button("Discard", visibleEditor()!)!.click());
   await act(async () => button("Close README.md")!.click());
   await waitFor(() => !button("Close README.md"));
   expect(button("Close logo.svg")).toBeDefined();
 });
 
-it("renders rich markdown with mermaid, syntax/diff highlighting, checkboxes, tables, images, links, and fullscreen", async () => {
+it("renders rich markdown with mermaid, syntax/diff, clickable checkboxes, footnotes, details, images, links, and fullscreen", async () => {
   const mock = await open();
   let saves = 0;
   let previews = 0;
@@ -152,22 +167,49 @@ it("renders rich markdown with mermaid, syntax/diff highlighting, checkboxes, ta
   expect(editor.querySelector(".markdown-body .hl-diff-add")?.textContent).toContain("5173");
   expect(editor.querySelector(".markdown-body .hl-diff-del")?.textContent).toContain("3000");
 
-  // Relative image inside Markdown resolves over SSH/cache.
+  // Footnotes and collapsible details sections render.
+  expect(editor.querySelector(".markdown-body .md-fnref a")?.textContent).toBe("[1]");
+  expect(editor.querySelector(".markdown-body .md-footnotes li")?.textContent).toContain(
+    "Footnote details",
+  );
+  expect(editor.querySelector(".markdown-body details summary")?.textContent).toBe(
+    "Advanced notes",
+  );
+  expect(editor.querySelector(".markdown-body details strong")?.textContent).toBe("collapsible");
+
+  // Clicking an interactive checkbox toggles it in the draft and marks the file dirty.
+  const secondCheckbox = editor.querySelector<HTMLElement>("#md-task-1")!;
+  expect(secondCheckbox.getAttribute("role")).toBe("checkbox");
+  expect(secondCheckbox.getAttribute("aria-checked")).toBe("false");
+  await act(async () => secondCheckbox.click());
+  await waitFor(() => editor.querySelectorAll(".markdown-body .md-checked").length === 2);
+  await act(async () => button("Text", editor)!.click());
+  expect(editor.querySelector("textarea")?.value).toContain("- [x] Deploy preview");
+  await act(async () => button("Preview", editor)!.click());
+  await waitFor(() => !!editor.querySelector(".markdown-body h1"));
+
   await waitFor(
     () =>
       !!editor.querySelector<HTMLImageElement>('.markdown-body img.md-img[alt="Logo"]')
         ?.naturalWidth,
   );
-  // Mermaid diagram renders to an SVG data URL image.
   await waitFor(() => !!editor.querySelector<HTMLImageElement>(".md-mermaid-img")?.src);
 
-  // Fullscreen mode opens a large modal dialog and closes on Close button.
+  // Fullscreen mode opens wide, closes on backdrop click (ignoring drags from inside).
   await act(async () => button("Open fullscreen preview", editor)!.click());
   await waitFor(() => !!document.querySelector("dialog.markdown-fullscreen-dialog[open]"));
-  await act(async () => button("Close fullscreen preview")!.click());
+  const fsDialog = document.querySelector<HTMLDialogElement>(
+    "dialog.markdown-fullscreen-dialog[open]",
+  )!;
+  await act(async () => {
+    const inner = fsDialog.querySelector(".markdown-body h1")!;
+    inner.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 200, clientY: 200 }));
+    fsDialog.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 2, clientY: 2 }));
+  });
+  expect(document.querySelector("dialog.markdown-fullscreen-dialog[open]")).not.toBeNull();
+  await clickBackdrop(fsDialog);
   await waitFor(() => !document.querySelector("dialog.markdown-fullscreen-dialog[open]"));
 
-  // Relative file link opens app.ts in its own tab.
   const fileLink = [...editor.querySelectorAll<HTMLAnchorElement>(".markdown-body a")].find(
     (anchor) => anchor.getAttribute("href") === "./src/app.ts",
   )!;
@@ -177,23 +219,16 @@ it("renders rich markdown with mermaid, syntax/diff highlighting, checkboxes, ta
   await waitFor(() => !!button("Close app.ts"));
   expect(visibleEditor()?.querySelector(".desktop-mode-switch")).toBeNull();
 
-  // Switch back to README.md, edit in Text mode, preview live, and save without extra SSH read.
-  await act(async () => button("README.md", document.querySelector(".desktop-file-tabs")!)!.click());
+  await act(async () => button("README.md •", document.querySelector(".desktop-file-tabs")!)!.click());
   await waitFor(() => !!visibleEditor()?.querySelector(".markdown-body h1"));
-  const previewsBeforeEdit = previews;
-  await act(async () => button("Text", visibleEditor()!)!.click());
-  const area = visibleEditor()!.querySelector<HTMLTextAreaElement>("textarea")!;
-  await setInput(area, "# Updated\n\nLive **draft**.");
-  await act(async () => button("Preview", visibleEditor()!)!.click());
-  await waitFor(() => visibleEditor()?.querySelector(".markdown-body h1")?.textContent === "Updated");
-  expect(visibleEditor()?.querySelector(".markdown-body strong")?.textContent).toBe("draft");
+  const previewsBeforeSave = previews;
   await act(async () => button("Save", visibleEditor()!)!.click());
   await waitFor(() => !!visibleEditor()?.textContent?.includes("Saved"));
   expect(saves).toBe(1);
-  expect(previews).toBe(previewsBeforeEdit);
+  expect(previews).toBe(previewsBeforeSave);
 });
 
-it("sanitizes rendered markdown and intercepts unsafe links", async () => {
+it("allows safe HTTPS images in markdown while stripping unsafe HTML and links", async () => {
   const mock = await open();
   const opened: string[] = [];
   mock.handle("plugin:opener|open_url", (args) => {
@@ -204,6 +239,8 @@ it("sanitizes rendered markdown and intercepts unsafe links", async () => {
     truncated: false,
     text: [
       "# Safe",
+      "![Remote](https://example.com/pic.png)",
+      "![Insecure](http://example.com/pic.png)",
       '<form><input type="password"><button>Steal</button></form>',
       '<img src="https://evil.example/x.png" onerror="alert(1)">',
       '<p style="position:fixed" class="evil">Styled</p>',
@@ -219,9 +256,14 @@ it("sanitizes rendered markdown and intercepts unsafe links", async () => {
   expect(body.querySelector("form")).toBeNull();
   expect(body.querySelector("input")).toBeNull();
   expect(body.querySelector("button")).toBeNull();
-  expect(body.querySelector("img")).toBeNull();
   expect(body.querySelector("[style]")).toBeNull();
   expect(body.querySelector(".evil")).toBeNull();
+  expect(body.querySelector("[onerror]")).toBeNull();
+
+  const remoteImg = body.querySelector<HTMLImageElement>('img[alt="Remote"]')!;
+  expect(remoteImg.getAttribute("src")).toBe("https://example.com/pic.png");
+  expect(remoteImg.getAttribute("referrerpolicy")).toBe("no-referrer");
+  expect(body.querySelector('img[alt="Insecure"]')).toBeNull();
 
   const anchors = [...body.querySelectorAll<HTMLAnchorElement>("a")];
   const prevented: boolean[] = [];
@@ -249,7 +291,6 @@ it("sanitizes rendered markdown and intercepts unsafe links", async () => {
 it("creates, renames, downloads, inspects properties including EXIF, and deletes files and folders", async () => {
   await open();
 
-  // Inspect image properties with EXIF metadata.
   await openEntryMenu("photo.jpg");
   await act(async () => menuItem("Properties")!.click());
   await waitFor(() => !!document.querySelector("dialog.desktop-properties-dialog[open]"));
@@ -258,10 +299,9 @@ it("creates, renames, downloads, inspects properties including EXIF, and deletes
   );
   expect(document.querySelector("dialog[open]")?.textContent).toContain("4032 × 3024 px");
   expect(document.querySelector("dialog[open]")?.textContent).toContain("1/250 s");
-  await act(async () => button("Done", document.querySelector("dialog[open]")!)!.click());
+  await clickBackdrop(document.querySelector<HTMLDialogElement>("dialog[open]")!);
   await waitFor(() => !document.querySelector("dialog[open]"));
 
-  // Create a new file and verify it opens in Text mode.
   await act(async () => button("New file")!.click());
   await waitFor(() => !!document.querySelector("dialog[open]"));
   const createInput = document.querySelector<HTMLInputElement>("dialog[open] input")!;
@@ -276,7 +316,6 @@ it("creates, renames, downloads, inspects properties including EXIF, and deletes
   await waitFor(() => !!button("notes.md") && !!visibleEditor()?.querySelector("textarea"));
   expect(button("Text", visibleEditor()!)?.getAttribute("aria-pressed")).toBe("true");
 
-  // Rename the open file and verify the tab and preview header update.
   await openEntryMenu("notes.md");
   await act(async () => menuItem("Rename")!.click());
   await waitFor(() => !!document.querySelector("dialog[open]"));
@@ -291,7 +330,6 @@ it("creates, renames, downloads, inspects properties including EXIF, and deletes
     "/home/agent/guide.md",
   );
 
-  // Create a folder.
   await act(async () => button("New folder")!.click());
   await waitFor(() => !!document.querySelector("dialog[open]"));
   await setInput(document.querySelector<HTMLInputElement>("dialog[open] input")!, "docs");
@@ -299,12 +337,10 @@ it("creates, renames, downloads, inspects properties including EXIF, and deletes
   await waitFor(() => !document.querySelector("dialog[open]"));
   await waitFor(() => !!button("docs"));
 
-  // Download via row action menu.
   await openEntryMenu("guide.md");
   await act(async () => menuItem("Download")!.click());
   await waitFor(() => document.body.textContent?.includes("Download complete.") ?? false);
 
-  // Delete the open file after confirmation; its tab closes.
   await openEntryMenu("guide.md");
   await act(async () => menuItem("Delete")!.click());
   await waitFor(() => !!document.querySelector("dialog[open]"));
@@ -312,7 +348,6 @@ it("creates, renames, downloads, inspects properties including EXIF, and deletes
   await act(async () => button("Delete file", document.querySelector("dialog[open]")!)!.click());
   await waitFor(() => !button("Close guide.md") && !visibleEditor());
 
-  // Open src/app.ts, edit it, and verify renaming src is guarded by unsaved changes.
   await act(async () => button("src")!.click());
   await waitFor(() => !!button("app.ts"));
   await act(async () => button("app.ts")!.click());
@@ -324,7 +359,6 @@ it("creates, renames, downloads, inspects properties including EXIF, and deletes
   await act(async () => menuItem("Rename")!.click());
   await waitFor(() => document.body.textContent?.includes("Save or discard") ?? false);
 
-  // Deleting src warns about unsaved edits and closes the nested open tab on confirm.
   await openEntryMenu("src");
   await act(async () => menuItem("Delete")!.click());
   await waitFor(
@@ -355,7 +389,7 @@ it("refreshes the file tree automatically when the window regains focus", async 
   await waitFor(() => !!button("external.txt"));
 });
 
-it("publishes ports and removes each mapping with its own Remove button", async () => {
+it("publishes ports, reports actions via toasts, and removes each mapping individually", async () => {
   await open();
   await act(async () => button("Ports")!.click());
   await waitFor(() => document.body.textContent?.includes("No published ports yet.") ?? false);
@@ -363,10 +397,14 @@ it("publishes ports and removes each mapping with its own Remove button", async 
   await setInput(remoteInput, "8080");
   await act(async () => button("Publish port")!.click());
   await waitFor(() => document.body.textContent?.includes("127.0.0.1:8080 → 8080/tcp4") ?? false);
+  expect(document.querySelector(".toasts .toast")?.textContent).toContain(
+    "Published 127.0.0.1:8080 → 8080/tcp4",
+  );
 
   const removeBtn = document.querySelector<HTMLButtonElement>(".desktop-port-row .btn.danger")!;
   await act(async () => removeBtn.click());
   await waitFor(() => document.body.textContent?.includes("No published ports yet.") ?? false);
+  expect(document.querySelector(".toasts .toast")?.textContent).toContain("Removed");
 });
 
 it("keeps desktop surfaces accessible", async () => {
@@ -427,7 +465,6 @@ it("protects Chat from Ctrl+C, forwards Ctrl+C in Terminal, and leaves with F6",
   await waitFor(() => inputs.includes("\t"));
   expect((await press("Tab", { shiftKey: true }, 9)).defaultPrevented).toBe(true);
   await waitFor(() => inputs.includes("\u001b[Z"));
-  // Ctrl+C in Chat must NOT send \x03 to terminate the chat agent.
   await press("c", { ctrlKey: true, code: "KeyC" }, 67);
   await new Promise((resolve) => setTimeout(resolve, 30));
   expect(inputs).not.toContain("\u0003");

@@ -350,7 +350,7 @@ export function Explorer({
         <input
           aria-label="Sandbox folder"
           className="fieldcontrol"
-          placeholder="Home"
+          placeholder="Workspace"
           value={address}
           disabled={!!busy}
           onChange={(event) => setAddress(event.target.value)}

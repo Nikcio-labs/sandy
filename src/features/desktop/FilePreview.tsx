@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
 import Icon from "../../common/components/Icon";
 import { MarkdownView } from "../../common/components/MarkdownView";
-import { isMarkdownPath } from "../../common/lib/markdown";
+import { useDialogBackdropClose } from "../../common/hooks/useDialogBackdropClose";
+import { isMarkdownPath, toggleMarkdownTask } from "../../common/lib/markdown";
 import { preview, save } from "../../domain/desktop";
 
 export type Content = Awaited<ReturnType<typeof preview>>;
@@ -133,6 +134,7 @@ export function FilePreview({
   const closeFullscreen = () => {
     fullscreenDialog.current?.close();
   };
+  const fullscreenBackdrop = useDialogBackdropClose(closeFullscreen);
 
   const handleOpenLinkedFile = (resolvedPath: string, nextAnchor?: string) => {
     if (fullscreen) closeFullscreen();
@@ -140,6 +142,16 @@ export function FilePreview({
   };
 
   const textValue = draft ?? content?.text ?? "";
+  const canFullscreen = (markdown && content?.text != null) || !!content?.image;
+
+  const handleToggleTask =
+    running && content?.text != null && !content.truncated
+      ? (taskIndex: number) => {
+          const next = toggleMarkdownTask(textValue, taskIndex);
+          if (next === textValue) return;
+          edit(next === content.text?.replace(/\r\n?/g, "\n") ? undefined : next);
+        }
+      : undefined;
 
   const renderToolbar = (inFullscreen: boolean) => (
     <div className="desktop-tools">
@@ -197,7 +209,7 @@ export function FilePreview({
           {saving ? "Saving…" : "Save"}
         </button>
       )}
-      {markdown && content?.text != null && !inFullscreen && (
+      {canFullscreen && !inFullscreen && (
         <button
           ref={fullscreenTrigger}
           type="button"
@@ -238,6 +250,7 @@ export function FilePreview({
             basePath={path}
             resolveImage={resolveImage}
             onOpenFile={handleOpenLinkedFile}
+            onToggleTask={handleToggleTask}
             anchor={anchor}
             anchorNonce={anchorNonce}
           />
@@ -298,12 +311,14 @@ export function FilePreview({
           <span role="status" className="spinner desktop-delayed" aria-label="Reading file" />
         )
       ) : content.image ? (
-        <img
-          className="desktop-preview-image"
-          src={content.image}
-          alt={path.split("/").pop()}
-          onError={() => setError("This image could not be displayed.")}
-        />
+        !fullscreen ? (
+          <img
+            className="desktop-preview-image"
+            src={content.image}
+            alt={path.split("/").pop()}
+            onError={() => setError("This image could not be displayed.")}
+          />
+        ) : null
       ) : content.text === null ? (
         <p>
           {content.truncated ? "File too large for preview." : "Binary file."} Use Download in
@@ -328,6 +343,7 @@ export function FilePreview({
               void commit();
             }
           }}
+          {...fullscreenBackdrop}
         >
           {renderToolbar(true)}
           {error && (
@@ -335,7 +351,18 @@ export function FilePreview({
               <p>{error}</p>
             </ErrorBanner>
           )}
-          <div className="markdown-fullscreen-body">{renderMarkdownBody()}</div>
+          <div className="markdown-fullscreen-body">
+            {content?.image ? (
+              <img
+                className="desktop-preview-image"
+                src={content.image}
+                alt={path.split("/").pop()}
+                onError={() => setError("This image could not be displayed.")}
+              />
+            ) : (
+              renderMarkdownBody()
+            )}
+          </div>
         </dialog>
       )}
     </section>

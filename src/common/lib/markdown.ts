@@ -40,6 +40,9 @@ const DOCUMENT_ALLOWED_TAGS = [
   "img",
   "sup",
   "sub",
+  "details",
+  "summary",
+  "section",
 ];
 
 const STRICT_FORBID_TAGS = ["style", "form", "input", "button", "select", "textarea", "img", "svg"];
@@ -65,7 +68,10 @@ const MAX_INLINE_DEPTH = 32;
 
 const MARKDOWN_EXTENSION = /\.(?:md|markdown|mdown|mkd|mkdn)$/i;
 const SAFE_CLASS = /^(?:md-|hl-|sr-only$)/;
-const SAFE_HEADING_ID = /^md-h-[a-z0-9-]+$/;
+const SAFE_DOCUMENT_ID = /^md-(?:h-[a-z0-9-]+|task-\d+|fn-[a-z0-9-]+|fnref-[a-z0-9-]+)$/;
+const TASK_LINE_PATTERN = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\](?:\s|$))/;
+const FENCE_PATTERN = /^\s*(`{3,}|~{3,})/;
+const FOOTNOTE_DEF_PATTERN = /^\[\^([^\s\]]+)\]:\s*(.*)$/;
 
 class DepthLimitedLexer extends Lexer {
   private blockDepth = 0;
@@ -168,6 +174,39 @@ export function resolveSandboxPath(baseFilePath: string, href: string): string {
   return `/${resolved.join("/")}`;
 }
 
+export function toggleMarkdownTask(source: string, taskIndex: number): string {
+  const newline = source.includes("\r\n") ? "\r\n" : "\n";
+  const lines = source.split(/\r?\n/);
+  let fenceChar = "";
+  let fenceLen = 0;
+  let seen = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const fence = FENCE_PATTERN.exec(line);
+    if (fence) {
+      const marker = fence[1];
+      if (!fenceChar) {
+        fenceChar = marker[0];
+        fenceLen = marker.length;
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen && line.trim() === marker) {
+        fenceChar = "";
+        fenceLen = 0;
+      }
+      continue;
+    }
+    if (fenceChar) continue;
+    const match = TASK_LINE_PATTERN.exec(line);
+    if (!match) continue;
+    if (seen === taskIndex) {
+      const nextMark = match[2] === " " ? "x" : " ";
+      lines[i] = `${match[1]}${nextMark}${match[3]}${line.slice(match[0].length)}`;
+      return lines.join(newline);
+    }
+    seen += 1;
+  }
+  return source;
+}
+
 function escapeAttr(text: string): string {
   return text
     .replaceAll("&", "&amp;")
@@ -180,14 +219,142 @@ function isExternalUrl(url: string): boolean {
   return /^https?:\/\//i.test(url);
 }
 
+function isHttpsUrl(url: string): boolean {
+  return /^https:\/\//i.test(url);
+}
+
 function isInertScheme(url: string): boolean {
   return url.startsWith("//") || /^(?:mailto|tel|javascript|vbscript|file):/i.test(url);
 }
 
-function sanitizeDocumentHtml(rawHtml: string): string {
+function preprocessFootnotesAndDetails(source: string): {
+  body: string;
+  footnotes: { slug: string; num: number; text: string }[];
+} {
+  const lines = source.split(/\r?\n/);
+  const definitions = new Map<string, string>();
+  const bodyLines: string[] = [];
+  let fenceChar = "";
+  let fenceLen = 0;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const fence = FENCE_PATTERN.exec(line);
+    if (fence) {
+      const marker = fence[1];
+      if (!fenceChar) {
+        fenceChar = marker[0];
+        fenceLen = marker.length;
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen && line.trim() === marker) {
+        fenceChar = "";
+        fenceLen = 0;
+      }
+      bodyLines.push(line);
+      continue;
+    }
+    if (!fenceChar) {
+      const defMatch = FOOTNOTE_DEF_PATTERN.exec(line);
+      if (defMatch) {
+        const label = defMatch[1];
+        const contentLines = [defMatch[2]];
+        while (i + 1 < lines.length) {
+          const next = lines[i + 1];
+          if (/^(?: {2,}|\t)/.test(next)) {
+            contentLines.push(next.replace(/^(?: {1,4}|\t)/, ""));
+            i += 1;
+          } else {
+            break;
+          }
+        }
+        definitions.set(label, contentLines.join("\n").trim());
+        continue;
+      }
+      // Ensure inner markdown inside <details><summary>...</summary>...</details> parses even without blank lines.
+      if (/<details(?:\s+[^>]*)?>/i.test(line)) {
+        bodyLines.push(line);
+        if (!/<\/summary>/i.test(line)) continue;
+      } else if (/<\/summary>/i.test(line)) {
+        bodyLines.push(line, "");
+        continue;
+      } else if (/^\s*<\/details>\s*$/i.test(line)) {
+        bodyLines.push("", line);
+        continue;
+      }
+      if (/<\/summary>/i.test(line) && !/^\s*<\/summary>\s*$/i.test(line)) {
+        // Already handled <details><summary>...</summary> on the same line above.
+        bodyLines[bodyLines.length - 1] = line.replace(/(<\/summary>)/i, "$1\n\n");
+        continue;
+      }
+    }
+    bodyLines.push(line);
+  }
+
+  // Replace inline [^label] references outside code fences and inline code spans.
+  const used = new Map<string, { slug: string; num: number; text: string }>();
+  const slugCounts = new Map<string, number>();
+  let nextNum = 1;
+  fenceChar = "";
+  fenceLen = 0;
+
+  const processedLines = bodyLines.map((line) => {
+    const fence = FENCE_PATTERN.exec(line);
+    if (fence) {
+      const marker = fence[1];
+      if (!fenceChar) {
+        fenceChar = marker[0];
+        fenceLen = marker.length;
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen && line.trim() === marker) {
+        fenceChar = "";
+        fenceLen = 0;
+      }
+      return line;
+    }
+    if (fenceChar || definitions.size === 0 || !line.includes("[^")) return line;
+    // Skip inline code spans when substituting footnote references.
+    return line
+      .split(/(`+[^`]*`+)/)
+      .map((part, idx) => {
+        if (idx % 2 === 1) return part;
+        return part.replace(/\[\^([^\s\]]+)\]/g, (full, label: string) => {
+          const text = definitions.get(label);
+          if (text === undefined) return full;
+          let entry = used.get(label);
+          if (!entry) {
+            const base = slugifyHeading(label);
+            const seen = slugCounts.get(base) ?? 0;
+            slugCounts.set(base, seen + 1);
+            entry = {
+              slug: seen === 0 ? base : `${base}-${seen}`,
+              num: nextNum++,
+              text,
+            };
+            used.set(label, entry);
+          }
+          return `<sup class="md-fnref"><a id="md-fnref-${entry.slug}" href="#md-fn-${entry.slug}">[${entry.num}]</a></sup>`;
+        });
+      })
+      .join("");
+  });
+
+  return { body: processedLines.join("\n"), footnotes: [...used.values()] };
+}
+
+function sanitizeDocumentHtml(rawHtml: string, interactiveTasks: boolean): string {
   const clean = DOMPurify.sanitize(rawHtml, {
     ALLOWED_TAGS: DOCUMENT_ALLOWED_TAGS,
-    ALLOWED_ATTR: ["href", "src", "alt", "title", "id", "class", "tabindex", "start"],
+    ALLOWED_ATTR: [
+      "href",
+      "src",
+      "alt",
+      "title",
+      "id",
+      "class",
+      "tabindex",
+      "start",
+      "open",
+      "referrerpolicy",
+      "loading",
+    ],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
     FORBID_TAGS: DOCUMENT_FORBID_TAGS,
@@ -196,7 +363,7 @@ function sanitizeDocumentHtml(rawHtml: string): string {
   const doc = new DOMParser().parseFromString(clean, "text/html");
   for (const el of doc.body.querySelectorAll("*")) {
     const id = el.getAttribute("id");
-    if (id !== null && !SAFE_HEADING_ID.test(id)) {
+    if (id !== null && !SAFE_DOCUMENT_ID.test(id)) {
       el.removeAttribute("id");
     }
     const cls = el.getAttribute("class");
@@ -205,15 +372,37 @@ function sanitizeDocumentHtml(rawHtml: string): string {
       if (kept.length) el.setAttribute("class", kept.join(" "));
       else el.removeAttribute("class");
     }
+    if (el.hasAttribute("open") && el.tagName !== "DETAILS") {
+      el.removeAttribute("open");
+    }
+    if (el.tagName === "IMG") {
+      const src = el.getAttribute("src") ?? "";
+      if (!src.startsWith("data:image/") && !isHttpsUrl(src)) {
+        el.remove();
+        continue;
+      }
+      const rp = el.getAttribute("referrerpolicy");
+      if (rp !== null && rp !== "no-referrer") el.removeAttribute("referrerpolicy");
+      const loading = el.getAttribute("loading");
+      if (loading !== null && loading !== "lazy") el.removeAttribute("loading");
+    } else {
+      el.removeAttribute("referrerpolicy");
+      el.removeAttribute("loading");
+    }
     const tabindex = el.getAttribute("tabindex");
     if (tabindex !== null && tabindex !== "0") {
       el.removeAttribute("tabindex");
     }
-    if (el.tagName === "IMG") {
-      const src = el.getAttribute("src") ?? "";
-      if (!src.startsWith("data:image/")) {
-        el.remove();
-      }
+    if (
+      interactiveTasks &&
+      el.tagName === "SPAN" &&
+      el.classList.contains("md-check") &&
+      /^md-task-\d+$/.test(el.id)
+    ) {
+      el.setAttribute("role", "checkbox");
+      el.setAttribute("aria-checked", el.classList.contains("md-checked") ? "true" : "false");
+      el.setAttribute("aria-label", "Toggle task");
+      el.setAttribute("tabindex", "0");
     }
   }
   return doc.body.innerHTML;
@@ -245,6 +434,7 @@ export function parseMarkdownDocument(
   options: {
     basePath?: string;
     resolvedImages?: ReadonlyMap<string, string | null>;
+    interactiveTasks?: boolean;
     maxLength?: number;
   } = {},
 ): ParsedMarkdownDocument {
@@ -253,10 +443,12 @@ export function parseMarkdownDocument(
   const bounded = truncated ? source.slice(0, maxLength) : source;
   const imagePaths = new Set<string>();
   const headingCounts = new Map<string, number>();
+  let taskIndex = 0;
 
   try {
+    const { body, footnotes } = preprocessFootnotesAndDetails(bounded);
     const lexer = new DepthLimitedLexer({ gfm: true });
-    const tokens = lexer.lex(bounded);
+    const tokens = lexer.lex(body);
 
     const docMarked = new Marked({ gfm: true });
     docMarked.use({
@@ -277,10 +469,12 @@ export function parseMarkdownDocument(
         },
         listitem(token: Tokens.ListItem) {
           if (token.task) {
+            const idx = taskIndex++;
             const inner = this.parser.parse(token.tokens).replace(/^<p>([\s\S]*?)<\/p>\n?/, "$1");
             const cls = token.checked ? "md-check md-checked" : "md-check";
-            const state = token.checked ? "Checked: " : "Unchecked: ";
-            return `<li class="md-task"><span class="${cls}"><span class="sr-only">${state}</span></span><span class="md-task-body">${inner}</span></li>\n`;
+            const state = options.interactiveTasks ? "" : token.checked ? "Checked: " : "Unchecked: ";
+            const sr = state ? `<span class="sr-only">${state}</span>` : "";
+            return `<li class="md-task"><span id="md-task-${idx}" class="${cls}">${sr}</span><span class="md-task-body">${inner}</span></li>\n`;
           }
           const inner = this.parser.parse(token.tokens);
           return `<li>${inner}</li>\n`;
@@ -293,15 +487,15 @@ export function parseMarkdownDocument(
             const cell = token.header[i];
             header += `<th${alignClass(token.align[i] ?? null)}>${this.parser.parseInline(cell.tokens)}</th>`;
           }
-          let body = "";
+          let bodyHtml = "";
           for (const row of token.rows) {
             let cells = "";
             for (let i = 0; i < row.length; i += 1) {
               cells += `<td${alignClass(token.align[i] ?? null)}>${this.parser.parseInline(row[i].tokens)}</td>`;
             }
-            body += `<tr>${cells}</tr>\n`;
+            bodyHtml += `<tr>${cells}</tr>\n`;
           }
-          return `<div class="md-table-wrap"><table><thead><tr>${header}</tr></thead><tbody>${body}</tbody></table></div>\n`;
+          return `<div class="md-table-wrap"><table><thead><tr>${header}</tr></thead><tbody>${bodyHtml}</tbody></table></div>\n`;
         },
         image(token: Tokens.Image) {
           const href = token.href ?? "";
@@ -309,8 +503,11 @@ export function parseMarkdownDocument(
           if (href.startsWith("data:image/")) {
             return `<img class="md-img" src="${escapeAttr(href)}" alt="${alt}">`;
           }
+          if (isHttpsUrl(href)) {
+            return `<img class="md-img" src="${escapeAttr(href)}" alt="${alt}" referrerpolicy="no-referrer" loading="lazy">`;
+          }
           if (!href || isExternalUrl(href) || isInertScheme(href)) {
-            const label = token.text ? `External image blocked: ${token.text}` : "External image blocked";
+            const label = token.text ? `Image blocked: ${token.text}` : "Image blocked";
             return `<span class="md-img-fallback">${escapeAttr(label)}</span>`;
           }
           if (!options.basePath) {
@@ -336,7 +533,7 @@ export function parseMarkdownDocument(
       if (!batch.length) return;
       const list = Object.assign(batch, { links: tokens.links });
       const rawHtml = docMarked.parser(list as TokensList);
-      const html = sanitizeDocumentHtml(rawHtml);
+      const html = sanitizeDocumentHtml(rawHtml, Boolean(options.interactiveTasks));
       if (html.trim()) segments.push({ kind: "html", html });
       batch = [];
     };
@@ -353,6 +550,20 @@ export function parseMarkdownDocument(
       batch.push(token);
     }
     flush();
+
+    if (footnotes.length > 0) {
+      const items = footnotes
+        .map((fn) => {
+          const rendered = docMarked.parseInline(fn.text, { async: false });
+          return `<li id="md-fn-${fn.slug}">${rendered} <a class="md-fn-back" href="#md-fnref-${fn.slug}" title="Back to reference">↩</a></li>`;
+        })
+        .join("\n");
+      const footerHtml = sanitizeDocumentHtml(
+        `<section class="md-footnotes"><hr><ol class="md-footnotes-list">${items}</ol></section>`,
+        false,
+      );
+      if (footerHtml.trim()) segments.push({ kind: "html", html: footerHtml });
+    }
 
     return { truncated, segments, imagePaths: [...imagePaths] };
   } catch {
@@ -388,13 +599,14 @@ export function handleMarkdownLinkClick(
     } catch {
       // Keep raw fragment if malformed.
     }
+    const allIds = [...options.container.querySelectorAll<HTMLElement>("[id]")];
     const targetId = `md-h-${slugifyHeading(fragment)}`;
-    const heading = [...options.container.querySelectorAll<HTMLElement>("[id]")].find(
-      (node) => node.id === targetId || node.id.startsWith(`${targetId}-`),
-    );
-    if (heading) {
+    const target =
+      allIds.find((node) => node.id === fragment) ??
+      allIds.find((node) => node.id === targetId || node.id.startsWith(`${targetId}-`));
+    if (target) {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      heading.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
     }
     return;
   }

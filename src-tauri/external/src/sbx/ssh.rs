@@ -329,7 +329,7 @@ fn properties_script(path: &str) -> String {
 if ! test -e "$target" || test -L "$target"; then
     echo 'Item not found.' >&2; exit 1
 fi
-stat -c '%F\0%s\0%a\0%A\0%U\0%G\0%Y\0%W\0' -- "$target" || exit 1
+stat --printf='%F\0%s\0%a\0%A\0%U\0%G\0%Y\0%W\0' -- "$target" || exit 1
 if test -d "$target"; then
     printf '%s\0' "$(find "$target" -mindepth 1 -maxdepth 1 -printf 'x' | wc -c)"
 else

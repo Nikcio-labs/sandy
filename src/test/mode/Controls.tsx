@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
+import { useDialogBackdropClose } from "../../common/hooks/useDialogBackdropClose";
 import Icon from "../../common/components/Icon";
 import { SelectField } from "../../common/components/SelectField";
 import { TextAreaField } from "../../common/components/TextAreaField";
@@ -32,6 +33,7 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
   const [windowChoice, setWindowChoice] = useState(windowLabel);
   const [text, setText] = useState(overrides);
   const [error, setError] = useState<string | null>(null);
+  const backdrop = useDialogBackdropClose(() => dialog.current?.close());
 
   const apply = () => {
     let parsed: ReturnType<typeof parseOverrides>;
@@ -69,7 +71,12 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
       >
         Testing mode
       </button>
-      <dialog ref={dialog} className="appdialog testing-dialog" aria-label="Testing mode">
+      <dialog
+        ref={dialog}
+        className="appdialog testing-dialog"
+        aria-label="Testing mode"
+        {...backdrop}
+      >
         <form
           onSubmit={(event) => {
             event.preventDefault();

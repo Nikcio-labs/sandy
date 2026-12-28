@@ -6,6 +6,7 @@ import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { SearchField } from "../../../common/components/SearchField";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import { useDialogBackdropClose } from "../../../common/hooks/useDialogBackdropClose";
 import {
   ACTION_TIMEOUT_MS,
   actionErrorMessage,
@@ -84,6 +85,7 @@ export function AddSandboxMcpDialog({
     onClose();
     dialog.current?.close();
   };
+  const backdrop = useDialogBackdropClose(close);
 
   const add = async (name: string) => {
     if (actionLock.current) return;
@@ -129,6 +131,7 @@ export function AddSandboxMcpDialog({
         closed.current = true;
         onClose();
       }}
+      {...backdrop}
     >
       <div aria-busy={busy !== null || loading}>
         <div className="sectionhead">

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Icon from "../../common/components/Icon";
 import { Explorer } from "./Explorer";
 import { FilePreview, type Content, type PreviewMode } from "./FilePreview";
@@ -57,22 +57,22 @@ export function Desktop({
 
   const selectedFile = tab.startsWith("file:") ? tab.slice("file:".length) : "";
 
-  const setFileDirty = useCallback(
-    (path: string, isDirty: boolean) => {
-      setDirtyFiles((current) => {
-        if (current.has(path) === isDirty) return current;
-        const next = new Set(current);
-        if (isDirty) next.add(path);
-        else next.delete(path);
-        onDirty(next.size > 0);
-        return next;
-      });
-      if (!isDirty) {
-        setDirtyWarning((current) => (current === path ? null : current));
-      }
-    },
-    [onDirty],
-  );
+  useEffect(() => {
+    onDirty(dirtyFiles.size > 0);
+  }, [dirtyFiles, onDirty]);
+
+  const setFileDirty = useCallback((path: string, isDirty: boolean) => {
+    setDirtyFiles((current) => {
+      if (current.has(path) === isDirty) return current;
+      const next = new Set(current);
+      if (isDirty) next.add(path);
+      else next.delete(path);
+      return next;
+    });
+    if (!isDirty) {
+      setDirtyWarning((current) => (current === path ? null : current));
+    }
+  }, []);
 
   const openFileTab = useCallback(
     (path: string, initialMode: PreviewMode = "preview", anchor?: string) => {
@@ -175,11 +175,7 @@ export function Desktop({
       const next = new Set(
         [...current].filter((path) => !matchesPath(path, deletedPath, isFolder)),
       );
-      if (next.size !== current.size) {
-        onDirty(next.size > 0);
-        return next;
-      }
-      return current;
+      return next.size !== current.size ? next : current;
     });
     setDirtyWarning((current) =>
       current && matchesPath(current, deletedPath, isFolder) ? null : current,
@@ -254,7 +250,16 @@ export function Desktop({
               </button>
             ))}
             {openFiles.length > 0 && (
-              <div className="desktop-file-tabs" role="group" aria-label="Open files">
+              <div
+                className="desktop-file-tabs"
+                role="group"
+                aria-label="Open files"
+                onWheel={(event) => {
+                  if (event.deltaY !== 0 && event.deltaX === 0) {
+                    event.currentTarget.scrollLeft += event.deltaY;
+                  }
+                }}
+              >
                 {openFiles.map((item) => {
                   const fileTabId: ActiveTab = `file:${item.path}`;
                   const label = basename(item.path);

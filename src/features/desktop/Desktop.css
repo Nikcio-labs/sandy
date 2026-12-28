@@ -52,11 +52,22 @@
   background: #faf9f677;
 }
 
-/* Keep xterm's viewport background aligned with the console surface and hide its #000 scroll shadow. */
-.desktop-screen .xterm-viewport {
-  background-color: var(--ink) !important;
+/* Keep xterm's viewport background aligned with the console surface and hide native scrollbar chrome/corners. */
+.desktop-screen {
+  color-scheme: dark;
 }
 
+.desktop-screen .xterm-viewport {
+  background-color: var(--ink) !important;
+  overflow: hidden !important;
+  scrollbar-width: none;
+}
+
+.desktop-screen .xterm-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.desktop-screen .xterm-scrollable-element > .scrollbar.horizontal,
 .desktop-screen .xterm-scrollable-element > .shadow {
   display: none;
 }
@@ -296,8 +307,8 @@
 }
 
 .appdialog.markdown-fullscreen-dialog {
-  width: min(1240px, calc(100vw - 32px));
-  height: min(92dvh, 960px);
+  width: min(96vw, 1600px);
+  height: min(94dvh, 1080px);
   max-height: calc(100dvh - 32px);
   display: flex;
   flex-direction: column;
@@ -396,8 +407,12 @@
   min-width: 0;
   gap: 0;
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   border-left: 1px solid var(--line);
+}
+
+.desktop-file-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .desktop-file-tab {

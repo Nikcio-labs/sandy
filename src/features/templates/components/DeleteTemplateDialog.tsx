@@ -4,6 +4,7 @@ import { deleteTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import { useDialogBackdropClose } from "../../../common/hooks/useDialogBackdropClose";
 import {
   ACTION_TIMEOUT_MS,
   actionErrorMessage,
@@ -39,6 +40,7 @@ export function DeleteTemplateDialog({
     if (actionLock.current) return;
     dialog.current?.close();
   };
+  const backdrop = useDialogBackdropClose(close);
 
   const remove = async () => {
     if (actionLock.current) return;
@@ -78,6 +80,7 @@ export function DeleteTemplateDialog({
         setDeleteError(null);
         onClose();
       }}
+      {...backdrop}
     >
       <div aria-busy={busy}>
         <div className="sectionhead">

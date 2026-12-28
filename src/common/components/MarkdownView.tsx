@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import {
   handleMarkdownLinkClick,
   parseMarkdownDocument,
@@ -7,11 +7,20 @@ import {
 import { MermaidBlock } from "./MermaidBlock";
 import "./MarkdownView.css";
 
+function taskIndexFromTarget(target: EventTarget | null): number | null {
+  if (!(target instanceof HTMLElement)) return null;
+  const checkbox = target.closest<HTMLElement>('.md-check[id^="md-task-"]');
+  if (!checkbox) return null;
+  const parsed = Number(checkbox.id.slice("md-task-".length));
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
 export function MarkdownView({
   source,
   basePath,
   resolveImage,
   onOpenFile,
+  onToggleTask,
   anchor,
   anchorNonce,
   label = "Rendered markdown",
@@ -21,6 +30,7 @@ export function MarkdownView({
   basePath?: string;
   resolveImage?: (resolvedPath: string) => Promise<string | null>;
   onOpenFile?: (resolvedPath: string, anchor?: string) => void;
+  onToggleTask?: (taskIndex: number) => void;
   anchor?: string;
   anchorNonce?: number;
   label?: string;
@@ -28,10 +38,11 @@ export function MarkdownView({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [images, setImages] = useState<Map<string, string | null>>(() => new Map());
+  const interactiveTasks = Boolean(onToggleTask);
 
   const parsed = useMemo(
-    () => parseMarkdownDocument(source, { basePath, resolvedImages: images }),
-    [source, basePath, images],
+    () => parseMarkdownDocument(source, { basePath, resolvedImages: images, interactiveTasks }),
+    [source, basePath, images, interactiveTasks],
   );
 
   useEffect(() => {
@@ -67,17 +78,49 @@ export function MarkdownView({
 
   useEffect(() => {
     if (!anchor || !container.current) return;
+    const allIds = [...container.current.querySelectorAll<HTMLElement>("[id]")];
     const targetId = `md-h-${slugifyHeading(anchor)}`;
-    const heading = [...container.current.querySelectorAll<HTMLElement>("[id]")].find(
-      (node) => node.id === targetId || node.id.startsWith(`${targetId}-`),
-    );
-    if (heading) {
+    const target =
+      allIds.find((node) => node.id === anchor) ??
+      allIds.find((node) => node.id === targetId || node.id.startsWith(`${targetId}-`));
+    if (target) {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      heading.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
     }
   }, [anchor, anchorNonce, source, parsed.segments]);
 
-  const classes = className ? `markdown-view ${className}` : "markdown-view";
+  const onBodyClick = (event: MouseEvent<HTMLElement>) => {
+    if (onToggleTask) {
+      const idx = taskIndexFromTarget(event.target);
+      if (idx !== null) {
+        event.preventDefault();
+        onToggleTask(idx);
+        return;
+      }
+    }
+    handleMarkdownLinkClick(event, {
+      container: container.current,
+      basePath,
+      onOpenFile,
+    });
+  };
+
+  const onBodyKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!onToggleTask || (event.key !== " " && event.key !== "Enter")) return;
+    const idx = taskIndexFromTarget(event.target);
+    if (idx !== null) {
+      event.preventDefault();
+      onToggleTask(idx);
+    }
+  };
+
+  const classes = [
+    "markdown-view",
+    interactiveTasks ? "md-tasks-interactive" : "",
+    className ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div ref={container} className={classes} tabIndex={0} role="region" aria-label={label}>
@@ -92,16 +135,7 @@ export function MarkdownView({
       ) : parsed.fallbackText !== undefined ? (
         <div className="markdown-body markdown-body-plain">{parsed.fallbackText}</div>
       ) : (
-        <div
-          className="markdown-body"
-          onClick={(event) =>
-            handleMarkdownLinkClick(event, {
-              container: container.current,
-              basePath,
-              onOpenFile,
-            })
-          }
-        >
+        <div className="markdown-body" onClick={onBodyClick} onKeyDown={onBodyKeyDown}>
           {parsed.segments.map((segment, index) =>
             segment.kind === "mermaid" ? (
               <MermaidBlock key={`m-${index}`} code={segment.code} />

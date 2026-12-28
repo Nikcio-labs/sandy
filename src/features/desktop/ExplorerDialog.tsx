@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
+import { useDialogBackdropClose } from "../../common/hooks/useDialogBackdropClose";
 import Icon from "../../common/components/Icon";
 import { create, remove, rename } from "../../domain/desktop";
 
@@ -74,6 +75,7 @@ export function ExplorerDialog({
     if (actionLock.current) return;
     dialog.current?.close();
   };
+  const backdrop = useDialogBackdropClose(close);
 
   const title =
     state.kind === "create-file"
@@ -148,6 +150,7 @@ export function ExplorerDialog({
       onClose={(event) => {
         if (!event.currentTarget.open) onClose();
       }}
+      {...backdrop}
     >
       <div aria-busy={busy}>
         <div className="sectionhead">

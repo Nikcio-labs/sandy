@@ -22,11 +22,16 @@
 }
 
 .markdown-body {
-  max-width: 78ch;
+  width: 100%;
+  max-width: none;
   font-size: 15px;
   line-height: 1.68;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+.markdown-body p {
+  max-width: none;
 }
 
 .markdown-body-plain {
@@ -127,9 +132,67 @@
   transform: rotate(-45deg) translate(0.5px, -0.5px);
 }
 
+.md-tasks-interactive .md-check {
+  cursor: pointer;
+}
+
+.md-tasks-interactive .md-check:hover {
+  border-color: var(--brand);
+}
+
+.md-tasks-interactive .md-check:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .md-task-body {
   flex: 1;
   min-width: 0;
+}
+
+.markdown-body details {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-soft);
+}
+
+.markdown-body summary {
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.markdown-body details[open] > summary {
+  margin-bottom: 10px;
+}
+
+.md-fnref a {
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.85em;
+  padding-inline: 1px;
+}
+
+.md-footnotes {
+  margin-top: 24px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.md-footnotes-list {
+  padding-left: 22px;
+  margin: 8px 0 0;
+}
+
+.md-footnotes-list li {
+  margin: 6px 0;
+}
+
+.md-fn-back {
+  text-decoration: none;
+  margin-left: 4px;
 }
 
 .markdown-body a {
