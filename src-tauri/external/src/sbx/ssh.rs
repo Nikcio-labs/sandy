@@ -1,7 +1,8 @@
 use super::{cli::HideConsole, terminal::shell_quote};
 use std::fs::File;
-use std::io::Read;
-use std::process::{Command, Stdio};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 // Interactive input must never trigger the local OpenSSH escape command line.
@@ -25,78 +26,188 @@ pub(super) fn executable() -> Result<std::path::PathBuf, String> {
         .map_err(|_| "Install the OpenSSH client to use Sandy Desktop.".to_owned())
 }
 
+const READ_TIMEOUT: Duration = Duration::from_secs(20);
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(600);
+const STDOUT_LIMIT: u64 = 8 * 1024 * 1024 + 1;
+const DIAGNOSTIC_LIMIT: u64 = 8 * 1024;
+
+struct Limits {
+    timeout: Duration,
+    stdout: u64,
+    stderr: u64,
+}
+
+fn temp_file() -> Result<File, String> {
+    tempfile::tempfile().map_err(|e| format!("Could not create temporary file for SSH: {e}"))
+}
+
+fn read_prefix(file: &mut File, limit: u64) -> Result<Vec<u8>, String> {
+    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    file.by_ref()
+        .take(limit)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+fn stop(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+fn clipped(text: &str) -> String {
+    let text = text.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+    if text.len() <= DIAGNOSTIC_LIMIT as usize {
+        return text.to_owned();
+    }
+    let mut end = DIAGNOSTIC_LIMIT as usize;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…", &text[..end])
+}
+
+fn failure_message(status: &ExitStatus, stderr: &[u8], stdout: &[u8]) -> String {
+    let label = status
+        .code()
+        .map_or_else(|| status.to_string(), |code| format!("exit code {code}"));
+    let stderr = String::from_utf8_lossy(stderr);
+    let stderr = clipped(stderr.as_ref());
+    let detail = if stderr.is_empty() {
+        let stdout = String::from_utf8_lossy(stdout);
+        clipped(stdout.as_ref())
+    } else {
+        stderr
+    };
+    let connection_failure = status.code() == Some(255);
+    let detail = if detail.is_empty() {
+        if connection_failure {
+            "SSH closed the connection without an error message. Check that the sandbox is running and SSH access is set up (run `sbx setup ssh`), then retry.".to_owned()
+        } else {
+            "no error output from SSH.".to_owned()
+        }
+    } else if connection_failure {
+        format!(
+            "{detail} Check that the sandbox is running and SSH access is set up (run `sbx setup ssh`), then retry."
+        )
+    } else {
+        detail
+    };
+    format!("SSH failed ({label}): {detail}")
+}
+
+fn timeout_message(timeout: Duration, stderr: &[u8]) -> String {
+    let stderr = String::from_utf8_lossy(stderr);
+    let detail = clipped(stderr.as_ref());
+    let seconds = timeout.as_secs();
+    let unit = if seconds == 1 { "second" } else { "seconds" };
+    if detail.is_empty() {
+        format!("SSH timed out after {seconds} {unit}.")
+    } else {
+        format!("SSH timed out after {seconds} {unit}: {detail}")
+    }
+}
+
 fn run(
     host: &str,
     script: &str,
     input: Option<File>,
     output: Option<File>,
 ) -> Result<Vec<u8>, String> {
-    let transfer = input.is_some() || output.is_some();
-    let mut child = Command::new(executable()?)
+    let timeout = if input.is_some() || output.is_some() {
+        TRANSFER_TIMEOUT
+    } else {
+        READ_TIMEOUT
+    };
+    let limits = Limits {
+        timeout,
+        stdout: STDOUT_LIMIT,
+        stderr: DIAGNOSTIC_LIMIT,
+    };
+    run_with(&executable()?, host, script, input, output, &limits)
+}
+
+fn run_with(
+    program: &Path,
+    host: &str,
+    script: &str,
+    input: Option<File>,
+    output: Option<File>,
+    limits: &Limits,
+) -> Result<Vec<u8>, String> {
+    // Win32-OpenSSH can hang or lose output when stdout/stderr are pipes. Regular files also mean a killed or timed-out SSH process can never leave a reader thread blocked on an inherited pipe.
+    let mut stderr_file = temp_file()?;
+    let mut command = Command::new(program);
+    command
         .args(OPTIONS)
         .args(["-T", "--", host, script])
         .hide_console()
         .stdin(input.map_or_else(Stdio::null, Stdio::from))
-        .stdout(output.map_or_else(Stdio::piped, Stdio::from))
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
-    let drain = |mut pipe: Box<dyn Read + Send>, limit| {
-        std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            pipe.by_ref()
-                .take(limit + 1)
-                .read_to_end(&mut bytes)
-                .map_err(|e| e.to_string())?;
-            if bytes.len() as u64 > limit {
-                return Err("SSH response too large. Try a smaller folder.".to_owned());
-            }
-            Ok(bytes)
-        })
+        .stderr(Stdio::from(
+            stderr_file.try_clone().map_err(|e| e.to_string())?,
+        ));
+    let stdout_file = match output {
+        Some(file) => {
+            command.stdout(Stdio::from(file));
+            None
+        }
+        None => {
+            let file = temp_file()?;
+            command.stdout(Stdio::from(file.try_clone().map_err(|e| e.to_string())?));
+            Some(file)
+        }
     };
-    let out = stdout.map(|pipe| drain(Box::new(pipe), 8 * 1024 * 1024 + 1));
-    let err = stderr.map(|pipe| drain(Box::new(pipe), 8192));
-    let deadline = Instant::now() + Duration::from_secs(if transfer { 600 } else { 20 });
+
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("Could not start SSH: {e}"))?;
+    let deadline = Instant::now() + limits.timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(15)),
-            result => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(result
-                    .err()
-                    .map_or_else(|| "SSH timed out.".into(), |e| e.to_string()));
+            Ok(None) => {
+                let stdout_too_large = stdout_file
+                    .as_ref()
+                    .and_then(|file| file.metadata().ok())
+                    .is_some_and(|meta| meta.len() > limits.stdout);
+                if stdout_too_large {
+                    stop(&mut child);
+                    return Err("SSH response too large. Try a smaller folder.".into());
+                }
+                if Instant::now() >= deadline {
+                    // Close the race where the child exited between the wait and the timeout check.
+                    if let Ok(Some(status)) = child.try_wait() {
+                        break status;
+                    }
+                    stop(&mut child);
+                    let stderr = read_prefix(&mut stderr_file, limits.stderr).unwrap_or_default();
+                    return Err(timeout_message(limits.timeout, &stderr));
+                }
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            Err(error) => {
+                stop(&mut child);
+                return Err(error.to_string());
             }
         }
     };
-    let collect = |handle: Option<std::thread::JoinHandle<Result<Vec<u8>, String>>>| {
-        handle.map_or(Ok(Vec::new()), |h| {
-            h.join().map_err(|_| "SSH read failed.")?
-        })
-    };
-    let bytes = collect(out)?;
-    if !status.success() {
-        return Err(ssh_failure(&status, &collect(err)?));
-    }
-    Ok(bytes)
-}
 
-fn ssh_failure(status: &std::process::ExitStatus, stderr: &[u8]) -> String {
-    let stderr = String::from_utf8_lossy(stderr);
-    let stderr = stderr.trim();
-    if !stderr.is_empty() {
-        return format!("SSH failed ({status}): {stderr}");
+    let stdout = match stdout_file {
+        Some(mut file) => {
+            let bytes = read_prefix(&mut file, limits.stdout + 1)?;
+            if bytes.len() as u64 > limits.stdout {
+                return Err("SSH response too large. Try a smaller folder.".into());
+            }
+            bytes
+        }
+        None => Vec::new(),
+    };
+    if !status.success() {
+        let stderr = read_prefix(&mut stderr_file, limits.stderr)?;
+        return Err(failure_message(&status, &stderr, &stdout));
     }
-    // OpenSSH uses exit 255 for its own connection and transport failures, which often produce no stderr; remote command failures (such as exit 1 from a shell script) are propagated as their own status.
-    if status.code() == Some(255) {
-        return format!(
-            "SSH failed ({status}): OpenSSH could not connect to the sandbox or the connection closed abnormally. Check that the sandbox is running, complete SSH setup, and retry."
-        );
-    }
-    format!("SSH failed ({status}): The remote command failed without an error message.")
+    Ok(stdout)
 }
 
 fn list_script(path: &str) -> String {
@@ -383,6 +494,109 @@ pub fn properties(host: &str, path: &str) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn fake_ssh(body: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ssh");
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (dir, path)
+    }
+
+    fn test_limits() -> Limits {
+        Limits {
+            timeout: Duration::from_secs(2),
+            stdout: 1024,
+            stderr: 1024,
+        }
+    }
+
+    #[test]
+    fn passes_host_and_script_verbatim_as_single_arguments() {
+        let (_dir, ssh) = fake_ssh(r#"printf '%s\0' "$@""#);
+        let script = "target='a b'\nprintf '%s' \"$target\"";
+        let output = run_with(&ssh, "demo.sbx", script, None, None, &test_limits()).unwrap();
+        let mut records = output.split(|&b| b == 0).collect::<Vec<_>>();
+        assert_eq!(records.pop(), Some(b"".as_slice()));
+        let mut expected: Vec<&[u8]> = OPTIONS.iter().map(|arg| arg.as_bytes()).collect();
+        expected.extend([b"-T".as_slice(), b"--", b"demo.sbx", script.as_bytes()]);
+        assert_eq!(records, expected);
+    }
+
+    #[test]
+    fn connection_failure_without_stderr_is_actionable() {
+        let (_dir, ssh) = fake_ssh("exit 255");
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
+        assert!(error.starts_with("SSH failed (exit code 255): "), "{error}");
+        assert!(error.contains("sbx setup ssh"), "{error}");
+        assert!(!error.trim_end().ends_with(':'), "{error}");
+    }
+
+    #[test]
+    fn failure_uses_stdout_when_stderr_is_empty_and_truncates_stderr() {
+        let (_dir, ssh) = fake_ssh("printf 'remote diagnostic'; exit 255");
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
+        assert!(error.contains("remote diagnostic"), "{error}");
+        assert!(error.contains("sbx setup ssh"), "{error}");
+
+        let (_dir, ssh) = fake_ssh("printf '0123456789abcdef' >&2; exit 7");
+        let limits = Limits {
+            stderr: 8,
+            ..test_limits()
+        };
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
+        assert!(error.starts_with("SSH failed (exit code 7): "), "{error}");
+        assert!(error.contains("01234567"), "{error}");
+        assert!(!error.contains("response too large"), "{error}");
+    }
+
+    #[test]
+    fn oversized_stdout_is_rejected_and_timeout_includes_stderr() {
+        let (_dir, ssh) = fake_ssh("printf '%s' '01234567890123456789'");
+        let limits = Limits {
+            stdout: 16,
+            ..test_limits()
+        };
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
+        assert_eq!(error, "SSH response too large. Try a smaller folder.");
+
+        let (_dir, ssh) = fake_ssh("printf 'waiting for host' >&2\nexec sleep 5");
+        let limits = Limits {
+            timeout: Duration::from_secs(1),
+            ..test_limits()
+        };
+        let started = Instant::now();
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
+        assert!(
+            error.starts_with("SSH timed out after 1 second: "),
+            "{error}"
+        );
+        assert!(error.contains("waiting for host"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn output_file_is_written_directly_without_a_capture_limit() {
+        let (_dir, ssh) = fake_ssh("printf '%s' '0123456789abcdef0123456789'");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("download");
+        let limits = Limits {
+            stdout: 4,
+            ..test_limits()
+        };
+        let output = run_with(
+            &ssh,
+            "demo.sbx",
+            "true",
+            None,
+            Some(File::create(&path).unwrap()),
+            &limits,
+        )
+        .unwrap();
+        assert!(output.is_empty());
+        assert_eq!(std::fs::read(&path).unwrap(), b"0123456789abcdef0123456789");
+    }
 
     #[test]
     fn prefers_user_local_opencode_then_the_next_installed_agent() {
@@ -639,35 +853,6 @@ mod tests {
         for (index, (actual, expected)) in fields.iter().zip(expected).enumerate() {
             assert_eq!(actual, expected, "field {index}: {fields:?}");
         }
-    }
-
-    #[test]
-    fn ssh_failure_reports_empty_stderr_and_preserves_command_errors() {
-        let status = |code: i32| {
-            Command::new("sh")
-                .arg("-c")
-                .arg(format!("exit {code}"))
-                .status()
-                .unwrap()
-        };
-        let transport = ssh_failure(&status(255), b"");
-        assert!(transport.contains("255"));
-        assert!(transport.contains("connect"));
-        assert!(transport.contains("SSH setup"));
-        assert!(transport.contains("sandbox is running"));
-
-        let remote = ssh_failure(&status(1), b"  Item not found.\n");
-        assert_eq!(
-            remote,
-            format!("SSH failed ({}): Item not found.", status(1))
-        );
-
-        let with_stderr = ssh_failure(&status(255), b"Permission denied (publickey).\n");
-        assert!(with_stderr.contains("Permission denied (publickey)."));
-        assert!(!with_stderr.contains("SSH setup"));
-
-        let empty = ssh_failure(&status(1), b" \n");
-        assert!(empty.contains("without an error message"));
     }
 
     #[test]
