@@ -250,8 +250,10 @@ export function ExplorerDialog({
                       : undefined
                 }
                 value={value}
-                disabled={busy}
+                readOnly={busy}
+                aria-disabled={busy || undefined}
                 onChange={(event) => {
+                  if (busy) return;
                   setValue(event.target.value);
                   setError(null);
                 }}
@@ -282,7 +284,11 @@ export function ExplorerDialog({
               <button
                 type="submit"
                 className="btn primary"
-                disabled={!value || !!nameError || unchanged || busy}
+                disabled={!value || !!nameError || unchanged}
+                aria-disabled={busy || undefined}
+                onClick={(event) => {
+                  if (busy) event.preventDefault();
+                }}
               >
                 {busy
                   ? state.kind === "rename"

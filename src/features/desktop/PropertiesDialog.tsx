@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
 import { useDialogBackdropClose } from "../../common/hooks/useDialogBackdropClose";
 import Icon from "../../common/components/Icon";
@@ -36,6 +36,9 @@ export function PropertiesDialog({
 }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const doneButton = useRef<HTMLButtonElement>(null);
+  const retryIntent = useRef(false);
   const [data, setData] = useState<FileProperties | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -45,6 +48,30 @@ export function PropertiesDialog({
     if (!node?.open) node?.showModal();
     node?.querySelector<HTMLButtonElement>("button")?.focus();
   }, []);
+
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    const inside = !!active && active !== document.body && !!dialog.current?.contains(active);
+    if (retryIntent.current) {
+      if (error) {
+        if (!inside || active === closeButton.current) {
+          dialog.current
+            ?.querySelector<HTMLButtonElement>(".banner.error button")
+            ?.focus({ preventScroll: true });
+        }
+        retryIntent.current = false;
+        return;
+      }
+      if (data) retryIntent.current = false;
+    }
+    if (inside) return;
+    const fallback = error
+      ? dialog.current?.querySelector<HTMLButtonElement>(".banner.error button")
+      : data
+        ? doneButton.current
+        : closeButton.current;
+    fallback?.focus({ preventScroll: true });
+  }, [error, data]);
 
   useEffect(() => {
     let active = true;
@@ -80,6 +107,7 @@ export function PropertiesDialog({
       <div className="sectionhead">
         <h2 id={`${id}-title`}>{entry.name}</h2>
         <button
+          ref={closeButton}
           type="button"
           className="iconbtn"
           aria-label="Close properties dialog"
@@ -93,6 +121,8 @@ export function PropertiesDialog({
           title="Couldn’t read properties."
           actionLabel="Try again"
           onAction={() => {
+            retryIntent.current = true;
+            closeButton.current?.focus({ preventScroll: true });
             setError(null);
             setRevision((value) => value + 1);
           }}
@@ -188,7 +218,7 @@ export function PropertiesDialog({
         </div>
       )}
       <div className="actionbar end">
-        <button type="button" className="btn primary" onClick={close}>
+        <button ref={doneButton} type="button" className="btn primary" onClick={close}>
           Done
         </button>
       </div>

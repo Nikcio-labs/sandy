@@ -1,4 +1,4 @@
-import { act } from "react";
+import { StrictMode, act } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import App from "../App";
 import { Desktop } from "../features/desktop";
@@ -942,5 +942,479 @@ describe("seeded interaction fuzzers", () => {
       );
     });
     await waitFor(() => !document.querySelector("dialog.markdown-fullscreen-dialog[open]"));
+  });
+});
+
+describe("desktop state and focus races", () => {
+  it("keeps explicit Explorer refresh errors when window focus tries to refresh concurrently", async () => {
+    const mock = installTauri();
+    desktopHandlers(mock);
+    let calls = 0;
+    let holdNext = false;
+    let rejectRefresh!: (failure: Error) => void;
+    const original = mock.handlers.get("desktop_directory")!;
+    mock.handle("desktop_directory", (args) => {
+      calls += 1;
+      if (holdNext && String(args.path) === "/home/agent") {
+        holdNext = false;
+        return new Promise((_resolve, reject) => {
+          rejectRefresh = reject;
+        });
+      }
+      return original(args);
+    });
+    mounted = mountApp(
+      <div className="pane">
+        <Desktop name="web" active running onDirty={() => {}} onClose={() => {}} />
+      </div>,
+      mock,
+    );
+    await waitFor(() => !!button("src"));
+    holdNext = true;
+    await act(async () => button("Refresh folder")!.click());
+    await waitFor(() => typeof rejectRefresh === "function");
+    const afterRefresh = calls;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await settle(80);
+    expect(calls, "a background focus refresh must wait for the explicit read").toBe(afterRefresh);
+    await act(async () => rejectRefresh(new Error("refresh denied")));
+    await waitFor(() => document.body.textContent?.includes("refresh denied") ?? false);
+    expect(button("src"), "the last successful listing stays visible").toBeDefined();
+  });
+
+  it("does not overlap pending silent Explorer refreshes and ignores stale folder results", async () => {
+    const mock = installTauri();
+    desktopHandlers(mock);
+    let calls = 0;
+    let holdSilent = false;
+    let releaseSilent!: () => void;
+    let holdSrc = false;
+    let releaseSrc!: () => void;
+    const original = mock.handlers.get("desktop_directory")!;
+    mock.handle("desktop_directory", (args) => {
+      calls += 1;
+      const path = String(args.path);
+      if (holdSilent && path === "/home/agent") {
+        holdSilent = false;
+        return new Promise((resolve) => {
+          releaseSilent = () => resolve(original(args));
+        });
+      }
+      if (holdSrc && path === "/home/agent/src") {
+        holdSrc = false;
+        return new Promise((resolve) => {
+          releaseSrc = () => resolve(original(args));
+        });
+      }
+      return original(args);
+    });
+    mounted = mountApp(
+      <div className="pane">
+        <Desktop name="web" active running onDirty={() => {}} onClose={() => {}} />
+      </div>,
+      mock,
+    );
+    await waitFor(() => !!button("src"));
+    holdSilent = true;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => typeof releaseSilent === "function");
+    const afterSilent = calls;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await settle(80);
+    expect(calls, "a second silent refresh must not overlap the pending read").toBe(afterSilent);
+    await act(async () => releaseSilent());
+    await settle(40);
+
+    // A slow navigation superseded by a newer one must not replace the displayed folder.
+    const address = document.querySelector<HTMLInputElement>('input[aria-label="Sandbox folder"]')!;
+    holdSrc = true;
+    await setInput(address, "/home/agent/src");
+    await act(async () => button("Go to folder")!.click());
+    await waitFor(() => typeof releaseSrc === "function");
+    await setInput(address, "/home/agent");
+    await act(async () => button("Go to folder")!.click());
+    await waitFor(() => !!button("README.md"));
+    await act(async () => releaseSrc());
+    await settle(80);
+    expect(button("src")).toBeDefined();
+    expect(button("app.ts")).toBeUndefined();
+    expect(address.value).toBe("/home/agent");
+  });
+
+  it("drops create notices whose completion refresh was superseded by navigation", async () => {
+    const mock = installTauri();
+    desktopHandlers(mock);
+    let holdRoot = false;
+    let releaseRoot!: () => void;
+    const original = mock.handlers.get("desktop_directory")!;
+    mock.handle("desktop_directory", (args) => {
+      if (holdRoot && String(args.path) === "/home/agent") {
+        holdRoot = false;
+        return new Promise((resolve) => {
+          releaseRoot = () => resolve(original(args));
+        });
+      }
+      return original(args);
+    });
+    mounted = mountApp(
+      <div className="pane">
+        <Desktop name="web" active running onDirty={() => {}} onClose={() => {}} />
+      </div>,
+      mock,
+    );
+    await waitFor(() => !!button("src"));
+    await act(async () => button("New file")!.click());
+    await waitFor(() => !!document.querySelector("dialog[open]"));
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]")!;
+    await setInput(dialog.querySelector<HTMLInputElement>("input")!, "created.txt");
+    holdRoot = true;
+    await act(async () => button("Create file", dialog)!.click());
+    await waitFor(() => typeof releaseRoot === "function" && !document.querySelector("dialog[open]"));
+    await act(async () => button("src")!.click());
+    await waitFor(() => !!button("app.ts"));
+    await act(async () => releaseRoot());
+    await settle(80);
+    expect(button("app.ts")).toBeDefined();
+    expect(document.body.textContent).not.toContain("Created created.txt.");
+  });
+
+  it("ignores stale StrictMode Ports responses and keeps busy until the latest read settles", async () => {
+    const mock = installTauri();
+    desktopHandlers(mock);
+    const pending: Array<{ resolve: (rows: unknown) => void }> = [];
+    mock.handle("desktop_ports", () => new Promise((resolve) => pending.push({ resolve })));
+    mounted = mountApp(
+      <StrictMode>
+        <Ports name="web" hidden={false} />
+      </StrictMode>,
+      mock,
+    );
+    await waitFor(() => pending.length === 2);
+    await act(async () =>
+      pending[0].resolve([
+        {
+          host_ip: "127.0.0.1",
+          host_port: 3000,
+          sandbox_port: 80,
+          protocol: "tcp4",
+          active: true,
+          state: "active",
+        },
+      ]),
+    );
+    await settle(40);
+    expect(document.body.textContent).not.toContain("127.0.0.1:3000");
+    expect(document.body.textContent).toContain("Reading published ports");
+    expect(button("Refresh ports")?.getAttribute("aria-disabled")).toBe("true");
+    await act(async () =>
+      pending[1].resolve([
+        {
+          host_ip: "127.0.0.1",
+          host_port: 8080,
+          sandbox_port: 80,
+          protocol: "tcp4",
+          active: true,
+          state: "active",
+        },
+      ]),
+    );
+    await waitFor(() => document.body.textContent?.includes("127.0.0.1:8080") ?? false);
+    expect(button("Refresh ports")?.getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("Ports ignores an older StrictMode response after the newer read succeeds", async () => {
+    const mock = installTauri();
+    desktopHandlers(mock);
+    const pending: Array<{ resolve: (rows: unknown) => void; reject: (failure: Error) => void }> = [];
+    mock.handle(
+      "desktop_ports",
+      () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    );
+    mounted = mountApp(
+      <StrictMode>
+        <Ports name="web" hidden={false} />
+      </StrictMode>,
+      mock,
+    );
+    await waitFor(() => pending.length === 2);
+    await act(async () =>
+      pending[1].resolve([
+        {
+          host_ip: "127.0.0.1",
+          host_port: 8080,
+          sandbox_port: 80,
+          protocol: "tcp4",
+          active: true,
+          state: "active",
+        },
+      ]),
+    );
+    await waitFor(() => document.body.textContent?.includes("127.0.0.1:8080") ?? false);
+    await act(async () =>
+      pending[0].resolve([
+        {
+          host_ip: "127.0.0.1",
+          host_port: 3000,
+          sandbox_port: 80,
+          protocol: "tcp4",
+          active: true,
+          state: "active",
+        },
+      ]),
+    );
+    await settle(40);
+    expect(document.body.textContent).toContain("127.0.0.1:8080");
+    expect(document.body.textContent).not.toContain("127.0.0.1:3000");
+    expect(document.querySelector(".banner.error")).toBeNull();
+  });
+
+  it("keeps focus on Explorer actions during slow downloads and uploads", async () => {
+    const mock = installTauri();
+    desktopHandlers(mock);
+    let releaseDownload!: () => void;
+    let releaseUpload!: () => void;
+    mock.handle("desktop_download", () => {
+      return new Promise<boolean>((resolve) => {
+        releaseDownload = () => resolve(true);
+      });
+    });
+    mock.handle("desktop_upload", () => {
+      return new Promise<number>((resolve) => {
+        releaseUpload = () => resolve(1);
+      });
+    });
+    mounted = mountApp(
+      <div className="pane">
+        <Desktop name="web" active running onDirty={() => {}} onClose={() => {}} />
+      </div>,
+      mock,
+    );
+    await waitFor(() => !!button("src"));
+    const actions = button("Actions for README.md")!;
+    await act(async () => actions.focus());
+    await act(async () => actions.click());
+    await waitFor(() => !!menuItem("Download"));
+    await act(async () => menuItem("Download")!.click());
+    await waitFor(() => typeof releaseDownload === "function");
+    expect(document.activeElement).toBe(actions);
+    expect(actions.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => releaseDownload());
+    await waitFor(() => actions.getAttribute("aria-disabled") === null);
+    expect(document.activeElement).toBe(actions);
+
+    const upload = button("Upload files")!;
+    await act(async () => upload.focus());
+    await act(async () => upload.click());
+    await waitFor(() => typeof releaseUpload === "function");
+    expect(document.activeElement).toBe(upload);
+    expect(upload.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => releaseUpload());
+    await waitFor(() => upload.getAttribute("aria-disabled") === null);
+    expect(document.activeElement).toBe(upload);
+  });
+
+  it("keeps focus on ExplorerDialog input while busy and after an error re-enables it", async () => {
+    const mock = installTauri();
+    desktopHandlers(mock);
+    let rejectCreate!: (failure: Error) => void;
+    mock.handle("desktop_create", () => {
+      return new Promise<string>((_resolve, reject) => {
+        rejectCreate = reject;
+      });
+    });
+    mounted = mountApp(
+      <div className="pane">
+        <Desktop name="web" active running onDirty={() => {}} onClose={() => {}} />
+      </div>,
+      mock,
+    );
+    await waitFor(() => !!button("src"));
+    await act(async () => button("New file")!.click());
+    await waitFor(() => !!document.querySelector("dialog[open]"));
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]")!;
+    const input = dialog.querySelector<HTMLInputElement>("input")!;
+    await setInput(input, "slow.txt");
+    await act(async () => {
+      input.focus();
+      dialog.querySelector("form")!.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    await waitFor(() => typeof rejectCreate === "function");
+    expect(document.activeElement).toBe(input);
+    expect(input.readOnly).toBe(true);
+    expect(input.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => rejectCreate(new Error("disk full")));
+    await waitFor(() => !!dialog.querySelector(".banner.error"));
+    expect(document.activeElement).toBe(input);
+    expect(input.readOnly).toBe(false);
+    expect(input.getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("restores focus to the menu trigger when a dirty rename is guarded", async () => {
+    await openDesktop();
+    await act(async () => button("README.md")!.click());
+    await waitFor(() => !!visibleEditor()?.querySelector(".markdown-body h1"));
+    await act(async () => button("Text", visibleEditor()!)!.click());
+    await setInput(visibleEditor()!.querySelector<HTMLTextAreaElement>("textarea")!, "draft");
+    await act(async () => button("logo.svg")!.click());
+    await waitFor(() => !!visibleEditor()?.querySelector('img[alt="logo.svg"]'));
+    await openEntryMenu("README.md");
+    await act(async () => menuItem("Rename")!.click());
+    await waitFor(() => !!visibleEditor()?.textContent?.includes("Save or discard"));
+    expect(document.activeElement).toBe(button("Actions for README.md"));
+  });
+
+  it("keeps focus inside Properties while retrying and after a retry fails", async () => {
+    let retryHooks: { rejectRetry: (failure: Error) => void; releaseSuccess: () => void } | undefined;
+    await openDesktop((m) => {
+      const original = m.handlers.get("desktop_properties")!;
+      let calls = 0;
+      let rejectRetry!: (failure: Error) => void;
+      let releaseSuccess!: () => void;
+      m.handle("desktop_properties", (args) => {
+        if (String(args.path) !== "/home/agent/photo.jpg") return original(args);
+        calls += 1;
+        if (calls === 1) throw new Error("stat failed");
+        if (calls === 2) {
+          return new Promise((_resolve, reject) => {
+            rejectRetry = reject;
+          });
+        }
+        return new Promise((resolve) => {
+          releaseSuccess = () => resolve(original(args));
+        });
+      });
+      retryHooks = {
+        get rejectRetry() {
+          return rejectRetry;
+        },
+        get releaseSuccess() {
+          return releaseSuccess;
+        },
+      } as { rejectRetry: (failure: Error) => void; releaseSuccess: () => void };
+    });
+    await openEntryMenu("photo.jpg");
+    await act(async () => menuItem("Properties")!.click());
+    await waitFor(() => !!document.querySelector("dialog.desktop-properties-dialog[open]"));
+    const dialog = document.querySelector<HTMLDialogElement>(
+      "dialog.desktop-properties-dialog[open]",
+    )!;
+    await waitFor(() => dialog.textContent?.includes("stat failed") ?? false);
+    await act(async () => {
+      const retry = button("Try again", dialog)!;
+      retry.focus();
+      retry.click();
+    });
+    await waitFor(() => typeof retryHooks!.rejectRetry === "function");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    await act(async () => retryHooks!.rejectRetry(new Error("still failed")));
+    await waitFor(() => dialog.textContent?.includes("still failed") ?? false);
+    expect(document.activeElement).toBe(button("Try again", dialog));
+    await act(async () => button("Try again", dialog)!.click());
+    await waitFor(() => typeof retryHooks!.releaseSuccess === "function");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    await act(async () => retryHooks!.releaseSuccess());
+    await waitFor(() => dialog.textContent?.includes("EXIF metadata") ?? false);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("keeps Ports focus on busy controls and a remaining row after removal", async () => {
+    const mock = installTauri();
+    desktopHandlers(mock);
+    let rows = [
+      { host_ip: "127.0.0.1", host_port: 3000, sandbox_port: 80, protocol: "tcp4", active: true, state: "active" },
+      { host_ip: "127.0.0.1", host_port: 4000, sandbox_port: 90, protocol: "tcp4", active: true, state: "active" },
+    ];
+    let holdRefresh = false;
+    let releaseRefresh: (() => void) | undefined;
+    let releaseRemove: (() => void) | undefined;
+    mock.handle(
+      "desktop_ports",
+      ({ binding }: { binding?: { host?: number; remote?: number } }) => {
+        if (binding) {
+          rows = rows.filter(
+            (row) =>
+              !(row.host_port === binding.host && row.sandbox_port === binding.remote),
+          );
+          return new Promise((resolve) => {
+            releaseRemove = () => resolve(rows);
+          });
+        }
+        if (holdRefresh) {
+          return new Promise((resolve) => {
+            releaseRefresh = () => resolve(rows);
+          });
+        }
+        return rows;
+      },
+    );
+    mounted = mountApp(<Ports name="web" hidden={false} />, mock);
+    await waitFor(() => document.querySelectorAll(".desktop-port-row").length === 2);
+    const refresh = button("Refresh ports")!;
+    holdRefresh = true;
+    await act(async () => {
+      refresh.focus();
+      refresh.click();
+    });
+    await waitFor(() => typeof releaseRefresh === "function");
+    expect(document.activeElement).toBe(refresh);
+    expect(refresh.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => releaseRefresh!());
+    await waitFor(() => refresh.getAttribute("aria-disabled") === null);
+    expect(document.activeElement).toBe(refresh);
+
+    const firstRemove = document.querySelector<HTMLButtonElement>(
+      ".desktop-port-row .btn.danger",
+    )!;
+    await act(async () => {
+      firstRemove.focus();
+      firstRemove.click();
+    });
+    await waitFor(() => typeof releaseRemove === "function");
+    expect(document.activeElement).toBe(firstRemove);
+    expect(firstRemove.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => releaseRemove!());
+    await waitFor(() => document.querySelectorAll(".desktop-port-row").length === 1);
+    const remainingRemove = document.querySelector<HTMLButtonElement>(
+      ".desktop-port-row .btn.danger",
+    )!;
+    expect(document.activeElement).toBe(remainingRemove);
+
+    releaseRemove = undefined;
+    await act(async () => remainingRemove.click());
+    await waitFor(() => typeof releaseRemove === "function");
+    await act(async () => releaseRemove!());
+    await waitFor(() => document.querySelectorAll(".desktop-port-row").length === 0);
+    expect(document.activeElement).toBe(refresh);
+  });
+
+  it("moves focus to a neighbor tab when closing a clean file tab unmounts its close button", async () => {
+    await openDesktop();
+    await act(async () => button("README.md")!.click());
+    await waitFor(() => !!visibleEditor()?.querySelector(".markdown-body h1"));
+    await act(async () => button("logo.svg")!.click());
+    await waitFor(() => !!visibleEditor()?.querySelector('img[alt="logo.svg"]'));
+    const closeReadme = button("Close README.md")!;
+    await act(async () => {
+      closeReadme.focus();
+      closeReadme.click();
+    });
+    await waitFor(() => !button("Close README.md"));
+    const logoSelect = document.querySelector<HTMLButtonElement>(
+      '.desktop-file-tab-select[title="/home/agent/logo.svg"]',
+    );
+    expect(document.activeElement).toBe(logoSelect);
+    const closeLogo = button("Close logo.svg")!;
+    await act(async () => {
+      closeLogo.focus();
+      closeLogo.click();
+    });
+    await waitFor(() => !button("Close logo.svg"));
+    expect(button("Chat")?.getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).not.toBe(document.body);
   });
 });

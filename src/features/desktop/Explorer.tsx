@@ -80,7 +80,10 @@ export function Explorer({
   const dialogRef = useRef<ExplorerDialogState | null>(null);
   const propertiesRef = useRef<ExplorerEntry | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const request = useRef(0);
+  const navigation = useRef(0);
+  const silentRead = useRef(0);
+  const navigationPending = useRef(false);
+  const silentPending = useRef(false);
   const path = directory?.path ?? "";
   const { placement, portalTarget } = useAnchoredMenu(Boolean(menuEntry), menuAnchor, {
     minWidth: 168,
@@ -108,8 +111,12 @@ export function Explorer({
   );
 
   const navigate = useCallback(
-    async (target: string) => {
-      const id = ++request.current;
+    async (target: string): Promise<boolean> => {
+      const id = ++navigation.current;
+      // Explicit navigation owns the error and displayed path; a background read that started earlier must not apply after it.
+      silentRead.current += 1;
+      silentPending.current = false;
+      navigationPending.current = true;
       const cached = cache.get(target);
       if (cached) setDirectory(cached);
       setAddress(target);
@@ -118,31 +125,47 @@ export function Explorer({
       setMenuEntry(null);
       try {
         const result = await folder(name, target);
-        if (request.current !== id) return;
+        if (navigation.current !== id) return false;
         if (cache.size >= 20) cache.delete(cache.keys().next().value!);
         cache.set(result.path, result);
         setDirectory(result);
         setAddress((current) => (current === target ? result.path : current));
+        return true;
       } catch (failure) {
-        if (request.current === id) setError(String(failure));
+        if (navigation.current === id) setError(String(failure));
+        return false;
+      } finally {
+        if (navigation.current === id) navigationPending.current = false;
       }
     },
     [name, cache],
   );
 
   const refreshSilent = useCallback(async () => {
-    if (!path || address !== path || busy || dialogRef.current || propertiesRef.current || menuEntry) {
+    if (
+      !path ||
+      address !== path ||
+      busy ||
+      dialogRef.current ||
+      propertiesRef.current ||
+      menuEntry ||
+      navigationPending.current ||
+      silentPending.current
+    ) {
       return;
     }
-    const id = ++request.current;
+    const id = ++silentRead.current;
+    silentPending.current = true;
     try {
       const result = await folder(name, path);
-      if (request.current !== id) return;
+      if (silentRead.current !== id) return;
       if (cache.size >= 20) cache.delete(cache.keys().next().value!);
       cache.set(result.path, result);
       setDirectory((current) => (sameListing(current, result) ? current : result));
     } catch {
       // Background refreshes never overwrite user notices or surface transient errors.
+    } finally {
+      if (silentRead.current === id) silentPending.current = false;
     }
   }, [name, path, address, busy, menuEntry, cache]);
 
@@ -291,7 +314,8 @@ export function Explorer({
     else root.current?.querySelector<HTMLButtonElement>(".desktop-actions button")?.focus();
   };
 
-  const canCreate = !busy && !!directory && address === path;
+  const ready = !!directory && address === path;
+  const canCreate = !busy && ready;
 
   return (
     <aside
@@ -305,17 +329,24 @@ export function Explorer({
         <h2>Explorer</h2>
         <button
           className="iconbtn"
-          disabled={!!busy || !path || path === "/"}
+          disabled={!path || path === "/"}
+          aria-disabled={!!busy || undefined}
           aria-label="Parent folder"
-          onClick={() => void navigate(path.slice(0, path.lastIndexOf("/")) || "/")}
+          onClick={() => {
+            if (busy || !path || path === "/") return;
+            void navigate(path.slice(0, path.lastIndexOf("/")) || "/");
+          }}
         >
           <Icon name="back" />
         </button>
         <button
           className="iconbtn"
-          disabled={!!busy}
+          aria-disabled={!!busy || !path || undefined}
           aria-label="Refresh folder"
-          onClick={() => void navigate(path)}
+          onClick={() => {
+            if (busy || !path) return;
+            void navigate(path);
+          }}
         >
           <Icon name="refresh" />
         </button>
@@ -335,7 +366,14 @@ export function Explorer({
           disabled={!!busy}
           onChange={(event) => setAddress(event.target.value)}
         />
-        <button className="iconbtn" aria-label="Go to folder" disabled={!!busy}>
+        <button
+          className="iconbtn"
+          aria-label="Go to folder"
+          aria-disabled={!!busy || undefined}
+          onClick={(event) => {
+            if (busy) event.preventDefault();
+          }}
+        >
           <Icon name="arrow" />
         </button>
       </form>
@@ -343,10 +381,12 @@ export function Explorer({
         <button
           type="button"
           className="btn small"
-          disabled={!canCreate}
-          onClick={(event) =>
-            startDialog({ kind: "create-file", parentPath: path }, event.currentTarget)
-          }
+          disabled={!ready}
+          aria-disabled={!!busy || undefined}
+          onClick={(event) => {
+            if (!canCreate) return;
+            startDialog({ kind: "create-file", parentPath: path }, event.currentTarget);
+          }}
         >
           <Icon name="file-plus" size={15} />
           New file
@@ -354,10 +394,12 @@ export function Explorer({
         <button
           type="button"
           className="btn small"
-          disabled={!canCreate}
-          onClick={(event) =>
-            startDialog({ kind: "create-folder", parentPath: path }, event.currentTarget)
-          }
+          disabled={!ready}
+          aria-disabled={!!busy || undefined}
+          onClick={(event) => {
+            if (!canCreate) return;
+            startDialog({ kind: "create-folder", parentPath: path }, event.currentTarget);
+          }}
         >
           <Icon name="folder-plus" size={15} />
           New folder
@@ -391,8 +433,12 @@ export function Explorer({
             <button
               className="desktop-file"
               title={entry.name}
-              disabled={!!busy}
-              onClick={() => (entry.isFolder ? void navigate(entry.path) : onPreview(entry.path))}
+              aria-disabled={!!busy || undefined}
+              onClick={() => {
+                if (busy) return;
+                if (entry.isFolder) void navigate(entry.path);
+                else onPreview(entry.path);
+              }}
             >
               <Icon name={entry.isFolder ? "folder" : "template"} size={16} />
               <span>{entry.name}</span>
@@ -400,7 +446,7 @@ export function Explorer({
             <button
               type="button"
               className="iconbtn desktop-entry-more"
-              disabled={!!busy}
+              aria-disabled={!!busy || undefined}
               aria-label={`Actions for ${entry.name}`}
               aria-haspopup="menu"
               aria-expanded={menuEntry?.path === entry.path}
@@ -415,8 +461,12 @@ export function Explorer({
       <div className="desktop-upload">
         <button
           className="btn small"
-          disabled={!canCreate}
-          onClick={() => void transfer(path)}
+          disabled={!ready}
+          aria-disabled={!!busy || undefined}
+          onClick={() => {
+            if (!canCreate) return;
+            void transfer(path);
+          }}
         >
           <Icon name="plus" size={16} /> Upload files
         </button>
@@ -477,7 +527,7 @@ export function Explorer({
               onClick={() => {
                 const entry = menuEntry;
                 if (matchesAnyDirty(dirtyPaths, entry.path, entry.isFolder)) {
-                  closeMenu(false);
+                  closeMenu(true);
                   onGuardDirty(entry.path, entry.isFolder);
                   return;
                 }
@@ -549,18 +599,26 @@ export function Explorer({
           onComplete={(result) => {
             if (result.kind === "create-file") {
               invalidateSubtree();
-              void navigate(path).then(() => setNotice(`Created ${result.name}.`));
+              void navigate(path).then((applied) => {
+                if (applied) setNotice(`Created ${result.name}.`);
+              });
               onCreatedFile(result.path);
             } else if (result.kind === "create-folder") {
               invalidateSubtree();
-              void navigate(path).then(() => setNotice(`Created folder ${result.name}.`));
+              void navigate(path).then((applied) => {
+                if (applied) setNotice(`Created folder ${result.name}.`);
+              });
             } else if (result.kind === "rename") {
               invalidateSubtree(result.entry.path);
-              void navigate(path).then(() => setNotice(`Renamed to ${result.newName}.`));
+              void navigate(path).then((applied) => {
+                if (applied) setNotice(`Renamed to ${result.newName}.`);
+              });
               onRenamed(result.entry.path, result.newPath, result.entry.isFolder);
             } else {
               invalidateSubtree(result.entry.path);
-              void navigate(path).then(() => setNotice(`Deleted ${result.entry.name}.`));
+              void navigate(path).then((applied) => {
+                if (applied) setNotice(`Deleted ${result.entry.name}.`);
+              });
               onDeleted(result.entry.path, result.entry.isFolder);
             }
           }}

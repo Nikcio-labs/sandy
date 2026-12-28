@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "../../common/components/Icon";
 import { Explorer } from "./Explorer";
 import { FilePreview, type Content, type PreviewMode } from "./FilePreview";
@@ -45,6 +45,8 @@ export function Desktop({
 }) {
   const [tab, setTab] = useState<ActiveTab>("Chat");
   const selectedTab = useRef<HTMLButtonElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+  const pendingTabFocus = useRef<{ path: string } | { fixed: true } | null>(null);
   const focusTab = useCallback(() => selectedTab.current?.focus(), []);
   const [terminalStarted, setTerminalStarted] = useState(false);
   const [portsStarted, setPortsStarted] = useState(false);
@@ -60,6 +62,20 @@ export function Desktop({
   useEffect(() => {
     onDirty(dirtyFiles.size > 0);
   }, [dirtyFiles, onDirty]);
+
+  useLayoutEffect(() => {
+    const pending = pendingTabFocus.current;
+    if (!pending) return;
+    pendingTabFocus.current = null;
+    if ("path" in pending) {
+      const buttons =
+        tabs.current?.querySelectorAll<HTMLButtonElement>(".desktop-file-tab-select") ?? [];
+      const target = [...buttons].find((node) => node.title === pending.path);
+      target?.focus({ preventScroll: true });
+    } else {
+      selectedTab.current?.focus({ preventScroll: true });
+    }
+  }, [openFiles, tab]);
 
   const setFileDirty = useCallback((path: string, isDirty: boolean) => {
     setDirtyFiles((current) => {
@@ -100,11 +116,27 @@ export function Desktop({
     }
     const index = openFiles.findIndex((item) => item.path === path);
     if (index === -1) return;
+    const active = document.activeElement;
+    const focusedTab =
+      active instanceof Element ? active.closest(".desktop-file-tab") : null;
+    const focusedPath = focusedTab
+      ?.querySelector(".desktop-file-tab-select")
+      ?.getAttribute("title");
+    const focusInClosingEditor =
+      tab === `file:${path}` &&
+      active instanceof Element &&
+      !!active.closest(".desktop-editor:not([hidden])");
+    const restoreFocus = focusedPath === path || focusInClosingEditor;
     const next = openFiles.filter((item) => item.path !== path);
     setOpenFiles(next);
     if (tab === `file:${path}`) {
       const neighbor = next[index] ?? next[index - 1];
       setTab(neighbor ? `file:${neighbor.path}` : "Chat");
+    }
+    if (restoreFocus) {
+      const neighbor = next[index] ?? next[index - 1];
+      if (neighbor) pendingTabFocus.current = { path: neighbor.path };
+      else if (tab === `file:${path}`) pendingTabFocus.current = { fixed: true };
     }
   };
 
@@ -233,7 +265,7 @@ export function Desktop({
           />
         )}
         <section className="desktop-pane" aria-label="Workspace">
-          <div className="desktop-tabs" role="group" aria-label="Desktop tabs">
+          <div ref={tabs} className="desktop-tabs" role="group" aria-label="Desktop tabs">
             {FIXED_TABS.map((item) => (
               <button
                 key={item}
