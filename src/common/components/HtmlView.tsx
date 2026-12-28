@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { closeHtmlPreview, htmlPreview } from "../../domain/desktop";
-import { prepareIsolatedHtml } from "../lib/htmlPreview";
+import { allowsHtmlPreviewFallback } from "../platform";
+import {
+  prepareIsolatedHtml,
+  prepareServerHtml,
+  truncateHtmlPreview,
+} from "../lib/htmlPreview";
 import "./HtmlView.css";
 
-function baseDirOf(filePath: string): string {
-  const index = filePath.lastIndexOf("/");
-  return index > 0 ? filePath.slice(0, index) : "";
-}
+type ServerMode = "unknown" | "active" | "fallback" | "unavailable";
 
 export function HtmlView({
   source,
@@ -25,102 +27,163 @@ export function HtmlView({
   label?: string;
   className?: string;
 }) {
+  const bounded = useMemo(() => truncateHtmlPreview(source), [source]);
+  const boundedSource = bounded.source;
   const [images, setImages] = useState<Map<string, string | null>>(() => new Map());
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [serverMode, setServerMode] = useState<"unknown" | "active" | "fallback">(
-    sandbox && basePath ? "unknown" : "fallback",
+  const [serverMode, setServerMode] = useState<ServerMode>(() =>
+    sandbox && basePath ? "unknown" : allowsHtmlPreviewFallback() ? "fallback" : "unavailable",
   );
-  const previewIdRef = useRef<string | undefined>(undefined);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const activePreviewRef = useRef<string | undefined>(undefined);
   const mountedRef = useRef(true);
-  const inFlightRef = useRef(new Set<string>());
+  const inFlightRef = useRef(new Map<string, number>());
+  const requestSeqRef = useRef(0);
+  const sandboxRef = useRef(sandbox);
   const basePathRef = useRef(basePath);
   const versionRef = useRef(0);
+  const attemptedRef = useRef(false);
+  const serverGenerationRef = useRef(0);
+
+  const releasePreview = useCallback((id: string) => {
+    if (activePreviewRef.current === id) activePreviewRef.current = undefined;
+    void closeHtmlPreview(id).catch(() => {});
+  }, []);
+
+  const releaseActivePreview = useCallback(() => {
+    const id = activePreviewRef.current;
+    if (!id) return;
+    activePreviewRef.current = undefined;
+    void closeHtmlPreview(id).catch(() => {});
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      const id = previewIdRef.current;
-      previewIdRef.current = undefined;
-      if (id) void closeHtmlPreview(id).catch(() => {});
+      releaseActivePreview();
     };
-  }, []);
+  }, [releaseActivePreview]);
 
   useEffect(() => {
+    sandboxRef.current = sandbox;
     basePathRef.current = basePath;
+    attemptedRef.current = false;
     inFlightRef.current.clear();
     setImages(new Map());
-    const id = previewIdRef.current;
-    previewIdRef.current = undefined;
-    if (id) void closeHtmlPreview(id).catch(() => {});
+    releaseActivePreview();
     setPreviewUrl(null);
-    setServerMode(sandbox && basePath ? "unknown" : "fallback");
-  }, [sandbox, basePath]);
+    setServerMode(
+      sandbox && basePath ? "unknown" : allowsHtmlPreviewFallback() ? "fallback" : "unavailable",
+    );
+  }, [sandbox, basePath, releaseActivePreview]);
+
+  const serverHtml = useMemo(
+    () =>
+      sandbox && basePath && boundedSource.trim() !== ""
+        ? prepareServerHtml(boundedSource, { basePath })
+        : "",
+    [sandbox, basePath, boundedSource],
+  );
 
   useEffect(() => {
+    const generation = ++serverGenerationRef.current;
     if (!sandbox || !basePath) return;
-    if (source.trim() === "") {
+    if (boundedSource.trim() === "") {
+      releaseActivePreview();
       setPreviewUrl(null);
-      setServerMode("fallback");
+      attemptedRef.current = false;
       return;
     }
     let cancelled = false;
-    const isInitial = !previewIdRef.current;
+    const isFirstAttempt = !attemptedRef.current;
+    attemptedRef.current = true;
     const timer = window.setTimeout(
       () => {
-        void htmlPreview(sandbox, basePath, source, previewIdRef.current)
+        void htmlPreview(sandbox, basePath, serverHtml)
           .then((handle) => {
-            if (cancelled || !mountedRef.current) {
-              if (handle && handle.id !== previewIdRef.current) {
-                void closeHtmlPreview(handle.id).catch(() => {});
-              }
-              return;
-            }
+            const stale =
+              cancelled ||
+              !mountedRef.current ||
+              serverGenerationRef.current !== generation ||
+              sandboxRef.current !== sandbox ||
+              basePathRef.current !== basePath;
             if (!handle) {
+              if (stale) return;
+              releaseActivePreview();
               setPreviewUrl(null);
-              setServerMode("fallback");
+              setServerMode(allowsHtmlPreviewFallback() ? "fallback" : "unavailable");
               return;
             }
-            previewIdRef.current = handle.id;
+            if (stale) {
+              releasePreview(handle.id);
+              return;
+            }
+            const previous = activePreviewRef.current;
+            activePreviewRef.current = handle.id;
+            if (previous && previous !== handle.id) releasePreview(previous);
             const version = ++versionRef.current;
             const sep = handle.url.includes("?") ? "&" : "?";
             setPreviewUrl(`${handle.url}${sep}v=${version}`);
             setServerMode("active");
           })
           .catch(() => {
-            if (cancelled || !mountedRef.current) return;
+            const stale =
+              cancelled ||
+              !mountedRef.current ||
+              serverGenerationRef.current !== generation ||
+              sandboxRef.current !== sandbox ||
+              basePathRef.current !== basePath;
+            if (stale) return;
+            releaseActivePreview();
             setPreviewUrl(null);
-            setServerMode("fallback");
+            setServerMode(allowsHtmlPreviewFallback() ? "fallback" : "unavailable");
           });
       },
-      isInitial ? 0 : 150,
+      isFirstAttempt ? 0 : 150,
     );
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [sandbox, basePath, source, revision]);
+  }, [
+    sandbox,
+    basePath,
+    boundedSource,
+    serverHtml,
+    revision,
+    retryNonce,
+    releaseActivePreview,
+    releasePreview,
+  ]);
 
   const useFallback = serverMode === "fallback";
   const prepared = useMemo(
     () =>
-      prepareIsolatedHtml(source, {
+      prepareIsolatedHtml(boundedSource, {
         basePath,
         resolvedImages: images,
       }),
-    [source, basePath, images],
+    [boundedSource, basePath, images],
   );
 
   useEffect(() => {
     if (!useFallback || !resolveImage || !prepared.imagePaths.length) return;
+    const currentSandbox = sandbox;
     const currentBase = basePath;
-    const baseDir = currentBase ? baseDirOf(currentBase) : "";
     for (const path of prepared.imagePaths) {
       if (images.has(path) || inFlightRef.current.has(path)) continue;
-      inFlightRef.current.add(path);
+      const token = ++requestSeqRef.current;
+      inFlightRef.current.set(path, token);
       const record = (result: string | null) => {
-        inFlightRef.current.delete(path);
-        if (!mountedRef.current || basePathRef.current !== currentBase) return;
+        if (inFlightRef.current.get(path) === token) inFlightRef.current.delete(path);
+        if (
+          !mountedRef.current ||
+          sandboxRef.current !== currentSandbox ||
+          basePathRef.current !== currentBase
+        ) {
+          return;
+        }
         setImages((current) => {
           if (current.get(path) === result && current.has(path)) return current;
           const next = new Map(current);
@@ -128,24 +191,19 @@ export function HtmlView({
           return next;
         });
       };
-      void resolveImage(path)
-        .then(async (dataUrl) => {
-          if (dataUrl) return record(dataUrl);
-          if (baseDir && path.startsWith("/") && !path.startsWith(`${baseDir}/`)) {
-            const fallback = await resolveImage(`${baseDir}${path}`).catch(() => null);
-            return record(fallback);
-          }
-          record(null);
-        })
-        .catch(async () => {
-          if (baseDir && path.startsWith("/") && !path.startsWith(`${baseDir}/`)) {
-            const fallback = await resolveImage(`${baseDir}${path}`).catch(() => null);
-            return record(fallback);
-          }
-          record(null);
-        });
+      void Promise.resolve()
+        .then(() => resolveImage(path))
+        .then((dataUrl) => record(dataUrl ?? null))
+        .catch(() => record(null));
     }
-  }, [useFallback, prepared.imagePaths, resolveImage, images, basePath]);
+  }, [useFallback, prepared.imagePaths, resolveImage, images, sandbox, basePath]);
+
+  const retryPreview = () => {
+    attemptedRef.current = false;
+    setPreviewUrl(null);
+    setServerMode("unknown");
+    setRetryNonce((value) => value + 1);
+  };
 
   const classes = ["html-view", className ?? ""].filter(Boolean).join(" ");
 
@@ -153,7 +211,7 @@ export function HtmlView({
     <div className={classes}>
       <p className="html-view-note">
         Isolated preview.
-        {prepared.truncated
+        {bounded.truncated
           ? " Showing the first 500,000 characters. Switch to Text to inspect the rest."
           : ""}
       </p>
@@ -178,6 +236,15 @@ export function HtmlView({
           allow=""
           srcDoc={prepared.srcDoc}
         />
+      ) : serverMode === "unavailable" ? (
+        <div className="html-unavailable" role="status">
+          <p>Preview unavailable. The isolated preview server could not load this file.</p>
+          {sandbox && basePath && (
+            <button type="button" className="btn small" onClick={retryPreview}>
+              Retry preview
+            </button>
+          )}
+        </div>
       ) : null}
     </div>
   );

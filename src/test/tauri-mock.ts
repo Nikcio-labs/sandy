@@ -24,6 +24,7 @@ export function installTauriMock(label = "main", onInvoke?: (command: string) =>
   type CallbackMessage = { event: string; id: number; payload: unknown };
 
   const internals = {
+    __sandyBrowserMock: true,
     metadata: { currentWindow: { label }, currentWebview: { label } },
     invoke: (command: string, args: Record<string, unknown> = {}) => {
       onInvoke?.(command);

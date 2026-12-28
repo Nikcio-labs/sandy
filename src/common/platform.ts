@@ -1,5 +1,19 @@
 import * as desktop from "@sandy/external/desktop";
 
+/**
+ * The packaged Tauri webview enforces its own CSP (`script-src 'self'; style-src 'self'`) on
+ * srcDoc frames, so the browser-only srcDoc preview fallback must not be used there. The test
+ * bridge tags its mock internals so browser tests, testing mode, and Storybook still get the
+ * fallback while a real desktop shell requires the native preview server.
+ */
+export function allowsHtmlPreviewFallback(): boolean {
+  if (typeof window === "undefined") return true;
+  const internals = (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as
+    | { __sandyBrowserMock?: boolean }
+    | undefined;
+  return !internals || internals.__sandyBrowserMock === true;
+}
+
 export const getVersion = () => desktop.getVersion();
 export const openPath = (path: string) => desktop.openPath(path);
 export const openUrl = (url: string) => desktop.openUrl(url);
