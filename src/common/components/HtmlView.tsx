@@ -152,7 +152,7 @@ export function HtmlView({
   return (
     <div className={classes}>
       <p className="html-view-note">
-        Isolated preview · Sandboxed from Sandy and host services.
+        Isolated preview.
         {prepared.truncated
           ? " Showing the first 500,000 characters. Switch to Text to inspect the rest."
           : ""}
