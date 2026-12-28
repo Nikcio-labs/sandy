@@ -539,6 +539,65 @@ describe("HtmlView", () => {
     expect(closed).toContain("h2");
   });
 
+  it("releases the server handle while inactive and re-registers when active again", async () => {
+    const mock = installPreviewMock();
+    let registrations = 0;
+    const closed: string[] = [];
+    mock.handle("desktop_html_preview", () => {
+      registrations += 1;
+      return {
+        id: `preview-${registrations}`,
+        url: `http://127.0.0.1:9999/preview-${registrations}/index.html`,
+      };
+    });
+    mock.handle("desktop_html_preview_close", ({ id }) => {
+      closed.push(String(id));
+    });
+    mounted = mountApp(previewElement({ source: "<p>kept</p>" }), mock);
+    await waitFor(() => !!document.querySelector("iframe[src]"));
+    expect(registrations).toBe(1);
+    expect(document.querySelector("iframe[src]")?.getAttribute("src")).toContain("preview-1");
+
+    mounted.render(previewElement({ source: "<p>kept</p>", active: false }));
+    await waitFor(() => closed.includes("preview-1"));
+    expect(document.querySelector("iframe.html-preview-frame")).toBeNull();
+    await settle(60);
+    expect(registrations).toBe(1);
+
+    mounted.render(previewElement({ source: "<p>kept</p>", active: true }));
+    await waitFor(() => registrations === 2);
+    await waitFor(() =>
+      !!document.querySelector("iframe[src]")?.getAttribute("src")?.includes("preview-2"),
+    );
+    mounted.unmount();
+    mounted = undefined;
+    await waitFor(() => closed.includes("preview-2"));
+  });
+
+  it("closes a handle that resolves after the preview becomes inactive", async () => {
+    const mock = installPreviewMock();
+    const pending: ((value: { id: string; url: string } | null) => void)[] = [];
+    const closed: string[] = [];
+    mock.handle(
+      "desktop_html_preview",
+      () =>
+        new Promise<{ id: string; url: string } | null>((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    mock.handle("desktop_html_preview_close", ({ id }) => {
+      closed.push(String(id));
+    });
+    mounted = mountApp(previewElement({ source: "<p>one</p>" }), mock);
+    await waitFor(() => pending.length === 1);
+    mounted.render(previewElement({ source: "<p>one</p>", active: false }));
+    await act(async () =>
+      pending[0]({ id: "late", url: "http://127.0.0.1:9999/late/index.html" }),
+    );
+    await waitFor(() => closed.includes("late"));
+    expect(document.querySelector("iframe[src]")).toBeNull();
+  });
+
   it("closes the active handle on null and rejected registrations and falls back in browser mode", async () => {
     const mock = installPreviewMock();
     let mode: "handle" | "null" | "reject" = "handle";

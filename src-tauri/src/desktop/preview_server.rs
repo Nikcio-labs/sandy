@@ -15,6 +15,7 @@ const MAX_REQUEST_BYTES: usize = 8 * 1024;
 const MAX_ASSET_BYTES: usize = 8 * 1024 * 1024;
 const MAX_HTML_CHARS: usize = 500_000;
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
+const OVER_CAPACITY_WRITE_TIMEOUT: Duration = Duration::from_millis(250);
 
 #[derive(Serialize)]
 pub struct HtmlPreviewHandle {
@@ -237,6 +238,409 @@ fn asset_mime_type(rel_path: &str) -> Option<&'static str> {
 fn host_matches(header_value: &str, port: u16) -> bool {
     let expected = format!("127.0.0.1:{port}");
     header_value.trim().eq_ignore_ascii_case(&expected)
+}
+
+fn is_css_whitespace(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0c)
+}
+
+fn is_css_name_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-') || byte >= 0x80
+}
+
+fn skip_css_comment(bytes: &[u8], start: usize) -> usize {
+    match bytes[start + 2..].windows(2).position(|pair| pair == b"*/") {
+        Some(offset) => start + 2 + offset + 2,
+        None => bytes.len(),
+    }
+}
+
+fn skip_css_escape(css: &str, start: usize) -> usize {
+    let bytes = css.as_bytes();
+    let mut index = start + 1;
+    if index >= bytes.len() {
+        return index;
+    }
+    let mut hex_digits = 0;
+    while index < bytes.len() && hex_digits < 6 && bytes[index].is_ascii_hexdigit() {
+        index += 1;
+        hex_digits += 1;
+    }
+    if hex_digits > 0 {
+        if index < bytes.len() {
+            if bytes[index] == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
+                return index + 2;
+            }
+            if is_css_whitespace(bytes[index]) {
+                return index + 1;
+            }
+        }
+        return index;
+    }
+    if bytes[index] == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
+        return index + 2;
+    }
+    let char_len = css[index..].chars().next().map_or(1, char::len_utf8);
+    index + char_len
+}
+
+fn skip_css_string(css: &str, start: usize) -> usize {
+    let bytes = css.as_bytes();
+    let quote = bytes[start];
+    let mut index = start + 1;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'\\' {
+            index = skip_css_escape(css, index);
+            continue;
+        }
+        if byte == quote {
+            return index + 1;
+        }
+        if matches!(byte, b'\n' | b'\r' | 0x0c) {
+            return index;
+        }
+        index += 1;
+    }
+    index
+}
+
+fn decode_css_escapes(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut output = String::with_capacity(input.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] != b'\\' {
+            let Some(ch) = input[index..].chars().next() else {
+                break;
+            };
+            output.push(ch);
+            index += ch.len_utf8();
+            continue;
+        }
+        index += 1;
+        if index >= bytes.len() {
+            break;
+        }
+        let hex_start = index;
+        while index < bytes.len() && index - hex_start < 6 && bytes[index].is_ascii_hexdigit() {
+            index += 1;
+        }
+        if index > hex_start {
+            let mut code_point = 0u32;
+            for &byte in &bytes[hex_start..index] {
+                code_point = code_point
+                    .saturating_mul(16)
+                    .saturating_add((byte as char).to_digit(16).unwrap_or(0));
+            }
+            let decoded = if code_point == 0
+                || code_point > 0x10_FFFF
+                || (0xD800..=0xDFFF).contains(&code_point)
+            {
+                '\u{FFFD}'
+            } else {
+                char::from_u32(code_point).unwrap_or('\u{FFFD}')
+            };
+            output.push(decoded);
+            if index < bytes.len() {
+                if bytes[index] == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
+                    index += 2;
+                } else if is_css_whitespace(bytes[index]) {
+                    index += 1;
+                }
+            }
+            continue;
+        }
+        if bytes[index] == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
+            index += 2;
+            continue;
+        }
+        if matches!(bytes[index], b'\n' | b'\r' | 0x0c) {
+            index += 1;
+            continue;
+        }
+        let Some(ch) = input[index..].chars().next() else {
+            break;
+        };
+        output.push(ch);
+        index += ch.len_utf8();
+    }
+    output
+}
+
+fn skip_css_trivia(css: &str, start: usize) -> usize {
+    let bytes = css.as_bytes();
+    let mut index = start;
+    loop {
+        while index < bytes.len() && is_css_whitespace(bytes[index]) {
+            index += 1;
+        }
+        if index + 1 < bytes.len() && bytes[index] == b'/' && bytes[index + 1] == b'*' {
+            index = skip_css_comment(bytes, index);
+            continue;
+        }
+        return index;
+    }
+}
+
+fn read_css_string(css: &str, start: usize) -> Option<(usize, String)> {
+    let bytes = css.as_bytes();
+    let quote = *bytes.get(start)?;
+    let mut index = start + 1;
+    let mut segment_start = index;
+    let mut raw = String::new();
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'\\' {
+            raw.push_str(css.get(segment_start..index)?);
+            let end = skip_css_escape(css, index);
+            raw.push_str(css.get(index..end)?);
+            index = end;
+            segment_start = index;
+            continue;
+        }
+        if byte == quote {
+            raw.push_str(css.get(segment_start..index)?);
+            return Some((index + 1, decode_css_escapes(&raw)));
+        }
+        if matches!(byte, b'\n' | b'\r' | 0x0c) {
+            return None;
+        }
+        index += 1;
+    }
+    None
+}
+
+fn parse_css_url_token(css: &str, start: usize) -> Option<(usize, String)> {
+    let bytes = css.as_bytes();
+    let mut index = skip_css_trivia(css, start + 4);
+    if index >= bytes.len() {
+        return None;
+    }
+    let first = bytes[index];
+    if first == b'"' || first == b'\'' {
+        let (string_end, value) = read_css_string(css, index)?;
+        index = skip_css_trivia(css, string_end);
+        if bytes.get(index) != Some(&b')') {
+            return None;
+        }
+        return Some((index + 1, value));
+    }
+    let content_start = index;
+    let mut depth = 1usize;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'\\' {
+            index = skip_css_escape(css, index);
+            continue;
+        }
+        if byte == b'(' {
+            depth += 1;
+            index += 1;
+            continue;
+        }
+        if byte == b')' {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return Some((
+                    index + 1,
+                    decode_css_escapes(css.get(content_start..index)?),
+                ));
+            }
+            index += 1;
+            continue;
+        }
+        if is_css_whitespace(byte) {
+            let after = skip_css_trivia(css, index);
+            if depth == 1 && bytes.get(after) == Some(&b')') {
+                return Some((
+                    after + 1,
+                    decode_css_escapes(css.get(content_start..index)?),
+                ));
+            }
+            return None;
+        }
+        index += 1;
+    }
+    None
+}
+
+fn escape_css_quoted(value: &str) -> String {
+    let mut output = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '\\' => output.push_str("\\\\"),
+            '"' => output.push_str("\\\""),
+            '<' => output.push_str("\\3c "),
+            '>' => output.push_str("\\3e "),
+            '\n' => output.push_str("\\a "),
+            '\r' => output.push_str("\\d "),
+            '\u{000c}' => output.push_str("\\c "),
+            _ => output.push(ch),
+        }
+    }
+    output
+}
+
+fn rewrite_css_urls(css: &str, rewrite_url: &impl Fn(&str) -> Option<String>) -> String {
+    let bytes = css.as_bytes();
+    let mut output = String::with_capacity(css.len());
+    let mut last = 0usize;
+    let mut changed = false;
+    let mut index = 0usize;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'\\' {
+            index = skip_css_escape(css, index);
+            continue;
+        }
+        if byte == b'/' && bytes.get(index + 1) == Some(&b'*') {
+            index = skip_css_comment(bytes, index);
+            continue;
+        }
+        if byte == b'"' || byte == b'\'' {
+            index = skip_css_string(css, index);
+            continue;
+        }
+        if byte == b'@'
+            && bytes.len() >= index + 7
+            && bytes[index + 1..index + 7].eq_ignore_ascii_case(b"import")
+            && bytes
+                .get(index + 7)
+                .is_none_or(|next| !is_css_name_byte(*next))
+        {
+            let value_start = skip_css_trivia(css, index + 7);
+            if let Some(&quote) = bytes.get(value_start)
+                && (quote == b'"' || quote == b'\'')
+                && let Some((end, value)) = read_css_string(css, value_start)
+            {
+                if let Some(replacement) = rewrite_url(&value) {
+                    output.push_str(css.get(last..value_start).unwrap_or(""));
+                    output.push('"');
+                    output.push_str(&escape_css_quoted(&replacement));
+                    output.push('"');
+                    last = end;
+                    changed = true;
+                }
+                index = end;
+                continue;
+            }
+            index += 1;
+            continue;
+        }
+        let is_url_function = (byte == b'u' || byte == b'U')
+            && bytes.len() >= index + 4
+            && bytes[index..index + 3].eq_ignore_ascii_case(b"url")
+            && bytes[index + 3] == b'('
+            && (index == 0 || !is_css_name_byte(bytes[index - 1]));
+        if is_url_function
+            && let Some((end, url)) = parse_css_url_token(css, index)
+            && let Some(replacement) = rewrite_url(&url)
+        {
+            output.push_str(css.get(last..index).unwrap_or(""));
+            output.push_str("url(\"");
+            output.push_str(&escape_css_quoted(&replacement));
+            output.push_str("\")");
+            last = end;
+            changed = true;
+            index = end;
+            continue;
+        }
+        index += 1;
+    }
+    if !changed {
+        return css.to_owned();
+    }
+    output.push_str(css.get(last..).unwrap_or(""));
+    output
+}
+
+fn rewrite_root_relative_css_url(
+    raw_url: &str,
+    token: &str,
+    html_rel_path: &str,
+) -> Option<String> {
+    let trimmed = raw_url.trim();
+    if !trimmed.starts_with('/') || trimmed.starts_with("//") {
+        return None;
+    }
+    let split = trimmed.find(['?', '#']).unwrap_or(trimmed.len());
+    let path = &trimmed[..split];
+    let suffix = &trimmed[split..];
+    if path.len() <= 1 || path.ends_with('/') || path.contains('\\') || path.contains('\0') {
+        return None;
+    }
+    let mut segments = Vec::new();
+    for segment in path[1..].split('/') {
+        if segment.is_empty() {
+            return None;
+        }
+        let decoded = percent_decode(segment)?;
+        if decoded.is_empty()
+            || matches!(decoded.as_str(), "." | "..")
+            || decoded.starts_with('.')
+            || decoded.contains(['/', '\\'])
+        {
+            return None;
+        }
+        segments.push(decoded);
+    }
+    if segments.first().map(String::as_str) == Some(token) {
+        return None;
+    }
+    let html_dir = html_rel_path.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let mut target = String::new();
+    if !html_dir.is_empty() {
+        target.push_str(&percent_encode_path(html_dir));
+        target.push('/');
+    }
+    for (position, segment) in segments.iter().enumerate() {
+        if position > 0 {
+            target.push('/');
+        }
+        target.push_str(&percent_encode_segment(segment));
+    }
+    Some(format!("/{token}/{target}{suffix}"))
+}
+
+fn rewrite_css_asset(css: &[u8], token: &str, html_rel_path: &str) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(css) else {
+        return css.to_vec();
+    };
+    let rewritten = rewrite_css_urls(text, &|url| {
+        rewrite_root_relative_css_url(url, token, html_rel_path)
+    });
+    if rewritten == text {
+        css.to_vec()
+    } else {
+        rewritten.into_bytes()
+    }
+}
+
+fn reject_over_capacity(mut stream: TcpStream, port: u16) {
+    if stream.set_nonblocking(true).is_ok() {
+        let mut drain = [0u8; 1024];
+        let mut drained = 0usize;
+        while drained < MAX_REQUEST_BYTES {
+            match stream.read(&mut drain) {
+                Ok(0) => break,
+                Ok(read) => drained += read,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(_) => break,
+            }
+        }
+        let _ = stream.set_nonblocking(false);
+    }
+    let _ = stream.set_write_timeout(Some(OVER_CAPACITY_WRITE_TIMEOUT));
+    write_response(
+        &mut stream,
+        port,
+        "503 Service Unavailable",
+        "text/plain; charset=utf-8",
+        b"Service Unavailable",
+        &[],
+        false,
+    );
 }
 
 fn preview_csp(port: u16) -> String {
@@ -494,7 +898,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
         return;
     };
 
-    let (host, root_dir, main_html) = {
+    let (host, root_dir, html_rel_path, main_html) = {
         let Ok(state) = store.state.lock() else {
             write_response(
                 &mut stream,
@@ -519,15 +923,13 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
             );
             return;
         };
-        if rel_path == entry.html_rel_path {
-            (
-                entry.host.clone(),
-                entry.root_dir.clone(),
-                Some(entry.html.clone()),
-            )
-        } else {
-            (entry.host.clone(), entry.root_dir.clone(), None)
-        }
+        let main_html = (rel_path == entry.html_rel_path).then(|| entry.html.clone());
+        (
+            entry.host.clone(),
+            entry.root_dir.clone(),
+            entry.html_rel_path.clone(),
+            main_html,
+        )
     };
 
     if let Some(html) = main_html {
@@ -577,7 +979,12 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
             );
         }
         Ok(bytes) => {
-            write_asset_response(&mut stream, port, "200 OK", mime, &bytes, head_only);
+            let body = if mime == "text/css; charset=utf-8" {
+                rewrite_css_asset(&bytes, token, &html_rel_path)
+            } else {
+                bytes
+            };
+            write_asset_response(&mut stream, port, "200 OK", mime, &body, head_only);
         }
         Err(_) => {
             write_asset_response(
@@ -622,6 +1029,7 @@ impl PreviewStore {
                         >= MAX_CONCURRENT_CONNECTIONS
                     {
                         store.active_connections.fetch_sub(1, Ordering::AcqRel);
+                        reject_over_capacity(stream, port);
                         continue;
                     }
                     let worker_store = Arc::clone(&store);
@@ -882,6 +1290,110 @@ mod tests {
         // Replacing the last emoji with a trailing non-BMP character would exceed the limit and must be dropped whole.
         let odd_prefix = format!("{}{}", "a".repeat(MAX_HTML_CHARS - 1), "😀");
         assert_eq!(bound_html(odd_prefix), "a".repeat(MAX_HTML_CHARS - 1));
+    }
+
+    #[test]
+    fn rewrites_root_relative_urls_and_imports_in_external_css_assets() {
+        let token = Uuid::new_v4().to_string();
+        let css = [
+            "@import \"/css/base.css?v=1\";",
+            "@import /*comment*/ '/css/theme.css' screen;",
+            "@IMPORT url(/css/fonts.css);",
+            ".ok { background: url(\"/img/bg.png\"); }",
+            ".unquoted { background: url(/img/logo.png#top); }",
+            ".escaped { background: url(\"/img/a\\29 b.png\"); }",
+            ".remote { background: url(https://cdn.example.com/x.png); }",
+            ".protocol { background: url(//cdn.example.com/y.png); }",
+            ".relative { background: url(./local.png); }",
+            ".data { background: url(data:image/png;base64,AAAA); }",
+            ".text { content: \"url(/keep.png)\"; }",
+            "/* url(/keep.png) */",
+            ".other { background: myurl(/keep.png); }",
+            ".traversal { background: url(/../secret.png); }",
+            ".dotfile { background: url(/assets/.hidden.png); }",
+            ".encoded { background: url(/assets%2Fnested.png); }",
+        ]
+        .join("\n");
+        let rewritten = rewrite_css_asset(css.as_bytes(), &token, "site/index.html");
+        let text = std::str::from_utf8(&rewritten).unwrap();
+        let prefix = format!("/{token}/site");
+        assert!(text.contains(&format!("@import \"{prefix}/css/base.css?v=1\";")));
+        assert!(text.contains(&format!(
+            "@import /*comment*/ \"{prefix}/css/theme.css\" screen;"
+        )));
+        assert!(text.contains(&format!("@IMPORT url(\"{prefix}/css/fonts.css\");")));
+        assert!(text.contains(&format!("url(\"{prefix}/img/bg.png\")")));
+        assert!(text.contains(&format!("url(\"{prefix}/img/logo.png#top\")")));
+        assert!(text.contains(&format!("url(\"{prefix}/img/a%29b.png\")")));
+        assert!(text.contains("url(https://cdn.example.com/x.png)"));
+        assert!(text.contains("url(//cdn.example.com/y.png)"));
+        assert!(text.contains("url(./local.png)"));
+        assert!(text.contains("url(data:image/png;base64,AAAA)"));
+        assert!(text.contains("content: \"url(/keep.png)\";"));
+        assert!(text.contains("/* url(/keep.png) */"));
+        assert!(text.contains("myurl(/keep.png)"));
+        assert!(text.contains("url(/../secret.png)"));
+        assert!(text.contains("url(/assets/.hidden.png)"));
+        assert!(text.contains("url(/assets%2Fnested.png)"));
+
+        let root_relative =
+            rewrite_css_asset(b"a{background:url(/logo.svg)}", &token, "index.html");
+        assert_eq!(
+            String::from_utf8(root_relative).unwrap(),
+            format!("a{{background:url(\"/{token}/logo.svg\")}}")
+        );
+        let invalid = b"a{background:url(/logo.svg)\xff}";
+        assert_eq!(rewrite_css_asset(invalid, &token, "index.html"), invalid);
+    }
+
+    #[test]
+    fn over_capacity_connections_receive_a_service_unavailable_response() {
+        let store = Arc::new(PreviewStore::default());
+        let port = store.ensure_started().unwrap();
+        let mut held = Vec::new();
+        for _ in 0..MAX_CONCURRENT_CONNECTIONS {
+            let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            client
+                .write_all(b"GET / HTTP/1.1\r\nHost: 127.0.0.1")
+                .unwrap();
+            held.push(client);
+        }
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(2)
+            && store.active_connections.load(Ordering::Acquire) < MAX_CONCURRENT_CONNECTIONS
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            store.active_connections.load(Ordering::Acquire),
+            MAX_CONCURRENT_CONNECTIONS
+        );
+
+        let mut overflow = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        overflow
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        overflow
+            .write_all(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            .unwrap();
+        let mut resp = String::new();
+        overflow.read_to_string(&mut resp).unwrap();
+        assert!(
+            resp.starts_with("HTTP/1.1 503 Service Unavailable\r\n"),
+            "{resp}"
+        );
+        assert!(resp.contains("Content-Length: 19\r\n"), "{resp}");
+        assert!(resp.contains("Connection: close\r\n"), "{resp}");
+        assert!(resp.ends_with("\r\n\r\nService Unavailable"), "{resp}");
+
+        drop(held);
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(2)
+            && store.active_connections.load(Ordering::Acquire) != 0
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(store.active_connections.load(Ordering::Acquire), 0);
     }
 
     #[test]

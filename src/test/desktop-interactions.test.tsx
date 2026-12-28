@@ -526,6 +526,110 @@ describe("targeted coverage (currently passing behavior)", () => {
     );
   });
 
+  it("releases hidden HTML preview handles on tab switch and re-registers them when shown", async () => {
+    const mock = installTauri();
+    desktopHandlers(mock);
+    const originalDir = mock.handlers.get("desktop_directory")!;
+    mock.handle("desktop_directory", (args) => {
+      const result = originalDir(args) as {
+        path: string;
+        entries: { name: string; directory: boolean }[];
+      };
+      if (result.path !== "/home/agent") return result;
+      return {
+        ...result,
+        entries: [...result.entries, { name: "other.html", directory: false }],
+      };
+    });
+    const originalPreview = mock.handlers.get("desktop_preview")!;
+    mock.handle("desktop_preview", (args) => {
+      if (String(args.path) === "/home/agent/other.html") {
+        return { text: "<h1>Other</h1>", image: null, truncated: false };
+      }
+      return originalPreview(args);
+    });
+    let registrations = 0;
+    const closed: string[] = [];
+    mock.handle("desktop_html_preview", () => {
+      registrations += 1;
+      return {
+        id: `preview-${registrations}`,
+        url: `http://127.0.0.1:9999/preview-${registrations}/index.html`,
+      };
+    });
+    mock.handle("desktop_html_preview_close", ({ id }) => {
+      closed.push(String(id));
+    });
+    mounted = mountApp(
+      <div className="pane">
+        <Desktop name="web" active running onDirty={() => {}} onClose={() => {}} />
+      </div>,
+      mock,
+    );
+    await waitFor(() => !!button("index.html") && !!button("other.html"));
+    await act(async () => button("index.html")!.click());
+    await waitFor(() =>
+      !!visibleEditor()?.querySelector("iframe[src]")?.getAttribute("src")?.includes("preview-1"),
+    );
+    expect(registrations).toBe(1);
+
+    await act(async () => button("other.html")!.click());
+    await waitFor(() => closed.includes("preview-1"));
+    await waitFor(() =>
+      !!visibleEditor()?.querySelector("iframe[src]")?.getAttribute("src")?.includes("preview-2"),
+    );
+
+    await act(async () => button("index.html")!.click());
+    await waitFor(() => closed.includes("preview-2"));
+    await waitFor(() =>
+      !!visibleEditor()?.querySelector("iframe[src]")?.getAttribute("src")?.includes("preview-3"),
+    );
+  });
+
+  it("keeps HTML fullscreen preview active inside the modal dialog", async () => {
+    const mock = installTauri();
+    desktopHandlers(mock);
+    let registrations = 0;
+    const closed: string[] = [];
+    mock.handle("desktop_html_preview", () => {
+      registrations += 1;
+      return {
+        id: `preview-${registrations}`,
+        url: `http://127.0.0.1:9999/preview-${registrations}/index.html`,
+      };
+    });
+    mock.handle("desktop_html_preview_close", ({ id }) => {
+      closed.push(String(id));
+    });
+    mounted = mountApp(
+      <div className="pane">
+        <Desktop name="web" active running onDirty={() => {}} onClose={() => {}} />
+      </div>,
+      mock,
+    );
+    await waitFor(() => !!button("index.html"));
+    await act(async () => button("index.html")!.click());
+    await waitFor(() => !!visibleEditor()?.querySelector("iframe[src]"));
+    const editor = visibleEditor()!;
+    await act(async () => button("Open fullscreen preview", editor)!.click());
+    await waitFor(() => !!document.querySelector("dialog.markdown-fullscreen-dialog[open]"));
+    const dialog = document.querySelector<HTMLDialogElement>("dialog.markdown-fullscreen-dialog[open]")!;
+    await waitFor(() => !!dialog.querySelector("iframe[src]"));
+    const fullscreenRegistration = registrations;
+    expect(closed).toContain(`preview-${fullscreenRegistration - 1}`);
+    expect(closed).not.toContain(`preview-${fullscreenRegistration}`);
+    await act(async () => button("Close fullscreen preview")!.click());
+    await waitFor(() => !document.querySelector("dialog.markdown-fullscreen-dialog"));
+    await waitFor(() => registrations > fullscreenRegistration);
+    await waitFor(() =>
+      !!visibleEditor()
+        ?.querySelector("iframe[src]")
+        ?.getAttribute("src")
+        ?.includes(`preview-${registrations}/`),
+    );
+    expect(closed).toContain(`preview-${fullscreenRegistration}`);
+  });
+
   it("renders empty, binary, truncated, and special-character file paths", async () => {
     const mock = installTauri();
     desktopHandlers(mock);

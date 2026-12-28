@@ -15,6 +15,7 @@ export function HtmlView({
   sandbox,
   basePath,
   revision = 0,
+  active = true,
   resolveImage,
   label = "Isolated HTML preview",
   className,
@@ -23,6 +24,7 @@ export function HtmlView({
   sandbox?: string;
   basePath?: string;
   revision?: number;
+  active?: boolean;
   resolveImage?: (resolvedPath: string) => Promise<string | null>;
   label?: string;
   className?: string;
@@ -88,6 +90,12 @@ export function HtmlView({
 
   useEffect(() => {
     const generation = ++serverGenerationRef.current;
+    if (!active) {
+      releaseActivePreview();
+      setPreviewUrl(null);
+      attemptedRef.current = false;
+      return;
+    }
     if (!sandbox || !basePath) return;
     if (boundedSource.trim() === "") {
       releaseActivePreview();
@@ -147,6 +155,7 @@ export function HtmlView({
       window.clearTimeout(timer);
     };
   }, [
+    active,
     sandbox,
     basePath,
     boundedSource,
@@ -217,7 +226,7 @@ export function HtmlView({
       </p>
       {source.trim() === "" ? (
         <p className="html-empty">Empty file.</p>
-      ) : serverMode === "active" && previewUrl ? (
+      ) : active && serverMode === "active" && previewUrl ? (
         <iframe
           key={previewUrl}
           className="html-preview-frame"
@@ -227,7 +236,7 @@ export function HtmlView({
           allow=""
           src={previewUrl}
         />
-      ) : serverMode === "fallback" ? (
+      ) : active && serverMode === "fallback" ? (
         <iframe
           className="html-preview-frame"
           title={label}

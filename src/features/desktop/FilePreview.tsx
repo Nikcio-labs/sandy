@@ -316,6 +316,7 @@ export function FilePreview({
             sandbox={name}
             basePath={path}
             revision={revision}
+            active={!hidden}
             resolveImage={resolveImage}
           />
         </>

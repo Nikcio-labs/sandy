@@ -343,7 +343,9 @@ pub(super) fn detect_agent(host: &str) -> Result<&'static str, String> {
 
 fn preview_script(path: &str, limit: usize) -> String {
     let file = shell_quote(path);
-    format!("test -f {file} && test ! -L {file} && head -c {limit} -- {file}")
+    format!(
+        "file={file}\nif test -L \"$file\"; then echo 'Symbolic links are not previewed.' >&2; exit 1; fi\nif ! test -f \"$file\"; then echo 'File not found.' >&2; exit 1; fi\nhead -c {limit} -- \"$file\""
+    )
 }
 
 pub fn preview(host: &str, path: &str, limit: usize) -> Result<Vec<u8>, String> {
@@ -1389,6 +1391,19 @@ exec {} "$@"
         ));
         assert!(!leaf_link.status.success());
         assert!(leaf_link.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&leaf_link.stderr)
+                .contains("Symbolic links are not previewed."),
+            "{:?}",
+            String::from_utf8_lossy(&leaf_link.stderr)
+        );
+        let rejected_asset = read_in_root(root_str, "assets/escape.txt");
+        assert!(
+            String::from_utf8_lossy(&rejected_asset.stderr)
+                .contains("Symbolic links are not served in HTML previews."),
+            "{:?}",
+            String::from_utf8_lossy(&rejected_asset.stderr)
+        );
 
         std::fs::remove_dir_all(base).unwrap();
     }
