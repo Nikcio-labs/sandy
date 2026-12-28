@@ -79,12 +79,24 @@ fn run(
     };
     let bytes = collect(out)?;
     if !status.success() {
-        return Err(format!(
-            "SSH failed ({status}): {}",
-            String::from_utf8_lossy(&collect(err)?).trim()
-        ));
+        return Err(ssh_failure(&status, &collect(err)?));
     }
     Ok(bytes)
+}
+
+fn ssh_failure(status: &std::process::ExitStatus, stderr: &[u8]) -> String {
+    let stderr = String::from_utf8_lossy(stderr);
+    let stderr = stderr.trim();
+    if !stderr.is_empty() {
+        return format!("SSH failed ({status}): {stderr}");
+    }
+    // OpenSSH uses exit 255 for its own connection and transport failures, which often produce no stderr; remote command failures (such as exit 1 from a shell script) are propagated as their own status.
+    if status.code() == Some(255) {
+        return format!(
+            "SSH failed ({status}): OpenSSH could not connect to the sandbox or the connection closed abnormally. Check that the sandbox is running, complete SSH setup, and retry."
+        );
+    }
+    format!("SSH failed ({status}): The remote command failed without an error message.")
 }
 
 fn list_script(path: &str) -> String {
@@ -93,7 +105,7 @@ fn list_script(path: &str) -> String {
     } else {
         shell_quote(path)
     };
-    // NUL is the only separator excluded from Linux file names.
+    // NUL is the only separator excluded from Linux file names. GNU find -printf is still required for listings; sandbox images need findutils installed.
     format!(
         r#"cd -P {target} && printf '%s\0' "$PWD" && find . -mindepth 1 -maxdepth 1 -printf '%y%f\0'"#
     )
@@ -327,7 +339,7 @@ pub fn delete(host: &str, path: &str) -> Result<(), String> {
     run(host, &delete_script(path), None, None).map(drop)
 }
 
-// Prefer GNU stat --printf for NUL-delimited fields, but fall back to portable stat/find flags on sandbox images that ship BusyBox tools.
+// GNU stat --printf emits all fields in one call, while BusyBox stat rejects --printf with exit 1 and only supports stat -c. Probe GNU support on / so the target is stat'd once. BusyBox find -printf is also rejected with exit 1, so directory counting uses portable find -exec instead; this does not affect SSH exit 255, which is OpenSSH's own transport/connection failure and is reported separately by ssh_failure.
 fn properties_script(path: &str) -> String {
     let path = shell_quote(path);
     format!(
@@ -336,9 +348,10 @@ target={path}
 if ! test -e "$target" || test -L "$target"; then
     echo 'Item not found.' >&2; exit 1
 fi
-if stat --printf='%F\0%s\0%a\0%A\0%U\0%G\0%Y\0%W\0' -- "$target" >/dev/null 2>&1; then
+if stat --printf='' -- / >/dev/null 2>&1; then
     stat --printf='%F\0%s\0%a\0%A\0%U\0%G\0%Y\0%W\0' -- "$target" || exit 1
 else
+    # BusyBox stat -c lacks reliable NUL escapes in one format string and reports a non-numeric %W (for example "W") on some builds, so read each field separately and let printf add NUL delimiters.
     kind=$(stat -c %F -- "$target") || exit 1
     size=$(stat -c %s -- "$target") || exit 1
     mode=$(stat -c %a -- "$target") || exit 1
@@ -544,74 +557,193 @@ mod tests {
         std::fs::remove_dir_all(canonical).unwrap();
     }
 
-    #[test]
-    fn properties_script_reports_file_and_folder_metadata() {
-        let dir = std::env::temp_dir().join(format!(
-            "sandy-props-{}-{}",
+    fn unique_temp(label: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "sandy-{label}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
-        ));
-        std::fs::create_dir(&dir).unwrap();
-        let file = dir.join("note '1'\n.txt");
-        std::fs::write(&file, "hello").unwrap();
-        let folder = dir.join("sub");
-        std::fs::create_dir(&folder).unwrap();
-        std::fs::write(folder.join("a"), "1").unwrap();
-        std::fs::write(folder.join("b"), "2").unwrap();
+        ))
+    }
 
-        let file_out = Command::new("sh")
-            .arg("-c")
-            .arg(properties_script(file.to_str().unwrap()))
-            .output()
+    struct PropertiesFixture {
+        root: std::path::PathBuf,
+        file: std::path::PathBuf,
+        folder: std::path::PathBuf,
+        empty: std::path::PathBuf,
+        owner: String,
+        group: String,
+    }
+
+    impl PropertiesFixture {
+        fn new(label: &str) -> Self {
+            use std::os::unix::fs::PermissionsExt;
+            let root = unique_temp(label);
+            let file = root.join("note '1'\n.txt");
+            let folder = root.join("-sub '2'\n dir");
+            let empty = root.join("-empty '3'\n dir");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::create_dir(&empty).unwrap();
+            std::fs::write(&file, "hello").unwrap();
+            std::fs::write(folder.join("a 'one'"), "1").unwrap();
+            std::fs::write(folder.join("-b\nc"), "2").unwrap();
+            for (path, mode) in [(&file, 0o640), (&folder, 0o750), (&empty, 0o750)] {
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+            }
+            let id = |flag: &str| {
+                let out = Command::new("id").arg(flag).output().unwrap();
+                assert!(out.status.success());
+                String::from_utf8(out.stdout).unwrap().trim().to_owned()
+            };
+            Self {
+                root,
+                file,
+                folder,
+                empty,
+                owner: id("-un"),
+                group: id("-gn"),
+            }
+        }
+    }
+
+    impl Drop for PropertiesFixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn write_executable(path: &std::path::Path, contents: &str) {
+        std::fs::write(path, contents).unwrap();
+        std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
             .unwrap();
-        assert!(file_out.status.success());
-        let file_fields: Vec<&str> = std::str::from_utf8(&file_out.stdout)
-            .unwrap()
-            .strip_suffix('\0')
+    }
+
+    fn parsed_fields(output: &std::process::Output) -> Vec<String> {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let raw = std::str::from_utf8(&output.stdout).unwrap();
+        raw.strip_suffix('\0')
             .unwrap()
             .split('\0')
-            .collect();
-        assert_eq!(file_fields.len(), 9);
-        assert_eq!(file_fields[0], "regular file");
-        assert_eq!(file_fields[1], "5");
-        assert_eq!(file_fields[8], "");
+            .map(str::to_owned)
+            .collect()
+    }
 
-        let dir_out = Command::new("sh")
-            .arg("-c")
-            .arg(properties_script(folder.to_str().unwrap()))
-            .output()
-            .unwrap();
-        assert!(dir_out.status.success());
-        let dir_fields: Vec<&str> = std::str::from_utf8(&dir_out.stdout)
-            .unwrap()
-            .strip_suffix('\0')
-            .unwrap()
-            .split('\0')
-            .collect();
-        assert_eq!(dir_fields.len(), 9);
-        assert_eq!(dir_fields[0], "directory");
-        assert_eq!(dir_fields[8].trim(), "2");
+    fn assert_fields(fields: &[String], expected: &[&str; 9]) {
+        assert_eq!(fields.len(), 9, "{fields:?}");
+        for (index, (actual, expected)) in fields.iter().zip(expected).enumerate() {
+            assert_eq!(actual, expected, "field {index}: {fields:?}");
+        }
+    }
 
-        std::fs::remove_dir_all(dir).unwrap();
+    #[test]
+    fn ssh_failure_reports_empty_stderr_and_preserves_command_errors() {
+        let status = |code: i32| {
+            Command::new("sh")
+                .arg("-c")
+                .arg(format!("exit {code}"))
+                .status()
+                .unwrap()
+        };
+        let transport = ssh_failure(&status(255), b"");
+        assert!(transport.contains("255"));
+        assert!(transport.contains("connect"));
+        assert!(transport.contains("SSH setup"));
+        assert!(transport.contains("sandbox is running"));
+
+        let remote = ssh_failure(&status(1), b"  Item not found.\n");
+        assert_eq!(
+            remote,
+            format!("SSH failed ({}): Item not found.", status(1))
+        );
+
+        let with_stderr = ssh_failure(&status(255), b"Permission denied (publickey).\n");
+        assert!(with_stderr.contains("Permission denied (publickey)."));
+        assert!(!with_stderr.contains("SSH setup"));
+
+        let empty = ssh_failure(&status(1), b" \n");
+        assert!(empty.contains("without an error message"));
+    }
+
+    #[test]
+    fn properties_script_reports_file_flags_order_and_folder_counts() {
+        let fixture = PropertiesFixture::new("props-gnu");
+        let sh = which::which("sh").unwrap();
+        let run_script = |path: &std::path::Path| {
+            Command::new(&sh)
+                .arg("-c")
+                .arg(properties_script(path.to_str().unwrap()))
+                .output()
+                .unwrap()
+        };
+
+        let file_fields = parsed_fields(&run_script(&fixture.file));
+        assert!(file_fields[6].parse::<u64>().unwrap() > 0);
+        assert!(file_fields[7].parse::<u64>().is_ok());
+        assert_fields(
+            &file_fields,
+            &[
+                "regular file",
+                "5",
+                "640",
+                "-rw-r-----",
+                &fixture.owner,
+                &fixture.group,
+                &file_fields[6],
+                &file_fields[7],
+                "",
+            ],
+        );
+
+        let folder_fields = parsed_fields(&run_script(&fixture.folder));
+        let folder_size = folder_fields[1].parse::<u64>().unwrap().to_string();
+        assert!(folder_fields[6].parse::<u64>().unwrap() > 0);
+        assert!(folder_fields[7].parse::<u64>().is_ok());
+        assert_fields(
+            &folder_fields,
+            &[
+                "directory",
+                &folder_size,
+                "750",
+                "drwxr-x---",
+                &fixture.owner,
+                &fixture.group,
+                &folder_fields[6],
+                &folder_fields[7],
+                "2",
+            ],
+        );
+
+        let empty_fields = parsed_fields(&run_script(&fixture.empty));
+        let empty_size = empty_fields[1].parse::<u64>().unwrap().to_string();
+        assert!(empty_fields[6].parse::<u64>().unwrap() > 0);
+        assert!(empty_fields[7].parse::<u64>().is_ok());
+        assert_fields(
+            &empty_fields,
+            &[
+                "directory",
+                &empty_size,
+                "750",
+                "drwxr-x---",
+                &fixture.owner,
+                &fixture.group,
+                &empty_fields[6],
+                &empty_fields[7],
+                "0",
+            ],
+        );
     }
 
     #[test]
     fn properties_script_falls_back_when_stat_and_find_reject_gnu_format_options() {
-        let root = std::env::temp_dir().join(format!(
-            "sandy-props-portable-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let bin = root.join("bin");
-        let work = root.join("work");
-        std::fs::create_dir_all(&bin).unwrap();
-        std::fs::create_dir_all(&work).unwrap();
+        let fixture = PropertiesFixture::new("props-portable");
+        let bin = fixture.root.join("bin");
+        std::fs::create_dir(&bin).unwrap();
         let real_stat = which::which("stat").unwrap();
         let real_find = which::which("find").unwrap();
         let sh = which::which("sh").unwrap();
@@ -624,6 +756,7 @@ for arg in "$@"; do
     esac
 done
 if [ "$1" = "-c" ] && [ "$2" = "%W" ]; then printf 'W\n'; exit 0; fi
+if [ "$1" = "-c" ] && [ "$2" = "%s" ] && [ -n "$FAIL_PROPERTIES_STAT" ]; then exit 1; fi
 exec {} "$@"
 "#,
             shell_quote(real_stat.to_str().unwrap())
@@ -639,64 +772,170 @@ exec {} "$@"
 "#,
             shell_quote(real_find.to_str().unwrap())
         );
-        for (name, contents) in [("stat", stat_script), ("find", find_script)] {
-            let path = bin.join(name);
-            std::fs::write(&path, contents).unwrap();
-            std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-                .unwrap();
-        }
-
-        let file = work.join("note '1'\n.txt");
-        std::fs::write(&file, "hello").unwrap();
-        let folder = work.join("sub");
-        std::fs::create_dir(&folder).unwrap();
-        std::fs::write(folder.join("a"), "1").unwrap();
-        std::fs::write(folder.join("b"), "2").unwrap();
+        write_executable(&bin.join("stat"), &stat_script);
+        write_executable(&bin.join("find"), &find_script);
 
         let original_path = std::env::var_os("PATH").unwrap_or_default();
         let path = format!("{}:{}", bin.display(), original_path.to_string_lossy());
-        let run_script = |script: String| {
-            Command::new(&sh)
+        let run_script = |target: &std::path::Path, fail_stat: bool| {
+            let mut command = Command::new(&sh);
+            command
                 .arg("-c")
-                .arg(script)
-                .env("PATH", &path)
-                .output()
-                .unwrap()
+                .arg(properties_script(target.to_str().unwrap()))
+                .env("PATH", &path);
+            if fail_stat {
+                command.env("FAIL_PROPERTIES_STAT", "1");
+            }
+            command.output().unwrap()
         };
 
-        let file_out = run_script(properties_script(file.to_str().unwrap()));
-        assert!(
-            file_out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&file_out.stderr)
+        let file_fields = parsed_fields(&run_script(&fixture.file, false));
+        assert!(file_fields[6].parse::<u64>().unwrap() > 1_000_000_000);
+        assert_eq!(file_fields[7], "0");
+        assert_fields(
+            &file_fields,
+            &[
+                "regular file",
+                "5",
+                "640",
+                "-rw-r-----",
+                &fixture.owner,
+                &fixture.group,
+                &file_fields[6],
+                "0",
+                "",
+            ],
         );
-        let file_fields: Vec<&str> = std::str::from_utf8(&file_out.stdout)
-            .unwrap()
-            .strip_suffix('\0')
-            .unwrap()
-            .split('\0')
-            .collect();
-        assert_eq!(file_fields.len(), 9);
-        assert_eq!(file_fields[0], "regular file");
-        assert_eq!(file_fields[1], "5");
-        assert_eq!(file_fields[8], "");
 
-        let dir_out = run_script(properties_script(folder.to_str().unwrap()));
-        assert!(
-            dir_out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&dir_out.stderr)
+        let folder_fields = parsed_fields(&run_script(&fixture.folder, false));
+        let folder_size = folder_fields[1].parse::<u64>().unwrap().to_string();
+        assert!(folder_fields[6].parse::<u64>().unwrap() > 1_000_000_000);
+        assert_eq!(folder_fields[7], "0");
+        assert_fields(
+            &folder_fields,
+            &[
+                "directory",
+                &folder_size,
+                "750",
+                "drwxr-x---",
+                &fixture.owner,
+                &fixture.group,
+                &folder_fields[6],
+                "0",
+                "2",
+            ],
         );
-        let dir_fields: Vec<&str> = std::str::from_utf8(&dir_out.stdout)
-            .unwrap()
-            .strip_suffix('\0')
-            .unwrap()
-            .split('\0')
-            .collect();
-        assert_eq!(dir_fields.len(), 9);
-        assert_eq!(dir_fields[0], "directory");
-        assert_eq!(dir_fields[8].trim(), "2");
 
-        std::fs::remove_dir_all(root).unwrap();
+        let empty_fields = parsed_fields(&run_script(&fixture.empty, false));
+        let empty_size = empty_fields[1].parse::<u64>().unwrap().to_string();
+        assert!(empty_fields[6].parse::<u64>().unwrap() > 1_000_000_000);
+        assert_eq!(empty_fields[7], "0");
+        assert_fields(
+            &empty_fields,
+            &[
+                "directory",
+                &empty_size,
+                "750",
+                "drwxr-x---",
+                &fixture.owner,
+                &fixture.group,
+                &empty_fields[6],
+                "0",
+                "0",
+            ],
+        );
+
+        let missing = fixture.root.join("missing");
+        let missing_out = run_script(&missing, false);
+        assert!(!missing_out.status.success());
+        assert!(missing_out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&missing_out.stderr).contains("Item not found."));
+
+        let link = fixture.root.join("link");
+        std::os::unix::fs::symlink(&fixture.file, &link).unwrap();
+        let link_out = run_script(&link, false);
+        assert!(!link_out.status.success());
+        assert!(link_out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&link_out.stderr).contains("Item not found."));
+
+        let stat_failed = run_script(&fixture.file, true);
+        assert!(!stat_failed.status.success());
+        assert!(stat_failed.stdout.is_empty());
+    }
+
+    #[test]
+    fn properties_script_probes_stat_on_root_and_stats_target_once() {
+        let fixture = PropertiesFixture::new("props-gnu-probe");
+        let bin = fixture.root.join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        let real_stat = which::which("stat").unwrap();
+        let sh = which::which("sh").unwrap();
+        let log = fixture.root.join("stat.log");
+        let target = fixture.file.to_str().unwrap();
+
+        let stat_script = format!(
+            r#"#!/bin/sh
+printf '%s\0' "$*" >> "$LOG"
+target={target}
+for arg in "$@"; do
+    if [ -n "$FAIL_PROPERTIES_STAT_TARGET" ] && [ "$arg" = "$target" ]; then
+        echo "stat: permission denied" >&2
+        exit 1
+    fi
+done
+exec {} "$@"
+"#,
+            shell_quote(real_stat.to_str().unwrap()),
+            target = shell_quote(target),
+        );
+        write_executable(&bin.join("stat"), &stat_script);
+
+        let original_path = std::env::var_os("PATH").unwrap_or_default();
+        let path = format!("{}:{}", bin.display(), original_path.to_string_lossy());
+        let run_script = |fail_target: bool| {
+            let mut command = Command::new(&sh);
+            command
+                .arg("-c")
+                .arg(properties_script(target))
+                .env("PATH", &path)
+                .env("LOG", &log);
+            if fail_target {
+                command.env("FAIL_PROPERTIES_STAT_TARGET", "1");
+            }
+            command.output().unwrap()
+        };
+
+        let output = run_script(false);
+        let fields = parsed_fields(&output);
+        assert!(fields[6].parse::<u64>().unwrap() > 0);
+        assert!(fields[7].parse::<u64>().is_ok());
+        assert_fields(
+            &fields,
+            &[
+                "regular file",
+                "5",
+                "640",
+                "-rw-r-----",
+                &fixture.owner,
+                &fixture.group,
+                &fields[6],
+                &fields[7],
+                "",
+            ],
+        );
+
+        let log_bytes = std::fs::read(&log).unwrap();
+        let log_text = std::str::from_utf8(&log_bytes).unwrap();
+        let calls: Vec<&str> = log_text.strip_suffix('\0').unwrap().split('\0').collect();
+        assert_eq!(calls.len(), 2, "{calls:?}");
+        assert_eq!(calls[0], "--printf= -- /");
+        assert!(calls[1].starts_with(r"--printf=%F\0"), "{calls:?}");
+        assert!(calls[1].ends_with(&format!("-- {target}")), "{calls:?}");
+        assert_eq!(log_text.matches(target).count(), 1, "{calls:?}");
+
+        let failed = run_script(true);
+        assert!(!failed.status.success());
+        assert!(failed.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&failed.stderr).contains("permission denied"));
     }
 }
