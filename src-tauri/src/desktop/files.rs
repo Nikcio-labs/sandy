@@ -339,14 +339,11 @@ fn parse_properties(bytes: &[u8], path: &str) -> Result<FileProperties, String> 
     let permissions = fields.next().ok_or("Missing permissions.")?.trim();
     let owner = fields.next().ok_or("Missing owner.")?.trim();
     let group = fields.next().ok_or("Missing group.")?.trim();
-    let modified = fields
-        .next()
-        .and_then(|v| v.trim().parse::<i64>().ok())
-        .filter(|&v| v > 0);
+    let modified = fields.next().and_then(|v| v.trim().parse::<i64>().ok());
     let created = fields
         .next()
         .and_then(|v| v.trim().parse::<i64>().ok())
-        .filter(|&v| v > 0);
+        .filter(|&v| v != 0);
     let item_count = fields.next().and_then(|v| v.trim().parse::<u64>().ok());
     let directory = kind.eq_ignore_ascii_case("directory");
     let display_name = if path == "/" {
@@ -499,5 +496,49 @@ mod tests {
         assert!(dir.directory);
         assert_eq!(dir.item_count, Some(7));
         assert_eq!(dir.created, Some(1_699_999_999));
+    }
+
+    #[test]
+    fn preserves_non_positive_modified_timestamps_and_zero_unknown_created() {
+        let pre_epoch = parse_properties(
+            b"regular file\x005\x00644\x00-rw-r--r--\x00agent\x00agent\x00-1\x000\x00\x00",
+            "/home/agent/old",
+        )
+        .unwrap();
+        assert_eq!(pre_epoch.modified, Some(-1));
+        assert_eq!(pre_epoch.created, None);
+
+        let zero = parse_properties(
+            b"regular file\x005\x00644\x00-rw-r--r--\x00agent\x00agent\x000\x000\x00\x00",
+            "/home/agent/epoch",
+        )
+        .unwrap();
+        assert_eq!(zero.modified, Some(0));
+        assert_eq!(zero.created, None);
+    }
+
+    #[test]
+    fn parses_gnu_english_stat_types() {
+        for (kind, directory) in [
+            ("regular file", false),
+            ("regular empty file", false),
+            ("directory", true),
+            ("fifo", false),
+            ("socket", false),
+        ] {
+            let raw = format!(
+                "{kind}\x000\x00755\x00{permissions}\x00root\x00root\x001700000000\x000\x000\x00",
+                permissions = if directory {
+                    "drwxr-xr-x"
+                } else {
+                    "-rwxr-xr-x"
+                }
+            );
+            let props = parse_properties(raw.as_bytes(), "/sandbox/item").unwrap();
+            assert_eq!(props.kind, kind);
+            assert_eq!(props.directory, directory, "{kind}");
+            assert_eq!(props.modified, Some(1_700_000_000));
+            assert_eq!(props.created, None);
+        }
     }
 }

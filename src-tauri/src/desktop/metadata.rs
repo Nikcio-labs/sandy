@@ -306,7 +306,13 @@ fn parse_webp(bytes: &[u8]) -> ImageProperties {
 
 fn parse_bmp(bytes: &[u8]) -> ImageProperties {
     let dib_size = u32_le(bytes, 14).unwrap_or(0);
-    let (width, height, color) = if dib_size >= 40 {
+    let (width, height, color) = if dib_size == 12 {
+        (
+            u16_le(bytes, 18).map(u32::from),
+            u16_le(bytes, 20).map(u32::from),
+            u16_le(bytes, 24).map(|b| format!("{b}-bit")),
+        )
+    } else if dib_size == 16 || dib_size >= 40 {
         let w = bytes
             .get(18..22)
             .map(|s| i32::from_le_bytes([s[0], s[1], s[2], s[3]]))
@@ -317,12 +323,6 @@ fn parse_bmp(bytes: &[u8]) -> ImageProperties {
             .map(|s| i32::from_le_bytes([s[0], s[1], s[2], s[3]]).unsigned_abs());
         let bpp = u16_le(bytes, 28).map(|b| format!("{b}-bit"));
         (w, raw_h, bpp)
-    } else if dib_size >= 12 {
-        (
-            u16_le(bytes, 18).map(u32::from),
-            u16_le(bytes, 20).map(u32::from),
-            u16_le(bytes, 24).map(|b| format!("{b}-bit")),
-        )
     } else {
         (None, None, None)
     };
@@ -376,6 +376,56 @@ fn parse_tiff_image(bytes: &[u8]) -> ImageProperties {
     }
 }
 
+fn is_doctype(rest: &str) -> bool {
+    rest.len() >= 10
+        && rest.as_bytes()[..9].eq_ignore_ascii_case(b"<!DOCTYPE")
+        && rest.as_bytes()[9].is_ascii_whitespace()
+}
+
+fn skip_doctype(rest: &str) -> Option<usize> {
+    let bytes = rest.as_bytes();
+    let mut index = 9usize;
+    let mut quote = None;
+    let mut subset_depth = 0usize;
+    while index < bytes.len() {
+        if let Some(active) = quote {
+            if bytes[index] == active {
+                quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        match bytes[index] {
+            b'"' | b'\'' => {
+                quote = Some(bytes[index]);
+                index += 1;
+            }
+            b'[' => {
+                subset_depth += 1;
+                index += 1;
+            }
+            b']' => {
+                subset_depth = subset_depth.saturating_sub(1);
+                index += 1;
+            }
+            b'<' if rest
+                .get(index..)
+                .is_some_and(|tail| tail.starts_with("<!--")) =>
+            {
+                let end = rest.get(index + 4..)?.find("-->")?;
+                index += 4 + end + 3;
+            }
+            b'<' if rest.get(index..).is_some_and(|tail| tail.starts_with("<?")) => {
+                let end = rest.get(index + 2..)?.find("?>")?;
+                index += 2 + end + 2;
+            }
+            b'>' if subset_depth == 0 => return Some(index + 1),
+            _ => index += 1,
+        }
+    }
+    None
+}
+
 fn find_svg_opening_tag(text: &str) -> Option<&str> {
     let bytes = text.as_bytes();
     let mut search = 0usize;
@@ -392,6 +442,10 @@ fn find_svg_opening_tag(text: &str) -> Option<&str> {
         }
         if rest.starts_with("<![CDATA[") {
             search = start + 9 + rest.get(9..)?.find("]]>")? + 3;
+            continue;
+        }
+        if is_doctype(rest) {
+            search = start + skip_doctype(rest)?;
             continue;
         }
         if rest
@@ -493,9 +547,8 @@ fn parse_svg_number(raw: &str) -> Option<u32> {
 fn parse_svg(bytes: &[u8]) -> ImageProperties {
     let mut width = None;
     let mut height = None;
-    if let Ok(text) = std::str::from_utf8(bytes)
-        && let Some(tag) = find_svg_opening_tag(text)
-    {
+    let text = String::from_utf8_lossy(bytes);
+    if let Some(tag) = find_svg_opening_tag(&text) {
         width = extract_attr(tag, "width").and_then(|v| parse_svg_number(&v));
         height = extract_attr(tag, "height").and_then(|v| parse_svg_number(&v));
         if (width.is_none() || height.is_none())
@@ -681,7 +734,15 @@ impl<'a> TiffReader<'a> {
     }
 
     fn read_byte(&self, entry: IfdEntry) -> Option<u8> {
-        (entry.field_type == 1 && entry.count >= 1).then_some(entry.raw_value[0])
+        if entry.field_type != 1 || entry.count == 0 {
+            return None;
+        }
+        if entry.count <= 4 {
+            Some(entry.raw_value[0])
+        } else {
+            let start = self.value_offset(entry, 1)?;
+            self.data.get(start).copied()
+        }
     }
 }
 
@@ -717,6 +778,10 @@ fn format_exposure(num: u32, den: u32) -> String {
     }
 }
 
+fn normalize_zero(value: f64) -> f64 {
+    if value == 0.0 { 0.0 } else { value }
+}
+
 fn dms_to_decimal(parts: &[(u32, u32)], negative: bool) -> Option<f64> {
     if parts.len() != 3 {
         return None;
@@ -728,7 +793,7 @@ fn dms_to_decimal(parts: &[(u32, u32)], negative: bool) -> Option<f64> {
     if !total.is_finite() {
         return None;
     }
-    Some(if negative { -total } else { total })
+    Some(normalize_zero(if negative { -total } else { total }))
 }
 
 fn parse_exif_block(data: &[u8]) -> Vec<MetadataField> {
@@ -894,12 +959,18 @@ fn parse_exif_block(data: &[u8]) -> Vec<MetadataField> {
                 _ => {}
             }
         }
+        let lat_south = lat_ref
+            .as_deref()
+            .is_some_and(|reference| reference.eq_ignore_ascii_case("S"));
+        let lon_west = lon_ref
+            .as_deref()
+            .is_some_and(|reference| reference.eq_ignore_ascii_case("W"));
         if let (Some(lat_dec), Some(lon_dec)) = (
-            dms_to_decimal(&lat, lat_ref.as_deref() == Some("S")),
-            dms_to_decimal(&lon, lon_ref.as_deref() == Some("W")),
+            dms_to_decimal(&lat, lat_south),
+            dms_to_decimal(&lon, lon_west),
         ) {
-            let lat_dir = if lat_dec < 0.0 { "S" } else { "N" };
-            let lon_dir = if lon_dec < 0.0 { "W" } else { "E" };
+            let lat_dir = if lat_south { "S" } else { "N" };
+            let lon_dir = if lon_west { "W" } else { "E" };
             push_field(
                 &mut fields,
                 "GPS",
@@ -912,7 +983,11 @@ fn parse_exif_block(data: &[u8]) -> Vec<MetadataField> {
         }
         if let Some(meters) = alt {
             let signed = if alt_ref == Some(1) { -meters } else { meters };
-            push_field(&mut fields, "Altitude", Some(format!("{signed:.1} m")));
+            push_field(
+                &mut fields,
+                "Altitude",
+                Some(format!("{:.1} m", normalize_zero(signed))),
+            );
         }
     }
 
@@ -1093,5 +1168,162 @@ mod tests {
             label: "Orientation".into(),
             value: "Rotated 90° CW".into()
         }));
+    }
+
+    #[test]
+    fn parses_svg_when_snapshot_cuts_a_multibyte_character() {
+        let mut svg =
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30"><!-- "#.to_vec();
+        let cutoff = 262_144usize;
+        while svg.len() < cutoff - 1 {
+            svg.push(b'x');
+        }
+        assert_eq!(svg.len(), cutoff - 1);
+        svg.extend_from_slice("é".as_bytes());
+        svg.extend_from_slice(b" --></svg>");
+        let snapshot = &svg[..cutoff];
+        assert!(std::str::from_utf8(snapshot).is_err());
+        let info = inspect_image(snapshot, "logo.svg").unwrap();
+        assert_eq!((info.width, info.height), (Some(20), Some(30)));
+    }
+
+    #[test]
+    fn skips_doctype_internal_subsets_and_quoted_markup_before_svg_root() {
+        let svg = br#"<?xml version="1.0"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
+  <!ENTITY decoy "<svg width='1' height='2'>">
+  <!ATTLIST svg xmlns CDATA "http://www.w3.org/2000/svg">
+  <!-- ] <svg width="3" height="4"></svg> -->
+]>
+<svg width="20" height="30"></svg>"#;
+        let info = inspect_image(svg, "logo.svg").unwrap();
+        assert_eq!((info.width, info.height), (Some(20), Some(30)));
+    }
+
+    #[test]
+    fn parses_os2_v2_16_byte_bmp_header_and_core_header() {
+        let mut bmp = b"BM".to_vec();
+        bmp.extend_from_slice(&[0u8; 12]);
+        bmp.extend_from_slice(&16u32.to_le_bytes());
+        bmp.extend_from_slice(&640i32.to_le_bytes());
+        bmp.extend_from_slice(&480i32.to_le_bytes());
+        bmp.extend_from_slice(&1u16.to_le_bytes());
+        bmp.extend_from_slice(&24u16.to_le_bytes());
+        let info = inspect_image(&bmp, "os2.bmp").unwrap();
+        assert_eq!((info.width, info.height), (Some(640), Some(480)));
+        assert_eq!(info.color.as_deref(), Some("24-bit"));
+
+        let mut core = b"BM".to_vec();
+        core.extend_from_slice(&[0u8; 12]);
+        core.extend_from_slice(&12u32.to_le_bytes());
+        core.extend_from_slice(&320u16.to_le_bytes());
+        core.extend_from_slice(&200u16.to_le_bytes());
+        core.extend_from_slice(&1u16.to_le_bytes());
+        core.extend_from_slice(&8u16.to_le_bytes());
+        let info = inspect_image(&core, "core.bmp").unwrap();
+        assert_eq!((info.width, info.height), (Some(320), Some(200)));
+        assert_eq!(info.color.as_deref(), Some("8-bit"));
+    }
+
+    #[test]
+    fn reads_out_of_line_exif_byte_values() {
+        let gps_ifd = 26u32;
+        let alt_offset = 64u32;
+        let alt_rational = 56u32;
+        let mut exif = Vec::new();
+        exif.extend_from_slice(b"II*\0");
+        exif.extend_from_slice(&8u32.to_le_bytes());
+        exif.extend_from_slice(&1u16.to_le_bytes());
+        exif.extend_from_slice(&0x8825u16.to_le_bytes());
+        exif.extend_from_slice(&4u16.to_le_bytes());
+        exif.extend_from_slice(&1u32.to_le_bytes());
+        exif.extend_from_slice(&gps_ifd.to_le_bytes());
+        exif.extend_from_slice(&0u32.to_le_bytes());
+        exif.extend_from_slice(&2u16.to_le_bytes());
+        exif.extend_from_slice(&0x0005u16.to_le_bytes());
+        exif.extend_from_slice(&1u16.to_le_bytes());
+        exif.extend_from_slice(&5u32.to_le_bytes());
+        exif.extend_from_slice(&alt_offset.to_le_bytes());
+        exif.extend_from_slice(&0x0006u16.to_le_bytes());
+        exif.extend_from_slice(&5u16.to_le_bytes());
+        exif.extend_from_slice(&1u32.to_le_bytes());
+        exif.extend_from_slice(&alt_rational.to_le_bytes());
+        exif.extend_from_slice(&0u32.to_le_bytes());
+        assert_eq!(exif.len(), 56);
+        exif.extend_from_slice(&1500u32.to_le_bytes());
+        exif.extend_from_slice(&10u32.to_le_bytes());
+        assert_eq!(exif.len(), 64);
+        exif.extend_from_slice(&[1, 0, 0, 0, 0]);
+        let fields = parse_exif_block(&exif);
+        assert!(fields.contains(&MetadataField {
+            label: "Altitude".into(),
+            value: "-150.0 m".into(),
+        }));
+    }
+
+    #[test]
+    fn keeps_gps_hemisphere_for_zero_coordinates_and_normalizes_negative_zero() {
+        let gps_ifd = 26u32;
+        let lat_data = 104u32;
+        let lon_data = 128u32;
+        let alt_data = 152u32;
+        let mut exif = Vec::new();
+        exif.extend_from_slice(b"II*\0");
+        exif.extend_from_slice(&8u32.to_le_bytes());
+        exif.extend_from_slice(&1u16.to_le_bytes());
+        exif.extend_from_slice(&0x8825u16.to_le_bytes());
+        exif.extend_from_slice(&4u16.to_le_bytes());
+        exif.extend_from_slice(&1u32.to_le_bytes());
+        exif.extend_from_slice(&gps_ifd.to_le_bytes());
+        exif.extend_from_slice(&0u32.to_le_bytes());
+        exif.extend_from_slice(&6u16.to_le_bytes());
+        exif.extend_from_slice(&0x0001u16.to_le_bytes());
+        exif.extend_from_slice(&2u16.to_le_bytes());
+        exif.extend_from_slice(&2u32.to_le_bytes());
+        exif.extend_from_slice(b"S\0\0\0");
+        exif.extend_from_slice(&0x0002u16.to_le_bytes());
+        exif.extend_from_slice(&5u16.to_le_bytes());
+        exif.extend_from_slice(&3u32.to_le_bytes());
+        exif.extend_from_slice(&lat_data.to_le_bytes());
+        exif.extend_from_slice(&0x0003u16.to_le_bytes());
+        exif.extend_from_slice(&2u16.to_le_bytes());
+        exif.extend_from_slice(&2u32.to_le_bytes());
+        exif.extend_from_slice(b"W\0\0\0");
+        exif.extend_from_slice(&0x0004u16.to_le_bytes());
+        exif.extend_from_slice(&5u16.to_le_bytes());
+        exif.extend_from_slice(&3u32.to_le_bytes());
+        exif.extend_from_slice(&lon_data.to_le_bytes());
+        exif.extend_from_slice(&0x0005u16.to_le_bytes());
+        exif.extend_from_slice(&1u16.to_le_bytes());
+        exif.extend_from_slice(&1u32.to_le_bytes());
+        exif.extend_from_slice(&[1, 0, 0, 0]);
+        exif.extend_from_slice(&0x0006u16.to_le_bytes());
+        exif.extend_from_slice(&5u16.to_le_bytes());
+        exif.extend_from_slice(&1u32.to_le_bytes());
+        exif.extend_from_slice(&alt_data.to_le_bytes());
+        exif.extend_from_slice(&0u32.to_le_bytes());
+        assert_eq!(exif.len(), lat_data as usize);
+        for _ in 0..3 {
+            exif.extend_from_slice(&0u32.to_le_bytes());
+            exif.extend_from_slice(&1u32.to_le_bytes());
+        }
+        assert_eq!(exif.len(), lon_data as usize);
+        for _ in 0..3 {
+            exif.extend_from_slice(&0u32.to_le_bytes());
+            exif.extend_from_slice(&1u32.to_le_bytes());
+        }
+        assert_eq!(exif.len(), alt_data as usize);
+        exif.extend_from_slice(&0u32.to_le_bytes());
+        exif.extend_from_slice(&1u32.to_le_bytes());
+        let fields = parse_exif_block(&exif);
+        assert!(fields.contains(&MetadataField {
+            label: "GPS".into(),
+            value: "0.0000° S, 0.0000° W".into(),
+        }));
+        assert!(fields.contains(&MetadataField {
+            label: "Altitude".into(),
+            value: "0.0 m".into(),
+        }));
+        assert!(!fields.iter().any(|field| field.value.contains("-0.0")));
     }
 }
