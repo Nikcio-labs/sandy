@@ -1,7 +1,4 @@
-/* The connect dialog and its parts: method option cards, editor steps, and SSH server information. Dialog chrome comes from the shared .appdialog; this file owns the connect-specific layout (pinned footer over a scrolling body) and detail panels. */
-
-/* Two classes to out-rank the shared .appdialog chrome: bundling can emit
-   that rule after this file regardless of import order. */
+/* Bundling can emit the shared .appdialog chrome after the feature styles. */
 .appdialog.connect-dialog {
   width: min(540px, calc(100vw - 28px));
   height: fit-content;
@@ -11,7 +8,6 @@
   overflow: hidden;
 }
 
-/* The body scrolls; the footer stays pinned below it. */
 .connect-dialog .connect-body {
   flex: 1;
   min-height: 0;
@@ -22,6 +18,7 @@
 /* No dialog padding: the heading reserves its own close-button clearance. */
 .connect-dialog h2 {
   margin: 0 30px 8px 0;
+  overflow-wrap: anywhere;
 }
 
 .connect-dialog h3 {
@@ -47,21 +44,15 @@
   }
 }
 
-.connection-method {
-  margin-bottom: 14px;
-}
-
 .ssh-info summary {
   color: var(--brand-dark);
   font-size: 14px;
   font-weight: 550;
 }
 
-/* ---- Editor steps ---- */
-
 .connection-steps {
   padding-left: 19px;
-  margin: 8px 0 0;
+  margin: 16px 0;
   color: var(--muted);
   font-size: 14px;
   line-height: 1.7;
@@ -71,8 +62,6 @@
   margin-top: 9px;
 }
 
-/* Inline code chip: keeps hostnames readable against the muted step text,
-   matching the sunken surface used elsewhere in the dialog. */
 .connection-steps code {
   padding: 1px 6px;
   border-radius: 5px;
@@ -80,13 +69,10 @@
   color: var(--ink);
 }
 
-/* ---- Server information ---- */
-
 .connection-server {
   padding-top: 10px;
 }
 
-/* Dialog footer with the closing action, pinned under the scrolling body. */
 .connect-dialog .dialogfoot {
   display: flex;
   flex-wrap: wrap;

@@ -9,14 +9,11 @@ use sandy_external::sbx::commands;
 use serde::Deserialize;
 use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
-use tauri_plugin_opener::OpenerExt;
 
-pub fn open_vscode(app: &tauri::AppHandle, name: &str) -> Result<(), String> {
+pub fn open_vscode(name: &str) -> Result<(), String> {
     running(name)?;
-    let uri = sandy_external::sbx::ssh::vscode_uri(&sbx::connection_info(name)?.host);
-    app.opener().open_url(uri, None::<&str>).map_err(|error| {
-        format!("Install VS Code and its Remote – SSH extension, then try again. {error}")
-    })
+    let workspace = sbx::run_capture_read(&commands::workspace_directory(name).arg_refs())?;
+    sandy_external::vscode::open_remote(&sbx::connection_info(name)?.host, &workspace)
 }
 
 fn running(name: &str) -> Result<sbx::SandboxInfo, String> {

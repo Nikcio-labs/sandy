@@ -95,7 +95,7 @@ describe("Dialogs", () => {
     mounted = mountApp(<App />, tauri);
     await waitFor(() => document.querySelector(".rowselect") !== null);
     await clickButton("Open options for web");
-    await clickButton("Terminal");
+    await clickButton("OpenCode Desktop");
     await waitFor(() => document.querySelector("dialog[open]") !== null);
     await expectNoViolations("connect dialog");
   }, 90_000);

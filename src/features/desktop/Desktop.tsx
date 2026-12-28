@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import Icon from "../../common/components/Icon";
 import { Explorer } from "./Explorer";
 import { FilePreview, type Content } from "./FilePreview";
@@ -22,6 +22,8 @@ export function Desktop({
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("Chat");
+  const selectedTab = useRef<HTMLButtonElement>(null);
+  const focusTab = useCallback(() => selectedTab.current?.focus(), []);
   const [terminalStarted, setTerminalStarted] = useState(false);
   const [portsStarted, setPortsStarted] = useState(false);
   const [showExplorer, setShowExplorer] = useState(true);
@@ -83,6 +85,7 @@ export function Desktop({
             {tabs.map((item) => (
               <button
                 key={item}
+                ref={tab === item ? selectedTab : null}
                 aria-pressed={tab === item}
                 onClick={() => {
                   if (item === "Terminal") setTerminalStarted(true);
@@ -97,8 +100,10 @@ export function Desktop({
           </div>
           {running && (
             <Suspense fallback={null}>
-              <Console name={name} chat active={active && tab === "Chat"} />
-              {terminalStarted && <Console name={name} active={active && tab === "Terminal"} />}
+              <Console name={name} chat active={active && tab === "Chat"} onLeave={focusTab} />
+              {terminalStarted && (
+                <Console name={name} active={active && tab === "Terminal"} onLeave={focusTab} />
+              )}
             </Suspense>
           )}
           {running && portsStarted && <Ports name={name} hidden={tab !== "Ports"} />}

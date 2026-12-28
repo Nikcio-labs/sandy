@@ -159,7 +159,7 @@ export function useSandboxDashboard({
       if (actionGeneration === generation.current) {
         setNotice({
           kind: "error",
-          text: `Couldn’t ${action === "terminal" ? "open a terminal for" : action === "vscode" ? "open VS Code for" : action} ${name}: ${String(failure)}`,
+          text: `Couldn’t ${action === "terminal" ? "open a terminal for" : action === "vscode" ? "open VS Code for" : action} ${name}: ${actionErrorMessage(failure)}`,
         });
       }
       throw failure;

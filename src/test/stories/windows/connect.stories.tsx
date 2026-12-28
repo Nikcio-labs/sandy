@@ -9,7 +9,7 @@ export default {
     docs: {
       description: {
         component:
-          "Connect dialog for opening a running sandbox in a native terminal or an editor over SSH.",
+          "Open a running sandbox with the remembered method or view OpenCode Desktop SSH instructions.",
       },
     },
   },
@@ -18,9 +18,9 @@ export default {
 export const Terminal = screen(
   "ready",
   ["Open options for web", "Terminal"],
-  /Open Terminal/,
+  /Opened a terminal for web\./,
   undefined,
-  "Connect dialog for the running web sandbox in Terminal mode, showing the Open Terminal action and collapsible SSH connection details.",
+  "Terminal launches directly from the menu and becomes the primary action.",
 );
 export const Editor = {
   ...screen(

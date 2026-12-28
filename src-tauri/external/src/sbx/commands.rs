@@ -33,6 +33,11 @@ pub fn attach_agent(name: &str) -> CommandLine {
     CommandLine::new(["run", "--name", name])
 }
 
+/// `ls` describes host mounts. Only the guest knows its workspace after path translation, cloning or a mountless launch.
+pub fn workspace_directory(name: &str) -> CommandLine {
+    CommandLine::new(["exec", "--no-progress", name, "pwd"])
+}
+
 pub fn published_ports(name: &str) -> CommandLine {
     CommandLine::new(["port", "ls", name])
 }

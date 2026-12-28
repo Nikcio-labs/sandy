@@ -2,11 +2,21 @@ import { useEffect, useRef, useState, type Ref, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../../../common/components/Icon";
 import { useAnchoredMenu } from "../../../common/components/useAnchoredMenu";
-import { methods, type Method } from "./ConnectionMethods";
+import logo from "../../../assets/logo.png";
+import { methods, type Method } from "../methods";
 import "../../../common/components/SelectField.css";
 import "./OpenButton.css";
 
 function MethodIcon({ method }: { method: Method }) {
+  if (method === "desktop") return <img src={logo} width="18" height="18" alt="" />;
+  if (method === "opencode")
+    return (
+      <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">
+        <rect width="16" height="16" rx="2" fill="#131010" />
+        <path d="M6 7h4v4H6z" fill="#5a5858" />
+        <path d="M4 3h8v10H4zM6 5v6h4V5z" fill="white" fillRule="evenodd" />
+      </svg>
+    );
   if (method === "vscode")
     return (
       <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
@@ -15,12 +25,7 @@ function MethodIcon({ method }: { method: Method }) {
         <path fill="#21A6F3" d="M17 1 23 3.5v17L17 23Z" />
       </svg>
     );
-  return (
-    <Icon
-      name={method === "desktop" ? "folder" : method === "terminal" ? "terminal" : "code"}
-      size={16}
-    />
-  );
+  return <Icon name="terminal" size={16} />;
 }
 
 export function OpenButton({
@@ -48,7 +53,7 @@ export function OpenButton({
   const menu = useRef<HTMLDivElement>(null);
   const { placement, portalTarget } = useAnchoredMenu(expanded, anchor, { minWidth: 202 });
   const label = methods.find((item) => item.id === method)?.label;
-  const action = starting ? "Starting" : method ? "Open" : "Start";
+  const action = starting ? "Starting" : "Start";
   const style = compact ? "btn small" : "btn ink";
   useEffect(() => {
     if (!expanded || !placement) return;
@@ -82,7 +87,7 @@ export function OpenButton({
         className={style}
         aria-disabled={disabled || undefined}
         title={method ? `Open ${name} with ${label}` : undefined}
-        aria-label={compact ? `${action} ${name}` : undefined}
+        aria-label={compact ? `${method ? "Open" : action} ${name}` : undefined}
         onClick={(event) => {
           if (!disabled) {
             if (method) onOpen(method);
@@ -97,21 +102,11 @@ export function OpenButton({
         ) : (
           <Icon name="play" size={16} />
         )}
-        {compact ? (
-          method ? (
-            "Open"
-          ) : (
-            "Start"
-          )
-        ) : method ? (
-          <span className="open-label">
-            Open sandbox <small>{label}</small>
-          </span>
-        ) : starting ? (
-          "Starting…"
-        ) : (
-          "Start sandbox"
-        )}
+        {compact
+          ? method
+            ? "Open"
+            : action
+          : (label ?? (starting ? "Starting…" : "Start sandbox"))}
       </button>
       {method && (
         <button
@@ -171,7 +166,7 @@ export function OpenButton({
               >
                 <MethodIcon method={item.id} />
                 {item.label}
-                {method === item.id && <Icon name="check" size={14} />}
+                {method === item.id && <Icon name="check" size={14} className="open-check" />}
               </button>
             ))}
           </div>,

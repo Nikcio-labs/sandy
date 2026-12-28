@@ -180,9 +180,11 @@ export default function SandboxesPage({
     if (next === "desktop") {
       opener.current = document.activeElement as HTMLElement;
       onDesktop(sandbox.name);
-    } else if (next === "vscode") {
-      void runAction(sandbox.name, "vscode").catch(() => {});
-    } else setConnecting(sandbox);
+    } else if (next === "opencode") {
+      setConnecting(sandbox);
+    } else {
+      void runAction(sandbox.name, next).catch(() => {});
+    }
   };
 
   const openRemove = (sandbox: SandboxInfo) => {
@@ -391,13 +393,10 @@ export default function SandboxesPage({
           )}
         </div>
         <ToastHost notice={notice} onDismiss={dismissNotice} />
-        {connecting && (method === "opencode" || method === "terminal") && (
+        {connecting && (
           <ConnectDialog
-            method={method}
-            onSelect={selectMethod}
             key={connecting.name}
             sandbox={all.find((sandbox) => sandbox.name === connecting.name) ?? connecting}
-            onOpenTerminal={() => runAction(connecting.name, "terminal")}
             onClose={() => setConnecting(null)}
           />
         )}

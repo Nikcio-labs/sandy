@@ -146,10 +146,6 @@ pub(super) fn detect_agent(host: &str) -> Result<&'static str, String> {
         })
 }
 
-pub fn vscode_uri(host: &str) -> String {
-    format!("vscode://vscode-remote/ssh-remote+{host}/")
-}
-
 pub fn preview(host: &str, path: &str, limit: usize) -> Result<Vec<u8>, String> {
     let file = shell_quote(path);
     run(

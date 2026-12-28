@@ -29,13 +29,16 @@ export default function Console({
   name,
   chat = false,
   active,
+  onLeave,
 }: {
   name: string;
   chat?: boolean;
   active: boolean;
+  onLeave: () => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
+  const reconnect = useRef<HTMLButtonElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [ended, setEnded] = useState("");
   const [opening, setOpening] = useState(true);
@@ -63,8 +66,27 @@ export default function Console({
     term.open(node);
     terminal.current = term;
     term.textarea?.setAttribute("aria-label", chat ? "Chat input" : "Terminal input");
-    // Let keyboard users leave the PTY while preserving Tab completion and Escape for remote applications.
-    term.attachCustomKeyEventHandler((event) => !(event.key === "Tab" && event.shiftKey));
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.altKey || event.metaKey || event.isComposing) return true;
+      // screenReaderMode leaves keydown uncancelled, so a focused console would otherwise lose Tab and Shift+Tab to browser focus navigation.
+      if (event.key === "Tab" && !event.ctrlKey) {
+        event.preventDefault();
+        return true;
+      }
+      if (event.key === "F6" && !event.ctrlKey) {
+        event.preventDefault();
+        if (event.type === "keydown") onLeave();
+        return false;
+      }
+      // Some webviews treat Ctrl+C as Copy or report a control character instead of a letter.
+      if (event.ctrlKey && (event.code === "KeyC" || event.key.toLowerCase() === "c")) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.type === "keydown") term.input("\x03");
+        return false;
+      }
+      return true;
+    });
     const resize = () => {
       if (node.clientWidth && node.clientHeight) fit.fit();
     };
@@ -77,16 +99,23 @@ export default function Console({
     }
 
     const finish = (error: unknown) => {
+      if (disposed || term.options.disableStdin) return;
       disconnect();
-      if (!disposed) {
-        setOpening(false);
-        setEnded(String(error));
-      }
+      term.options.disableStdin = true;
+      term.write("\x1b[?25l");
+      setOpening(false);
+      setEnded(String(error));
     };
 
+    const flush = () => {
+      if (!session || !queuedInput) return;
+      void session.write(queuedInput).catch(finish);
+      queuedInput = "";
+    };
     const input = term.onData((data) => {
-      if (session) void session.write(data).catch(finish);
-      else queuedInput += data;
+      // A single TUI frame can query dozens of terminal capabilities. Return the replies together rather than queuing an IPC round trip per color ahead of user input.
+      if (session && !queuedInput) queueMicrotask(flush);
+      queuedInput += data;
     });
 
     const start = async () => {
@@ -103,8 +132,7 @@ export default function Console({
       });
       // Chat has focus before the remote probe completes. Enqueue early keystrokes before yielding to newer input.
       void session.resize(term.cols, term.rows).catch(finish);
-      if (queuedInput) void session.write(queuedInput).catch(finish);
-      queuedInput = "";
+      flush();
       while (!disposed && session) {
         const bytes = await session.read();
         if (disposed || !session) return;
@@ -126,11 +154,17 @@ export default function Console({
       terminal.current = null;
       term.dispose();
     };
-  }, [name, chat, attempt]);
+  }, [name, chat, attempt, onLeave]);
 
   useEffect(() => {
-    if (active) terminal.current?.focus();
+    if (!active) return;
+    if (reconnect.current) reconnect.current.focus();
+    else terminal.current?.focus();
   }, [active, attempt]);
+
+  useEffect(() => {
+    if (ended && document.activeElement === terminal.current?.textarea) reconnect.current?.focus();
+  }, [ended]);
 
   return (
     <section
@@ -146,11 +180,18 @@ export default function Console({
           {ended || (opening ? "Connecting…" : agent ? `Chat · ${agent}` : `SSH · ${name}.sbx`)}
         </span>
         {ended ? (
-          <button className="btn small" onClick={() => setAttempt(attempt + 1)}>
+          <button
+            ref={reconnect}
+            className="btn small"
+            onClick={() => {
+              setEnded("");
+              setAttempt(attempt + 1);
+            }}
+          >
             Reconnect
           </button>
         ) : (
-          <span>Shift + Tab to leave</span>
+          <span>F6 to leave</span>
         )}
       </div>
     </section>

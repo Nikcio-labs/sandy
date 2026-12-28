@@ -17,6 +17,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  localStorage.removeItem("sandy.openMethod");
   mounted?.unmount();
   mounted = null;
 });
@@ -348,7 +349,7 @@ describe("dashboard action focus", () => {
     await waitFor(() => document.activeElement === searchInput());
   }, 90_000);
 
-  it("keeps terminal-launch focus inside the Connect dialog across failure, retry, and close", async () => {
+  it("launches Terminal directly, remembers the method and keeps focus through failure and retry", async () => {
     await desktopViewport();
     const { mock } = setupReady();
     let launchCalls = 0;
@@ -365,15 +366,12 @@ describe("dashboard action focus", () => {
     await waitFor(() => rowAction("web") !== undefined);
     const opener = button("Open options for web");
     await press(opener, "Open options for web");
-    await press(button("Terminal"), "Terminal");
-    await waitFor(() => dialog() !== null);
-    const terminal = button("Open Terminal", dialog()!);
-    await waitFor(() => document.activeElement === terminal);
-
-    await press(terminal, "Open Terminal");
-    expect(document.activeElement).toBe(terminal);
+    await press(button("Terminal", document.querySelector(".open-menu")!), "Terminal");
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    const terminal = rowAction("web");
     expect(terminal?.getAttribute("aria-disabled")).toBe("true");
-    expect(accessibleName(terminal!)).toBe("Opening terminal…");
+    expect(accessibleName(terminal!)).toBe("Open web");
     terminal!.click();
     expect(launchCalls).toBe(1);
 
@@ -381,27 +379,20 @@ describe("dashboard action focus", () => {
       rejectLaunch?.(new Error("no terminal emulator"));
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    await waitFor(() => dialog()?.textContent?.includes("Couldn’t open a terminal") ?? false);
-    expect(document.activeElement).toBe(terminal);
+    await waitFor(
+      () => document.body.textContent?.includes("Couldn’t open a terminal for web") ?? false,
+    );
+    expect(document.activeElement).toBe(opener);
     expect(terminal?.getAttribute("aria-disabled")).toBeNull();
-    expect(dialog()?.contains(document.activeElement)).toBe(true);
-
-    await press(terminal, "Open Terminal");
+    await press(terminal, "Open web");
+    expect(launchCalls).toBe(2);
     await act(async () => {
       resolveLaunch?.();
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    await waitFor(
-      () => dialog()?.textContent?.includes("Opened your computer’s terminal for web.") ?? false,
-    );
+    await waitFor(() => document.body.textContent?.includes("Opened a terminal for web.") ?? false);
     expect(document.activeElement).toBe(terminal);
-    expect(dialog()?.contains(document.activeElement)).toBe(true);
-
-    const done = button("Done", dialog()!);
-    await press(done, "Done");
-    await waitFor(() => dialog() === null);
-    await waitFor(() => document.activeElement !== document.body);
-    expect(document.activeElement).toBe(opener);
+    expect(dialog()).toBeNull();
   }, 90_000);
 
   it("keeps connection-info retry focus inside the Connect dialog", async () => {
@@ -419,7 +410,10 @@ describe("dashboard action focus", () => {
     mounted = mountApp(<App />, mock);
     await waitFor(() => rowAction("web") !== undefined);
     await press(button("Open options for web"), "Open options for web");
-    await press(button("Terminal"), "Terminal");
+    await press(
+      button("OpenCode Desktop", document.querySelector(".open-menu")!),
+      "OpenCode Desktop",
+    );
     await waitFor(
       () => dialog()?.textContent?.includes("Couldn’t read SSH connection information.") ?? false,
     );

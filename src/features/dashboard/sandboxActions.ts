@@ -5,6 +5,7 @@ import {
   openTerminal,
   openVSCode,
 } from "../../domain/sandbox";
+import { ACTION_TIMEOUT_MS, withActionTimeout } from "../../common/lib/actionTimeout";
 
 export type SandboxAction = "start" | "stop" | "restart" | "terminal" | "vscode";
 
@@ -17,8 +18,14 @@ export const SandboxActions: Record<SandboxAction, (name: string) => Promise<str
   start: startSandbox,
   stop: stopSandbox,
   restart: restartSandbox,
-  terminal: openTerminal,
-  vscode: openVSCode,
+  terminal: (name) =>
+    withActionTimeout(ACTION_TIMEOUT_MS, "Opening the terminal timed out. Try again.", () =>
+      openTerminal(name),
+    ),
+  vscode: (name) =>
+    withActionTimeout(ACTION_TIMEOUT_MS, "Opening VS Code timed out. Try again.", () =>
+      openVSCode(name),
+    ),
 };
 
 /** Present-progressive labels shown in the pressed button while its action runs. */

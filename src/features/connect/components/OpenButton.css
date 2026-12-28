@@ -4,15 +4,9 @@
 .open-split .btn:first-child {
   flex: 1;
 }
-.open-label {
-  display: grid;
-  line-height: 1.25;
-  text-align: left;
-}
-.open-label small {
-  font-weight: 450;
-  font-size: 13px;
-  color: #ffffffcc;
+.open-split img,
+.open-split svg {
+  flex-shrink: 0;
 }
 .open-split .btn:not(:only-child):first-child {
   border-radius: var(--radius-md) 0 0 var(--radius-md);
@@ -41,6 +35,6 @@
 .open-menu .select-option:focus-visible {
   background: var(--brand-soft);
 }
-.open-menu .select-option svg:nth-of-type(2) {
+.open-menu .open-check {
   margin-left: auto;
 }
