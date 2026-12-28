@@ -6,13 +6,14 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 const MAX_ENTRIES: usize = 16;
 const MAX_CONCURRENT_CONNECTIONS: usize = 16;
 const MAX_REQUEST_BYTES: usize = 8 * 1024;
 const MAX_ASSET_BYTES: usize = 8 * 1024 * 1024;
+const MAX_HTML_CHARS: usize = 500_000;
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Serialize)]
@@ -35,12 +36,24 @@ struct PreviewState {
     entries: HashMap<String, PreviewEntry>,
 }
 
-#[derive(Default)]
 struct PreviewStore {
     port: OnceLock<u16>,
     start_lock: Mutex<()>,
     state: Mutex<PreviewState>,
     active_connections: AtomicUsize,
+    io_timeout: Duration,
+}
+
+impl Default for PreviewStore {
+    fn default() -> Self {
+        Self {
+            port: OnceLock::new(),
+            start_lock: Mutex::new(()),
+            state: Mutex::new(PreviewState::default()),
+            active_connections: AtomicUsize::new(0),
+            io_timeout: IO_TIMEOUT,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -74,6 +87,13 @@ fn parent_dir(path: &str) -> &str {
         Some(0) | None => "/",
         Some(idx) => &path[..idx],
     }
+}
+
+fn bound_html(mut html: String) -> String {
+    if let Some((cut, _)) = html.char_indices().nth(MAX_HTML_CHARS) {
+        html.truncate(cut);
+    }
+    html
 }
 
 fn resolve_root_and_rel(file_path: &str, workspace: Option<&str>) -> (String, String) {
@@ -153,7 +173,7 @@ fn percent_decode(raw: &str) -> Option<String> {
         }
     }
     let decoded = String::from_utf8(out).ok()?;
-    if decoded.contains('\0') || decoded.contains('\\') {
+    if decoded.contains('\0') {
         return None;
     }
     Some(decoded)
@@ -230,20 +250,27 @@ fn preview_csp(port: u16) -> String {
 }
 
 const PERMISSIONS_POLICY: &str = "camera=(), microphone=(), geolocation=(), usb=(), serial=(), hid=(), bluetooth=(), clipboard-read=(), clipboard-write=(), display-capture=(), payment=(), fullscreen=()";
+const REFERRER_POLICY: &str = "no-referrer";
+const CORS_ANY_ORIGIN: &str = "*";
 
 fn write_response(
     stream: &mut TcpStream,
+    port: u16,
     status: &str,
     content_type: &str,
     body: &[u8],
     extra_headers: &[(&str, &str)],
     head_only: bool,
 ) {
+    let csp = preview_csp(port);
     let mut header = format!(
         "HTTP/1.1 {status}\r\n\
          Content-Type: {content_type}\r\n\
          Content-Length: {}\r\n\
          X-Content-Type-Options: nosniff\r\n\
+         Content-Security-Policy: {csp}\r\n\
+         Permissions-Policy: {PERMISSIONS_POLICY}\r\n\
+         Referrer-Policy: {REFERRER_POLICY}\r\n\
          Cache-Control: no-store\r\n\
          Connection: close\r\n",
         body.len()
@@ -262,10 +289,35 @@ fn write_response(
     let _ = stream.flush();
 }
 
-fn read_http_request(stream: &mut TcpStream) -> Option<String> {
+fn write_asset_response(
+    stream: &mut TcpStream,
+    port: u16,
+    status: &str,
+    content_type: &str,
+    body: &[u8],
+    head_only: bool,
+) {
+    write_response(
+        stream,
+        port,
+        status,
+        content_type,
+        body,
+        &[("Access-Control-Allow-Origin", CORS_ANY_ORIGIN)],
+        head_only,
+    );
+}
+
+fn read_http_request(stream: &mut TcpStream, timeout: Duration) -> Option<String> {
+    let deadline = Instant::now() + timeout;
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];
     loop {
+        let remaining = deadline.checked_duration_since(Instant::now())?;
+        if remaining.is_zero() {
+            return None;
+        }
+        stream.set_read_timeout(Some(remaining)).ok()?;
         let read = stream.read(&mut chunk).ok()?;
         if read == 0 {
             return None;
@@ -282,12 +334,14 @@ fn read_http_request(stream: &mut TcpStream) -> Option<String> {
 }
 
 fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
-    let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
-    let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+    let timeout = store.io_timeout;
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
 
-    let Some(raw) = read_http_request(&mut stream) else {
+    let Some(raw) = read_http_request(&mut stream, timeout) else {
         write_response(
             &mut stream,
+            port,
             "400 Bad Request",
             "text/plain; charset=utf-8",
             b"Bad Request",
@@ -301,6 +355,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
     let Some(request_line) = lines.next() else {
         write_response(
             &mut stream,
+            port,
             "400 Bad Request",
             "text/plain; charset=utf-8",
             b"Bad Request",
@@ -314,6 +369,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
     else {
         write_response(
             &mut stream,
+            port,
             "400 Bad Request",
             "text/plain; charset=utf-8",
             b"Bad Request",
@@ -329,6 +385,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
         _ => {
             write_response(
                 &mut stream,
+                port,
                 "405 Method Not Allowed",
                 "text/plain; charset=utf-8",
                 b"Method Not Allowed",
@@ -346,6 +403,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
     let Some(host_header) = host_header else {
         write_response(
             &mut stream,
+            port,
             "403 Forbidden",
             "text/plain; charset=utf-8",
             b"Forbidden",
@@ -357,6 +415,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
     if !host_matches(host_header, port) {
         write_response(
             &mut stream,
+            port,
             "403 Forbidden",
             "text/plain; charset=utf-8",
             b"Forbidden",
@@ -370,6 +429,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
     let Some(stripped) = path_only.strip_prefix('/') else {
         write_response(
             &mut stream,
+            port,
             "400 Bad Request",
             "text/plain; charset=utf-8",
             b"Bad Request",
@@ -381,6 +441,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
     let Some((token, raw_rel)) = stripped.split_once('/') else {
         write_response(
             &mut stream,
+            port,
             "404 Not Found",
             "text/plain; charset=utf-8",
             b"Not Found",
@@ -392,6 +453,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
     if Uuid::parse_str(token).is_err() {
         write_response(
             &mut stream,
+            port,
             "404 Not Found",
             "text/plain; charset=utf-8",
             b"Not Found",
@@ -403,6 +465,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
     let Some(decoded_rel) = percent_decode(raw_rel) else {
         write_response(
             &mut stream,
+            port,
             "400 Bad Request",
             "text/plain; charset=utf-8",
             b"Bad Request",
@@ -414,6 +477,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
     let Some(rel_path) = normalize_rel_path(&decoded_rel) else {
         write_response(
             &mut stream,
+            port,
             "403 Forbidden",
             "text/plain; charset=utf-8",
             b"Forbidden",
@@ -427,6 +491,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
         let Ok(state) = store.state.lock() else {
             write_response(
                 &mut stream,
+                port,
                 "500 Internal Server Error",
                 "text/plain; charset=utf-8",
                 b"Internal Server Error",
@@ -438,6 +503,7 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
         let Some(entry) = state.entries.get(token) else {
             write_response(
                 &mut stream,
+                port,
                 "404 Not Found",
                 "text/plain; charset=utf-8",
                 b"Not Found",
@@ -458,65 +524,61 @@ fn handle_connection(store: &PreviewStore, mut stream: TcpStream, port: u16) {
     };
 
     if let Some(html) = main_html {
-        let csp = preview_csp(port);
         write_response(
             &mut stream,
+            port,
             "200 OK",
             "text/html; charset=utf-8",
             html.as_bytes(),
-            &[
-                ("Content-Security-Policy", &csp),
-                ("Permissions-Policy", PERMISSIONS_POLICY),
-            ],
+            &[],
             head_only,
         );
         return;
     }
 
     if has_dot_segment(&rel_path) {
-        write_response(
+        write_asset_response(
             &mut stream,
+            port,
             "403 Forbidden",
             "text/plain; charset=utf-8",
             b"Forbidden",
-            &[],
             head_only,
         );
         return;
     }
     let Some(mime) = asset_mime_type(&rel_path) else {
-        write_response(
+        write_asset_response(
             &mut stream,
+            port,
             "403 Forbidden",
             "text/plain; charset=utf-8",
             b"Forbidden",
-            &[],
             head_only,
         );
         return;
     };
-    let sandbox_path = format!("{}/{rel_path}", root_dir.trim_end_matches('/'));
-    match ssh::preview(&host, &sandbox_path, MAX_ASSET_BYTES + 1) {
+    match ssh::preview_in_root(&host, &root_dir, &rel_path, MAX_ASSET_BYTES + 1) {
         Ok(bytes) if bytes.len() > MAX_ASSET_BYTES => {
-            write_response(
+            write_asset_response(
                 &mut stream,
+                port,
                 "413 Payload Too Large",
                 "text/plain; charset=utf-8",
                 b"Asset too large",
-                &[],
                 head_only,
             );
         }
         Ok(bytes) => {
-            write_response(&mut stream, "200 OK", mime, &bytes, &[], head_only);
+            write_asset_response(&mut stream, port, "200 OK", mime, &bytes, head_only);
         }
         Err(_) => {
-            write_response(
+            write_asset_response(
                 &mut stream,
+                port,
                 "404 Not Found",
                 "text/plain; charset=utf-8",
                 b"Not Found",
-                &[],
                 head_only,
             );
         }
@@ -582,6 +644,7 @@ impl HtmlPreviews {
         existing_id: Option<&str>,
     ) -> Result<HtmlPreviewHandle, String> {
         validate_file_path(file_path)?;
+        let html = bound_html(html);
         super::running(sandbox)?;
         let ssh_host = sbx::connection_info(sandbox)?.host;
         let workspace =
@@ -725,6 +788,7 @@ mod tests {
         assert!(resp.contains("Content-Type: text/html; charset=utf-8"));
         assert!(resp.contains("Content-Security-Policy:"));
         assert!(resp.contains("Permissions-Policy:"));
+        assert!(resp.contains("Referrer-Policy: no-referrer"));
         assert!(
             !resp
                 .to_ascii_lowercase()
@@ -740,5 +804,107 @@ mod tests {
         let mut bad_resp = String::new();
         bad_host.read_to_string(&mut bad_resp).unwrap();
         assert!(bad_resp.starts_with("HTTP/1.1 403 Forbidden\r\n"));
+    }
+
+    #[test]
+    fn encodes_and_decodes_backslash_filenames() {
+        let name = "assets/back\\slash.txt";
+        let encoded = percent_encode_path(name);
+        assert_eq!(encoded, "assets/back%5Cslash.txt");
+        let decoded = percent_decode(&encoded).unwrap();
+        assert_eq!(decoded, name);
+        assert_eq!(normalize_rel_path(&decoded), Some(name.to_owned()));
+    }
+
+    #[test]
+    fn asset_responses_carry_preview_security_headers_and_token_cors() {
+        for content_type in [
+            "text/javascript; charset=utf-8",
+            "text/html; charset=utf-8",
+            "image/svg+xml",
+            "application/xml; charset=utf-8",
+            "font/woff2",
+        ] {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            let (mut server, _) = listener.accept().unwrap();
+            write_asset_response(
+                &mut server,
+                port,
+                "200 OK",
+                content_type,
+                b"asset-body",
+                false,
+            );
+            drop(server);
+            let mut resp = String::new();
+            client.read_to_string(&mut resp).unwrap();
+            assert!(resp.starts_with("HTTP/1.1 200 OK\r\n"));
+            assert!(resp.contains(&format!("Content-Type: {content_type}")));
+            assert!(resp.contains(&format!("Content-Security-Policy: {}", preview_csp(port))));
+            assert!(resp.contains("Permissions-Policy:"));
+            assert!(resp.contains("Referrer-Policy: no-referrer"));
+            assert!(resp.contains("Access-Control-Allow-Origin: *"));
+            assert!(resp.ends_with("\r\n\r\nasset-body"));
+        }
+    }
+
+    #[test]
+    fn bounds_stored_html_to_the_documented_preview_limit() {
+        let exact = "a".repeat(MAX_HTML_CHARS);
+        assert_eq!(bound_html(exact.clone()), exact);
+        let oversized = format!("{}z", "é".repeat(MAX_HTML_CHARS));
+        let bounded = bound_html(oversized);
+        assert_eq!(bounded.chars().count(), MAX_HTML_CHARS);
+        assert!(bounded.ends_with('é'));
+        assert!(!bounded.contains('z'));
+    }
+
+    #[test]
+    fn trickled_incomplete_requests_release_workers_after_total_deadline() {
+        let store = Arc::new(PreviewStore {
+            io_timeout: Duration::from_millis(150),
+            ..PreviewStore::default()
+        });
+        let port = store.ensure_started().unwrap();
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client
+            .write_all(b"GET / HTTP/1.1\r\nHost: 127.0.0.1")
+            .unwrap();
+        let wait_for = |target: usize| {
+            let started = Instant::now();
+            while started.elapsed() < Duration::from_secs(2) {
+                if store.active_connections.load(Ordering::Acquire) == target {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            false
+        };
+        assert!(wait_for(1), "connection should be accepted by a worker");
+        let started = Instant::now();
+        let trickle = std::thread::spawn(move || {
+            for _ in 0..100 {
+                if client.write_all(b"X").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let mut released = false;
+        while started.elapsed() < Duration::from_millis(750) {
+            if store.active_connections.load(Ordering::Acquire) == 0 {
+                released = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            released,
+            "trickled request should release its worker after the total deadline"
+        );
+        trickle.join().unwrap();
+        assert!(wait_for(0));
     }
 }

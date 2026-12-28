@@ -328,11 +328,63 @@ pub(super) fn detect_agent(host: &str) -> Result<&'static str, String> {
         })
 }
 
-pub fn preview(host: &str, path: &str, limit: usize) -> Result<Vec<u8>, String> {
+fn preview_script(path: &str, limit: usize) -> String {
     let file = shell_quote(path);
+    format!("test -f {file} && test ! -L {file} && head -c {limit} -- {file}")
+}
+
+pub fn preview(host: &str, path: &str, limit: usize) -> Result<Vec<u8>, String> {
+    run(host, &preview_script(path, limit), None, None)
+}
+
+fn preview_in_root_script(root_dir: &str, rel_path: &str, limit: usize) -> String {
+    let root = shell_quote(root_dir);
+    let rel = shell_quote(rel_path);
+    format!(
+        r#"root={root}
+rel={rel}
+case "$rel" in
+    ''|/*|*/|*//*) echo 'Invalid asset path.' >&2; exit 1 ;;
+esac
+root_real=$(realpath -e -- "$root") || exit 1
+root_real=${{root_real%/}}
+cur="$root_real"
+rest="$rel"
+while :; do
+    case "$rest" in
+        */*) part="${{rest%%/*}}"; rest="${{rest#*/}}" ;;
+        *) part="$rest"; rest="" ;;
+    esac
+    case "$part" in
+        ''|.*) echo 'Invalid asset path.' >&2; exit 1 ;;
+    esac
+    if test -L "$cur/$part"; then
+        echo 'Symbolic links are not served in HTML previews.' >&2; exit 1
+    fi
+    cur="$cur/$part"
+    if test -z "$rest"; then break; fi
+done
+target=$(realpath -e -- "$cur") || exit 1
+expected="$root_real/$rel"
+if test "$target" != "$expected" || ! test -f "$target"; then
+    echo 'Asset not found.' >&2; exit 1
+fi
+head -c {limit} -- "$target""#
+    )
+}
+
+pub fn preview_in_root(
+    host: &str,
+    root_dir: &str,
+    rel_path: &str,
+    limit: usize,
+) -> Result<Vec<u8>, String> {
+    if !root_dir.starts_with('/') || root_dir.contains('\0') || rel_path.contains('\0') {
+        return Err("Invalid preview path.".into());
+    }
     run(
         host,
-        &format!("test -f {file} && head -c {limit} -- {file}"),
+        &preview_in_root_script(root_dir, rel_path, limit),
         None,
         None,
     )
@@ -1240,5 +1292,121 @@ exec {} "$@"
         assert!(!failed.status.success());
         assert!(failed.stdout.is_empty());
         assert!(String::from_utf8_lossy(&failed.stderr).contains("permission denied"));
+    }
+
+    #[test]
+    fn preview_scripts_reject_leaf_symlinks_and_confine_assets_to_root() {
+        let base = std::env::temp_dir().join(format!(
+            "sandy-preview-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let root = base.join("root");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(root.join("assets/nested")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(root.join("assets/ok.txt"), b"hello").unwrap();
+        std::fs::write(root.join("assets/nested/deep.txt"), b"deep").unwrap();
+        std::fs::write(root.join("assets/back\\slash.txt"), b"slash").unwrap();
+        std::fs::write(root.join(".env"), b"secret").unwrap();
+        std::fs::write(outside.join("secret.txt"), b"outside").unwrap();
+        std::os::unix::fs::symlink(outside.join("secret.txt"), root.join("assets/escape.txt"))
+            .unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("assets/outdir")).unwrap();
+        std::os::unix::fs::symlink(root.join("assets/ok.txt"), root.join("assets/alias.txt"))
+            .unwrap();
+        std::os::unix::fs::symlink(&root, base.join("root-link")).unwrap();
+
+        let exec = |script: String| Command::new("sh").arg("-c").arg(script).output().unwrap();
+        let read_in_root =
+            |root_dir: &str, rel: &str| exec(preview_in_root_script(root_dir, rel, 64));
+        let root_str = root.to_str().unwrap();
+
+        let ok = read_in_root(root_str, "assets/ok.txt");
+        assert!(ok.status.success());
+        assert_eq!(ok.stdout, b"hello");
+        let deep = read_in_root(root_str, "assets/nested/deep.txt");
+        assert!(deep.status.success());
+        assert_eq!(deep.stdout, b"deep");
+        let slash = read_in_root(root_str, "assets/back\\slash.txt");
+        assert!(slash.status.success());
+        assert_eq!(slash.stdout, b"slash");
+        let via_root_link = read_in_root(base.join("root-link").to_str().unwrap(), "assets/ok.txt");
+        assert!(via_root_link.status.success());
+        assert_eq!(via_root_link.stdout, b"hello");
+
+        for (root_dir, rel) in [
+            (root_str, ".env"),
+            (root_str, "assets/../assets/ok.txt"),
+            (root_str, "../outside/secret.txt"),
+            (root_str, "/assets/ok.txt"),
+            (root_str, "assets//ok.txt"),
+            (root_str, "assets/"),
+            (root_str, "assets/escape.txt"),
+            (root_str, "assets/outdir/secret.txt"),
+            (root_str, "assets/alias.txt"),
+            (root_str, "assets/.hidden"),
+            (root_str, "assets/missing.txt"),
+        ] {
+            let out = read_in_root(root_dir, rel);
+            assert!(
+                !out.status.success() && out.stdout.is_empty(),
+                "{rel} should have been rejected, got {:?}",
+                String::from_utf8_lossy(&out.stdout)
+            );
+        }
+
+        let direct = exec(preview_script(
+            root.join("assets/ok.txt").to_str().unwrap(),
+            64,
+        ));
+        assert!(direct.status.success());
+        assert_eq!(direct.stdout, b"hello");
+        let leaf_link = exec(preview_script(
+            root.join("assets/escape.txt").to_str().unwrap(),
+            64,
+        ));
+        assert!(!leaf_link.status.success());
+        assert!(leaf_link.stdout.is_empty());
+
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn failed_commands_report_clipped_stderr_even_when_stdout_overflows() {
+        let (_dir, ssh) = fake_ssh(
+            "i=0; while [ $i -lt 200 ]; do printf 'o'; printf 'e' >&2; i=$((i+1)); done; printf 'fatal-prefix-xxxxxxxx' >&2; exit 7",
+        );
+        let limits = Limits {
+            timeout: Duration::from_secs(5),
+            stdout: 32,
+            stderr: 16,
+        };
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
+        assert!(error.starts_with("SSH failed"), "{error}");
+        assert!(
+            error.contains("SSH failed (exit code 7): eeeeeeeeeeeeeeee…"),
+            "{error}"
+        );
+        assert!(!error.contains("too large"), "{error}");
+
+        let (_dir, ssh) = fake_ssh(
+            "i=0; while [ $i -lt 100 ]; do printf 'warn' >&2; i=$((i+1)); done; printf 'ok'",
+        );
+        assert_eq!(
+            run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap(),
+            b"ok"
+        );
+
+        let (_dir, ssh) = fake_ssh(
+            "i=0; while [ $i -lt 100 ]; do printf 'o'; i=$((i+1)); done; exit 0",
+        );
+        assert_eq!(
+            run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err(),
+            "SSH response too large. Try a smaller folder."
+        );
     }
 }
