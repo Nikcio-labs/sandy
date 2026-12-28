@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import { Avatar, avatarStyle } from "../../common/components/Avatar";
 import BootSplash from "../../common/components/BootSplash";
 import { CheckboxField, RadioField } from "../../common/components/CheckboxField";
@@ -11,6 +11,7 @@ import { ErrorBanner } from "../../common/components/ErrorBanner";
 import Icon from "../../common/components/Icon";
 import InfoTip from "../../common/components/InfoTip";
 import { LaunchConsole } from "../../common/components/LaunchConsole";
+import { MarkdownView as MarkdownViewComponent } from "../../common/components/MarkdownView";
 import { OptionCard } from "../../common/components/OptionCard";
 import { PageHead } from "../../common/components/PageHead";
 import { Pane } from "../../common/components/Pane";
@@ -24,6 +25,7 @@ import { SwitchField } from "../../common/components/SwitchField";
 import { TextAreaField } from "../../common/components/TextAreaField";
 import { TextField } from "../../common/components/TextField";
 import { Toast, ToastHost } from "../../common/components/Toast";
+import { toggleMarkdownTask } from "../../common/lib/markdown";
 import {
   cliNameCheck,
   portCheck,
@@ -71,7 +73,7 @@ export default {
       subtitle: "Shared controls, form fields, feedback, and layout primitives",
       description: {
         component:
-          "Shared controls and styles from `src/common/components` and `src/styles`: buttons, badges, avatars and state pills, the Dunes SandboxSunrise animation, fields and validation states, selects, comboboxes, and search, choice cards, info tips, banners, status strips, notifications, progress, launch console, page headers, panes, and the boot splash. Each story labels its specimens with the component or CSS class and notes when to use it; stories with args expose them in the Controls panel.",
+          "Shared controls and styles from `src/common/components` and `src/styles`: buttons, badges, avatars and state pills, the Dunes SandboxSunrise animation, fields and validation states, selects, comboboxes, and search, choice cards, info tips, banners, status strips, notifications, progress, launch console, markdown view, page headers, panes, and the boot splash. Each story labels its specimens with the component or CSS class and notes when to use it; stories with args expose them in the Controls panel.",
       },
     },
   },
@@ -1157,6 +1159,134 @@ export const Console: StoryObj<typeof LaunchConsole> = {
       </DemoCard>
     </div>
   ),
+};
+
+const SAMPLE_MARKDOWN_LOGO =
+  "data:image/svg+xml;base64," +
+  btoa(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><circle cx="60" cy="60" r="52" fill="#f69035"/></svg>',
+  );
+
+const initialMarkdownSample = [
+  "# Web sandbox",
+  "",
+  "Run `pnpm dev` to start the **local** server. Jump to [Usage](#usage) or open [app.ts](./src/app.ts).",
+  "",
+  "![Sample logo](./logo.svg)",
+  "",
+  "- [x] Hot reload enabled",
+  "- [ ] Deploy preview",
+  "",
+  "| Option | Default | Notes |",
+  "| :--- | :---: | ---: |",
+  "| Host | `127.0.0.1` | Loopback |",
+  "| Port | `5173` | Dev server |",
+  "",
+  "```ts",
+  'const greeting = "hello";',
+  "```",
+  "",
+  "```diff",
+  "- const oldPort = 3000;",
+  "+ const newPort = 5173;",
+  "```",
+  "",
+  "```mermaid",
+  "graph LR",
+  "  A[Browser] --> B[Sandbox]",
+  "```",
+  "",
+  "## Usage",
+  "",
+  "Read the release notes for details[^note].",
+  "",
+  "<details>",
+  "<summary>Advanced notes</summary>",
+  "Inner **collapsible** content with `code`.",
+  "</details>",
+  "",
+  "[^note]: Footnote details with back-link.",
+].join("\n");
+
+const resolveSampleImage = async (resolvedPath: string) =>
+  resolvedPath.endsWith("/logo.svg") ? SAMPLE_MARKDOWN_LOGO : null;
+
+function MarkdownViewSample() {
+  const [source, setSource] = useState(initialMarkdownSample);
+  const [openedPath, setOpenedPath] = useState("");
+  return (
+    <div className="demo-stack">
+      <BehaviorRules rules={storyRules.markdownView} />
+      <DemoCard
+        title="Rendered document"
+        code="MarkdownView"
+        stack
+        caption={
+          openedPath
+            ? `Last opened link: ${openedPath}`
+            : "Interactive task checkboxes, aligned table, code/diff fences, Mermaid diagram, local SVG, details, and footnote."
+        }
+      >
+        <div className="markdown-demo">
+          <MarkdownViewComponent
+            source={source}
+            basePath="/home/agent/README.md"
+            label="Rendered markdown sample"
+            resolveImage={resolveSampleImage}
+            onOpenFile={(resolvedPath) => setOpenedPath(resolvedPath)}
+            onToggleTask={(index) => setSource((current) => toggleMarkdownTask(current, index))}
+          />
+        </div>
+      </DemoCard>
+      <DemoCard
+        title="Empty document"
+        code='source=""'
+        stack
+        caption="Empty-state copy rendered when the document has no content."
+      >
+        <MarkdownViewComponent source="" label="Empty markdown sample" />
+      </DemoCard>
+    </div>
+  );
+}
+
+export const MarkdownView: StoryObj = {
+  name: "Markdown View",
+  render: MarkdownViewSample,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Shared MarkdownView renderer with GFM tables, interactive task checkboxes, syntax and diff highlighting, Mermaid diagrams, resolved local SVG images, collapsible details, footnotes, and an empty state.",
+      },
+    },
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const mermaidImg = await waitFor(() => {
+      const img = canvasElement.querySelector<HTMLImageElement>(".md-mermaid-img");
+      if (!img?.getAttribute("src")) throw new Error("Waiting for Mermaid diagram.");
+      return img;
+    });
+    await expect(mermaidImg).toBeVisible();
+    await waitFor(() => {
+      const logo = canvasElement.querySelector<HTMLImageElement>('img.md-img[alt="Sample logo"]');
+      if (!logo?.naturalWidth) throw new Error("Waiting for resolved local SVG image.");
+    });
+
+    const checkboxes = await canvas.findAllByRole("checkbox");
+    await expect(checkboxes).toHaveLength(2);
+    await expect(checkboxes[1]).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(checkboxes[1]);
+    await waitFor(() => {
+      const updated = canvas.getAllByRole("checkbox");
+      if (updated[1]?.getAttribute("aria-checked") !== "true") {
+        throw new Error("Waiting for task checkbox to toggle.");
+      }
+    });
+
+    await expect(canvas.getByText("Advanced notes")).toBeVisible();
+    await expect(canvas.getByText(/Footnote details/)).toBeVisible();
+  },
 };
 
 export const Progress: StoryObj = {

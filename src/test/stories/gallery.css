@@ -348,3 +348,13 @@
 .pane-demo .pane {
   --gutter: 22px;
 }
+
+.markdown-demo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.markdown-demo .markdown-view {
+  max-height: 480px;
+}
