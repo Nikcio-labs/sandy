@@ -49,19 +49,19 @@ pub fn port_spec(
     protocol: Option<&str>,
 ) -> String {
     let mut spec = String::new();
-    if let Some(ip) = host_ip
-        && !ip.is_empty()
-    {
-        if ip.contains(':') && !ip.starts_with('[') {
-            spec.push('[');
-            spec.push_str(ip);
-            spec.push(']');
-        } else {
-            spec.push_str(ip);
-        }
-        spec.push(':');
-    }
     if let Some(port) = host {
+        if let Some(ip) = host_ip
+            && !ip.is_empty()
+        {
+            if ip.contains(':') && !ip.starts_with('[') {
+                spec.push('[');
+                spec.push_str(ip);
+                spec.push(']');
+            } else {
+                spec.push_str(ip);
+            }
+            spec.push(':');
+        }
         spec.push_str(&port.to_string());
         spec.push(':');
     }
@@ -373,6 +373,10 @@ mod tests {
         );
         assert_eq!(port_spec(None, None, 8080, Some("tcp4")), "8080/tcp4");
         assert_eq!(port_spec(None, Some(4000), 8080, None), "4000:8080");
+        assert_eq!(
+            port_spec(Some("127.0.0.1"), None, 8080, Some("tcp4")),
+            "8080/tcp4"
+        );
     }
 
     #[test]

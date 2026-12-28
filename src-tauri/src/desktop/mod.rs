@@ -101,10 +101,10 @@ pub fn ports(name: &str, binding: Option<Binding>) -> Result<Vec<PublishedPort>,
         let command = if binding.publish {
             commands::port_binding(
                 name,
-                Some(host_ip.unwrap_or("127.0.0.1")),
+                host_ip,
                 Some(binding.host.unwrap_or(binding.remote).get()),
                 binding.remote.get(),
-                Some(protocol.unwrap_or("tcp4")),
+                protocol,
                 true,
             )
         } else {

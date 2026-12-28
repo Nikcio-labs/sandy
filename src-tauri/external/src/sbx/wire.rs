@@ -289,17 +289,25 @@ pub fn parse_published_ports(raw: &str) -> Result<Vec<PublishedPortEntry>, Strin
             continue;
         };
         let state = string_field(item, &["state"]);
-        let active = item.get("active").and_then(Value::as_bool).or_else(|| {
-            state.as_deref().and_then(|value| {
-                if value.eq_ignore_ascii_case("active") {
-                    Some(true)
-                } else if value.eq_ignore_ascii_case("inactive") {
-                    Some(false)
-                } else {
-                    None
-                }
+        let active = item
+            .get("active")
+            .and_then(Value::as_bool)
+            .or_else(|| {
+                item.get("inactive")
+                    .and_then(Value::as_bool)
+                    .map(|inactive| !inactive)
             })
-        });
+            .or_else(|| {
+                state.as_deref().and_then(|value| {
+                    if value.eq_ignore_ascii_case("active") {
+                        Some(true)
+                    } else if value.eq_ignore_ascii_case("inactive") {
+                        Some(false)
+                    } else {
+                        None
+                    }
+                })
+            });
         entries.push(PublishedPortEntry {
             host_ip: string_field(item, &["host_ip", "hostIp", "address"]),
             host_port: port_number(item, &["host_port", "hostPort"]),
@@ -471,5 +479,11 @@ mod tests {
         assert_eq!(published[0].host_ip.as_deref(), Some("127.0.0.1"));
         assert_eq!(published[0].sandbox_port, 5173);
         assert_eq!(published[0].active, None);
+
+        let inactive = parse_published_ports(
+            r#"[{"host_ip":"127.0.0.1","host_port":3000,"sandbox_port":8080,"protocol":"tcp4","inactive":true}]"#,
+        )
+        .expect("inactive");
+        assert_eq!(inactive[0].active, Some(false));
     }
 }

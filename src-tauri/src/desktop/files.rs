@@ -135,10 +135,10 @@ fn content(bytes: Vec<u8>, path: &str) -> Preview {
         [137, 80, 78, 71, 13, 10, 26, 10, ..] => Some("png"),
         [255, 216, 255, ..] => Some("jpeg"),
         [71, 73, 70, 56, 55 | 57, 97, ..] => Some("gif"),
-        [66, 77, ..] => Some("bmp"),
+        _ if super::metadata::is_bmp_header(bytes.as_slice()) => Some("bmp"),
         [0, 0, 1, 0, ..] => Some("x-icon"),
         _ if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") => Some("webp"),
-        _ if bytes.get(4..12) == Some(b"ftypavif") => Some("avif"),
+        _ if super::metadata::is_avif_header(bytes.as_slice()) => Some("avif"),
         _ if path.to_ascii_lowercase().ends_with(".svg") => Some("svg+xml"),
         _ => None,
     };
@@ -400,6 +400,12 @@ mod tests {
         assert!(content(vec![0xff, 0xff], "file.txt").text.is_none());
         assert!(content(vec![b'x'; TEXT_LIMIT + 1], "a").truncated);
         assert_eq!(content(b"hi\r\n".to_vec(), "notes").text.unwrap(), "hi\r\n");
+        assert_eq!(
+            content(b"BMW owners manual\nhello".to_vec(), "notes.txt")
+                .text
+                .unwrap(),
+            "BMW owners manual\nhello"
+        );
     }
 
     #[test]

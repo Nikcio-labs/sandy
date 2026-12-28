@@ -26,6 +26,48 @@ pub fn is_image_path(path: &str) -> bool {
     .any(|ext| lower.ends_with(ext))
 }
 
+pub(crate) fn is_avif_header(bytes: &[u8]) -> bool {
+    if bytes.get(4..8) != Some(b"ftyp") {
+        return false;
+    }
+    let major = bytes.get(8..12);
+    if major == Some(b"avif") || major == Some(b"avis") {
+        return true;
+    }
+    let Some(size_bytes) = bytes.get(0..4) else {
+        return false;
+    };
+    let declared =
+        u32::from_be_bytes([size_bytes[0], size_bytes[1], size_bytes[2], size_bytes[3]]) as usize;
+    if declared == 1 {
+        return false;
+    }
+    let end = if declared == 0 {
+        bytes.len()
+    } else {
+        declared.min(bytes.len())
+    };
+    let mut offset = 16usize;
+    while offset < end {
+        let Some(brand) = bytes.get(offset..offset + 4) else {
+            break;
+        };
+        if brand == b"avif" || brand == b"avis" {
+            return true;
+        }
+        offset += 4;
+    }
+    false
+}
+
+pub(crate) fn is_bmp_header(bytes: &[u8]) -> bool {
+    if !bytes.starts_with(b"BM") || bytes.len() < 18 {
+        return false;
+    }
+    let dib_size = u32::from_le_bytes([bytes[14], bytes[15], bytes[16], bytes[17]]);
+    matches!(dib_size, 12 | 16 | 40 | 52 | 56 | 64 | 108 | 124)
+}
+
 pub fn inspect_image(bytes: &[u8], path: &str) -> Option<ImageProperties> {
     if bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) {
         return Some(parse_png(bytes));
@@ -39,7 +81,7 @@ pub fn inspect_image(bytes: &[u8], path: &str) -> Option<ImageProperties> {
     if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         return Some(parse_webp(bytes));
     }
-    if bytes.starts_with(b"BM") {
+    if is_bmp_header(bytes) {
         return Some(parse_bmp(bytes));
     }
     if bytes.starts_with(&[0, 0, 1, 0]) {
@@ -48,7 +90,7 @@ pub fn inspect_image(bytes: &[u8], path: &str) -> Option<ImageProperties> {
     if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
         return Some(parse_tiff_image(bytes));
     }
-    if bytes.get(4..12) == Some(b"ftypavif") {
+    if is_avif_header(bytes) {
         return Some(ImageProperties {
             format: "AVIF".into(),
             width: None,
@@ -206,6 +248,7 @@ fn parse_gif(bytes: &[u8]) -> ImageProperties {
         height: u16_le(bytes, 8).map(u32::from),
         color: bytes
             .get(10)
+            .filter(|packed| **packed & 0x80 != 0)
             .map(|packed| format!("{}-bit palette", (packed & 0x07) + 1)),
         exif: Vec::new(),
     }
@@ -231,7 +274,7 @@ fn parse_webp(bytes: &[u8]) -> ImageProperties {
             let h = u32::from_le_bytes([data[7], data[8], data[9], 0]);
             width = Some(w + 1);
             height = Some(h + 1);
-        } else if kind == b"VP8L" && data.len() >= 5 && data[0] == 0x2F {
+        } else if kind == b"VP8L" && data.len() >= 5 && data[0] == 0x2F && width.is_none() {
             let bits = u32::from_le_bytes([data[1], data[2], data[3], data[4]]);
             width = Some((bits & 0x3FFF) + 1);
             height = Some(((bits >> 14) & 0x3FFF) + 1);
@@ -264,7 +307,11 @@ fn parse_webp(bytes: &[u8]) -> ImageProperties {
 fn parse_bmp(bytes: &[u8]) -> ImageProperties {
     let dib_size = u32_le(bytes, 14).unwrap_or(0);
     let (width, height, color) = if dib_size >= 40 {
-        let w = u32_le(bytes, 18);
+        let w = bytes
+            .get(18..22)
+            .map(|s| i32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+            .filter(|&w| w > 0)
+            .map(|w| w as u32);
         let raw_h = bytes
             .get(22..26)
             .map(|s| i32::from_le_bytes([s[0], s[1], s[2], s[3]]).unsigned_abs());
@@ -329,25 +376,107 @@ fn parse_tiff_image(bytes: &[u8]) -> ImageProperties {
     }
 }
 
-fn extract_attr(tag: &str, attr: &str) -> Option<String> {
-    let lower = tag.to_ascii_lowercase();
-    let needle = format!("{attr}=");
+fn find_svg_opening_tag(text: &str) -> Option<&str> {
+    let bytes = text.as_bytes();
     let mut search = 0usize;
-    while let Some(rel) = lower.get(search..)?.find(&needle) {
-        let pos = search + rel;
-        let prev = lower.as_bytes().get(pos.saturating_sub(1)).copied();
-        if pos > 0 && !matches!(prev, Some(b' ' | b'\t' | b'\r' | b'\n')) {
-            search = pos + needle.len();
+    while let Some(rel) = text.get(search..)?.find('<') {
+        let start = search + rel;
+        let rest = text.get(start..)?;
+        if rest.starts_with("<!--") {
+            search = start + 4 + rest.get(4..)?.find("-->")? + 3;
             continue;
         }
-        let val_start = pos + needle.len();
-        let quote = *tag.as_bytes().get(val_start)?;
-        if quote != b'"' && quote != b'\'' {
+        if rest.starts_with("<?") {
+            search = start + 2 + rest.get(2..)?.find("?>")? + 2;
+            continue;
+        }
+        if rest.starts_with("<![CDATA[") {
+            search = start + 9 + rest.get(9..)?.find("]]>")? + 3;
+            continue;
+        }
+        if rest
+            .get(..4)
+            .is_some_and(|name| name.eq_ignore_ascii_case("<svg"))
+            && matches!(
+                bytes.get(start + 4).copied(),
+                Some(b' ' | b'\t' | b'\r' | b'\n' | b'>' | b'/')
+            )
+        {
+            let mut quote = None;
+            for (offset, ch) in rest.char_indices() {
+                if let Some(active) = quote {
+                    if ch == active {
+                        quote = None;
+                    }
+                } else if ch == '"' || ch == '\'' {
+                    quote = Some(ch);
+                } else if ch == '>' {
+                    return rest.get(..offset);
+                }
+            }
             return None;
         }
-        let rest = tag.get(val_start + 1..)?;
-        let end = rest.find(char::from(quote))?;
-        return rest.get(..end).map(String::from);
+        search = start + 1;
+    }
+    None
+}
+
+fn extract_attr(tag: &str, attr: &str) -> Option<String> {
+    let bytes = tag.as_bytes();
+    let mut index = 0usize;
+    while index < bytes.len() {
+        while index < bytes.len() && (bytes[index].is_ascii_whitespace() || bytes[index] == b'/') {
+            index += 1;
+        }
+        if index >= bytes.len() {
+            break;
+        }
+        let name_start = index;
+        while index < bytes.len()
+            && !bytes[index].is_ascii_whitespace()
+            && !matches!(bytes[index], b'=' | b'/' | b'>')
+        {
+            index += 1;
+        }
+        if index == name_start {
+            index += 1;
+            continue;
+        }
+        let name = tag.get(name_start..index)?;
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        let mut value = None;
+        if index < bytes.len() && bytes[index] == b'=' {
+            index += 1;
+            while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+                index += 1;
+            }
+            if index < bytes.len() && matches!(bytes[index], b'"' | b'\'') {
+                let quote = bytes[index];
+                index += 1;
+                let value_start = index;
+                while index < bytes.len() && bytes[index] != quote {
+                    index += 1;
+                }
+                value = tag.get(value_start..index);
+                if index < bytes.len() {
+                    index += 1;
+                }
+            } else {
+                let value_start = index;
+                while index < bytes.len()
+                    && !bytes[index].is_ascii_whitespace()
+                    && !matches!(bytes[index], b'>' | b'/')
+                {
+                    index += 1;
+                }
+                value = tag.get(value_start..index);
+            }
+        }
+        if name.eq_ignore_ascii_case(attr) {
+            return value.map(String::from);
+        }
     }
     None
 }
@@ -365,10 +494,7 @@ fn parse_svg(bytes: &[u8]) -> ImageProperties {
     let mut width = None;
     let mut height = None;
     if let Ok(text) = std::str::from_utf8(bytes)
-        && let Some(start) = text.to_ascii_lowercase().find("<svg")
-        && let Some(rest) = text.get(start..)
-        && let Some(end) = rest.find('>')
-        && let Some(tag) = rest.get(..end)
+        && let Some(tag) = find_svg_opening_tag(text)
     {
         width = extract_attr(tag, "width").and_then(|v| parse_svg_number(&v));
         height = extract_attr(tag, "height").and_then(|v| parse_svg_number(&v));
@@ -506,7 +632,7 @@ impl<'a> TiffReader<'a> {
         if entry.field_type != 3 || entry.count == 0 {
             return None;
         }
-        if entry.count == 1 {
+        if entry.count <= 2 {
             Some(if self.little_endian {
                 u16::from_le_bytes([entry.raw_value[0], entry.raw_value[1]])
             } else {
@@ -925,5 +1051,47 @@ mod tests {
 
         assert!(parse_exif_block(b"II*\0\x08\x00\x00\x00\xff\xff").is_empty());
         assert!(inspect_image(b"plain text", "notes.txt").is_none());
+    }
+
+    #[test]
+    fn handles_svg_attributes_avif_brands_webp_dimensions_bmp_gif_and_short_arrays() {
+        let svg = br#"<svg aria-label=" width='10' " width="20" height="30"></svg>"#;
+        let info = inspect_image(svg, "x.svg").unwrap();
+        assert_eq!((info.width, info.height), (Some(20), Some(30)));
+        let quoted_gt = br#"<svg aria-label=">" width="20" height="30"></svg>"#;
+        let info = inspect_image(quoted_gt, "x.svg").unwrap();
+        assert_eq!((info.width, info.height), (Some(20), Some(30)));
+        let commented = br#"<!-- <svg width="1" height="2"> --><svg width="20" height="30"></svg>"#;
+        let info = inspect_image(commented, "x.svg").unwrap();
+        assert_eq!((info.width, info.height), (Some(20), Some(30)));
+
+        let avis = b"\x00\x00\x00\x18ftypavis\x00\x00\x00\x00avifmif1";
+        assert_eq!(inspect_image(avis, "x.avif").unwrap().format, "AVIF");
+        let mif1 = b"\x00\x00\x00\x18ftypmif1\x00\x00\x00\x00avifmif1";
+        assert_eq!(inspect_image(mif1, "x.avif").unwrap().format, "AVIF");
+
+        let mut webp = b"RIFF\x00\x00\x00\x00WEBPVP8X".to_vec();
+        webp.extend_from_slice(&10u32.to_le_bytes());
+        webp.extend_from_slice(&[0, 0, 0, 0, 98, 0, 0, 0xc6, 0, 0]);
+        webp.extend_from_slice(b"VP8L");
+        webp.extend_from_slice(&5u32.to_le_bytes());
+        webp.extend_from_slice(&[0x2f, 0x09, 0xc0, 0x04, 0x00]);
+        let info = inspect_image(&webp, "x.webp").unwrap();
+        assert_eq!((info.width, info.height), (Some(99), Some(199)));
+
+        let bmp =
+            b"BM\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x28\x00\x00\x00\xfb\xff\xff\xff";
+        assert_eq!(inspect_image(bmp, "x.bmp").unwrap().width, None);
+        assert!(!is_bmp_header(b"BMW owners manual\nhello"));
+
+        let gif = b"GIF89a\x0a\x00\x14\x00\x00\x00\x00";
+        assert_eq!(inspect_image(gif, "x.gif").unwrap().color, None);
+
+        let tiff = b"II*\0\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x02\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00";
+        let info = inspect_image(tiff, "x.tif").unwrap();
+        assert!(info.exif.contains(&MetadataField {
+            label: "Orientation".into(),
+            value: "Rotated 90° CW".into()
+        }));
     }
 }

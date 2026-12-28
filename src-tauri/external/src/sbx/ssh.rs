@@ -179,7 +179,10 @@ esac
 dest="./${{dest##*/}}"
 tmp=$(mktemp -- "./.sandy-upload.XXXXXX") || exit 1
 trap 'rm -f -- "$tmp"' EXIT
-cat > "$tmp" && test "$(wc -c < "$tmp")" = {size} && mv -nT -- "$tmp" "$dest" || exit 1
+cat > "$tmp" && test "$(wc -c < "$tmp")" = {size} || exit 1
+umask_value=$(umask)
+chmod "$(printf '%o' $((0666 & ~0$umask_value)))" -- "$tmp" || exit 1
+mv -nT -- "$tmp" "$dest" || exit 1
 if test -e "$tmp"; then echo 'File already exists.' >&2; exit 1; fi"#
     )
 }
@@ -198,7 +201,9 @@ fi
 if ! test -w "$dest"; then
     echo 'File is read-only and cannot be saved.' >&2; exit 1
 fi
-chmod --reference="$dest" "$dir/new" && mv -fT -- "$dir/new" "$dest""#
+chown --reference="$dest" "$dir/new" 2>/dev/null || chgrp --reference="$dest" "$dir/new" 2>/dev/null || true
+chmod --reference="$dest" "$dir/new" || exit 1
+mv -fT -- "$dir/new" "$dest""#
     )
 }
 
@@ -331,7 +336,8 @@ if ! test -e "$target" || test -L "$target"; then
 fi
 stat --printf='%F\0%s\0%a\0%A\0%U\0%G\0%Y\0%W\0' -- "$target" || exit 1
 if test -d "$target"; then
-    printf '%s\0' "$(find "$target" -mindepth 1 -maxdepth 1 -printf 'x' | wc -c)"
+    entries=$(find "$target" -mindepth 1 -maxdepth 1 -printf 'x') || exit 1
+    printf '%s\0' "${{#entries}}"
 else
     printf '\0'
 fi"#
