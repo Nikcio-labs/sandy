@@ -135,8 +135,7 @@ export function Desktop({
     }
     if (restoreFocus) {
       const neighbor = next[index] ?? next[index - 1];
-      if (neighbor) pendingTabFocus.current = { path: neighbor.path };
-      else if (tab === `file:${path}`) pendingTabFocus.current = { fixed: true };
+      pendingTabFocus.current = neighbor ? { path: neighbor.path } : { fixed: true };
     }
   };
 

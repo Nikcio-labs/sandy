@@ -1392,6 +1392,22 @@ describe("desktop state and focus races", () => {
     expect(document.activeElement).toBe(refresh);
   });
 
+  it("focuses the active fixed tab when closing an inactive sole file tab", async () => {
+    await openDesktop();
+    await act(async () => button("README.md")!.click());
+    await waitFor(() => !!visibleEditor()?.querySelector(".markdown-body h1"));
+    await act(async () => button("Chat")!.click());
+    await waitFor(() => document.querySelector(".desktop-editor")?.hasAttribute("hidden") ?? false);
+    const close = button("Close README.md")!;
+    await act(async () => {
+      close.focus();
+      close.click();
+    });
+    await waitFor(() => !button("Close README.md"));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(button("Chat"));
+  });
+
   it("moves focus to a neighbor tab when closing a clean file tab unmounts its close button", async () => {
     await openDesktop();
     await act(async () => button("README.md")!.click());

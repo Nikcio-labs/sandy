@@ -622,9 +622,3 @@
   background: var(--green-soft);
   color: var(--green);
 }
-
-.fieldcontrol[aria-disabled="true"] {
-  background: var(--field-disabled);
-  color: var(--muted);
-  cursor: not-allowed;
-}
