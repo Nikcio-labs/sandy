@@ -464,7 +464,7 @@ mod tests {
     #[test]
     fn parses_file_and_folder_properties_from_nul_records() {
         let file = parse_properties(
-            b"regular file\02048\0644\0-rw-r--r--\0agent\0agent\01700000000\00\0\0",
+            b"regular file\x002048\x00644\x00-rw-r--r--\x00agent\x00agent\x001700000000\x000\x00\x00",
             "/home/agent/photo.jpg",
         )
         .unwrap();
@@ -477,7 +477,7 @@ mod tests {
         assert_eq!(file.item_count, None);
 
         let dir = parse_properties(
-            b"directory\04096\0755\0drwxr-xr-x\0root\0root\01700000001\01699999999\07\0",
+            b"directory\x004096\x00755\x00drwxr-xr-x\x00root\x00root\x001700000001\x001699999999\x007\x00",
             "/home/agent/src",
         )
         .unwrap();
