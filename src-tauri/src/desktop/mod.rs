@@ -1,11 +1,13 @@
 mod files;
 mod metadata;
+mod preview_server;
 mod sessions;
 
 pub use files::{
     Directory, DroppedFiles, FileProperties, Preview, create, delete, directory, download, preview,
     properties, rename, save, upload,
 };
+pub use preview_server::{HtmlPreviewHandle, HtmlPreviews};
 pub use sessions::{Attachment, Control, Sessions};
 
 use crate::sbx;

@@ -1311,7 +1311,7 @@ export const HtmlView: StoryObj = {
     docs: {
       description: {
         story:
-          "Shared HtmlView component rendering untrusted HTML inside a sandbox=\"\" iframe with DOMPurify sanitization, hoisted CSS, strict inner CSP, local SVG resolution, and an empty state.",
+          "Shared HtmlView component rendering HTML inside an isolated sandbox=\"allow-scripts\" iframe supporting scripts, HTTPS resources, and local sandbox images while blocking access to Sandy and host services.",
       },
     },
   },
@@ -1320,9 +1320,9 @@ export const HtmlView: StoryObj = {
       <BehaviorRules rules={storyRules.htmlView} />
       <DemoCard
         title="Isolated document"
-        code='HtmlView · iframe sandbox=""'
+        code='HtmlView · sandbox="allow-scripts"'
         stack
-        caption="Styled HTML document rendered inside a locked-down iframe with no script execution or external requests."
+        caption="Styled HTML document rendered inside an opaque-origin iframe supporting scripts, HTTPS resources, and local assets without access to Sandy."
       >
         <div className="html-demo">
           <HtmlViewComponent
@@ -1349,15 +1349,16 @@ export const HtmlView: StoryObj = {
       if (!node) throw new Error("Waiting for isolated HTML iframe.");
       return node;
     });
-    await expect(frame.getAttribute("sandbox")).toBe("");
+    await expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
     await expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+    await expect(frame.getAttribute("allow")).toBe("");
     await waitFor(() => {
       if (!frame.getAttribute("srcdoc")?.includes("data:image/svg+xml;base64,")) {
         throw new Error("Waiting for resolved local SVG image inside srcDoc.");
       }
     });
-    await expect(frame.getAttribute("srcdoc")).toContain("default-src 'none'");
-    await expect(frame.getAttribute("srcdoc")).toContain("script-src 'none'");
+    await expect(frame.getAttribute("srcdoc")).toContain("connect-src https:;");
+    await expect(frame.getAttribute("srcdoc")).toContain("form-action 'none'");
   },
 };
 

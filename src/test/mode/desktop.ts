@@ -267,6 +267,8 @@ export function desktopHandlers(mock: TauriMock) {
     return 1;
   });
   mock.handle("desktop_download", ({ path }) => files.has(String(path)));
+  mock.handle("desktop_html_preview", () => null);
+  mock.handle("desktop_html_preview_close", () => {});
   const mappings = new Map<string, MockPort>();
   mock.handle("desktop_ports", ({ binding }) => {
     if (binding) {

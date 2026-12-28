@@ -208,7 +208,7 @@ export const ImageFullscreen: StoryObj<typeof App> = {
 
 export const HtmlPreview: StoryObj<typeof App> = {
   ...desktopStory(
-    "HTML file opened in its own tab inside an isolated sandbox=\"\" iframe with HTML view mode switch and fullscreen preview.",
+    "HTML file opened in its own tab inside an isolated sandbox=\"allow-scripts\" iframe with HTML view mode switch and fullscreen preview.",
     async (_context, doc, canvas) => {
       await userEvent.click(await canvas.findByRole("button", { name: "index.html" }));
       const frame = await waitFor(() => {
@@ -216,8 +216,9 @@ export const HtmlPreview: StoryObj<typeof App> = {
         if (!node) throw new Error("Waiting for isolated HTML preview iframe.");
         return node;
       });
-      await expect(frame.getAttribute("sandbox")).toBe("");
+      await expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
       await expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+      await expect(frame.getAttribute("allow")).toBe("");
       await waitFor(() => {
         if (!frame.getAttribute("srcdoc")?.includes("data:image/svg+xml;base64,")) {
           throw new Error("Waiting for resolved local image in HTML preview.");

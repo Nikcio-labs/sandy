@@ -32,6 +32,8 @@ const COMMANDS: &[&str] = &[
     "desktop_session",
     "desktop_read",
     "desktop_control",
+    "desktop_html_preview",
+    "desktop_html_preview_close",
     "get_preferences",
     "dismiss_clipboard_tip",
     "list_settings",

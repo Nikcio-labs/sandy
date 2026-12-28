@@ -86,10 +86,10 @@ export const storyRules = {
     "Documents above 250,000 characters show a truncation note while keeping the source intact; empty documents render an empty-state note.",
   ],
   htmlView: [
-    "Renders HTML files inside an isolated <iframe sandbox=\"\" referrerpolicy=\"no-referrer\"> with srcDoc so scripts, same-origin access, forms, popups, downloads, and navigation out of the frame are disabled.",
-    "Sanitizes markup with DOMPurify (stripping script, iframe, object, embed, meta, link, base, foreignObject, use, template, event handlers, and form actions) and emits a strict inner CSP (default-src 'none', script-src 'none', connect-src 'none', frame-src 'none', form-action 'none', img-src data:, font-src data:).",
-    "Strips @import, legacy expression/-moz-binding/behavior rules, and external url() values from CSS, escapes </style> breakouts, and hoists inline style attributes into a single sanitized <style> block compatible with Tauri's nonce-based style-src CSP.",
-    "Resolves relative sandbox images to data URIs via resolveImage while stripping external image URLs and non-fragment link hrefs.",
+    "Renders HTML files inside an isolated <iframe sandbox=\"allow-scripts\" referrerpolicy=\"no-referrer\" allow=\"\"> with an opaque origin so scripts and HTTPS resources work while access to Sandy's DOM, IPC bridge, cookies, popups, downloads, forms, and top-level navigation remain blocked.",
+    "In the desktop app, Sandy serves the preview from an ephemeral loopback HTTP server bound to 127.0.0.1 with strict Host validation, dotfile/traversal blocking, an explicit web-asset allowlist, no CORS headers, and its own CSP allowing https: requests and local sandbox assets while blocking connect-src to host/loopback services.",
+    "In browser mode or without a backend handle, falls back to srcDoc with an injected host-protection CSP (connect-src https:, object-src 'none', base-uri 'none', form-action 'none') after stripping <base>, meta-refresh, and untrusted CSP overrides.",
+    "Resolves local relative images in <img>, <source srcset>, <style> url(...), and inline style attributes cleanly without cancelling sibling fetches.",
     "Documents above 500,000 characters show a truncation note while Text mode retains the loaded content; empty documents render an empty-state note.",
   ],
   notifications: [

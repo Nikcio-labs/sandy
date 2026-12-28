@@ -23,6 +23,11 @@ function taskIndexFromTarget(target: EventTarget | null): number | null {
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
+function baseDirOf(filePath: string): string {
+  const index = filePath.lastIndexOf("/");
+  return index > 0 ? filePath.slice(0, index) : "";
+}
+
 export function MarkdownView({
   source,
   basePath,
@@ -47,7 +52,23 @@ export function MarkdownView({
   const container = useRef<HTMLDivElement>(null);
   const pendingTaskFocus = useRef<number | null>(null);
   const [images, setImages] = useState<Map<string, string | null>>(() => new Map());
+  const mountedRef = useRef(true);
+  const inFlightRef = useRef(new Set<string>());
+  const basePathRef = useRef(basePath);
   const interactiveTasks = Boolean(onToggleTask);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    basePathRef.current = basePath;
+    inFlightRef.current.clear();
+    setImages(new Map());
+  }, [basePath]);
 
   const parsed = useMemo(
     () => parseMarkdownDocument(source, { basePath, resolvedImages: images, interactiveTasks }),
@@ -56,34 +77,39 @@ export function MarkdownView({
 
   useEffect(() => {
     if (!resolveImage || !parsed.imagePaths.length) return;
-    const missing = parsed.imagePaths.filter((path) => !images.has(path));
-    if (!missing.length) return;
-    let active = true;
-    for (const path of missing) {
+    const currentBase = basePath;
+    const baseDir = currentBase ? baseDirOf(currentBase) : "";
+    for (const path of parsed.imagePaths) {
+      if (images.has(path) || inFlightRef.current.has(path)) continue;
+      inFlightRef.current.add(path);
+      const record = (result: string | null) => {
+        inFlightRef.current.delete(path);
+        if (!mountedRef.current || basePathRef.current !== currentBase) return;
+        setImages((current) => {
+          if (current.get(path) === result && current.has(path)) return current;
+          const next = new Map(current);
+          next.set(path, result);
+          return next;
+        });
+      };
       void resolveImage(path)
-        .then((dataUrl) => {
-          if (!active) return;
-          setImages((current) => {
-            if (current.has(path)) return current;
-            const next = new Map(current);
-            next.set(path, dataUrl);
-            return next;
-          });
+        .then(async (dataUrl) => {
+          if (dataUrl) return record(dataUrl);
+          if (baseDir && path.startsWith("/") && !path.startsWith(`${baseDir}/`)) {
+            const fallback = await resolveImage(`${baseDir}${path}`).catch(() => null);
+            return record(fallback);
+          }
+          record(null);
         })
-        .catch(() => {
-          if (!active) return;
-          setImages((current) => {
-            if (current.has(path)) return current;
-            const next = new Map(current);
-            next.set(path, null);
-            return next;
-          });
+        .catch(async () => {
+          if (baseDir && path.startsWith("/") && !path.startsWith(`${baseDir}/`)) {
+            const fallback = await resolveImage(`${baseDir}${path}`).catch(() => null);
+            return record(fallback);
+          }
+          record(null);
         });
     }
-    return () => {
-      active = false;
-    };
-  }, [parsed.imagePaths, resolveImage, images]);
+  }, [parsed.imagePaths, resolveImage, images, basePath]);
 
   useEffect(() => {
     if (!anchor || !anchor.trim() || !container.current) return;

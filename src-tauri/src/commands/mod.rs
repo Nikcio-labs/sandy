@@ -47,6 +47,8 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         desktop::desktop_session,
         desktop::desktop_read,
         desktop::desktop_control,
+        desktop::desktop_html_preview,
+        desktop::desktop_html_preview_close,
         preferences::get_preferences,
         preferences::dismiss_clipboard_tip,
         settings::list_settings,

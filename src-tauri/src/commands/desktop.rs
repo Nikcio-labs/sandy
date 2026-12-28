@@ -1,5 +1,5 @@
 use super::helpers::blocking;
-use crate::desktop::{self, Sessions};
+use crate::desktop::{self, HtmlPreviews, Sessions};
 use tauri::{AppHandle, Manager};
 
 // Remote error text, PTY traffic and file contents must stay out of the diagnostic log.
@@ -116,4 +116,25 @@ pub(super) async fn desktop_control(
     action: desktop::Control,
 ) -> Result<(), String> {
     blocking(move || app.state::<Sessions>().control(&id, action)).await
+}
+
+#[tauri::command]
+pub(super) async fn desktop_html_preview(
+    app: AppHandle,
+    name: String,
+    path: String,
+    html: String,
+    id: Option<String>,
+) -> Result<desktop::HtmlPreviewHandle, String> {
+    blocking(move || {
+        app.state::<HtmlPreviews>()
+            .register(&name, &path, html, id.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub(super) async fn desktop_html_preview_close(app: AppHandle, id: String) -> Result<(), String> {
+    app.state::<HtmlPreviews>().remove(&id);
+    Ok(())
 }

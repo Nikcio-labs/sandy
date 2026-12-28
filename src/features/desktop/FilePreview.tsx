@@ -311,7 +311,13 @@ export function FilePreview({
               Showing the first 1 MiB. Editing is disabled for partial files.
             </p>
           )}
-          <HtmlView source={textValue} basePath={path} resolveImage={resolveImage} />
+          <HtmlView
+            source={textValue}
+            sandbox={name}
+            basePath={path}
+            revision={revision}
+            resolveImage={resolveImage}
+          />
         </>
       );
     }

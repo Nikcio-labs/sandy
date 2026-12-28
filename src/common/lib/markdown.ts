@@ -610,7 +610,15 @@ function preprocessFootnotesAndDetails(source: string): {
   };
 }
 
-function sanitizeDocumentHtml(rawHtml: string, interactiveTasks: boolean): string {
+function sanitizeDocumentHtml(
+  rawHtml: string,
+  interactiveTasks: boolean,
+  imageOptions?: {
+    basePath?: string;
+    resolvedImages?: ReadonlyMap<string, string | null>;
+    imagePaths?: Set<string>;
+  },
+): string {
   const clean = DOMPurify.sanitize(rawHtml, {
     ALLOWED_TAGS: DOCUMENT_ALLOWED_TAGS,
     ALLOWED_ATTR: [
@@ -647,18 +655,44 @@ function sanitizeDocumentHtml(rawHtml: string, interactiveTasks: boolean): strin
       el.removeAttribute("open");
     }
     if (el.tagName === "IMG") {
-      const src = el.getAttribute("src") ?? "";
-      if (!src.startsWith("data:image/") && !isHttpsUrl(src)) {
-        el.remove();
+      const src = el.getAttribute("src")?.trim() ?? "";
+      if (src.startsWith("data:image/") || isHttpsUrl(src)) {
+        if (isHttpsUrl(src)) {
+          el.setAttribute("referrerpolicy", "no-referrer");
+          el.setAttribute("loading", "lazy");
+        } else {
+          el.removeAttribute("referrerpolicy");
+          el.removeAttribute("loading");
+        }
         continue;
       }
-      if (isHttpsUrl(src)) {
-        el.setAttribute("referrerpolicy", "no-referrer");
-        el.setAttribute("loading", "lazy");
-      } else {
-        el.removeAttribute("referrerpolicy");
-        el.removeAttribute("loading");
+      if (src && imageOptions?.basePath && !isExternalUrl(src) && !isInertScheme(src)) {
+        const resolved = resolveSandboxPath(imageOptions.basePath, src);
+        imageOptions.imagePaths?.add(resolved);
+        const dataUrl = imageOptions.resolvedImages?.get(resolved);
+        if (dataUrl && dataUrl.startsWith("data:image/")) {
+          el.setAttribute("src", dataUrl);
+          el.setAttribute("class", "md-img");
+          el.removeAttribute("referrerpolicy");
+          el.removeAttribute("loading");
+          continue;
+        }
+        const alt = el.getAttribute("alt") ?? "";
+        const span = doc.createElement("span");
+        span.className = "md-img-fallback";
+        span.textContent =
+          dataUrl === null
+            ? alt
+              ? `Image unavailable: ${alt}`
+              : "Image unavailable"
+            : alt
+              ? `Loading image: ${alt}`
+              : "Loading image…";
+        el.replaceWith(span);
+        continue;
       }
+      el.remove();
+      continue;
     } else {
       el.removeAttribute("referrerpolicy");
       el.removeAttribute("loading");
@@ -816,7 +850,11 @@ export function parseMarkdownDocument(
       if (!batch.length) return;
       const list = Object.assign(batch, { links: tokens.links });
       const rawHtml = docMarked.parser(list as TokensList);
-      const html = sanitizeDocumentHtml(rawHtml, Boolean(options.interactiveTasks));
+      const html = sanitizeDocumentHtml(rawHtml, Boolean(options.interactiveTasks), {
+        basePath: options.basePath,
+        resolvedImages: options.resolvedImages,
+        imagePaths,
+      });
       if (html.trim()) segments.push({ kind: "html", html });
       batch = [];
     };

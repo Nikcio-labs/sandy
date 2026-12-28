@@ -44,6 +44,8 @@
     "allow-desktop-session",
     "allow-desktop-read",
     "allow-desktop-control",
+    "allow-desktop-html-preview",
+    "allow-desktop-html-preview-close",
     "allow-get-preferences",
     "allow-dismiss-clipboard-tip",
     "allow-list-settings",

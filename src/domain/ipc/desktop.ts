@@ -50,6 +50,11 @@ export interface FilePropertiesDto {
   } | null;
 }
 
+export interface HtmlPreviewHandleDto {
+  id: string;
+  url: string;
+}
+
 export const directory = (name: string, path: string) =>
   invoke<DirectoryDto>("desktop_directory", { name, path });
 export const preview = (name: string, path: string) =>
@@ -77,3 +82,7 @@ export const control = (
   id: string,
   action: "close" | { input: string } | { resize: { cols: number; rows: number } },
 ) => invoke<void>("desktop_control", { id, action });
+export const htmlPreview = (name: string, path: string, html: string, id?: string) =>
+  invoke<HtmlPreviewHandleDto | null>("desktop_html_preview", { name, path, html, id });
+export const closeHtmlPreview = (id: string) =>
+  invoke<void>("desktop_html_preview_close", { id });

@@ -229,18 +229,19 @@ it("renders rich markdown with mermaid, syntax/diff, clickable checkboxes, footn
   expect(readmePreviews).toBe(readmePreviewsBeforeSave);
 });
 
-it("previews HTML files inside an isolated sandboxed iframe and blocks malicious payloads", async () => {
+it("previews HTML files inside an isolated sandboxed iframe, allows scripts/HTTPS, and resolves local assets", async () => {
   const mock = await open();
   await act(async () => button("index.html")!.click());
   await waitFor(() => !!visibleEditor()?.querySelector("iframe.html-preview-frame"));
   const editor = visibleEditor()!;
   const frame = editor.querySelector<HTMLIFrameElement>("iframe.html-preview-frame")!;
-  expect(frame.getAttribute("sandbox")).toBe("");
+  expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
   expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+  expect(frame.getAttribute("allow")).toBe("");
   await waitFor(() => frame.getAttribute("srcdoc")?.includes("data:image/svg+xml;base64,") ?? false);
   expect(frame.getAttribute("srcdoc")).toContain("Isolated HTML preview");
   expect(frame.getAttribute("srcdoc")).toContain("color: #b7460c");
-  expect(frame.getAttribute("srcdoc")).not.toContain(' style="');
+  expect(frame.getAttribute("srcdoc")).toContain("connect-src https:;");
   await expectNoViolations("desktop html preview");
 
   await act(async () => button("Text", editor)!.click());
@@ -257,7 +258,9 @@ it("previews HTML files inside an isolated sandboxed iframe and blocks malicious
   const fsDialog = document.querySelector<HTMLDialogElement>(
     "dialog.markdown-fullscreen-dialog[open]",
   )!;
-  expect(fsDialog.querySelector("iframe.html-preview-frame")?.getAttribute("sandbox")).toBe("");
+  expect(fsDialog.querySelector("iframe.html-preview-frame")?.getAttribute("sandbox")).toBe(
+    "allow-scripts",
+  );
   await clickBackdrop(fsDialog);
   await waitFor(() => !document.querySelector("dialog.markdown-fullscreen-dialog[open]"));
 
@@ -269,10 +272,11 @@ it("previews HTML files inside an isolated sandboxed iframe and blocks malicious
         image: null,
         truncated: false,
         text: [
-          '<script>window.parent.__pwned = true; document.title = "pwned";</script>',
+          '<script src="https://cdn.example.com/lib.js"></script>',
+          '<script>try { window.parent.__pwned = true; } catch {} try { window.top.document.title = "pwned"; } catch {}</script>',
           '<meta http-equiv="refresh" content="0;url=https://evil.example">',
-          '<img src="http://127.0.0.1:9999/exfil" onerror="window.parent.__pwned = true">',
-          '<style>@import url("http://127.0.0.1:9999/a.css"); body { background: url(https://evil.example/px.gif); }</style>',
+          '<style>.bg { background-image: url("./logo.svg"); }</style>',
+          '<img src="./logo.svg" alt="Local">',
           "<p>Safe content</p>",
         ].join("\n"),
       };
@@ -287,14 +291,13 @@ it("previews HTML files inside an isolated sandboxed iframe and blocks malicious
   await waitFor(() => !!button("evil.html"));
   await act(async () => button("evil.html")!.click());
   await waitFor(() => !!visibleEditor()?.querySelector("iframe.html-preview-frame"));
-  const evilSrcDoc =
-    visibleEditor()!.querySelector<HTMLIFrameElement>("iframe.html-preview-frame")!.getAttribute("srcdoc") ?? "";
+  const evilFrame = visibleEditor()!.querySelector<HTMLIFrameElement>("iframe.html-preview-frame")!;
+  await waitFor(() => evilFrame.getAttribute("srcdoc")?.includes("data:image/svg+xml;base64,") ?? false);
+  const evilSrcDoc = evilFrame.getAttribute("srcdoc") ?? "";
   expect(evilSrcDoc).toContain("Safe content");
-  expect(evilSrcDoc).not.toContain("<script");
-  expect(evilSrcDoc).not.toContain("onerror");
-  expect(evilSrcDoc).not.toContain("evil.example");
-  expect(evilSrcDoc).not.toContain("127.0.0.1:9999");
-  expect(evilSrcDoc).not.toContain("@import");
+  expect(evilSrcDoc).toContain("https://cdn.example.com/lib.js");
+  expect(evilSrcDoc).toContain('background-image: url("data:image/svg+xml;base64,');
+  expect(evilSrcDoc).not.toContain('http-equiv="refresh"');
   expect((window as unknown as { __pwned?: boolean }).__pwned).toBeUndefined();
   expect(document.title).toBe(origTitle);
 });

@@ -1,6 +1,6 @@
 import * as ipc from "./ipc/desktop";
 
-export const { create, download, remove, rename, save, upload } = ipc;
+export const { closeHtmlPreview, create, download, remove, rename, save, upload } = ipc;
 
 export interface PublishedPort {
   id: string;
@@ -110,6 +110,16 @@ export async function folder(name: string, path: string) {
 export async function preview(name: string, path: string) {
   const { text, image, truncated } = await ipc.preview(name, path);
   return { text, image, truncated };
+}
+
+export async function htmlPreview(
+  name: string,
+  path: string,
+  html: string,
+  id?: string,
+): Promise<{ id: string; url: string } | null> {
+  const handle = await ipc.htmlPreview(name, path, html, id);
+  return handle ? { id: handle.id, url: handle.url } : null;
 }
 
 export async function connect(name: string, chat: boolean, cols: number, rows: number) {
