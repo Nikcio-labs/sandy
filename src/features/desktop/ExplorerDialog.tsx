@@ -18,14 +18,31 @@ export type ExplorerDialogState =
 
 const utf8 = new TextEncoder();
 
+function hasUnpairedSurrogate(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+      index += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function validateName(value: string): string | null {
   if (!value) return "Enter a name.";
   if (value === "." || value === "..") return "Name cannot be . or ..";
   if (value.includes("/")) return "Name cannot contain /.";
+  if (hasUnpairedSurrogate(value)) return "Name must be valid Unicode.";
   if (utf8.encode(value).length > 255) return "Name must be 255 bytes or fewer.";
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
-    if (code < 32 || code === 127) return "Name cannot contain control characters.";
+    if (code < 32 || (code >= 127 && code <= 159)) {
+      return "Name cannot contain control characters.";
+    }
   }
   return null;
 }

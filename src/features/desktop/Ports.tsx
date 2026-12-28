@@ -20,7 +20,6 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
     try {
       setList(await ports(name));
     } catch (failure) {
-      setList(undefined);
       setError(String(failure));
     } finally {
       setBusy(false);
@@ -28,6 +27,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
   }, [name]);
 
   useEffect(() => {
+    setList(undefined);
     void refresh();
   }, [refresh]);
 

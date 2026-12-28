@@ -56,9 +56,11 @@ export function FilePreview({
   const fullscreenFocusFrame = useRef<number | null>(null);
   const [content, setContent] = useState(() => cache.get(path));
   const [draft, setDraft] = useState<string>();
+  const draftRef = useRef<string | undefined>(draft);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [revision, setRevision] = useState(0);
   const request = useRef(0);
   const dirty = draft !== undefined;
@@ -121,6 +123,7 @@ export function FilePreview({
 
   const edit = (value: string | undefined) => {
     request.current++;
+    draftRef.current = value;
     dirtyRef.current = value !== undefined;
     setSaved(false);
     setDraft(value);
@@ -128,9 +131,22 @@ export function FilePreview({
   };
 
   const commit = async () => {
-    if (!running || saving || draft === undefined || content?.text == null || content.truncated)
+    if (
+      !running ||
+      savingRef.current ||
+      draft === undefined ||
+      content?.text == null ||
+      content.truncated
+    )
       return;
-    const text = content.text.includes("\r\n") ? draft.replace(/\r?\n/g, "\r\n") : draft;
+    const newline = content.text.includes("\r\n")
+      ? "\r\n"
+      : content.text.includes("\r")
+        ? "\r"
+        : "\n";
+    const text = newline === "\n" ? draft : draft.replace(/\r\n?|\n/g, newline);
+    const savedDraft = draft;
+    savingRef.current = true;
     setSaving(true);
     setError("");
     try {
@@ -138,11 +154,16 @@ export function FilePreview({
       const next = { ...content, text };
       remember(cache, path, next);
       setContent(next);
-      edit(undefined);
-      setSaved(true);
+      if (draftRef.current === savedDraft) {
+        edit(undefined);
+        setSaved(true);
+      } else {
+        setSaved(false);
+      }
     } catch (failure) {
       setError(String(failure));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -160,12 +181,17 @@ export function FilePreview({
   const textValue = draft ?? content?.text ?? "";
   const canFullscreen = (previewable && content?.text != null) || !!content?.image;
 
+  const normalizeNewlines = (value: string) => value.replace(/\r\n?/g, "\n");
+  const originalText = content?.text ?? null;
+
   const handleToggleTask =
-    running && content?.text != null && !content.truncated
+    running && originalText !== null && !content?.truncated
       ? (taskIndex: number) => {
           const next = toggleMarkdownTask(textValue, taskIndex);
           if (next === textValue) return;
-          edit(next === content.text?.replace(/\r\n?/g, "\n") ? undefined : next);
+          edit(
+            normalizeNewlines(next) === normalizeNewlines(originalText) ? undefined : next,
+          );
         }
       : undefined;
 
@@ -321,6 +347,7 @@ export function FilePreview({
       hidden={hidden}
       aria-label="File preview"
       onKeyDown={(event) => {
+        if (event.defaultPrevented) return;
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
           event.preventDefault();
           void commit();
@@ -380,6 +407,7 @@ export function FilePreview({
           onKeyDown={(event) => {
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
               event.preventDefault();
+              event.stopPropagation();
               void commit();
             }
           }}

@@ -114,17 +114,21 @@ export async function preview(name: string, path: string) {
 
 export async function connect(name: string, chat: boolean, cols: number, rows: number) {
   const { id, agent } = await ipc.session(name, chat, cols, rows);
-  // Serialize keystrokes, pastes and resizes even when native workers start out of order.
-  let pending = Promise.resolve();
+  // Serialize keystrokes, pastes, resizes and close even when native workers start out of order.
+  let pending: Promise<void> = Promise.resolve();
   function send(action: Parameters<typeof ipc.control>[1]) {
-    pending = pending.then(() => ipc.control(id, action));
-    return pending;
+    const run = pending.then(() => ipc.control(id, action));
+    pending = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   }
   return {
     agent,
     read: async () => new Uint8Array(await ipc.read(id)),
     write: (input: string) => send({ input }),
     resize: (width: number, height: number) => send({ resize: { cols: width, rows: height } }),
-    close: () => ipc.control(id, "close"),
+    close: () => send("close"),
   };
 }

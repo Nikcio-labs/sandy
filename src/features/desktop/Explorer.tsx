@@ -80,7 +80,6 @@ export function Explorer({
   const dialogRef = useRef<ExplorerDialogState | null>(null);
   const propertiesRef = useRef<ExplorerEntry | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const focusFrame = useRef<number | null>(null);
   const request = useRef(0);
   const path = directory?.path ?? "";
   const { placement, portalTarget } = useAnchoredMenu(Boolean(menuEntry), menuAnchor, {
@@ -94,13 +93,6 @@ export function Explorer({
   useEffect(() => {
     propertiesRef.current = propertiesEntry;
   }, [propertiesEntry]);
-
-  useEffect(
-    () => () => {
-      if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
-    },
-    [],
-  );
 
   const invalidateSubtree = useCallback(
     (targetPath?: string) => {
@@ -204,13 +196,6 @@ export function Explorer({
     if (hidden || busy || !active) setMenuEntry(null);
   }, [hidden, busy, active]);
 
-  const cancelPendingFocus = () => {
-    if (focusFrame.current !== null) {
-      cancelAnimationFrame(focusFrame.current);
-      focusFrame.current = null;
-    }
-  };
-
   const closeMenu = (restoreFocus = false) => {
     setMenuEntry(null);
     if (restoreFocus) menuAnchor.current?.focus({ preventScroll: true });
@@ -218,7 +203,6 @@ export function Explorer({
 
   const openMenu = (entry: ExplorerEntry, trigger: HTMLButtonElement | null) => {
     if (busy || !trigger) return;
-    cancelPendingFocus();
     menuAnchor.current = trigger;
     setMenuEntry((current) => (current?.path === entry.path ? null : entry));
   };
@@ -285,7 +269,6 @@ export function Explorer({
   };
 
   const startDialog = (next: ExplorerDialogState, trigger: HTMLElement | null) => {
-    cancelPendingFocus();
     setMenuEntry(null);
     returnFocus.current = trigger;
     dialogRef.current = next;
@@ -293,7 +276,6 @@ export function Explorer({
   };
 
   const startProperties = (entry: ExplorerEntry, trigger: HTMLElement | null) => {
-    cancelPendingFocus();
     setMenuEntry(null);
     returnFocus.current = trigger;
     propertiesRef.current = entry;
@@ -301,14 +283,12 @@ export function Explorer({
   };
 
   const restoreFocusAfterDialog = () => {
-    cancelPendingFocus();
     const target = returnFocus.current;
     returnFocus.current = null;
-    focusFrame.current = requestAnimationFrame(() => {
-      focusFrame.current = null;
-      if (target?.isConnected) target.focus({ preventScroll: true });
-      else root.current?.querySelector<HTMLButtonElement>(".desktop-actions button")?.focus();
-    });
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.closest("dialog")) return;
+    if (target?.isConnected) target.focus({ preventScroll: true });
+    else root.current?.querySelector<HTMLButtonElement>(".desktop-actions button")?.focus();
   };
 
   const canCreate = !busy && !!directory && address === path;
