@@ -8,16 +8,20 @@ import "@xterm/xterm/css/xterm.css";
 
 type Session = Awaited<ReturnType<typeof connect>>;
 
-// xterm creates styles for character dimensions and ANSI colors at runtime. Give just its renderer Tauri's per-page style nonce.
+// xterm creates styles for character dimensions and ANSI colors at runtime. Give just its renderer Tauri's per-page style nonce. Older WebKit exposes HTMLElement.nonce only on link/script/style elements, so read the nonce from content as well.
 function rendererDocument() {
-  const nonce = document.querySelector<HTMLMetaElement>('meta[name="terminal-style"]')?.nonce;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="terminal-style"]');
+  const nonce = meta?.nonce || meta?.content || meta?.getAttribute("nonce");
   if (!nonce) return document;
   return new Proxy(document, {
     get(target, key): unknown {
       if (key === "createElement")
         return (tag: string) => {
           const element = target.createElement(tag);
-          if (tag === "style") element.nonce = nonce;
+          if (tag === "style") {
+            element.nonce = nonce;
+            element.setAttribute("nonce", nonce);
+          }
           return element;
         };
       const value: unknown = Reflect.get(target, key, target);

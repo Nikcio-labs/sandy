@@ -556,6 +556,26 @@ it("protects Chat from Ctrl+C, forwards Ctrl+C in Terminal, and leaves with F6",
   await waitFor(() => document.activeElement === button("Terminal"));
 });
 
+it("gives xterm runtime styles their CSP nonce when meta.nonce is unavailable", async () => {
+  const meta = document.createElement("meta");
+  meta.name = "terminal-style";
+  meta.content = "test-style-nonce";
+  Object.defineProperty(meta, "nonce", { value: "", configurable: true });
+  document.head.append(meta);
+  try {
+    await open();
+    const styles = [
+      ...document.querySelectorAll<HTMLStyleElement>(
+        ".desktop-console:not([hidden]) .xterm-screen style",
+      ),
+    ].filter((style) => style.textContent?.includes(".xterm-dom-renderer-owner"));
+    expect(styles.length).toBeGreaterThan(0);
+    expect(styles.every((style) => style.nonce === meta.content)).toBe(true);
+  } finally {
+    meta.remove();
+  }
+});
+
 it("replaces the disconnected console screen with a centered Reconnect button", async () => {
   await desktopViewport();
   const mock = installTauri();

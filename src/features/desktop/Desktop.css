@@ -57,6 +57,12 @@
   color-scheme: dark;
 }
 
+/* xterm colors text through a runtime style; keep the terminal readable if a WebView rejects that style. */
+.desktop-screen .xterm,
+.desktop-screen .xterm-rows {
+  color: #faf9f6;
+}
+
 .desktop-screen .xterm-viewport {
   background-color: var(--ink) !important;
   overflow: hidden !important;
