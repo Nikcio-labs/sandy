@@ -129,6 +129,7 @@ export function prepareIsolatedHtml(
     FORBID_TAGS,
     FORBID_ATTR,
   });
+  if (!root) return { srcDoc: "", truncated, imagePaths: [] };
   const body = root.querySelector("body") ?? root;
 
   const collectedCss: string[] = [BASE_PREVIEW_CSS];
