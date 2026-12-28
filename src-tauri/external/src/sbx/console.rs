@@ -1,7 +1,9 @@
 use super::{cli, commands, ssh};
+#[cfg(not(windows))]
+use portable_pty::Child;
 #[cfg(windows)]
 use portable_pty::ChildKiller;
-use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::io::{Read, Write};
 #[cfg(windows)]
 use std::sync::{Arc, Mutex};
