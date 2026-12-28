@@ -385,6 +385,104 @@ describe("markdown fuzz audit regressions", () => {
     }
   });
 
+  it("keeps image alt and fallback labels clean when alt text contains a footnote marker", () => {
+    const imageSource = (href: string) => `![alt [^1]](${href})\n\n[^1]: note\n`;
+    const checkClean = (
+      source: string,
+      options: Parameters<typeof parseMarkdownDocument>[1],
+      verify: (root: HTMLDivElement) => void,
+    ) => {
+      const parsed = parseMarkdownDocument(source, options);
+      const html = parsed.segments
+        .map((segment) => (segment.kind === "html" ? segment.html : ""))
+        .join("");
+      expect(html).not.toContain("data-md-id");
+      expect(html).not.toContain("<sup");
+      const root = mountHtml(html);
+      try {
+        verify(root);
+      } finally {
+        root.remove();
+      }
+    };
+
+    checkClean(imageSource("./pic.png"), undefined, (root) => {
+      expect(root.querySelector(".md-img-fallback")?.textContent).toBe("alt [^1]");
+    });
+    checkClean(
+      imageSource("./pic.png"),
+      { basePath: "/home/agent/docs/README.md" },
+      (root) => {
+        expect(root.querySelector(".md-img-fallback")?.textContent).toBe(
+          "Loading image: alt [^1]",
+        );
+      },
+    );
+    checkClean(
+      imageSource("./pic.png"),
+      {
+        basePath: "/home/agent/docs/README.md",
+        resolvedImages: new Map([["/home/agent/docs/pic.png", "data:image/png;base64,AAAA"]]),
+      },
+      (root) => {
+        const image = root.querySelector<HTMLImageElement>("img")!;
+        expect(image.getAttribute("alt")).toBe("alt [^1]");
+        expect(image.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+      },
+    );
+    checkClean(
+      imageSource("./pic.png"),
+      {
+        basePath: "/home/agent/docs/README.md",
+        resolvedImages: new Map([["/home/agent/docs/pic.png", null]]),
+      },
+      (root) => {
+        expect(root.querySelector(".md-img-fallback")?.textContent).toBe(
+          "Image unavailable: alt [^1]",
+        );
+      },
+    );
+    checkClean(imageSource("javascript:alert(1)"), undefined, (root) => {
+      expect(root.querySelector(".md-img-fallback")?.textContent).toBe(
+        "Image blocked: alt [^1]",
+      );
+    });
+    checkClean(imageSource("http://example.com/pic.png"), undefined, (root) => {
+      expect(root.querySelector(".md-img-fallback")?.textContent).toBe(
+        "Image blocked: alt [^1]",
+      );
+    });
+    checkClean(imageSource("https://example.com/pic.png"), undefined, (root) => {
+      const image = root.querySelector<HTMLImageElement>("img")!;
+      expect(image.getAttribute("alt")).toBe("alt [^1]");
+      expect(image.getAttribute("referrerpolicy")).toBe("no-referrer");
+      expect(image.getAttribute("loading")).toBe("lazy");
+    });
+
+    const mixedSource = "![alt [^1]](./pic.png) Outside[^1].\n\n[^1]: note\n";
+    const parsedMixed = parseMarkdownDocument(mixedSource, {
+      basePath: "/home/agent/docs/README.md",
+      resolvedImages: new Map([["/home/agent/docs/pic.png", "data:image/png;base64,AAAA"]]),
+    });
+    const mixedHtml = parsedMixed.segments
+      .map((segment) => (segment.kind === "html" ? segment.html : ""))
+      .join("");
+    expect(mixedHtml).not.toContain("data-md-id");
+    const mixedRoot = mountHtml(mixedHtml);
+    try {
+      expect(mixedRoot.querySelector<HTMLImageElement>("img")?.getAttribute("alt")).toBe(
+        "alt [^1]",
+      );
+      const ref = mixedRoot.querySelector<HTMLAnchorElement>(".md-fnref a")!;
+      expect(ref.textContent).toBe("[1]");
+      const back = mixedRoot.querySelector<HTMLAnchorElement>(".md-fn-back")!;
+      expect(back.getAttribute("href")).toBe(`#${ref.id}`);
+      expect(mixedRoot.querySelector(".md-footnotes li")?.textContent).toContain("note");
+    } finally {
+      mixedRoot.remove();
+    }
+  });
+
   it("does not substitute footnote references inside link destinations or raw HTML tags", () => {
     const source = [
       'See[^1] [link](https://example.com/[^1]) <span title="[^1]">raw[^1]</span> and [ref][d].',

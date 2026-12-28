@@ -551,7 +551,8 @@ function substituteFootnoteReferences(
 ): string {
   const codeRanges = inlineCodeRanges(text);
   const failedOpens = new Set<number>();
-  const bracketStack: number[] = [];
+  const bracketStack: { index: number; image: boolean }[] = [];
+  let imageAltLabels = 0;
   let codeIndex = 0;
   let out = "";
   let last = 0;
@@ -577,7 +578,9 @@ function substituteFootnoteReferences(
         index += 1;
         continue;
       }
-      if (text.startsWith("[^", index)) {
+      const isImageLabel =
+        index > 0 && text[index - 1] === "!" && !isEscapedAt(text, index - 1);
+      if (!isImageLabel && imageAltLabels === 0 && text.startsWith("[^", index)) {
         let footnoteEnd = index + 2;
         while (
           footnoteEnd < text.length &&
@@ -615,7 +618,8 @@ function substituteFootnoteReferences(
         index = text[footnoteEnd] === "]" ? footnoteEnd + 1 : footnoteEnd;
         continue;
       }
-      bracketStack.push(index);
+      bracketStack.push({ index, image: isImageLabel });
+      if (isImageLabel) imageAltLabels += 1;
       index += 1;
       continue;
     }
@@ -624,8 +628,9 @@ function substituteFootnoteReferences(
         index += 1;
         continue;
       }
-      const hasOpen = bracketStack.length > 0;
-      bracketStack.pop();
+      const entry = bracketStack.pop();
+      if (entry?.image) imageAltLabels -= 1;
+      const hasOpen = entry !== undefined;
       if (hasOpen && text[index + 1] === "(") {
         const destinationEnd = inlineDestinationEnd(text, index + 1, failedOpens);
         if (destinationEnd !== null) {
