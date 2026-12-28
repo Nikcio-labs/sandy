@@ -202,9 +202,22 @@ fn run_with(
         }
     };
 
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("Could not start SSH: {e}"))?;
+    let mut child = {
+        let mut attempts = 0;
+        loop {
+            match command.spawn() {
+                Ok(child) => break child,
+                // A concurrent process can briefly hold the executable open for writing (ETXTBSY), especially with freshly written test fixtures.
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 4 =>
+                {
+                    attempts += 1;
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) => return Err(format!("Could not start SSH: {error}")),
+            }
+        }
+    };
     let stdout_spool = limits.stdout.saturating_add(SPOOL_ALLOWANCE);
     let stderr_spool = limits.stderr.saturating_add(SPOOL_ALLOWANCE);
     let deadline = Instant::now() + limits.timeout;
