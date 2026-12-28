@@ -49,6 +49,7 @@ export function FilePreview({
   const [fullscreen, setFullscreen] = useState(false);
   const fullscreenDialog = useRef<HTMLDialogElement>(null);
   const fullscreenTrigger = useRef<HTMLButtonElement>(null);
+  const fullscreenFocusFrame = useRef<number | null>(null);
   const [content, setContent] = useState(() => cache.get(path));
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState("");
@@ -63,8 +64,19 @@ export function FilePreview({
     dirtyRef.current = dirty;
   }, [dirty]);
 
+  useEffect(
+    () => () => {
+      if (fullscreenFocusFrame.current !== null) cancelAnimationFrame(fullscreenFocusFrame.current);
+    },
+    [],
+  );
+
   useEffect(() => {
     if (!fullscreen) return;
+    if (fullscreenFocusFrame.current !== null) {
+      cancelAnimationFrame(fullscreenFocusFrame.current);
+      fullscreenFocusFrame.current = null;
+    }
     const node = fullscreenDialog.current;
     if (node && !node.open) node.showModal();
     node?.querySelector<HTMLButtonElement>(".markdown-fullscreen-close")?.focus();
@@ -335,7 +347,15 @@ export function FilePreview({
           onClose={(event) => {
             if (event.currentTarget.open) return;
             setFullscreen(false);
-            requestAnimationFrame(() => fullscreenTrigger.current?.focus({ preventScroll: true }));
+            if (fullscreenFocusFrame.current !== null) {
+              cancelAnimationFrame(fullscreenFocusFrame.current);
+            }
+            fullscreenFocusFrame.current = requestAnimationFrame(() => {
+              fullscreenFocusFrame.current = null;
+              if (!document.activeElement || document.activeElement === document.body) {
+                fullscreenTrigger.current?.focus({ preventScroll: true });
+              }
+            });
           }}
           onKeyDown={(event) => {
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
