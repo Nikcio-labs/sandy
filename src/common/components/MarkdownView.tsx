@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import {
   handleMarkdownLinkClick,
   parseMarkdownDocument,
@@ -37,6 +45,7 @@ export function MarkdownView({
   className?: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
+  const pendingTaskFocus = useRef<number | null>(null);
   const [images, setImages] = useState<Map<string, string | null>>(() => new Map());
   const interactiveTasks = Boolean(onToggleTask);
 
@@ -77,23 +86,39 @@ export function MarkdownView({
   }, [parsed.imagePaths, resolveImage, images]);
 
   useEffect(() => {
-    if (!anchor || !container.current) return;
+    if (!anchor || !anchor.trim() || !container.current) return;
     const allIds = [...container.current.querySelectorAll<HTMLElement>("[id]")];
     const targetId = `md-h-${slugifyHeading(anchor)}`;
     const target =
       allIds.find((node) => node.id === anchor) ??
-      allIds.find((node) => node.id === targetId || node.id.startsWith(`${targetId}-`));
+      allIds.find((node) => node.id === targetId);
     if (target) {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
     }
   }, [anchor, anchorNonce, source, parsed.segments]);
 
+  useLayoutEffect(() => {
+    const idx = pendingTaskFocus.current;
+    if (idx === null) return;
+    pendingTaskFocus.current = null;
+    const node = container.current?.querySelector<HTMLElement>(`#md-task-${idx}`);
+    node?.focus({ preventScroll: true });
+  }, [parsed.segments, source]);
+
+  const requestTaskFocus = (index: number) => {
+    pendingTaskFocus.current = index;
+    window.setTimeout(() => {
+      if (pendingTaskFocus.current === index) pendingTaskFocus.current = null;
+    }, 0);
+  };
+
   const onBodyClick = (event: MouseEvent<HTMLElement>) => {
     if (onToggleTask) {
       const idx = taskIndexFromTarget(event.target);
       if (idx !== null) {
         event.preventDefault();
+        requestTaskFocus(idx);
         onToggleTask(idx);
         return;
       }
@@ -110,6 +135,7 @@ export function MarkdownView({
     const idx = taskIndexFromTarget(event.target);
     if (idx !== null) {
       event.preventDefault();
+      requestTaskFocus(idx);
       onToggleTask(idx);
     }
   };

@@ -9,8 +9,24 @@ const THEME = {
   border: "#d4d0c6",
 };
 
+function xmlSafeSvg(svg: string): string {
+  let out = "";
+  for (const char of svg) {
+    const code = char.codePointAt(0)!;
+    const valid =
+      code === 0x9 ||
+      code === 0xa ||
+      code === 0xd ||
+      (code >= 0x20 && code <= 0xd7ff) ||
+      (code >= 0xe000 && code <= 0xfffd) ||
+      (code >= 0x10000 && code <= 0x10ffff);
+    out += valid ? char : "\uFFFD";
+  }
+  return out;
+}
+
 function svgToDataUrl(svg: string): string {
-  const bytes = new TextEncoder().encode(svg);
+  const bytes = new TextEncoder().encode(xmlSafeSvg(svg));
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return `data:image/svg+xml;base64,${btoa(binary)}`;

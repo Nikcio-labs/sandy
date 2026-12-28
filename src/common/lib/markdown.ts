@@ -68,10 +68,343 @@ const MAX_INLINE_DEPTH = 32;
 
 const MARKDOWN_EXTENSION = /\.(?:md|markdown|mdown|mkd|mkdn)$/i;
 const SAFE_CLASS = /^(?:md-|hl-|sr-only$)/;
-const SAFE_DOCUMENT_ID = /^md-(?:h-[a-z0-9-]+|task-\d+|fn-[a-z0-9-]+|fnref-[a-z0-9-]+)$/;
+const SAFE_DOCUMENT_ID = /^md-(?:h-[\p{L}\p{N}-]+|task-\d+|fn-[\p{L}\p{N}-]+|fnref-[\p{L}\p{N}-]+)$/u;
 const TASK_LINE_PATTERN = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\](?:\s|$))/;
-const FENCE_PATTERN = /^\s*(`{3,}|~{3,})/;
 const FOOTNOTE_DEF_PATTERN = /^\[\^([^\s\]]+)\]:\s*(.*)$/;
+const HTML_BLOCK_TAG =
+  /^<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
+
+interface SourceLine {
+  text: string;
+  ending: string;
+}
+
+type LineKind =
+  | "normal"
+  | "fence"
+  | "html"
+  | "indented-code"
+  | "footnote-definition"
+  | "footnote-continuation";
+
+interface ClassifiedLine extends SourceLine {
+  prefix: string;
+  content: string;
+  depth: number;
+  kind: LineKind;
+}
+
+function splitSourceLines(source: string): SourceLine[] {
+  const lines: SourceLine[] = [];
+  const pattern = /\r\n|\r|\n/g;
+  let start = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(source))) {
+    lines.push({ text: source.slice(start, match.index), ending: match[0] });
+    start = match.index + match[0].length;
+  }
+  if (start < source.length || lines.length === 0) {
+    lines.push({ text: source.slice(start), ending: "" });
+  }
+  return lines;
+}
+
+function parseBlockquotePrefix(text: string): { prefix: string; content: string; depth: number } {
+  let index = 0;
+  let depth = 0;
+  while (index < text.length) {
+    let probe = index;
+    let spaces = 0;
+    while (spaces < 3 && text[probe] === " ") {
+      probe += 1;
+      spaces += 1;
+    }
+    if (text[probe] !== ">") break;
+    index = probe + 1;
+    if (text[index] === " ") index += 1;
+    depth += 1;
+  }
+  return { prefix: text.slice(0, index), content: text.slice(index), depth };
+}
+
+function stripUpToThreeSpaces(text: string): string {
+  let index = 0;
+  while (index < 3 && text[index] === " ") index += 1;
+  return text.slice(index);
+}
+
+function fenceOpen(content: string): { char: string; length: number } | null {
+  const body = stripUpToThreeSpaces(content);
+  const char = body[0];
+  if (char !== "`" && char !== "~") return null;
+  let length = 0;
+  while (body[length] === char) length += 1;
+  if (length < 3) return null;
+  const rest = body.slice(length);
+  if (char === "`" && rest.includes("`")) return null;
+  return { char, length };
+}
+
+function fenceCloses(content: string, char: string, length: number): boolean {
+  const body = stripUpToThreeSpaces(content);
+  if (body[0] !== char) return false;
+  let count = 0;
+  while (body[count] === char) count += 1;
+  return count >= length && body.slice(count).trim() === "";
+}
+
+function columnWidth(text: string): number {
+  let column = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "\t") column += 4 - (column % 4);
+    else column += 1;
+  }
+  return column;
+}
+
+function indentationWidth(text: string): number {
+  let column = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === " ") column += 1;
+    else if (char === "\t") column += 4 - (column % 4);
+    else break;
+  }
+  return column;
+}
+
+function classifyMarkdownLines(lines: SourceLine[]): {
+  classified: ClassifiedLine[];
+  definitions: Map<string, string>;
+} {
+  const classified: ClassifiedLine[] = [];
+  const definitions = new Map<string, string>();
+  const listStacks = new Map<number, number[]>();
+  let fence: { char: string; length: number; depth: number } | null = null;
+  let html: { close: string } | { blank: true } | null = null;
+  let currentDef: { label: string; contentLines: string[] } | null = null;
+  const finishDefinition = () => {
+    if (!currentDef) return;
+    definitions.set(currentDef.label, currentDef.contentLines.join("\n").trim());
+    currentDef = null;
+  };
+
+  for (const line of lines) {
+    const { prefix, content, depth } = parseBlockquotePrefix(line.text);
+    for (const key of listStacks.keys()) {
+      if (key > depth) listStacks.delete(key);
+    }
+    const push = (kind: LineKind) => {
+      classified.push({ ...line, prefix, content, depth, kind });
+    };
+
+    if (currentDef) {
+      if (/^(?: {2,}|\t)/.test(content)) {
+        currentDef.contentLines.push(content.replace(/^(?: {1,4}|\t)/, ""));
+        push("footnote-continuation");
+        continue;
+      }
+      finishDefinition();
+    }
+
+    if (fence) {
+      if (depth >= fence.depth) {
+        push("fence");
+        if (fenceCloses(content, fence.char, fence.length)) fence = null;
+        continue;
+      }
+      fence = null;
+    }
+
+    if (html) {
+      const closes =
+        "blank" in html ? content.trim() === "" : line.text.toLowerCase().includes(html.close);
+      push("html");
+      if (closes) html = null;
+      continue;
+    }
+
+    const open = fenceOpen(content);
+    if (open) {
+      fence = { ...open, depth };
+      push("fence");
+      continue;
+    }
+
+    const stripped = stripUpToThreeSpaces(content);
+    const rawTag = /^<(pre|script|style|textarea)(?:\s|>|$)/i.exec(stripped);
+    if (rawTag) {
+      const close = `</${rawTag[1].toLowerCase()}>`;
+      push("html");
+      if (!line.text.toLowerCase().includes(close)) html = { close };
+      continue;
+    }
+    if (stripped.startsWith("<!--")) {
+      push("html");
+      if (!line.text.includes("-->")) html = { close: "-->" };
+      continue;
+    }
+    if (/^<(?:![A-Za-z]|!\[CDATA\[|\?)/.test(stripped)) {
+      push("html");
+      if (!stripped.includes(">")) html = { close: ">" };
+      continue;
+    }
+    if (HTML_BLOCK_TAG.test(stripped)) {
+      push("html");
+      html = { blank: true };
+      continue;
+    }
+
+    if (content.trim() === "") {
+      push("normal");
+      continue;
+    }
+    const stacks = listStacks.get(depth) ?? [];
+    const indent = indentationWidth(content);
+    while (stacks.length && indent < stacks[stacks.length - 1]) stacks.pop();
+    listStacks.set(depth, stacks);
+    const activeIndent = stacks.length ? stacks[stacks.length - 1] : null;
+    if (activeIndent === null ? indent >= 4 : indent >= activeIndent + 4) {
+      push("indented-code");
+      continue;
+    }
+
+    const definition = FOOTNOTE_DEF_PATTERN.exec(content);
+    if (definition) {
+      currentDef = { label: definition[1], contentLines: [definition[2]] };
+      push("footnote-definition");
+      continue;
+    }
+
+    push("normal");
+    const listMatch = /^[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]+|$)/.exec(content);
+    if (listMatch) stacks.push(columnWidth(listMatch[0]));
+  }
+  finishDefinition();
+  return { classified, definitions };
+}
+
+function inlineCodeRanges(text: string): [number, number][] {
+  const runs: { start: number; end: number; length: number; next: number | undefined }[] = [];
+  let index = 0;
+  while (index < text.length) {
+    if (text[index] === "`") {
+      let end = index;
+      while (text[end] === "`") end += 1;
+      runs.push({ start: index, end, length: end - index, next: undefined });
+      index = end;
+    } else {
+      index += 1;
+    }
+  }
+  const lastByLength = new Map<number, number>();
+  for (let run = runs.length - 1; run >= 0; run -= 1) {
+    runs[run].next = lastByLength.get(runs[run].length);
+    lastByLength.set(runs[run].length, run);
+  }
+  const ranges: [number, number][] = [];
+  let cursor = 0;
+  while (cursor < runs.length) {
+    const next = runs[cursor].next;
+    if (next === undefined) {
+      cursor += 1;
+      continue;
+    }
+    const end = runs[next].end;
+    ranges.push([runs[cursor].start, end]);
+    while (cursor < runs.length && runs[cursor].start < end) cursor += 1;
+  }
+  return ranges;
+}
+
+function substituteFootnoteReferences(
+  text: string,
+  definitions: ReadonlyMap<string, string>,
+  used: Map<string, { slug: string; num: number; text: string }>,
+  slugCounts: Map<string, number>,
+  counter: { next: number },
+): string {
+  const codeRanges = inlineCodeRanges(text);
+  let codeIndex = 0;
+  let out = "";
+  let last = 0;
+  let index = 0;
+  while (index < text.length) {
+    while (codeIndex < codeRanges.length && codeRanges[codeIndex][1] <= index) {
+      codeIndex += 1;
+    }
+    const range = codeRanges[codeIndex];
+    if (range && index >= range[0] && index < range[1]) {
+      index = range[1];
+      continue;
+    }
+    if (text.startsWith("[^", index)) {
+      let backslashes = 0;
+      let probe = index - 1;
+      while (probe >= 0 && text[probe] === "\\") {
+        backslashes += 1;
+        probe -= 1;
+      }
+      if (backslashes % 2 === 1) {
+        index += 1;
+        continue;
+      }
+      let end = index + 2;
+      while (end < text.length && !/[\s\]]/.test(text[end]) && text[end] !== "[") end += 1;
+      if (end > index + 2 && text[end] === "]") {
+        const label = text.slice(index + 2, end);
+        const definition = definitions.get(label);
+        if (definition !== undefined) {
+          let entry = used.get(label);
+          if (!entry) {
+            const base = slugifyHeading(label);
+            const seen = slugCounts.get(base) ?? 0;
+            slugCounts.set(base, seen + 1);
+            entry = {
+              slug: seen === 0 ? base : `${base}-${seen}`,
+              num: counter.next++,
+              text: definition,
+            };
+            used.set(label, entry);
+          }
+          out += text.slice(last, index);
+          out += `<sup class="md-fnref"><a id="md-fnref-${entry.slug}" href="#md-fn-${entry.slug}">[${entry.num}]</a></sup>`;
+          index = end + 1;
+          last = index;
+          continue;
+        }
+        index = end + 1;
+        continue;
+      }
+      if (end === text.length) break;
+      index = text[end] === "]" ? end + 1 : end;
+      continue;
+    }
+    index += 1;
+  }
+  return out + text.slice(last);
+}
+
+export function toggleMarkdownTask(source: string, taskIndex: number): string {
+  const lines = splitSourceLines(source);
+  const { classified } = classifyMarkdownLines(lines);
+  let seen = 0;
+  for (let index = 0; index < classified.length; index += 1) {
+    const line = classified[index];
+    if (line.kind !== "normal") continue;
+    const match = TASK_LINE_PATTERN.exec(line.text);
+    if (!match) continue;
+    if (seen === taskIndex) {
+      const nextMark = match[2] === " " ? "x" : " ";
+      const updated = `${match[1]}${nextMark}${match[3]}${line.text.slice(match[0].length)}`;
+      lines[index] = { ...lines[index], text: updated };
+      return lines.map((item) => `${item.text}${item.ending}`).join("");
+    }
+    seen += 1;
+  }
+  return source;
+}
 
 class DepthLimitedLexer extends Lexer {
   private blockDepth = 0;
@@ -163,7 +496,8 @@ export function resolveSandboxPath(baseFilePath: string, href: string): string {
   } catch {
     raw = cleaned;
   }
-  const baseDir = baseFilePath.slice(0, baseFilePath.lastIndexOf("/")) || "/";
+  const slash = baseFilePath.lastIndexOf("/");
+  const baseDir = slash >= 0 ? baseFilePath.slice(0, slash) || "/" : "/";
   const combined = raw.startsWith("/") ? raw : `${baseDir === "/" ? "" : baseDir}/${raw}`;
   const resolved: string[] = [];
   for (const part of combined.split("/")) {
@@ -172,39 +506,6 @@ export function resolveSandboxPath(baseFilePath: string, href: string): string {
     else resolved.push(part);
   }
   return `/${resolved.join("/")}`;
-}
-
-export function toggleMarkdownTask(source: string, taskIndex: number): string {
-  const newline = source.includes("\r\n") ? "\r\n" : "\n";
-  const lines = source.split(/\r?\n/);
-  let fenceChar = "";
-  let fenceLen = 0;
-  let seen = 0;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    const fence = FENCE_PATTERN.exec(line);
-    if (fence) {
-      const marker = fence[1];
-      if (!fenceChar) {
-        fenceChar = marker[0];
-        fenceLen = marker.length;
-      } else if (marker[0] === fenceChar && marker.length >= fenceLen && line.trim() === marker) {
-        fenceChar = "";
-        fenceLen = 0;
-      }
-      continue;
-    }
-    if (fenceChar) continue;
-    const match = TASK_LINE_PATTERN.exec(line);
-    if (!match) continue;
-    if (seen === taskIndex) {
-      const nextMark = match[2] === " " ? "x" : " ";
-      lines[i] = `${match[1]}${nextMark}${match[3]}${line.slice(match[0].length)}`;
-      return lines.join(newline);
-    }
-    seen += 1;
-  }
-  return source;
 }
 
 function escapeAttr(text: string): string {
@@ -224,119 +525,89 @@ function isHttpsUrl(url: string): boolean {
 }
 
 function isInertScheme(url: string): boolean {
-  return url.startsWith("//") || /^(?:mailto|tel|javascript|vbscript|file):/i.test(url);
+  return (
+    url.startsWith("//") ||
+    /^(?:mailto|tel|javascript|vbscript|file|data):/i.test(url) ||
+    /^[a-z][a-z0-9+.-]*:/i.test(url)
+  );
 }
 
 function preprocessFootnotesAndDetails(source: string): {
   body: string;
   footnotes: { slug: string; num: number; text: string }[];
 } {
-  const lines = source.split(/\r?\n/);
-  const definitions = new Map<string, string>();
-  const bodyLines: string[] = [];
-  let fenceChar = "";
-  let fenceLen = 0;
+  const lines = splitSourceLines(source);
+  const { classified, definitions } = classifyMarkdownLines(lines);
+  const bodyLines: { text: string; substitute: boolean }[] = [];
+  let inDetails = false;
 
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    const fence = FENCE_PATTERN.exec(line);
-    if (fence) {
-      const marker = fence[1];
-      if (!fenceChar) {
-        fenceChar = marker[0];
-        fenceLen = marker.length;
-      } else if (marker[0] === fenceChar && marker.length >= fenceLen && line.trim() === marker) {
-        fenceChar = "";
-        fenceLen = 0;
-      }
-      bodyLines.push(line);
+  for (const line of classified) {
+    if (line.kind === "footnote-definition" || line.kind === "footnote-continuation") {
       continue;
     }
-    if (!fenceChar) {
-      const defMatch = FOOTNOTE_DEF_PATTERN.exec(line);
-      if (defMatch) {
-        const label = defMatch[1];
-        const contentLines = [defMatch[2]];
-        while (i + 1 < lines.length) {
-          const next = lines[i + 1];
-          if (/^(?: {2,}|\t)/.test(next)) {
-            contentLines.push(next.replace(/^(?: {1,4}|\t)/, ""));
-            i += 1;
-          } else {
-            break;
-          }
-        }
-        definitions.set(label, contentLines.join("\n").trim());
-        continue;
-      }
-      // Ensure inner markdown inside <details><summary>...</summary>...</details> parses even without blank lines.
-      if (/<details(?:\s+[^>]*)?>/i.test(line)) {
-        bodyLines.push(line);
-        if (!/<\/summary>/i.test(line)) continue;
-      } else if (/<\/summary>/i.test(line)) {
-        bodyLines.push(line, "");
-        continue;
-      } else if (/^\s*<\/details>\s*$/i.test(line)) {
-        bodyLines.push("", line);
-        continue;
-      }
-      if (/<\/summary>/i.test(line) && !/^\s*<\/summary>\s*$/i.test(line)) {
-        // Already handled <details><summary>...</summary> on the same line above.
-        bodyLines[bodyLines.length - 1] = line.replace(/(<\/summary>)/i, "$1\n\n");
-        continue;
-      }
+    if (line.kind !== "normal") {
+      bodyLines.push({ text: line.text, substitute: false });
+      continue;
     }
-    bodyLines.push(line);
+    const trimmed = line.text.trim();
+    const opensDetails = /^<details(?:\s+[^>]*)?>/i.test(trimmed);
+    const closesDetails = /^<\/details>\s*$/i.test(trimmed);
+    const startsSummary = /^<summary(?:\s+[^>]*)?>/i.test(trimmed);
+    const closesSummary = /^<\/summary>\s*$/i.test(trimmed);
+    if (opensDetails) {
+      inDetails = true;
+      let transformed = line.text;
+      if (/<\/summary>/i.test(transformed)) {
+        transformed = transformed.replace(/(<\/summary>)/i, "$1\n\n");
+      }
+      if (/<\/details>/i.test(transformed)) inDetails = false;
+      bodyLines.push({ text: transformed, substitute: true });
+      continue;
+    }
+    if (inDetails && startsSummary) {
+      const transformed = /<\/summary>/i.test(line.text)
+        ? line.text.replace(/(<\/summary>)/i, "$1\n\n")
+        : `${line.text}\n`;
+      bodyLines.push({ text: transformed, substitute: true });
+      continue;
+    }
+    if (inDetails && closesSummary) {
+      bodyLines.push({ text: line.text, substitute: true }, { text: "", substitute: true });
+      continue;
+    }
+    if (inDetails && closesDetails) {
+      bodyLines.push(
+        { text: "", substitute: true },
+        { text: line.text, substitute: true },
+        { text: "", substitute: true },
+      );
+      inDetails = false;
+      continue;
+    }
+    bodyLines.push({ text: line.text, substitute: true });
+    if (closesDetails) inDetails = false;
   }
 
-  // Replace inline [^label] references outside code fences and inline code spans.
   const used = new Map<string, { slug: string; num: number; text: string }>();
   const slugCounts = new Map<string, number>();
-  let nextNum = 1;
-  fenceChar = "";
-  fenceLen = 0;
-
-  const processedLines = bodyLines.map((line) => {
-    const fence = FENCE_PATTERN.exec(line);
-    if (fence) {
-      const marker = fence[1];
-      if (!fenceChar) {
-        fenceChar = marker[0];
-        fenceLen = marker.length;
-      } else if (marker[0] === fenceChar && marker.length >= fenceLen && line.trim() === marker) {
-        fenceChar = "";
-        fenceLen = 0;
-      }
-      return line;
+  const counter = { next: 1 };
+  if (definitions.size > 0) {
+    for (const item of bodyLines) {
+      if (!item.substitute || !item.text.includes("[^")) continue;
+      item.text = substituteFootnoteReferences(
+        item.text,
+        definitions,
+        used,
+        slugCounts,
+        counter,
+      );
     }
-    if (fenceChar || definitions.size === 0 || !line.includes("[^")) return line;
-    // Skip inline code spans when substituting footnote references.
-    return line
-      .split(/(`+[^`]*`+)/)
-      .map((part, idx) => {
-        if (idx % 2 === 1) return part;
-        return part.replace(/\[\^([^\s\]]+)\]/g, (full, label: string) => {
-          const text = definitions.get(label);
-          if (text === undefined) return full;
-          let entry = used.get(label);
-          if (!entry) {
-            const base = slugifyHeading(label);
-            const seen = slugCounts.get(base) ?? 0;
-            slugCounts.set(base, seen + 1);
-            entry = {
-              slug: seen === 0 ? base : `${base}-${seen}`,
-              num: nextNum++,
-              text,
-            };
-            used.set(label, entry);
-          }
-          return `<sup class="md-fnref"><a id="md-fnref-${entry.slug}" href="#md-fn-${entry.slug}">[${entry.num}]</a></sup>`;
-        });
-      })
-      .join("");
-  });
+  }
 
-  return { body: processedLines.join("\n"), footnotes: [...used.values()] };
+  return {
+    body: bodyLines.map((item) => item.text).join("\n"),
+    footnotes: [...used.values()],
+  };
 }
 
 function sanitizeDocumentHtml(rawHtml: string, interactiveTasks: boolean): string {
@@ -381,10 +652,13 @@ function sanitizeDocumentHtml(rawHtml: string, interactiveTasks: boolean): strin
         el.remove();
         continue;
       }
-      const rp = el.getAttribute("referrerpolicy");
-      if (rp !== null && rp !== "no-referrer") el.removeAttribute("referrerpolicy");
-      const loading = el.getAttribute("loading");
-      if (loading !== null && loading !== "lazy") el.removeAttribute("loading");
+      if (isHttpsUrl(src)) {
+        el.setAttribute("referrerpolicy", "no-referrer");
+        el.setAttribute("loading", "lazy");
+      } else {
+        el.removeAttribute("referrerpolicy");
+        el.removeAttribute("loading");
+      }
     } else {
       el.removeAttribute("referrerpolicy");
       el.removeAttribute("loading");
@@ -408,9 +682,19 @@ function sanitizeDocumentHtml(rawHtml: string, interactiveTasks: boolean): strin
   return doc.body.innerHTML;
 }
 
+function truncateMarkdown(
+  source: string,
+  maxLength: number,
+): { bounded: string; truncated: boolean } {
+  if (source.length <= maxLength) return { bounded: source, truncated: false };
+  let end = Math.max(0, maxLength);
+  const last = source.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return { bounded: source.slice(0, end), truncated: true };
+}
+
 export function renderMarkdown(source: string, maxLength = MAX_MARKDOWN_LENGTH): RenderedMarkdown {
-  const truncated = source.length > maxLength;
-  const bounded = truncated ? source.slice(0, maxLength) : source;
+  const { bounded, truncated } = truncateMarkdown(source, maxLength);
   try {
     const html = DOMPurify.sanitize(boundedMarked.parse(bounded, { async: false }), {
       ALLOWED_TAGS: STRICT_ALLOWED_TAGS,
@@ -439,8 +723,7 @@ export function parseMarkdownDocument(
   } = {},
 ): ParsedMarkdownDocument {
   const maxLength = options.maxLength ?? MAX_MARKDOWN_LENGTH;
-  const truncated = source.length > maxLength;
-  const bounded = truncated ? source.slice(0, maxLength) : source;
+  const { bounded, truncated } = truncateMarkdown(source, maxLength);
   const imagePaths = new Set<string>();
   const headingCounts = new Map<string, number>();
   let taskIndex = 0;
@@ -554,7 +837,8 @@ export function parseMarkdownDocument(
     if (footnotes.length > 0) {
       const items = footnotes
         .map((fn) => {
-          const rendered = docMarked.parseInline(fn.text, { async: false });
+          const inlineTokens = lexer.inlineTokens(fn.text);
+          const rendered = docMarked.Parser.parseInline(inlineTokens, docMarked.defaults);
           return `<li id="md-fn-${fn.slug}">${rendered} <a class="md-fn-back" href="#md-fnref-${fn.slug}" title="Back to reference">↩</a></li>`;
         })
         .join("\n");
@@ -590,20 +874,25 @@ export function handleMarkdownLinkClick(
   event.preventDefault();
   const href = anchor.getAttribute("href");
   if (href === null || href === "") return;
+  let prefix = 0;
+  while (prefix < href.length && href.charCodeAt(prefix) <= 0x20) prefix += 1;
+  const trimmed = href.slice(prefix);
+  if (trimmed === "") return;
 
-  if (href.startsWith("#")) {
+  if (trimmed.startsWith("#")) {
     if (!options?.container) return;
-    let fragment = href.slice(1);
+    let fragment = trimmed.slice(1);
     try {
       fragment = decodeURIComponent(fragment);
     } catch {
       // Keep raw fragment if malformed.
     }
+    if (!fragment || !fragment.trim()) return;
     const allIds = [...options.container.querySelectorAll<HTMLElement>("[id]")];
     const targetId = `md-h-${slugifyHeading(fragment)}`;
     const target =
       allIds.find((node) => node.id === fragment) ??
-      allIds.find((node) => node.id === targetId || node.id.startsWith(`${targetId}-`));
+      allIds.find((node) => node.id === targetId);
     if (target) {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
@@ -611,9 +900,9 @@ export function handleMarkdownLinkClick(
     return;
   }
 
-  if (isExternalUrl(href)) {
+  if (isExternalUrl(trimmed)) {
     try {
-      const url = new URL(href, window.location.href);
+      const url = new URL(trimmed, window.location.href);
       if (url.protocol !== "http:" && url.protocol !== "https:") return;
       void openUrl(url.href).catch(() => {});
     } catch {
@@ -622,12 +911,12 @@ export function handleMarkdownLinkClick(
     return;
   }
 
-  if (isInertScheme(href)) return;
+  if (isInertScheme(trimmed)) return;
 
   if (options?.basePath && options.onOpenFile) {
-    const hashIndex = href.indexOf("#");
-    const filePart = hashIndex >= 0 ? href.slice(0, hashIndex) : href;
-    const rawAnchor = hashIndex >= 0 ? href.slice(hashIndex + 1) : undefined;
+    const hashIndex = trimmed.indexOf("#");
+    const filePart = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;
+    const rawAnchor = hashIndex >= 0 ? trimmed.slice(hashIndex + 1) : undefined;
     if (!filePart) return;
     const resolved = resolveSandboxPath(options.basePath, filePart);
     let decodedAnchor = rawAnchor;

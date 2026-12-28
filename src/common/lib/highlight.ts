@@ -10,6 +10,29 @@ function wrap(kind: string, text: string): string {
   return `<span class="hl-${kind}">${escapeHtml(text)}</span>`;
 }
 
+function isWordChar(char: string | undefined): boolean {
+  return char !== undefined && /[A-Za-z0-9_]/.test(char);
+}
+
+function scanStringEnd(
+  code: string,
+  start: number,
+  quote: string,
+  escaped: boolean,
+): number {
+  let index = start + 1;
+  while (index < code.length) {
+    const char = code[index];
+    if (escaped && char === "\\" && index + 1 < code.length) {
+      index += 2;
+      continue;
+    }
+    index += 1;
+    if (char === quote) return index;
+  }
+  return -1;
+}
+
 const JS_KEYWORDS = new Set([
   "async", "await", "break", "case", "catch", "class", "const", "continue", "default",
   "delete", "do", "else", "enum", "export", "extends", "false", "finally", "for",
@@ -149,16 +172,68 @@ function highlightDiff(code: string): string {
 }
 
 function highlightMarkup(code: string): string {
-  return code.replace(
-    /(<!--[\s\S]*?-->)|(<\/?[A-Za-z][\w:-]*)|("[^"]*"|'[^']*')|([A-Za-z_:][\w:.-]*(?=\s*=))/g,
-    (match, comment: string, tag: string, str: string, attr: string) => {
-      if (comment) return wrap("comment", comment);
-      if (tag) return wrap("tag", tag);
-      if (str) return wrap("string", str);
-      if (attr) return wrap("attr", attr);
-      return escapeHtml(match);
-    },
-  );
+  let out = "";
+  let plainStart = 0;
+  let index = 0;
+  const flush = (end: number) => {
+    if (end > plainStart) out += escapeHtml(code.slice(plainStart, end));
+  };
+  while (index < code.length) {
+    if (code.startsWith("<!--", index)) {
+      const close = code.indexOf("-->", index + 4);
+      const end = close === -1 ? code.length : close + 3;
+      flush(index);
+      out += wrap("comment", code.slice(index, end));
+      index = end;
+      plainStart = end;
+      continue;
+    }
+    const char = code[index];
+    if (
+      char === "<" &&
+      (/[A-Za-z]/.test(code[index + 1] ?? "") ||
+        (code[index + 1] === "/" && /[A-Za-z]/.test(code[index + 2] ?? "")))
+    ) {
+      let end = index + (code[index + 1] === "/" ? 2 : 1);
+      while (end < code.length && /[\w:-]/.test(code[end])) end += 1;
+      flush(index);
+      out += wrap("tag", code.slice(index, end));
+      index = end;
+      plainStart = end;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      const end = scanStringEnd(code, index, char, false);
+      if (end !== -1) {
+        flush(index);
+        out += wrap("string", code.slice(index, end));
+        index = end;
+        plainStart = end;
+        continue;
+      }
+      index += 1;
+      continue;
+    }
+    if (/[A-Za-z_:]/.test(char)) {
+      let end = index + 1;
+      while (end < code.length && /[\w:.-]/.test(code[end])) end += 1;
+      const word = code.slice(index, end);
+      let probe = end;
+      while (probe < code.length && /\s/.test(code[probe])) probe += 1;
+      if (code[probe] === "=") {
+        flush(index);
+        out += wrap("attr", word);
+        index = end;
+        plainStart = end;
+        continue;
+      }
+      index = end;
+      continue;
+    }
+    index += 1;
+  }
+  flush(code.length);
+  return out;
 }
 
 function highlightConfig(code: string): string {
@@ -168,44 +243,135 @@ function highlightConfig(code: string): string {
       const commentIndex = line.search(/(?:^|\s)#/);
       const content = commentIndex >= 0 ? line.slice(0, commentIndex) : line;
       const comment = commentIndex >= 0 ? line.slice(commentIndex) : "";
-      const highlighted = content.replace(
-        /^(\s*)(\[[^\]]+\])|^(\s*)([\w.-]+)(\s*[:=])|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\b(true|false|null)\b|\b(-?\d+(?:\.\d+)?)\b/g,
-        (
-          match,
-          s1: string,
-          section: string,
-          s2: string,
-          key: string,
-          sep: string,
-          str: string,
-          bool: string,
-          num: string,
-        ) => {
-          if (section) return `${escapeHtml(s1)}${wrap("keyword", section)}`;
-          if (key) return `${escapeHtml(s2)}${wrap("attr", key)}${escapeHtml(sep)}`;
-          if (str) return wrap("string", str);
-          if (bool) return wrap("keyword", bool);
-          if (num) return wrap("number", num);
-          return escapeHtml(match);
-        },
-      );
-      return comment ? `${highlighted}${wrap("comment", comment)}` : highlighted;
+      let out = "";
+      let index = 0;
+      let plainStart = 0;
+      const flush = (end: number) => {
+        if (end > plainStart) out += escapeHtml(content.slice(plainStart, end));
+      };
+      const leading = /^\s*/.exec(content)?.[0] ?? "";
+      index = leading.length;
+      if (content[index] === "[") {
+        const close = content.indexOf("]", index + 1);
+        if (close !== -1) {
+          out += escapeHtml(leading) + wrap("keyword", content.slice(index, close + 1));
+          index = close + 1;
+          plainStart = index;
+        }
+      } else {
+        let end = index;
+        while (end < content.length && /[\w.-]/.test(content[end])) end += 1;
+        let separator = end;
+        while (separator < content.length && /\s/.test(content[separator])) separator += 1;
+        if (end > index && (content[separator] === ":" || content[separator] === "=")) {
+          out +=
+            escapeHtml(leading) +
+            wrap("attr", content.slice(index, end)) +
+            escapeHtml(content.slice(end, separator + 1));
+          index = separator + 1;
+          plainStart = index;
+        }
+      }
+      while (index < content.length) {
+        const char = content[index];
+        if (char === '"' || char === "'") {
+          const end = scanStringEnd(content, index, char, true);
+          if (end !== -1) {
+            flush(index);
+            out += wrap("string", content.slice(index, end));
+            index = end;
+            plainStart = end;
+            continue;
+          }
+          flush(index);
+          out += escapeHtml(content.slice(index));
+          index = content.length;
+          plainStart = index;
+          break;
+        }
+        if (/[A-Za-z_]/.test(char)) {
+          let end = index + 1;
+          while (end < content.length && /[A-Za-z0-9_]/.test(content[end])) end += 1;
+          const word = content.slice(index, end);
+          if (word === "true" || word === "false" || word === "null") {
+            flush(index);
+            out += wrap("keyword", word);
+            index = end;
+            plainStart = end;
+            continue;
+          }
+          index = end;
+          continue;
+        }
+        if (
+          /[0-9]/.test(char) ||
+          (char === "-" && /[0-9]/.test(content[index + 1] ?? ""))
+        ) {
+          let end = index + (char === "-" ? 1 : 0);
+          while (end < content.length && /[0-9]/.test(content[end])) end += 1;
+          if (content[end] === "." && /[0-9]/.test(content[end + 1] ?? "")) {
+            end += 1;
+            while (end < content.length && /[0-9]/.test(content[end])) end += 1;
+          }
+          flush(index);
+          out += wrap("number", content.slice(index, end));
+          index = end;
+          plainStart = end;
+          continue;
+        }
+        index += 1;
+      }
+      flush(content.length);
+      return comment ? `${out}${wrap("comment", comment)}` : out;
     })
     .join("\n");
 }
 
+function highlightMarkdownLine(line: string): string {
+  if (/^#{1,6}\s/.test(line)) return wrap("keyword", line);
+  if (/^\s*[-*+]\s+\[[ xX]\]/.test(line)) return wrap("attr", line);
+  if (/^\s*>/.test(line)) return wrap("comment", line);
+  let out = "";
+  let index = 0;
+  let plainStart = 0;
+  const flush = (end: number) => {
+    if (end > plainStart) out += escapeHtml(line.slice(plainStart, end));
+  };
+  while (index < line.length) {
+    if (line[index] === "`") {
+      const close = line.indexOf("`", index + 1);
+      if (close !== -1) {
+        flush(index);
+        out += wrap("string", line.slice(index, close + 1));
+        index = close + 1;
+        plainStart = index;
+        continue;
+      }
+      index += 1;
+      continue;
+    }
+    if (line.startsWith("**", index)) {
+      let close = index + 2;
+      while (close < line.length && line[close] !== "*") close += 1;
+      if (close > index + 2 && line.startsWith("**", close)) {
+        const end = close + 2;
+        flush(index);
+        out += wrap("keyword", line.slice(index, end));
+        index = end;
+        plainStart = end;
+        continue;
+      }
+      index += 2;
+      continue;
+    }
+    index += 1;
+  }
+  flush(line.length);
+  return out;
+}
+
 function highlightMarkdown(code: string): string {
-  return code
-    .split("\n")
-    .map((line) => {
-      if (/^#{1,6}\s/.test(line)) return wrap("keyword", line);
-      if (/^\s*[-*+]\s+\[[ xX]\]/.test(line)) return wrap("attr", line);
-      if (/^\s*>/.test(line)) return wrap("comment", line);
-      return line.replace(/(`[^`]*`|\*\*[^*]+\*\*)/g, (token) =>
-        token.startsWith("`") ? wrap("string", token) : wrap("keyword", token),
-      );
-    })
-    .join("\n");
+  return code.split("\n").map(highlightMarkdownLine).join("\n");
 }
 
 function tokenize(
@@ -219,48 +385,170 @@ function tokenize(
     backticks?: boolean;
   },
 ): string {
-  const parts: string[] = [];
-  if (options.slashComments) parts.push("\\/\\*[^]*?\\*\\/|\\/\\/[^\\n]*");
-  if (options.hashComments) parts.push("#[^\\n]*");
-  if (options.dashComments) parts.push("--[^\\n]*");
-  parts.push('"(?:\\\\.|[^"\\\\])*"');
-  parts.push("'(?:\\\\.|[^'\\\\])*'");
-  if (options.backticks) parts.push("`(?:\\\\.|[^`\\\\])*`");
-  parts.push("\\b\\d+(?:\\.\\d+)?\\b");
-  parts.push("\\b[A-Za-z_][A-Za-z0-9_]*\\b");
-  const pattern = new RegExp(parts.join("|"), "g");
-  let last = 0;
-  let result = "";
-  for (const match of code.matchAll(pattern)) {
-    const index = match.index;
-    const token = match[0];
-    if (index > last) result += escapeHtml(code.slice(last, index));
-    last = index + token.length;
+  let out = "";
+  let plainStart = 0;
+  let index = 0;
+  const flush = (end: number) => {
+    if (end > plainStart) out += escapeHtml(code.slice(plainStart, end));
+  };
+  while (index < code.length) {
+    const char = code[index];
+    if (options.slashComments && code.startsWith("//", index)) {
+      const newline = code.indexOf("\n", index + 2);
+      const end = newline === -1 ? code.length : newline;
+      flush(index);
+      out += wrap("comment", code.slice(index, end));
+      index = end;
+      plainStart = end;
+      continue;
+    }
+    if (options.slashComments && code.startsWith("/*", index)) {
+      const close = code.indexOf("*/", index + 2);
+      const end = close === -1 ? code.length : close + 2;
+      flush(index);
+      out += wrap("comment", code.slice(index, end));
+      index = end;
+      plainStart = end;
+      continue;
+    }
+    if (options.hashComments && char === "#") {
+      const newline = code.indexOf("\n", index + 1);
+      const end = newline === -1 ? code.length : newline;
+      flush(index);
+      out += wrap("comment", code.slice(index, end));
+      index = end;
+      plainStart = end;
+      continue;
+    }
+    if (options.dashComments && code.startsWith("--", index)) {
+      const newline = code.indexOf("\n", index + 2);
+      const end = newline === -1 ? code.length : newline;
+      flush(index);
+      out += wrap("comment", code.slice(index, end));
+      index = end;
+      plainStart = end;
+      continue;
+    }
     if (
-      (options.slashComments && (token.startsWith("//") || token.startsWith("/*"))) ||
-      (options.hashComments && token.startsWith("#")) ||
-      (options.dashComments && token.startsWith("--"))
+      char === '"' ||
+      char === "'" ||
+      (options.backticks && char === "`")
     ) {
-      result += wrap("comment", token);
-    } else if (
-      token.startsWith('"') ||
-      token.startsWith("'") ||
-      (options.backticks && token.startsWith("`"))
-    ) {
-      result += wrap("string", token);
-    } else if (/^\d/.test(token)) {
-      result += wrap("number", token);
-    } else {
+      const end = scanStringEnd(code, index, char, true);
+      if (end !== -1) {
+        flush(index);
+        out += wrap("string", code.slice(index, end));
+        index = end;
+        plainStart = end;
+        continue;
+      }
+      flush(index);
+      out += wrap("string", code.slice(index));
+      index = code.length;
+      plainStart = index;
+      break;
+    }
+    if (/[0-9]/.test(char)) {
+      let end = index + 1;
+      while (end < code.length && /[0-9]/.test(code[end])) end += 1;
+      if (code[end] === "." && /[0-9]/.test(code[end + 1] ?? "")) {
+        end += 1;
+        while (end < code.length && /[0-9]/.test(code[end])) end += 1;
+      }
+      flush(index);
+      out += wrap("number", code.slice(index, end));
+      index = end;
+      plainStart = end;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(char)) {
+      let end = index + 1;
+      while (end < code.length && /[A-Za-z0-9_]/.test(code[end])) end += 1;
+      const token = code.slice(index, end);
       const lookup = options.caseInsensitive ? token.toLowerCase() : token;
       if (options.keywords.has(lookup)) {
-        result += wrap("keyword", token);
-      } else {
-        result += escapeHtml(token);
+        flush(index);
+        out += wrap("keyword", token);
+        index = end;
+        plainStart = end;
+        continue;
       }
+      index = end;
+      continue;
     }
+    index += 1;
   }
-  if (last < code.length) result += escapeHtml(code.slice(last));
-  return result;
+  flush(code.length);
+  return out;
+}
+
+function highlightJson(code: string): string {
+  let out = "";
+  let plainStart = 0;
+  let index = 0;
+  const flush = (end: number) => {
+    if (end > plainStart) out += escapeHtml(code.slice(plainStart, end));
+  };
+  while (index < code.length) {
+    const char = code[index];
+    if (char === '"') {
+      const end = scanStringEnd(code, index, '"', true);
+      if (end === -1) {
+        flush(index);
+        out += escapeHtml(code.slice(index));
+        index = code.length;
+        plainStart = index;
+        break;
+      }
+      let probe = end;
+      while (probe < code.length && /\s/.test(code[probe])) probe += 1;
+      if (code[probe] === ":") {
+        flush(index);
+        out += wrap("attr", code.slice(index, end)) + escapeHtml(code.slice(end, probe + 1));
+        index = probe + 1;
+        plainStart = index;
+        continue;
+      }
+      flush(index);
+      out += wrap("string", code.slice(index, end));
+      index = end;
+      plainStart = end;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(char)) {
+      let end = index + 1;
+      while (end < code.length && isWordChar(code[end])) end += 1;
+      const word = code.slice(index, end);
+      if (word === "true" || word === "false" || word === "null") {
+        flush(index);
+        out += wrap("keyword", word);
+        index = end;
+        plainStart = end;
+        continue;
+      }
+      index = end;
+      continue;
+    }
+    if (
+      /[0-9]/.test(char) ||
+      (char === "-" && /[0-9]/.test(code[index + 1] ?? ""))
+    ) {
+      let end = index + (char === "-" ? 1 : 0);
+      while (end < code.length && /[0-9]/.test(code[end])) end += 1;
+      if (code[end] === "." && /[0-9]/.test(code[end + 1] ?? "")) {
+        end += 1;
+        while (end < code.length && /[0-9]/.test(code[end])) end += 1;
+      }
+      flush(index);
+      out += wrap("number", code.slice(index, end));
+      index = end;
+      plainStart = end;
+      continue;
+    }
+    index += 1;
+  }
+  flush(code.length);
+  return out;
 }
 
 export function highlightCode(code: string, lang?: string): string {
@@ -281,16 +569,7 @@ export function highlightCode(code: string, lang?: string): string {
     case "sh":
       return tokenize(code, { keywords: SH_KEYWORDS, hashComments: true, backticks: true });
     case "json":
-      return code.replace(
-        /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|\b(-?\d+(?:\.\d+)?)\b/g,
-        (match, str: string, colon: string, literal: string, num: string) => {
-          if (str && colon) return `${wrap("attr", str)}${escapeHtml(colon)}`;
-          if (str) return wrap("string", str);
-          if (literal) return wrap("keyword", literal);
-          if (num) return wrap("number", num);
-          return escapeHtml(match);
-        },
-      );
+      return highlightJson(code);
     case "config":
       return highlightConfig(code);
     case "markup":

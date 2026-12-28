@@ -1,0 +1,716 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+import { Lexer } from "marked";
+import {
+  MAX_MARKDOWN_LENGTH,
+  handleMarkdownLinkClick,
+  isMarkdownPath,
+  parseMarkdownDocument,
+  renderMarkdown,
+  resolveSandboxPath,
+  slugifyHeading,
+  toggleMarkdownTask,
+} from "../common/lib/markdown";
+
+function documentHtml(source: string, options?: Parameters<typeof parseMarkdownDocument>[1]): string {
+  return parseMarkdownDocument(source, options)
+    .segments.map((segment) => (segment.kind === "html" ? segment.html : ""))
+    .join("");
+}
+
+function mountHtml(html: string): HTMLDivElement {
+  const root = document.createElement("div");
+  root.innerHTML = html;
+  document.body.append(root);
+  return root;
+}
+
+function taskMarkers(source: string): boolean[] {
+  const root = mountHtml(documentHtml(source, { interactiveTasks: true }));
+  try {
+    return [...root.querySelectorAll<HTMLElement>(".md-check")].map((node) =>
+      node.classList.contains("md-checked"),
+    );
+  } finally {
+    root.remove();
+  }
+}
+
+describe("markdown regressions", () => {
+  it("regression: unicode heading and footnote ids are stripped, breaking anchors", () => {
+    const source = "# Café\n\nSee note[^café].\n\n[^café]: Résumé\n";
+    const root = mountHtml(documentHtml(source));
+    try {
+      const heading = root.querySelector("h1")!;
+      expect(heading.textContent).toBe("Café");
+      expect(heading.id).toBe(`md-h-${slugifyHeading("Café")}`);
+      const footnote = root.querySelector<HTMLElement>(".md-footnotes li")!;
+      expect(footnote.id).toBe(`md-fn-${slugifyHeading("café")}`);
+      const ref = root.querySelector<HTMLAnchorElement>(".md-fnref a")!;
+      expect(ref.id).toBe(`md-fnref-${slugifyHeading("café")}`);
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: footnote reference inside multi-backtick inline code is substituted", () => {
+    const source = "[^1]: Note\n\nUse ``a ` [^1] b`` here.";
+    const root = mountHtml(documentHtml(source));
+    try {
+      const code = root.querySelector("code")!;
+      expect(code.textContent).toBe("a ` [^1] b");
+      expect(root.querySelector(".md-footnotes")).toBeNull();
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: a literal </summary> in prose splits the paragraph", () => {
+    const source = "The closing tag is </summary>\nand this continues the sentence.";
+    const root = mountHtml(documentHtml(source));
+    try {
+      const paragraphs = [...root.querySelectorAll("p")];
+      expect(paragraphs).toHaveLength(1);
+      expect(paragraphs[0].textContent).toContain("and this continues the sentence.");
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: a literal </summary> inside inline code is rewritten with blank lines", () => {
+    const source = "Use `<details><summary>x</summary>` here.";
+    const root = mountHtml(documentHtml(source));
+    try {
+      expect(root.querySelector("code")?.textContent).toBe("<details><summary>x</summary>");
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: footnote definition syntax inside a raw HTML pre block is removed", () => {
+    const source = "<pre>\n[^1]: not a definition\n</pre>\n";
+    const root = mountHtml(documentHtml(source));
+    try {
+      expect(root.querySelector("pre")?.textContent).toContain("[^1]: not a definition");
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: toggleMarkdownTask targets task-looking text inside a blockquoted code fence", () => {
+    const source = "> ```\n> - [ ] in code\n> ```\n\n- [ ] real\n";
+    expect(taskMarkers(source)).toEqual([false]);
+    expect(toggleMarkdownTask(source, 0)).toBe(
+      "> ```\n> - [ ] in code\n> ```\n\n- [x] real\n",
+    );
+  });
+
+  it("regression: toggleMarkdownTask toggles a task-looking line in an indented code block", () => {
+    const source = "    - [ ] indented code\n- [ ] real\n";
+    expect(taskMarkers(source)).toEqual([false]);
+    expect(toggleMarkdownTask(source, 0)).toBe("    - [ ] indented code\n- [x] real\n");
+  });
+
+  it("regression: toggleMarkdownTask toggles a task-looking line inside a raw HTML block", () => {
+    const source = "<pre>\n- [ ] in pre\n</pre>\n\n- [ ] real\n";
+    expect(taskMarkers(source)).toEqual([false]);
+    expect(toggleMarkdownTask(source, 0)).toBe("<pre>\n- [ ] in pre\n</pre>\n\n- [x] real\n");
+  });
+
+  it("regression: toggleMarkdownTask toggles a task-looking footnote continuation line", () => {
+    const source = "[^1]: note\n  - [ ] continuation\n\n- [ ] real\n\n[^1]\n";
+    expect(taskMarkers(source)).toEqual([false]);
+    expect(toggleMarkdownTask(source, 0)).toBe(
+      "[^1]: note\n  - [ ] continuation\n\n- [x] real\n\n[^1]\n",
+    );
+  });
+
+  it("regression: reference links inside footnote definitions are not resolved", () => {
+    const source = "[^1]: See [docs][d].\n\n[d]: https://example.com/docs\n\nText[^1]\n";
+    const root = mountHtml(documentHtml(source));
+    try {
+      const link = root.querySelector<HTMLAnchorElement>(
+        ".md-footnotes a:not(.md-fn-back)",
+      );
+      expect(link?.getAttribute("href")).toBe("https://example.com/docs");
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: markdown after a closing details tag without a blank line is swallowed", () => {
+    const source = "<details>\n<summary>More</summary>\ninside\n</details>\n# After\n";
+    const root = mountHtml(documentHtml(source));
+    try {
+      expect(root.querySelector("h1")?.textContent).toBe("After");
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: raw HTML https images survive without referrerpolicy=no-referrer or loading=lazy", () => {
+    const source = '<img src="https://example.com/pic.png" alt="pic">';
+    const root = mountHtml(documentHtml(source));
+    try {
+      const image = root.querySelector("img")!;
+      expect(image.getAttribute("referrerpolicy")).toBe("no-referrer");
+      expect(image.getAttribute("loading")).toBe("lazy");
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: non-http schemes such as ftp are treated as sandbox file links", async () => {
+    const root = mountHtml(
+      '<a href="ftp://example.com/archive.txt">ftp</a><a href="http:/broken.example">broken</a>',
+    );
+    try {
+      const calls: string[] = [];
+      let prevented = 0;
+      root.addEventListener("click", (event) => {
+        handleMarkdownLinkClick(
+          event as unknown as Parameters<typeof handleMarkdownLinkClick>[0],
+          { basePath: "/home/agent/docs/README.md", onOpenFile: (path) => calls.push(path) },
+        );
+        if (event.defaultPrevented) prevented += 1;
+      });
+      for (const anchor of root.querySelectorAll("a")) {
+        anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      }
+      await Promise.resolve();
+      expect(prevented).toBe(2);
+      expect(calls).toEqual([]);
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: partial heading slug matches scroll to an unrelated heading", () => {
+    const root = mountHtml('<h2 id="md-h-foo-1">Foo 1</h2><a href="#foo">jump</a>');
+    try {
+      document.body.append(root);
+      const target = root.querySelector<HTMLElement>("#md-h-foo-1")!;
+      const spy = vi.fn();
+      target.scrollIntoView = spy;
+      root.addEventListener("click", (event) => {
+        handleMarkdownLinkClick(
+          event as unknown as Parameters<typeof handleMarkdownLinkClick>[0],
+          { container: root },
+        );
+      });
+      root.querySelector("a")!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true }),
+      );
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: task toggling ignores CR-only line endings", () => {
+    const source = "- [ ] one\r- [ ] two";
+    expect(taskMarkers(source)).toEqual([false, false]);
+    expect(toggleMarkdownTask(source, 1)).toBe("- [ ] one\r- [x] two");
+  });
+
+  it("regression: footnote refs inside blockquoted code fences are substituted", () => {
+    const source = "> ```\n> [^1]\n> ```\n\n[^1]: note\n";
+    const root = mountHtml(documentHtml(source));
+    try {
+      const code = root.querySelector("blockquote code")!;
+      expect(code.textContent).toBe("[^1]");
+      expect(root.querySelector(".md-footnotes")).toBeNull();
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: escaped footnote references are still substituted", () => {
+    const source = "Literal \\[^1] here.\n\n[^1]: note\n";
+    const root = mountHtml(documentHtml(source));
+    try {
+      expect(root.querySelector("p")?.textContent).toBe("Literal [^1] here.");
+      expect(root.querySelector(".md-footnotes")).toBeNull();
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: footnote definitions inside blockquotes are not recognized", () => {
+    const source = "> [^1]: quoted note\n>\n> See[^1]\n";
+    const root = mountHtml(documentHtml(source));
+    try {
+      expect(root.querySelector(".md-footnotes li")?.textContent ?? "").toContain("quoted note");
+      expect(root.querySelector(".md-fnref a")?.textContent ?? "").toBe("[1]");
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("regression: mixed line endings are normalized when toggling a task", () => {
+    const source = "- [ ] a\n- [ ] b\r\n";
+    expect(toggleMarkdownTask(source, 0)).toBe("- [x] a\n- [ ] b\r\n");
+  });
+
+  it("regression: maxLength slicing splits UTF-16 surrogate pairs", () => {
+    const source = "abc😀def";
+    const doc = parseMarkdownDocument(source, { maxLength: 4 });
+    const html = doc.segments.map((s) => (s.kind === "html" ? s.html : "")).join("");
+    expect(html).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    const rendered = renderMarkdown(source, 4);
+    if (rendered.kind === "html") {
+      expect(rendered.html).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    } else {
+      expect(rendered.text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    }
+  });
+
+  it("regression: an unclosed 4-space indented fence hides later real tasks", () => {
+    const source = "    ```\n\n- [ ] real\n";
+    expect(taskMarkers(source)).toEqual([false]);
+    expect(toggleMarkdownTask(source, 0)).toBe("    ```\n\n- [x] real\n");
+  });
+
+  it("scans many unterminated footnote markers in linear time", () => {
+    const source = `[^a]: note\n\n${"[^".repeat(60_000)}`;
+    const started = performance.now();
+    const parsed = parseMarkdownDocument(source);
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(parsed.fallbackText).toBeUndefined();
+  });
+
+  it("aligns tasks in loose nested lists, blockquotes, and over-indented list content", () => {
+    const loose = "- [ ] parent\n\n    - [ ] child\n\n- [ ] sibling\n";
+    expect(taskMarkers(loose)).toEqual([false, false, false]);
+    expect(toggleMarkdownTask(loose, 1)).toBe(
+      "- [ ] parent\n\n    - [x] child\n\n- [ ] sibling\n",
+    );
+    const simple = "- item\n\n    - [ ] child\n";
+    expect(toggleMarkdownTask(simple, 0)).toBe("- item\n\n    - [x] child\n");
+    const fake = "- item\n      - [ ] fake\n- [ ] real\n";
+    expect(taskMarkers(fake)).toEqual([false]);
+    expect(toggleMarkdownTask(fake, 0)).toBe("- item\n      - [ ] fake\n- [x] real\n");
+    const quoted = "> - [ ] parent\n>\n>     - [ ] child\n>\n> - [ ] sibling\n";
+    expect(taskMarkers(quoted)).toEqual([false, false, false]);
+    expect(toggleMarkdownTask(quoted, 1)).toBe(
+      "> - [ ] parent\n>\n>     - [x] child\n>\n> - [ ] sibling\n",
+    );
+  });
+});
+
+describe("core invariants", () => {
+  it("slugify and markdown path helpers behave deterministically", () => {
+    expect(isMarkdownPath("a.MD")).toBe(true);
+    expect(isMarkdownPath("a.txt")).toBe(false);
+    expect(slugifyHeading("Hello   World!")).toBe("hello-world");
+    expect(slugifyHeading("***")).toBe("section");
+    expect(resolveSandboxPath("/home/agent/docs/README.md", "./img/pic.png")).toBe(
+      "/home/agent/docs/img/pic.png",
+    );
+    expect(resolveSandboxPath("/home/agent/README.md", "../logo.svg?x=1#frag")).toBe(
+      "/home/logo.svg",
+    );
+    expect(resolveSandboxPath("/home/agent/README.md", "/etc/hosts")).toBe("/etc/hosts");
+    expect(resolveSandboxPath("/home/agent/README.md", "a%23b.md")).toBe("/home/agent/a#b.md");
+  });
+
+  it("toggles simple, nested, ordered, blockquote, and CRLF tasks", () => {
+    expect(toggleMarkdownTask("- [ ] one\n  - [x] two\n1. [ ] three\n", 0)).toBe(
+      "- [x] one\n  - [x] two\n1. [ ] three\n",
+    );
+    expect(toggleMarkdownTask("- [X] one\n", 0)).toBe("- [ ] one\n");
+    expect(toggleMarkdownTask("> - [ ] quote\n", 0)).toBe("> - [x] quote\n");
+    const crlf = "- [ ] one\r\n- [ ] two\r\n";
+    expect(toggleMarkdownTask(crlf, 1)).toBe("- [ ] one\r\n- [x] two\r\n");
+    expect(toggleMarkdownTask("- [ ] one\n", 9)).toBe("- [ ] one\n");
+  });
+
+  it("parses nested tokens with marked and aligns simple task indexes", () => {
+    const source = [
+      "- [ ] parent",
+      "  - [x] child",
+      "- [ ] sibling",
+      "",
+      "1. [ ] ordered",
+      "",
+      "> - [ ] quoted",
+      "",
+    ].join("\n");
+    expect(taskMarkers(source)).toEqual([false, true, false, false, false]);
+    for (let index = 0; index < 5; index += 1) {
+      const toggled = toggleMarkdownTask(source, index);
+      const before = taskMarkers(source);
+      const after = taskMarkers(toggled);
+      const expected = [...before];
+      expected[index] = !expected[index];
+      expect(after, `index ${index}`).toEqual(expected);
+    }
+    const tokens = new Lexer({ gfm: true }).lex(source);
+    expect(tokens.length).toBeGreaterThan(0);
+  });
+
+  it("keeps headings, footnotes, details, tables, and reference links working", () => {
+    const source = [
+      "# Hello World",
+      "",
+      "# Hello World",
+      "",
+      "| Left | Center | Right |",
+      "| :--- | :---: | ---: |",
+      "| [ref][r] | [^n] | `x | y` |",
+      "",
+      "[r]: https://example.com",
+      "[^n]: Footnote body",
+      "",
+      "<details><summary>More</summary>",
+      "",
+      "**hidden**",
+      "</details>",
+      "",
+    ].join("\n");
+    const root = mountHtml(documentHtml(source));
+    try {
+      expect([...root.querySelectorAll("h1")].map((h) => h.id)).toEqual([
+        "md-h-hello-world",
+        "md-h-hello-world-1",
+      ]);
+      expect(root.querySelector("th.md-align-center")).not.toBeNull();
+      expect(root.querySelector("td.md-align-right")).not.toBeNull();
+      const refLink = root.querySelector<HTMLAnchorElement>("td a");
+      expect(refLink?.getAttribute("href")).toBe("https://example.com");
+      expect(root.querySelector(".md-footnotes li")?.textContent).toContain("Footnote body");
+      expect(root.querySelector("details strong")?.textContent).toBe("hidden");
+    } finally {
+      root.remove();
+    }
+  });
+
+  it("renders reference links on both sides of a mermaid segment", () => {
+    const source = [
+      "[r]: https://example.com/ref",
+      "",
+      "[before][r]",
+      "",
+      "```mermaid",
+      "graph TD; A-->B;",
+      "```",
+      "",
+      "[after][r]",
+      "",
+    ].join("\n");
+    const parsed = parseMarkdownDocument(source);
+    expect(parsed.segments.map((s) => s.kind)).toEqual(["html", "mermaid", "html"]);
+    const before = mountHtml(parsed.segments[0].kind === "html" ? parsed.segments[0].html : "");
+    const after = mountHtml(parsed.segments[2].kind === "html" ? parsed.segments[2].html : "");
+    try {
+      expect(before.querySelector("a")?.getAttribute("href")).toBe("https://example.com/ref");
+      expect(after.querySelector("a")?.getAttribute("href")).toBe("https://example.com/ref");
+    } finally {
+      before.remove();
+      after.remove();
+    }
+  });
+
+  it("bounds deep block and inline nesting via fallback text", () => {
+    const block = `${"> ".repeat(40)}deep`;
+    const blockResult = parseMarkdownDocument(block);
+    expect(blockResult.fallbackText).toBe(block);
+    expect(blockResult.segments).toEqual([]);
+    const rendered = renderMarkdown(block);
+    expect(rendered.kind).toBe("text");
+    const inline = `${"[".repeat(200)}x`;
+    const started = performance.now();
+    const inlineResult = parseMarkdownDocument(inline);
+    expect(performance.now() - started).toBeLessThan(5000);
+    expect(
+      inlineResult.fallbackText === inline ||
+        inlineResult.segments.every((s) => s.kind === "mermaid" || typeof s.html === "string"),
+    ).toBe(true);
+  });
+
+  it("handles truncation and maxLength boundaries without throwing", () => {
+    const small = parseMarkdownDocument("abcdef", { maxLength: 3 });
+    expect(small.truncated).toBe(true);
+    const renderedSmall = renderMarkdown("# abcdef", 4);
+    expect(renderedSmall.truncated).toBe(true);
+    const long = `${"a".repeat(MAX_MARKDOWN_LENGTH - 1)}😀b`;
+    const result = parseMarkdownDocument(long);
+    expect(result.truncated).toBe(true);
+    expect(result.segments.length).toBeGreaterThan(0);
+  });
+
+  it("handles click interception for fragments, relative files, external and inert schemes", async () => {
+    const opened: { url: string }[] = [];
+    const previous = (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+      invoke: (command: string, args?: Record<string, unknown>) => {
+        if (command === "plugin:opener|open_url") {
+          opened.push(args as { url: string });
+          return Promise.resolve();
+        }
+        return Promise.reject(new Error(`unexpected ${command}`));
+      },
+    };
+    const root = mountHtml(
+      [
+        '<a href="#target">frag</a>',
+        '<a href="./src/app.ts#L10">file</a>',
+        '<a href="mailto:a@example.com">mail</a>',
+        '<a href="//evil.example/x">proto</a>',
+        '<a href="javascript:alert(1)">js</a>',
+        '<a href="https://example.com/ok">ext</a>',
+      ].join(""),
+    );
+    try {
+      const calls: (readonly [string, string | undefined])[] = [];
+      root.addEventListener("click", (event) => {
+        handleMarkdownLinkClick(event as unknown as Parameters<typeof handleMarkdownLinkClick>[0], {
+          container: root,
+          basePath: "/home/agent/docs/README.md",
+          onOpenFile: (path, anchor) => calls.push([path, anchor]),
+        });
+      });
+      const anchors = [...root.querySelectorAll("a")];
+      for (const anchor of anchors) {
+        anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      }
+      await Promise.resolve();
+      expect(calls).toEqual([["/home/agent/docs/src/app.ts", "L10"]]);
+      expect(opened).toEqual([{ url: "https://example.com/ok" }]);
+    } finally {
+      root.remove();
+      (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = previous;
+    }
+  });
+});
+
+describe("sanitizer invariants", () => {
+  const documentAllowedTags = new Set([
+    "h1", "h2", "h3", "h4", "h5", "h6", "p", "br", "hr", "ul", "ol", "li", "strong", "em",
+    "del", "code", "pre", "blockquote", "a", "table", "thead", "tbody", "tr", "th", "td",
+    "div", "span", "img", "sup", "sub", "details", "summary", "section",
+  ]);
+  const baseAllowedAttrs = new Set([
+    "href", "src", "alt", "title", "id", "class", "tabindex", "start", "open",
+    "referrerpolicy", "loading",
+  ]);
+
+  function assertDocumentClean(html: string, label: string) {
+    const root = mountHtml(html);
+    try {
+      for (const element of root.querySelectorAll("*")) {
+        const tag = element.tagName.toLowerCase();
+        expect(documentAllowedTags.has(tag), `${label}: tag ${tag}`).toBe(true);
+        const isTask =
+          tag === "span" && element.classList.contains("md-check") && /^md-task-\d+$/.test(element.id);
+        for (const attr of element.attributes) {
+          const name = attr.name.toLowerCase();
+          expect(name.startsWith("on"), `${label}: event handler ${name}`).toBe(false);
+          expect(name.startsWith("data-"), `${label}: data attr ${name}`).toBe(false);
+          if (name.startsWith("aria-") || name === "role") {
+            expect(isTask, `${label}: aria/role on ${tag}.${name}`).toBe(true);
+            continue;
+          }
+          expect(baseAllowedAttrs.has(name), `${label}: attr ${name} on ${tag}`).toBe(true);
+        }
+        if (element.id) {
+          expect(element.id, `${label}: id ${element.id}`).toMatch(
+            /^md-(?:h-[\p{L}\p{N}-]+|task-\d+|fn-[\p{L}\p{N}-]+|fnref-[\p{L}\p{N}-]+)$/u,
+          );
+        }
+        if (element.getAttribute("class")) {
+          for (const token of (element.getAttribute("class") ?? "").split(/\s+/)) {
+            expect(token, `${label}: class ${token}`).toMatch(/^(?:md-|hl-|sr-only$)/);
+          }
+        }
+        if (tag === "a") {
+          const href = element.getAttribute("href") ?? "";
+          expect(
+            /^\s*(?:javascript|vbscript|data|file):/i.test(href),
+            `${label}: unsafe href ${href}`,
+          ).toBe(false);
+        }
+        if (tag === "img") {
+          const src = element.getAttribute("src") ?? "";
+          expect(
+            src.startsWith("data:image/") || /^https:\/\//i.test(src),
+            `${label}: unsafe img src ${src}`,
+          ).toBe(true);
+        }
+      }
+    } finally {
+      root.remove();
+    }
+  }
+
+  it("holds against adversarial XSS payloads across markdown and raw HTML surfaces", () => {
+    const payloads = [
+      "<script>alert(1)</script>",
+      '<img src="x" onerror="alert(1)">',
+      '<img src="https://example.com/a.png" onerror="alert(1)" style="position:fixed">',
+      '<a href="javascript:alert(1)" onclick="alert(1)">x</a>',
+      '<a href="JaVaScRiPt:alert(1)">x</a>',
+      '<a href="java\nscript:alert(1)">x</a>',
+      '<a href="&#106;&#97;&#118;&#97;&#115;&#99;&#114;&#105;&#112;&#116;:alert(1)">x</a>',
+      '<a href="data:text/html,<script>alert(1)</script>">x</a>',
+      '<a href="vbscript:msgbox(1)">x</a>',
+      '<a href="file:///etc/passwd">x</a>',
+      '<iframe srcdoc="<script>alert(1)</script>"></iframe>',
+      '<object data="https://example.com/x.swf"></object>',
+      '<embed src="https://example.com/x.swf">',
+      '<svg><script>alert(1)</script><a xlink:href="javascript:alert(1)">x</a></svg>',
+      '<math><mtext><img src=x onerror=alert(1)></mtext></math>',
+      '<form action="https://evil.example"><input name="p" type="password"><button>go</button></form>',
+      '<style>body{background:url(javascript:alert(1))}</style>',
+      '<div style="background:url(javascript:alert(1))" class="evil" data-x="1" aria-label="x">styled</div>',
+      '<details open ontoggle="alert(1)"><summary>x</summary>y</details>',
+      '<span id="x" class="md-check md-checked" tabindex="0" role="button">fake</span>',
+      '<img src="data:image/svg+xml,<svg onload=alert(1)>">',
+      '<img src="http://example.com/insecure.png">',
+      '<img src="//example.com/proto.png">',
+      '<img src="https://example.com/ok.png" srcset="https://example.com/2x.png 2x">',
+      "[x](javascript:alert(1))",
+      "[x](data:text/html,<script>alert(1)</script>)",
+      "![x](javascript:alert(1))",
+      "![x](http://example.com/insecure.png)",
+      "![x](//example.com/proto.png)",
+      "![x](https://example.com/ok.png)",
+      "![x](data:image/png;base64,AAAA)",
+      "[x](https://example.com/ok)",
+      "# <img src=x onerror=alert(1)>",
+      "```js\" onmouseover=\"alert(1)\nconst x = 1;\n```",
+      "| a | b |\n| :-: | --: |\n| <img src=x onerror=alert(1)> | [x](javascript:alert(1)) |",
+      "[^x<script>alert(1)</script>]: note\n\nref[^x<script>alert(1)</script>]",
+      "<details><summary><img src=x onerror=alert(1)></summary>[x](javascript:alert(1))</details>",
+      "<pre><code>&lt;img src=x onerror=alert(1)&gt;</code></pre>",
+      "<!-- <img src=x onerror=alert(1)> -->",
+      '"><img src=x onerror=alert(1)>',
+      "- [ ] <img src=x onerror=alert(1)>",
+      "<table><tr><td><img src=x onerror=alert(1)></td></tr></table>",
+    ];
+    const variants = [":emoji:", ":smile:", "café", "日本語", "a\u0000b", "a\r\nb"];
+    for (let index = 0; index < payloads.length; index += 1) {
+      const payload = payloads[index];
+      const docHtml = documentHtml(`${payload}\n\n${variants[index % variants.length]}`, {
+        basePath: "/home/agent/docs/README.md",
+        interactiveTasks: true,
+      });
+      assertDocumentClean(docHtml, `document payload ${index}`);
+      const rendered = renderMarkdown(`${payload}\n\n${variants[index % variants.length]}`);
+      if (rendered.kind === "html") {
+        const root = mountHtml(rendered.html);
+        try {
+          const strictTags = new Set([
+            "h1", "h2", "h3", "h4", "h5", "h6", "p", "br", "hr", "ul", "ol", "li", "strong",
+            "em", "del", "code", "pre", "blockquote", "a", "table", "thead", "tbody", "tr",
+            "th", "td",
+          ]);
+          for (const element of root.querySelectorAll("*")) {
+            const tag = element.tagName.toLowerCase();
+            expect(strictTags.has(tag), `strict payload ${index}: tag ${tag}`).toBe(true);
+            for (const attr of element.attributes) {
+              const name = attr.name.toLowerCase();
+              if (name === "tabindex" && tag === "pre" && attr.value === "0") continue;
+              expect(name === "href", `strict payload ${index}: attr ${name}`).toBe(true);
+            }
+          }
+        } finally {
+          root.remove();
+        }
+      }
+    }
+  });
+
+  it("seeded fuzz keeps task indexes aligned for supported list syntax", () => {
+    let seed = 0x1234abcd;
+    const next = () => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return seed / 0x100000000;
+    };
+    const markers = ["-", "*", "+", "1.", "1)"];
+    for (let caseIndex = 0; caseIndex < 80; caseIndex += 1) {
+      const newline = next() > 0.5 ? "\r\n" : "\n";
+      const itemCount = 1 + Math.floor(next() * 8);
+      const lines: string[] = [];
+      const expected: boolean[] = [];
+      for (let item = 0; item < itemCount; item += 1) {
+        const depth = Math.floor(next() * 2);
+        const quoted = next() > 0.65;
+        const indent = "  ".repeat(depth);
+        const prefix = quoted ? `${indent}> ` : indent;
+        const checked = next() > 0.5;
+        const marker = markers[Math.floor(next() * markers.length)];
+        lines.push(
+          `${prefix}${marker} [${checked ? (next() > 0.5 ? "x" : "X") : " "}] item ${caseIndex}-${item}`,
+        );
+        expected.push(checked);
+      }
+      const source = lines.join(newline) + newline;
+      expect(taskMarkers(source), `case ${caseIndex}`).toEqual(expected);
+      const target = Math.floor(next() * itemCount);
+      const toggled = toggleMarkdownTask(source, target);
+      const flipped = [...expected];
+      flipped[target] = !flipped[target];
+      expect(taskMarkers(toggled), `case ${caseIndex} index ${target}`).toEqual(flipped);
+    }
+  });
+
+  it("seeded fuzz resolves sandbox paths without dot segments or throw", () => {
+    let seed = 0x0badf00d;
+    const next = () => {
+      seed = (Math.imul(seed, 22695477) + 1) >>> 0;
+      return seed / 0x100000000;
+    };
+    const parts = ["a", "b", ".", "..", "", "%2e%2e", "sp%20ace", "%23hash", "dir"];
+    for (let caseIndex = 0; caseIndex < 200; caseIndex += 1) {
+      const baseParts = ["home", "agent", `dir${caseIndex % 3}`, "README.md"];
+      const base = `/${baseParts.join("/")}`;
+      let href = "";
+      const count = 1 + Math.floor(next() * 6);
+      const segments: string[] = [];
+      for (let i = 0; i < count; i += 1) {
+        segments.push(parts[Math.floor(next() * parts.length)]);
+      }
+      href = next() > 0.85 ? `/${segments.join("/")}` : segments.join("/");
+      if (next() > 0.7) href += (next() > 0.5 ? "?q=1" : "#frag");
+      const resolved = resolveSandboxPath(base, href);
+      expect(resolved.startsWith("/"), `case ${caseIndex}`).toBe(true);
+      expect(resolved.split("/").every((part) => part !== "." && part !== "..")).toBe(true);
+      expect(resolved.includes("?q=1") || resolved.includes("#frag")).toBe(false);
+    }
+  });
+
+  it("random malformed markdown never escapes sanitizer invariants", () => {
+    let seed = 0x5eed1234;
+    const next = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+    const pieces = [
+      "<", ">", "&", '"', "'", "/", "`", "```", "~~~", "# ", "## ", "- [ ] ", "- [x] ",
+      "> ", "    ", "\t", "\r\n", "\n", "[", "]", "(", ")", "!", "[^1]", "[^a]: ",
+      "<details>", "</details>", "<summary>", "</summary>", "<img src=x onerror=alert(1)>",
+      "javascript:alert(1)", "https://example.com/x.png", "data:text/html,x", "```mermaid\n",
+      "| a |\n| - |\n", "<script>alert(1)</script>", "<!--", "-->", "café", "😀", "\u0000",
+      "\u202e", "onerror=alert(1)", "style=\"color:red\"",
+    ];
+    for (let caseIndex = 0; caseIndex < 250; caseIndex += 1) {
+      let source = "";
+      const length = 4 + Math.floor(next() * 20);
+      for (let i = 0; i < length; i += 1) {
+        source += pieces[Math.floor(next() * pieces.length)];
+      }
+      const parsed = parseMarkdownDocument(source, {
+        basePath: "/home/agent/docs/README.md",
+        interactiveTasks: next() > 0.5,
+      });
+      for (const segment of parsed.segments) {
+        if (segment.kind === "html") {
+          assertDocumentClean(segment.html, `random case ${caseIndex}`);
+        }
+      }
+      const rendered = renderMarkdown(source);
+      expect(["html", "text"]).toContain(rendered.kind);
+    }
+  });
+});
