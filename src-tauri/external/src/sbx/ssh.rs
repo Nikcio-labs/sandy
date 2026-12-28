@@ -1,8 +1,10 @@
 use super::{cli::HideConsole, terminal::shell_quote};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 // Interactive input must never trigger the local OpenSSH escape command line.
@@ -30,8 +32,10 @@ const READ_TIMEOUT: Duration = Duration::from_secs(20);
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(600);
 const STDOUT_LIMIT: u64 = 8 * 1024 * 1024 + 1;
 const DIAGNOSTIC_LIMIT: u64 = 8 * 1024;
-// Let commands that exceed the retained prefix exit normally so failures can report stderr, while still bounding runaway spool files.
-const SPOOL_ALLOWANCE: u64 = 64 * 1024;
+// Let commands that exceed the retained prefix finish cleanly so failures can report stderr, while still bounding runaway output.
+const DRAIN_ALLOWANCE: u64 = 64 * 1024;
+const PIPE_GRACE: Duration = Duration::from_millis(200);
+const STDOUT_DRAIN_GRACE: Duration = Duration::from_secs(2);
 
 struct Limits {
     timeout: Duration,
@@ -47,31 +51,23 @@ struct Capture {
 }
 
 impl Capture {
-    fn read(file: &mut File, limit: u64) -> Self {
-        let mut capture = Self::empty(limit);
-        if let Err(error) = file.seek(SeekFrom::Start(0)) {
-            capture.error = Some(error.to_string());
-            return capture;
-        }
-        if let Err(error) = file
-            .by_ref()
-            .take(limit.saturating_add(1))
-            .read_to_end(&mut capture.bytes)
-        {
-            capture.error = Some(error.to_string());
-        }
-        capture.truncated = capture.bytes.len() as u64 > limit;
-        let keep = limit.min(capture.bytes.len() as u64) as usize;
-        capture.bytes.truncate(keep);
-        capture
-    }
-
     fn empty(limit: u64) -> Self {
         Self {
             bytes: Vec::new(),
             limit,
             truncated: false,
             error: None,
+        }
+    }
+
+    fn push(&mut self, chunk: &[u8]) {
+        let limit = usize::try_from(self.limit).unwrap_or(usize::MAX);
+        let remaining = limit.saturating_sub(self.bytes.len());
+        if chunk.len() <= remaining {
+            self.bytes.extend_from_slice(chunk);
+        } else {
+            self.bytes.extend_from_slice(&chunk[..remaining]);
+            self.truncated = true;
         }
     }
 
@@ -87,6 +83,71 @@ impl Capture {
         self.error
             .as_ref()
             .map(|error| format!("could not read SSH {what}: {error}"))
+    }
+}
+
+struct PipeDrain {
+    state: Arc<Mutex<Capture>>,
+    bytes_seen: Arc<AtomicU64>,
+    done: mpsc::Receiver<()>,
+}
+
+impl PipeDrain {
+    fn spawn<R: Read + Send + 'static>(mut pipe: R, limit: u64, max_bytes: u64) -> Self {
+        let state = Arc::new(Mutex::new(Capture::empty(limit)));
+        let bytes_seen = Arc::new(AtomicU64::new(0));
+        let (done_tx, done_rx) = mpsc::channel();
+        let state_bg = Arc::clone(&state);
+        let bytes_seen_bg = Arc::clone(&bytes_seen);
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 8192];
+            let mut total: u64 = 0;
+            loop {
+                match pipe.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        total = total.saturating_add(u64::try_from(n).unwrap_or(u64::MAX));
+                        if let Ok(mut guard) = state_bg.lock() {
+                            guard.push(&buf[..n]);
+                        }
+                        bytes_seen_bg.store(total, Ordering::Release);
+                        if total > max_bytes {
+                            break;
+                        }
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(error) => {
+                        if let Ok(mut guard) = state_bg.lock() {
+                            guard.error = Some(error.to_string());
+                        }
+                        break;
+                    }
+                }
+            }
+            let _ = done_tx.send(());
+        });
+        Self {
+            state,
+            bytes_seen,
+            done: done_rx,
+        }
+    }
+
+    fn bytes_seen(&self) -> u64 {
+        self.bytes_seen.load(Ordering::Acquire)
+    }
+
+    fn finish(self, grace: Duration) -> (Capture, bool) {
+        let completed = self.done.recv_timeout(grace).is_ok();
+        let capture = self
+            .state
+            .lock()
+            .map(|mut guard| {
+                let limit = guard.limit;
+                std::mem::replace(&mut *guard, Capture::empty(limit))
+            })
+            .unwrap_or_else(|_| Capture::empty(0));
+        (capture, completed)
     }
 }
 
@@ -112,23 +173,17 @@ fn clipped(bytes: &[u8], max: u64, truncated: bool) -> String {
     }
 }
 
-fn temp_file() -> Result<File, String> {
-    tempfile::tempfile().map_err(|e| format!("Could not create temporary file for SSH: {e}"))
-}
-
 fn stop(child: &mut Child) {
     let _ = child.kill();
     let _ = child.wait();
 }
 
-fn failure_message(status: &ExitStatus, stderr: &Capture, stdout: &Capture) -> String {
+// SSH stdout carries NUL-delimited listings and binary file payloads, so never surface stdout as a failure diagnostic.
+fn failure_message(status: &ExitStatus, stderr: &Capture) -> String {
     let label = status
         .code()
         .map_or_else(|| status.to_string(), |code| format!("exit code {code}"));
-    let detail = stderr
-        .detail(stderr.limit, "error output")
-        .or_else(|| stdout.detail(DIAGNOSTIC_LIMIT, "output"));
-    let detail = match (detail, status.code()) {
+    let detail = match (stderr.detail(stderr.limit, "error output"), status.code()) {
         (Some(detail), _) => detail,
         (None, Some(255)) => "OpenSSH could not connect to the sandbox or the connection closed abnormally. Check that the sandbox is running and SSH access is set up (run `sbx setup ssh`), then retry.".to_owned(),
         (None, _) => "no error output from SSH.".to_owned(),
@@ -179,28 +234,16 @@ fn run_with(
     output: Option<File>,
     limits: &Limits,
 ) -> Result<Vec<u8>, String> {
-    // Win32-OpenSSH can hang or lose output when stdout/stderr are pipes. Regular files also mean a killed or timed-out SSH process can never leave a reader thread blocked on an inherited pipe.
-    let mut stderr_file = temp_file()?;
+    // Capture stdout/stderr via bounded pipes rather than anonymous delete-on-close temp files: Windows temp files use share_mode(0) and FILE_FLAG_DELETE_ON_CLOSE, which breaks OpenSSH/ProxyCommand stdio handling.
+    let has_output_file = output.is_some();
     let mut command = Command::new(program);
     command
         .args(OPTIONS)
         .args(["-T", "--", host, script])
         .hide_console()
         .stdin(input.map_or_else(Stdio::null, Stdio::from))
-        .stderr(Stdio::from(
-            stderr_file.try_clone().map_err(|e| e.to_string())?,
-        ));
-    let stdout_file = match output {
-        Some(file) => {
-            command.stdout(Stdio::from(file));
-            None
-        }
-        None => {
-            let file = temp_file()?;
-            command.stdout(Stdio::from(file.try_clone().map_err(|e| e.to_string())?));
-            Some(file)
-        }
-    };
+        .stdout(output.map_or_else(Stdio::piped, Stdio::from))
+        .stderr(Stdio::piped());
 
     let mut child = {
         let mut attempts = 0;
@@ -218,27 +261,37 @@ fn run_with(
             }
         }
     };
-    let stdout_spool = limits.stdout.saturating_add(SPOOL_ALLOWANCE);
-    let stderr_spool = limits.stderr.saturating_add(SPOOL_ALLOWANCE);
+    let stdout_spool = limits.stdout.saturating_add(DRAIN_ALLOWANCE);
+    let stderr_spool = limits.stderr.saturating_add(DRAIN_ALLOWANCE);
+    let Some(stderr_pipe) = child.stderr.take() else {
+        stop(&mut child);
+        return Err("Could not capture SSH error output.".into());
+    };
+    let stdout_drain = if has_output_file {
+        None
+    } else {
+        let Some(stdout_pipe) = child.stdout.take() else {
+            stop(&mut child);
+            return Err("Could not capture SSH output.".into());
+        };
+        Some(PipeDrain::spawn(stdout_pipe, limits.stdout, stdout_spool))
+    };
+    let stderr_drain = PipeDrain::spawn(stderr_pipe, limits.stderr, stderr_spool);
+
     let deadline = Instant::now() + limits.timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => {
-                let stderr_too_large = stderr_file
-                    .metadata()
-                    .ok()
-                    .is_some_and(|meta| meta.len() > stderr_spool);
-                if stderr_too_large {
+                if stderr_drain.bytes_seen() > stderr_spool {
                     stop(&mut child);
-                    let stderr = Capture::read(&mut stderr_file, limits.stderr);
+                    let (stderr, _) = stderr_drain.finish(PIPE_GRACE);
                     return Err(excessive_stderr_message(&stderr));
                 }
-                let stdout_too_large = stdout_file
+                if stdout_drain
                     .as_ref()
-                    .and_then(|file| file.metadata().ok())
-                    .is_some_and(|meta| meta.len() > stdout_spool);
-                if stdout_too_large {
+                    .is_some_and(|drain| drain.bytes_seen() > stdout_spool)
+                {
                     stop(&mut child);
                     return Err("SSH response too large. Try a smaller folder.".into());
                 }
@@ -248,7 +301,7 @@ fn run_with(
                         break status;
                     }
                     stop(&mut child);
-                    let stderr = Capture::read(&mut stderr_file, limits.stderr);
+                    let (stderr, _) = stderr_drain.finish(PIPE_GRACE);
                     return Err(timeout_message(limits.timeout, &stderr));
                 }
                 std::thread::sleep(Duration::from_millis(15));
@@ -262,19 +315,35 @@ fn run_with(
         }
     };
 
-    let stdout_capture = stdout_file.map(|mut file| Capture::read(&mut file, limits.stdout));
-    if !status.success() {
-        let stderr = Capture::read(&mut stderr_file, limits.stderr);
-        let stdout = stdout_capture.unwrap_or_else(|| Capture::empty(limits.stdout));
-        return Err(failure_message(&status, &stderr, &stdout));
+    // Closing a runaway pipe can terminate the child via SIGPIPE/EPIPE before the next poll; surface the size limit rather than a broken-pipe exit status.
+    if stderr_drain.bytes_seen() > stderr_spool {
+        let (stderr, _) = stderr_drain.finish(PIPE_GRACE);
+        return Err(excessive_stderr_message(&stderr));
     }
-    match stdout_capture {
-        Some(capture) => {
+    if stdout_drain
+        .as_ref()
+        .is_some_and(|drain| drain.bytes_seen() > stdout_spool)
+    {
+        return Err("SSH response too large. Try a smaller folder.".into());
+    }
+    if !status.success() {
+        let (stderr, _) = stderr_drain.finish(PIPE_GRACE);
+        return Err(failure_message(&status, &stderr));
+    }
+    match stdout_drain {
+        Some(drain) => {
+            let (capture, completed) = drain.finish(STDOUT_DRAIN_GRACE);
             if let Some(error) = &capture.error {
                 return Err(format!("Could not read SSH output: {error}"));
             }
             if capture.truncated {
                 return Err("SSH response too large. Try a smaller folder.".into());
+            }
+            if !completed {
+                return Err(
+                    "Could not read SSH output: timed out waiting for output stream to close."
+                        .into(),
+                );
             }
             Ok(capture.bytes)
         }
@@ -666,11 +735,25 @@ mod tests {
     }
 
     #[test]
-    fn failure_uses_stdout_when_stderr_is_empty_and_truncates_stderr() {
-        let (_dir, ssh) = fake_ssh("printf 'remote diagnostic'; exit 255");
+    fn uses_pipes_for_captured_stdout_and_stderr() {
+        let (_dir, ssh) =
+            fake_ssh("test -p /dev/stdout && test -p /dev/stderr && printf '/work\\0dsrc\\0'");
+        let output = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap();
+        assert_eq!(output, b"/work\0dsrc\0");
+    }
+
+    #[test]
+    fn failure_ignores_stdout_when_stderr_is_empty_and_truncates_stderr() {
+        let (_dir, ssh) =
+            fake_ssh("printf '/home/agent/workspace\\0dsrc\\0fREADME.md\\0'; exit 255");
         let error = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
-        assert!(error.contains("remote diagnostic"), "{error}");
-        assert!(!error.contains("sbx setup ssh"), "{error}");
+        assert!(error.starts_with("SSH failed (exit code 255): "), "{error}");
+        assert!(error.contains("sbx setup ssh"), "{error}");
+        assert!(!error.contains("/home/agent/workspace"), "{error}");
+
+        let (_dir, ssh) = fake_ssh("printf 'partial stdout'; exit 1");
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
+        assert_eq!(error, "SSH failed (exit code 1): no error output from SSH.");
 
         let (_dir, ssh) = fake_ssh("printf 'Permission denied' >&2; exit 255");
         let error = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
@@ -718,6 +801,23 @@ mod tests {
             "{error}"
         );
         assert!(started.elapsed() < Duration::from_secs(5));
+
+        // Fast runaway streams can exit from SIGPIPE before the next poll interval.
+        let (_dir, ssh) = fake_ssh("head -c 262144 /dev/zero | tr '\\000' x >&2");
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
+        assert!(
+            error.starts_with("SSH produced too much error output: xxxxxxxx…"),
+            "{error}"
+        );
+
+        let (_dir, ssh) = fake_ssh("head -c 262144 /dev/zero");
+        let limits = Limits {
+            timeout: Duration::from_secs(5),
+            stdout: 16,
+            ..test_limits()
+        };
+        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
+        assert_eq!(error, "SSH response too large. Try a smaller folder.");
     }
 
     #[test]
@@ -729,8 +829,7 @@ mod tests {
             truncated: false,
             error: Some("simulated read failure".into()),
         };
-        let stdout = Capture::empty(STDOUT_LIMIT);
-        let message = failure_message(&status, &stderr, &stdout);
+        let message = failure_message(&status, &stderr);
         assert!(
             message.starts_with("SSH failed (exit code 1): "),
             "{message}"
@@ -1535,7 +1634,7 @@ while [ $i -lt 5000 ]; do
 done
 exit 0"
         );
-        // Both spool files exceed 128 KiB; capture must finish without pipe blocking and retain the full allowed stdout.
+        // Both streams exceed 128 KiB; concurrent pipe draining must finish without blocking and retain the full allowed stdout.
         let stdout = run_script(&both_streams, 160_000, 160_000).unwrap();
         assert_eq!(stdout.len(), 160_000);
         assert!(
