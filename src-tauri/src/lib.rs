@@ -108,14 +108,8 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == "main" {
-                match event {
-                    tauri::WindowEvent::DragDrop(drop) => {
-                        desktop::DroppedFiles::record(window.app_handle(), drop)
-                    }
-                    tauri::WindowEvent::Destroyed => window.state::<desktop::Sessions>().clear(),
-                    _ => {}
-                }
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<desktop::Sessions>().clear();
             }
             // The setup window is the only thing on screen during first-run setup; if the user closes it anyway (Alt+F4, taskbar), the app must not stay hidden behind it.
             if window.label() != "setup" || !matches!(event, tauri::WindowEvent::Destroyed) {

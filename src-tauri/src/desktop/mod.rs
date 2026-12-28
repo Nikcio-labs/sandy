@@ -1,7 +1,10 @@
 mod files;
 mod sessions;
 
-pub use files::{Directory, DroppedFiles, Preview, directory, download, preview, save, upload};
+pub use files::{
+    Directory, DroppedFiles, Preview, create, delete, directory, download, preview, rename, save,
+    upload,
+};
 pub use sessions::{Attachment, Control, Sessions};
 
 use crate::sbx;

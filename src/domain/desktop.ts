@@ -1,6 +1,6 @@
 import * as ipc from "./ipc/desktop";
 
-export const { download, upload, ports, save } = ipc;
+export const { create, download, ports, remove, rename, save, upload } = ipc;
 
 export async function folder(name: string, path: string) {
   const result = await ipc.directory(name, path);

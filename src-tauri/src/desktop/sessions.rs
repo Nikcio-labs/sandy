@@ -69,11 +69,17 @@ impl Sessions {
             .reader
             .clone();
         let mut bytes = vec![0; 16384];
-        let n = reader
+        let n = match reader
             .lock()
             .map_err(|_| "Session unavailable.")?
             .read(&mut bytes)
-            .map_err(|e| e.to_string())?;
+        {
+            Ok(n) => n,
+            // Linux returns EIO from a PTY master once the slave side closes instead of EOF.
+            #[cfg(target_os = "linux")]
+            Err(error) if error.raw_os_error() == Some(5) => 0,
+            Err(error) => return Err(error.to_string()),
+        };
         bytes.truncate(n);
         Ok(bytes)
     }

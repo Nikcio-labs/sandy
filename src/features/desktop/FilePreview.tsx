@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
+import { MarkdownView } from "../../common/components/MarkdownView";
+import { isMarkdownPath } from "../../common/lib/markdown";
 import { preview, save } from "../../domain/desktop";
 
 export type Content = Awaited<ReturnType<typeof preview>>;
+export type PreviewMode = "preview" | "text";
 
 interface Props {
   name: string;
@@ -11,6 +14,7 @@ interface Props {
   hidden: boolean;
   running: boolean;
   message: boolean;
+  initialMode?: PreviewMode;
   onDirty: (value: boolean) => void;
 }
 
@@ -21,7 +25,18 @@ function remember(cache: Map<string, Content>, path: string, value: Content) {
   cache.set(path, value);
 }
 
-export function FilePreview({ name, path, cache, hidden, running, message, onDirty }: Props) {
+export function FilePreview({
+  name,
+  path,
+  cache,
+  hidden,
+  running,
+  message,
+  initialMode = "preview",
+  onDirty,
+}: Props) {
+  const markdown = isMarkdownPath(path);
+  const [mode, setMode] = useState<PreviewMode>(() => (markdown ? initialMode : "text"));
   const [content, setContent] = useState(() => cache.get(path));
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState("");
@@ -30,39 +45,45 @@ export function FilePreview({ name, path, cache, hidden, running, message, onDir
   const [revision, setRevision] = useState(0);
   const request = useRef(0);
   const dirty = draft !== undefined;
+  const dirtyRef = useRef(dirty);
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
 
   useEffect(() => {
-    if (!running || dirty) return;
+    if (!running || dirtyRef.current) return;
     const id = ++request.current;
     let active = true;
     const frame = requestAnimationFrame(() => {
       void preview(name, path)
         .then((value) => {
-          if (!active || id !== request.current) return;
+          if (!active || id !== request.current || dirtyRef.current) return;
           remember(cache, path, value);
           setContent(value);
           setError("");
         })
         .catch((failure: unknown) => {
-          if (active && id === request.current) setError(String(failure));
+          if (active && id === request.current && !dirtyRef.current) setError(String(failure));
         });
     });
     return () => {
       active = false;
       cancelAnimationFrame(frame);
     };
-  }, [name, path, cache, revision, running, dirty]);
+  }, [name, path, cache, revision, running]);
 
   const edit = (value: string | undefined) => {
     request.current++;
+    dirtyRef.current = value !== undefined;
     setSaved(false);
     setDraft(value);
     onDirty(value !== undefined);
   };
+
   const commit = async () => {
     if (!running || saving || draft === undefined || content?.text == null || content.truncated)
       return;
-    const text = content.text.includes("\r\n") ? draft.replaceAll("\n", "\r\n") : draft;
+    const text = content.text.includes("\r\n") ? draft.replace(/\r?\n/g, "\r\n") : draft;
     setSaving(true);
     setError("");
     try {
@@ -78,13 +99,53 @@ export function FilePreview({ name, path, cache, hidden, running, message, onDir
       setSaving(false);
     }
   };
+
+  const textValue = draft ?? content?.text ?? "";
+
   return (
-    <section className="desktop-editor" hidden={hidden} aria-label="File preview">
+    <section
+      className="desktop-editor"
+      hidden={hidden}
+      aria-label="File preview"
+      onKeyDown={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+          event.preventDefault();
+          void commit();
+        }
+      }}
+    >
       <div className="desktop-tools">
-        <code title={path}>{path}</code>
+        <code className="desktop-filepath" title={path}>
+          {path}
+        </code>
         {saved && <span role="status">Saved</span>}
+        {markdown && content?.text != null && (
+          <div className="desktop-mode-switch" role="group" aria-label="Markdown view">
+            <button
+              type="button"
+              aria-pressed={mode === "preview"}
+              onClick={() => setMode("preview")}
+            >
+              Preview
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === "text"}
+              onClick={() => setMode("text")}
+            >
+              Text
+            </button>
+          </div>
+        )}
         {dirty && (
-          <button className="btn small" disabled={saving} onClick={() => edit(undefined)}>
+          <button
+            className="btn small"
+            disabled={saving}
+            onClick={() => {
+              edit(undefined);
+              setRevision((value) => value + 1);
+            }}
+          >
             Discard
           </button>
         )}
@@ -94,7 +155,7 @@ export function FilePreview({ name, path, cache, hidden, running, message, onDir
             disabled={!running}
             onClick={() => {
               setSaved(false);
-              setRevision(revision + 1);
+              setRevision((value) => value + 1);
             }}
           >
             Reload
@@ -126,6 +187,7 @@ export function FilePreview({ name, path, cache, hidden, running, message, onDir
         )
       ) : content.image ? (
         <img
+          className="desktop-preview-image"
           src={content.image}
           alt={path.split("/").pop()}
           onError={() => setError("This image could not be displayed.")}
@@ -135,9 +197,20 @@ export function FilePreview({ name, path, cache, hidden, running, message, onDir
           {content.truncated ? "File too large for preview." : "Binary file."} Use Download in
           Explorer to save it.
         </p>
+      ) : markdown && mode === "preview" ? (
+        <>
+          {content.truncated && (
+            <p className="desktop-partial-note">
+              Showing the first 1 MiB. Editing is disabled for partial files.
+            </p>
+          )}
+          <MarkdownView source={textValue} />
+        </>
       ) : content.truncated ? (
         <>
-          <p>Showing the first 1 MiB. Editing is disabled for partial files.</p>
+          <p className="desktop-partial-note">
+            Showing the first 1 MiB. Editing is disabled for partial files.
+          </p>
           <pre>{content.text}</pre>
         </>
       ) : (
@@ -146,17 +219,11 @@ export function FilePreview({ name, path, cache, hidden, running, message, onDir
           aria-label="File contents"
           spellCheck={false}
           readOnly={saving}
-          value={draft ?? content.text}
+          value={textValue}
           wrap="off"
           onChange={(event) => {
             const value = event.currentTarget.value;
             edit(value === content.text?.replace(/\r\n?/g, "\n") ? undefined : value);
-          }}
-          onKeyDown={(event) => {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-              event.preventDefault();
-              void commit();
-            }
           }}
         />
       )}

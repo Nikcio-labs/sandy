@@ -1,18 +1,49 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
 import Icon from "../../common/components/Icon";
+import { useAnchoredMenu } from "../../common/components/useAnchoredMenu";
 import { onDesktopDrop } from "../../common/platform";
 import { download, folder, upload } from "../../domain/desktop";
+import {
+  ExplorerDialog,
+  type ExplorerDialogState,
+  type ExplorerEntry,
+} from "./ExplorerDialog";
+import "../../common/components/SelectField.css";
 
 interface ExplorerProps {
   name: string;
   hidden: boolean;
   active: boolean;
   selected: string;
+  dirty: boolean;
   onPreview: (path: string) => void;
+  onCreatedFile: (path: string) => void;
+  onRenamed: (oldPath: string, newPath: string, isFolder: boolean) => void;
+  onDeleted: (path: string, isFolder: boolean) => void;
+  onGuardDirty: () => void;
 }
 
-export function Explorer({ name, active, hidden, selected, onPreview }: ExplorerProps) {
+function matchesPath(openFile: string, targetPath: string, isFolder: boolean) {
+  return (
+    !!openFile &&
+    (openFile === targetPath || (isFolder && openFile.startsWith(`${targetPath}/`)))
+  );
+}
+
+export function Explorer({
+  name,
+  active,
+  hidden,
+  selected,
+  dirty,
+  onPreview,
+  onCreatedFile,
+  onRenamed,
+  onDeleted,
+  onGuardDirty,
+}: ExplorerProps) {
   const [cache] = useState(() => new Map<string, Awaited<ReturnType<typeof folder>>>());
   const root = useRef<HTMLElement>(null);
   const [dropTarget, setDropTarget] = useState("");
@@ -21,8 +52,40 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [menuEntry, setMenuEntry] = useState<ExplorerEntry | null>(null);
+  const menuAnchor = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [dialog, setDialog] = useState<ExplorerDialogState | null>(null);
+  const dialogRef = useRef<ExplorerDialogState | null>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const focusFrame = useRef<number | null>(null);
   const request = useRef(0);
+  useEffect(() => {
+    dialogRef.current = dialog;
+  }, [dialog]);
+  useEffect(
+    () => () => {
+      if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
+    },
+    [],
+  );
   const path = directory?.path ?? "";
+  const { placement, portalTarget } = useAnchoredMenu(Boolean(menuEntry), menuAnchor, {
+    minWidth: 168,
+  });
+
+  const invalidateSubtree = useCallback(
+    (targetPath?: string) => {
+      if (path) cache.delete(path);
+      if (!targetPath) return;
+      cache.delete(targetPath);
+      const prefix = `${targetPath}/`;
+      for (const key of cache.keys()) {
+        if (key.startsWith(prefix)) cache.delete(key);
+      }
+    },
+    [cache, path],
+  );
 
   const navigate = useCallback(
     async (target: string) => {
@@ -32,6 +95,7 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
       setAddress(target);
       setError("");
       setNotice("");
+      setMenuEntry(null);
       try {
         const result = await folder(name, target);
         if (request.current !== id) return;
@@ -51,6 +115,48 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
     return () => cancelAnimationFrame(frame);
   }, [navigate]);
 
+  useEffect(() => {
+    if (!menuEntry || !placement) return;
+    const dismiss = (event: Event) => {
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !menuAnchor.current?.contains(target)) {
+        setMenuEntry(null);
+      }
+    };
+    if (!menuRef.current?.contains(document.activeElement)) {
+      menuRef.current?.querySelector("button")?.focus({ preventScroll: true });
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [menuEntry, placement]);
+
+  useEffect(() => {
+    if (hidden || busy || !active) setMenuEntry(null);
+  }, [hidden, busy, active]);
+
+  const cancelPendingFocus = () => {
+    if (focusFrame.current !== null) {
+      cancelAnimationFrame(focusFrame.current);
+      focusFrame.current = null;
+    }
+  };
+
+  const closeMenu = (restoreFocus = false) => {
+    setMenuEntry(null);
+    if (restoreFocus) menuAnchor.current?.focus({ preventScroll: true });
+  };
+
+  const openMenu = (entry: ExplorerEntry, trigger: HTMLButtonElement | null) => {
+    if (busy || !trigger) return;
+    cancelPendingFocus();
+    menuAnchor.current = trigger;
+    setMenuEntry((current) => (current?.path === entry.path ? null : entry));
+  };
+
   const transfer = async (target: string, dropId?: string) => {
     if (!path || busy || address !== path) return;
     setBusy("Uploading…");
@@ -64,15 +170,17 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
         setNotice(`Uploaded ${count} ${count === 1 ? "file" : "files"} to ${target}.`);
       }
     } catch (failure) {
+      cache.delete(target);
       await navigate(path);
       setError(String(failure));
     } finally {
       setBusy("");
     }
   };
+
   const handleDrop = useEffectEvent((point: { x: number; y: number } | null, id: string | null) => {
     const element =
-      point && active && !hidden && !busy && address === path
+      point && active && !hidden && !busy && !dialog && address === path
         ? document.elementFromPoint(point.x, point.y)
         : null;
     const target =
@@ -84,15 +192,15 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
   });
 
   useEffect(() => {
-    let active = true;
+    let mounted = true;
     const registered = onDesktopDrop((point, id) => {
-      if (active) handleDrop(point, id);
+      if (mounted) handleDrop(point, id);
     });
     void registered.catch((failure: unknown) => {
-      if (active) setError(String(failure));
+      if (mounted) setError(String(failure));
     });
     return () => {
-      active = false;
+      mounted = false;
       void registered.then((stop) => stop()).catch(() => {});
     };
   }, []);
@@ -110,6 +218,27 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
     }
   };
 
+  const startDialog = (next: ExplorerDialogState, trigger: HTMLElement | null) => {
+    cancelPendingFocus();
+    setMenuEntry(null);
+    returnFocus.current = trigger;
+    dialogRef.current = next;
+    setDialog(next);
+  };
+
+  const restoreFocusAfterDialog = () => {
+    cancelPendingFocus();
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    focusFrame.current = requestAnimationFrame(() => {
+      focusFrame.current = null;
+      if (target?.isConnected) target.focus({ preventScroll: true });
+      else root.current?.querySelector<HTMLButtonElement>(".desktop-actions button")?.focus();
+    });
+  };
+
+  const canCreate = !busy && !!directory && address === path;
+
   return (
     <aside
       ref={root}
@@ -119,7 +248,7 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
       data-drop={!!path && dropTarget === path}
     >
       <div className="desktop-tools">
-        <h3>Explorer</h3>
+        <h2>Explorer</h2>
         <button
           className="iconbtn"
           disabled={!!busy || !path || path === "/"}
@@ -156,6 +285,30 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
           <Icon name="arrow" />
         </button>
       </form>
+      <div className="desktop-actions" role="group" aria-label="Create in current folder">
+        <button
+          type="button"
+          className="btn small"
+          disabled={!canCreate}
+          onClick={(event) =>
+            startDialog({ kind: "create-file", parentPath: path }, event.currentTarget)
+          }
+        >
+          <Icon name="file-plus" size={15} />
+          New file
+        </button>
+        <button
+          type="button"
+          className="btn small"
+          disabled={!canCreate}
+          onClick={(event) =>
+            startDialog({ kind: "create-folder", parentPath: path }, event.currentTarget)
+          }
+        >
+          <Icon name="folder-plus" size={15} />
+          New folder
+        </button>
+      </div>
       <div className="desktop-files" aria-busy={!!busy}>
         {error && (
           <ErrorBanner title="Explorer error">
@@ -165,7 +318,7 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
         {!directory && !error && (
           <span className="spinner desktop-delayed" role="status" aria-label="Reading folder" />
         )}
-        {!busy && directory?.entries.length === 0 && <p>This folder is empty.</p>}
+        {directory?.entries.length === 0 && <p className="desktop-empty">This folder is empty.</p>}
         {directory?.entries.map((entry) => (
           <div
             className="desktop-entry"
@@ -173,6 +326,13 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
             data-selected={entry.path === selected}
             data-folder={entry.isFolder ? entry.path : undefined}
             data-drop={entry.isFolder && dropTarget === entry.path}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              openMenu(
+                entry,
+                event.currentTarget.querySelector<HTMLButtonElement>(".desktop-entry-more"),
+              );
+            }}
           >
             <button
               className="desktop-file"
@@ -183,24 +343,25 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
               <Icon name={entry.isFolder ? "folder" : "template"} size={16} />
               <span>{entry.name}</span>
             </button>
-            {!entry.isFolder && (
-              <button
-                className="iconbtn"
-                disabled={!!busy}
-                aria-label={`Download ${entry.name}`}
-                title="Download"
-                onClick={() => void save(entry.path)}
-              >
-                <Icon name="download" size={16} />
-              </button>
-            )}
+            <button
+              type="button"
+              className="iconbtn desktop-entry-more"
+              disabled={!!busy}
+              aria-label={`Actions for ${entry.name}`}
+              aria-haspopup="menu"
+              aria-expanded={menuEntry?.path === entry.path}
+              title="Actions"
+              onClick={(event) => openMenu(entry, event.currentTarget)}
+            >
+              <Icon name="more" size={16} />
+            </button>
           </div>
         ))}
       </div>
       <div className="desktop-upload">
         <button
           className="btn small"
-          disabled={!!busy || !directory || address !== path}
+          disabled={!canCreate}
           onClick={() => void transfer(path)}
         >
           <Icon name="plus" size={16} /> Upload files
@@ -214,6 +375,132 @@ export function Explorer({ name, active, hidden, selected, onPreview }: Explorer
                 : notice || "Or drop files into this folder")}
         </span>
       </div>
+      {menuEntry &&
+        portalTarget &&
+        placement &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className="select-list select-list-fixed desktop-entry-menu"
+            style={placement}
+            role="menu"
+            aria-label={`Actions for ${menuEntry.name}`}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                closeMenu(true);
+                return;
+              }
+              if (
+                event.key === "ArrowUp" ||
+                event.key === "ArrowDown" ||
+                event.key === "Home" ||
+                event.key === "End"
+              ) {
+                event.preventDefault();
+                const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
+                if (!items.length) return;
+                if (event.key === "Home") {
+                  items[0].focus();
+                  return;
+                }
+                if (event.key === "End") {
+                  items[items.length - 1].focus();
+                  return;
+                }
+                const index = items.indexOf(document.activeElement as HTMLButtonElement);
+                items[
+                  (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length
+                ]?.focus();
+              }
+            }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="select-option"
+              onClick={() => {
+                const entry = menuEntry;
+                if (dirty && matchesPath(selected, entry.path, entry.isFolder)) {
+                  closeMenu(false);
+                  onGuardDirty();
+                  return;
+                }
+                startDialog({ kind: "rename", entry }, menuAnchor.current);
+              }}
+            >
+              <Icon name="edit" size={15} />
+              Rename
+            </button>
+            {!menuEntry.isFolder && (
+              <button
+                type="button"
+                role="menuitem"
+                className="select-option"
+                onClick={() => {
+                  const target = menuEntry.path;
+                  closeMenu(true);
+                  void save(target);
+                }}
+              >
+                <Icon name="download" size={15} />
+                Download
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              className="select-option desktop-menu-danger"
+              onClick={() => {
+                const entry = menuEntry;
+                startDialog(
+                  {
+                    kind: "delete",
+                    entry,
+                    hasUnsavedEdits: dirty && matchesPath(selected, entry.path, entry.isFolder),
+                  },
+                  menuAnchor.current,
+                );
+              }}
+            >
+              <Icon name="trash" size={15} />
+              Delete
+            </button>
+          </div>,
+          portalTarget,
+        )}
+      {dialog && (
+        <ExplorerDialog
+          key={`${dialog.kind}-${dialog.kind === "rename" || dialog.kind === "delete" ? dialog.entry.path : dialog.parentPath}`}
+          sandbox={name}
+          state={dialog}
+          onClose={() => {
+            if (dialogRef.current !== dialog) return;
+            dialogRef.current = null;
+            setDialog(null);
+            restoreFocusAfterDialog();
+          }}
+          onComplete={(result) => {
+            if (result.kind === "create-file") {
+              invalidateSubtree();
+              void navigate(path).then(() => setNotice(`Created ${result.name}.`));
+              onCreatedFile(result.path);
+            } else if (result.kind === "create-folder") {
+              invalidateSubtree();
+              void navigate(path).then(() => setNotice(`Created folder ${result.name}.`));
+            } else if (result.kind === "rename") {
+              invalidateSubtree(result.entry.path);
+              void navigate(path).then(() => setNotice(`Renamed to ${result.newName}.`));
+              onRenamed(result.entry.path, result.newPath, result.entry.isFolder);
+            } else {
+              invalidateSubtree(result.entry.path);
+              void navigate(path).then(() => setNotice(`Deleted ${result.entry.name}.`));
+              onDeleted(result.entry.path, result.entry.isFolder);
+            }
+          }}
+        />
+      )}
     </aside>
   );
 }

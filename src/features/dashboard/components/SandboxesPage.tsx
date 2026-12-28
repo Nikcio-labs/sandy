@@ -158,6 +158,7 @@ export default function SandboxesPage({
     const index = rows.findIndex((button) => button.title === name);
     const neighbor = index >= 0 ? (rows[index + 1] ?? rows[index - 1] ?? null) : null;
     setSelected(null);
+    if (desktopName === name && !dirty) onDesktop(null);
     focusListTarget(neighbor);
     recordRemoved(name);
   };

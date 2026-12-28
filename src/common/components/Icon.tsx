@@ -120,6 +120,25 @@ const paths = {
     </>
   ),
   folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />,
+  "folder-plus": (
+    <>
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+      <path d="M12 11v6m-3-3h6" />
+    </>
+  ),
+  "file-plus": (
+    <>
+      <path d="M6 3h8l5 5v13H6Z" />
+      <path d="M14 3v6h5M12 12v6m-3-3h6" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="12" cy="5.5" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="18.5" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
   edit: (
     <>
       <path d="M4 20h4l11-11-4-4L4 16v4Z" />

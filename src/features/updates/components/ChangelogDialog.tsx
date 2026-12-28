@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef } from "react";
-import { openUrl } from "../../../common/platform";
+import { handleMarkdownLinkClick } from "../../../common/lib/markdown";
 import Icon from "../../../common/components/Icon";
 import { renderReleaseNotes } from "../releaseNotes";
 import "./ChangelogDialog.css";
@@ -26,24 +26,6 @@ export function ChangelogDialog({
 
   const rendered = useMemo(() => renderReleaseNotes(notes), [notes]);
 
-  // The notes are link-heavy and this is the app's only rendered HTML. Any anchor that keeps its default action replaces the running app, so every link is intercepted; only absolute http(s) targets leave for the system browser, while relative, protocol-relative, fragment, empty, and mailto links stay inert.
-  const onBodyClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    const anchor = (event.target as HTMLElement).closest("a");
-    if (!anchor) return;
-    event.preventDefault();
-    const href = anchor.getAttribute("href");
-    if (href === null || !/^https?:\/\//i.test(href)) return;
-    try {
-      const url = new URL(href, window.location.href);
-      if (url.protocol !== "http:" && url.protocol !== "https:") return;
-      void openUrl(url.href).catch(() => {
-        // Without a system browser the link simply does nothing; there is no in-app surface to report it on.
-      });
-    } catch {
-      // A malformed link cannot be handed to the opener; it stays inert.
-    }
-  };
-
   return (
     <dialog
       ref={dialog}
@@ -65,7 +47,7 @@ export function ChangelogDialog({
       {rendered.kind === "html" ? (
         <div
           className="changelog-body"
-          onClick={onBodyClick}
+          onClick={handleMarkdownLinkClick}
           dangerouslySetInnerHTML={{ __html: rendered.html }}
         />
       ) : (

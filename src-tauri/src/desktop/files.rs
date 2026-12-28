@@ -35,6 +35,32 @@ fn absolute(path: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_entry_name(name: &str) -> Result<(), String> {
+    if name.is_empty()
+        || name.len() > 255
+        || matches!(name, "." | "..")
+        || name.contains(['/', '\0'])
+        || name.chars().any(char::is_control)
+    {
+        return Err("Enter a valid file or folder name.".into());
+    }
+    Ok(())
+}
+
+fn validate_target_path(path: &str) -> Result<(), String> {
+    absolute(path)?;
+    if path == "/" || path.ends_with('/') {
+        return Err("Choose a file or folder inside the sandbox.".into());
+    }
+    if path[1..]
+        .split('/')
+        .any(|segment| segment.is_empty() || matches!(segment, "." | ".."))
+    {
+        return Err("Enter a valid sandbox path.".into());
+    }
+    Ok(())
+}
+
 fn parse_directory(bytes: &[u8]) -> Result<Directory, String> {
     let listing =
         std::str::from_utf8(bytes).map_err(|_| "Folder contains a non-UTF-8 filename.")?;
@@ -107,7 +133,9 @@ fn content(bytes: Vec<u8>, path: &str) -> Preview {
         match std::str::from_utf8(prefix) {
             Ok(text) => Some(text.into()),
             Err(error) if truncated && error.error_len().is_none() => {
-                Some(String::from_utf8_lossy(prefix).into_owned())
+                std::str::from_utf8(&prefix[..error.valid_up_to()])
+                    .ok()
+                    .map(Into::into)
             }
             Err(_) => None,
         }
@@ -242,6 +270,32 @@ pub fn upload(
     Ok(paths.len())
 }
 
+pub fn create(name: &str, path: &str, entry_name: &str, directory: bool) -> Result<String, String> {
+    validate_entry_name(entry_name)?;
+    let host = host(name, path)?;
+    if directory {
+        ssh::create_folder(&host, path, entry_name)
+    } else {
+        ssh::create_file(&host, path, entry_name)
+    }
+}
+
+pub fn rename(name: &str, path: &str, new_name: &str) -> Result<String, String> {
+    validate_target_path(path)?;
+    validate_entry_name(new_name)?;
+    if path.rsplit('/').next() == Some(new_name) {
+        return Err("Enter a different name.".into());
+    }
+    let host = host(name, path)?;
+    ssh::rename(&host, path, new_name)
+}
+
+pub fn delete(name: &str, path: &str) -> Result<(), String> {
+    validate_target_path(path)?;
+    let host = host(name, path)?;
+    ssh::delete(&host, path)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -282,5 +336,49 @@ mod tests {
         assert!(files.take("other").is_err());
         assert_eq!(files.take("key").unwrap(), [PathBuf::from("a")]);
         assert!(files.take("key").is_err());
+    }
+
+    #[test]
+    fn validates_entry_names_and_target_paths() {
+        for ok in ["README.md", ".env", "my folder", "a'b", "-flag"] {
+            assert!(validate_entry_name(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "a\0b",
+            "a\nb",
+            "a\tb",
+            &"x".repeat(256),
+        ] {
+            assert!(validate_entry_name(bad).is_err(), "{bad:?}");
+        }
+        assert!(validate_target_path("/home/agent/file.txt").is_ok());
+        assert!(validate_target_path("/file").is_ok());
+        for bad in [
+            "",
+            "/",
+            "/home/",
+            "relative/path",
+            "/home//file",
+            "/home/../file",
+            "/home/./file",
+            "/home/file\0",
+        ] {
+            assert!(validate_target_path(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn truncated_multibyte_utf8_drops_incomplete_trailing_sequence() {
+        let mut bytes = vec![b'a'; TEXT_LIMIT - 1];
+        bytes.extend_from_slice("é".as_bytes());
+        let preview = content(bytes, "note.txt");
+        assert!(preview.truncated);
+        let text = preview.text.unwrap();
+        assert_eq!(text.len(), TEXT_LIMIT - 1);
+        assert!(!text.contains('\u{FFFD}'));
     }
 }

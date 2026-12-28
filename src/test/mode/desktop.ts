@@ -6,32 +6,107 @@ export function desktopHandlers(mock: TauriMock) {
       "/home/agent/logo.svg",
       '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><circle cx="80" cy="80" r="72" fill="#f69035"/></svg>',
     ],
-    ["/home/agent/README.md", "# Web\nRun pnpm dev to start the server."],
+    [
+      "/home/agent/README.md",
+      [
+        "# Web",
+        "",
+        "Run `pnpm dev` to start the **local** server.",
+        "",
+        "- Hot reload enabled",
+        "- [Documentation](https://example.com/docs)",
+        "",
+        "```sh",
+        "pnpm dev",
+        "```",
+      ].join("\n"),
+    ],
     ["/home/agent/src/app.ts", 'console.log("Hello Sandy");'],
   ]);
-  const folders = ["/", "/home", "/home/agent", "/home/agent/src"];
+  const folders = new Set(["/", "/home", "/home/agent", "/home/agent/src"]);
+  const join = (dir: string, entryName: string) =>
+    `${dir === "/" ? "" : dir}/${entryName}`;
+  const exists = (target: string) => files.has(target) || folders.has(target);
+  const sortEntries = (entries: { name: string; directory: boolean }[]) =>
+    entries.sort(
+      (a, b) => Number(b.directory) - Number(a.directory) || a.name.localeCompare(b.name),
+    );
+
   mock.handle("desktop_directory", ({ path }) => {
     const current = String(path) || "/home/agent";
-    if (!folders.includes(current)) throw new Error("No such folder.");
+    if (!folders.has(current)) throw new Error("No such folder.");
     const prefix = current === "/" ? "/" : `${current}/`;
     const entries = [...folders, ...files.keys()]
       .filter(
         (item) =>
           item.startsWith(prefix) && item !== prefix && !item.slice(prefix.length).includes("/"),
       )
-      .map((item) => ({ name: item.slice(prefix.length), directory: folders.includes(item) }));
-    return { path: current, entries };
+      .map((item) => ({ name: item.slice(prefix.length), directory: folders.has(item) }));
+    return { path: current, entries: sortEntries(entries) };
   });
-  mock.handle("desktop_preview", ({ path }) => ({
-    image: String(path).endsWith(".svg")
-      ? `data:image/svg+xml;base64,${btoa(files.get(String(path))!)}`
-      : null,
-    text: String(path).endsWith(".svg") ? null : files.get(String(path)),
-    truncated: false,
-  }));
+  mock.handle("desktop_preview", ({ path }) => {
+    const key = String(path);
+    const content = files.get(key);
+    if (content === undefined) throw new Error("File not found.");
+    return {
+      image: key.endsWith(".svg") ? `data:image/svg+xml;base64,${btoa(content)}` : null,
+      text: key.endsWith(".svg") ? null : content,
+      truncated: false,
+    };
+  });
   mock.handle("desktop_save", ({ path, original, text }) => {
     if (files.get(String(path)) !== original) throw new Error("File changed outside the editor.");
     files.set(String(path), String(text));
+  });
+  mock.handle("desktop_create", ({ path, entryName, directory }) => {
+    const parent = String(path);
+    const name = String(entryName);
+    if (!folders.has(parent)) throw new Error("No such folder.");
+    const target = join(parent, name);
+    if (exists(target)) throw new Error("An item with that name already exists.");
+    if (directory) folders.add(target);
+    else files.set(target, "");
+    return target;
+  });
+  mock.handle("desktop_rename", ({ path, newName }) => {
+    const source = String(path);
+    const nextName = String(newName);
+    const parent = source.slice(0, source.lastIndexOf("/")) || "/";
+    const target = join(parent, nextName);
+    if (!exists(source)) throw new Error("Item not found.");
+    if (exists(target)) throw new Error("An item with that name already exists.");
+    if (files.has(source)) {
+      files.set(target, files.get(source)!);
+      files.delete(source);
+    } else {
+      const prefix = `${source}/`;
+      const movedFolders = [...folders].filter((item) => item === source || item.startsWith(prefix));
+      for (const item of movedFolders) folders.delete(item);
+      for (const item of movedFolders) {
+        folders.add(item === source ? target : `${target}${item.slice(source.length)}`);
+      }
+      const movedFiles = [...files.entries()].filter(([item]) => item.startsWith(prefix));
+      for (const [item] of movedFiles) files.delete(item);
+      for (const [item, value] of movedFiles) {
+        files.set(`${target}${item.slice(source.length)}`, value);
+      }
+    }
+    return target;
+  });
+  mock.handle("desktop_delete", ({ path }) => {
+    const target = String(path);
+    if (target === "/" || !exists(target)) throw new Error("Item not found.");
+    if (files.has(target)) {
+      files.delete(target);
+      return;
+    }
+    const prefix = `${target}/`;
+    for (const item of folders) {
+      if (item === target || item.startsWith(prefix)) folders.delete(item);
+    }
+    for (const item of files.keys()) {
+      if (item.startsWith(prefix)) files.delete(item);
+    }
   });
   mock.handle("open_vscode", () => {});
   mock.handle("desktop_upload", ({ path }) => {

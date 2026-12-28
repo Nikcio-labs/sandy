@@ -17,6 +17,12 @@ export const preview = (name: string, path: string) =>
   invoke<PreviewDto>("desktop_preview", { name, path });
 export const save = (name: string, path: string, original: string, text: string) =>
   invoke<void>("desktop_save", { name, path, original, text });
+export const create = (name: string, path: string, entryName: string, directory: boolean) =>
+  invoke<string>("desktop_create", { name, path, entryName, directory });
+export const rename = (name: string, path: string, newName: string) =>
+  invoke<string>("desktop_rename", { name, path, newName });
+export const remove = (name: string, path: string) =>
+  invoke<void>("desktop_delete", { name, path });
 export const download = (name: string, path: string) =>
   invoke<boolean>("desktop_download", { name, path });
 export const upload = (name: string, path: string, dropId?: string) =>

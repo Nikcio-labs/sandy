@@ -1,12 +1,19 @@
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import Icon from "../../common/components/Icon";
 import { Explorer } from "./Explorer";
-import { FilePreview, type Content } from "./FilePreview";
+import { FilePreview, type Content, type PreviewMode } from "./FilePreview";
 import { Ports } from "./Ports";
 import "./Desktop.css";
 
 const Console = lazy(() => import("./Console"));
 type Tab = "Terminal" | "Chat" | "Ports" | "Preview";
+
+function matchesPath(openFile: string, targetPath: string, isFolder: boolean) {
+  return (
+    !!openFile &&
+    (openFile === targetPath || (isFolder && openFile.startsWith(`${targetPath}/`)))
+  );
+}
 
 export function Desktop({
   name,
@@ -28,16 +35,56 @@ export function Desktop({
   const [portsStarted, setPortsStarted] = useState(false);
   const [showExplorer, setShowExplorer] = useState(true);
   const [file, setFile] = useState("");
+  const [initialMode, setInitialMode] = useState<PreviewMode>("preview");
   const [cache] = useState(() => new Map<string, Content>());
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState(false);
   const tabs: Tab[] = ["Chat", "Terminal", "Ports"];
   if (file) tabs.push("Preview");
 
+  const updateDirty = (value: boolean) => {
+    setDirty(value);
+    onDirty(value);
+    if (!value) setMessage(false);
+  };
+
   const leaveFile = (next: () => void) => {
     if (!dirty) return next();
     setTab("Preview");
     setMessage(true);
+  };
+
+  const handleRenamed = (oldPath: string, newPath: string, isFolder: boolean) => {
+    const prefix = `${oldPath}/`;
+    const moved: [string, Content][] = [];
+    for (const [key, value] of cache) {
+      if (key === oldPath) {
+        cache.delete(key);
+        moved.push([newPath, value]);
+      } else if (isFolder && key.startsWith(prefix)) {
+        cache.delete(key);
+        moved.push([`${newPath}${key.slice(oldPath.length)}`, value]);
+      }
+    }
+    for (const [key, value] of moved) cache.set(key, value);
+    if (matchesPath(file, oldPath, isFolder)) {
+      setInitialMode("preview");
+      setFile(file === oldPath ? newPath : `${newPath}${file.slice(oldPath.length)}`);
+    }
+  };
+
+  const handleDeleted = (deletedPath: string, isFolder: boolean) => {
+    const prefix = `${deletedPath}/`;
+    for (const key of cache.keys()) {
+      if (key === deletedPath || (isFolder && key.startsWith(prefix))) {
+        cache.delete(key);
+      }
+    }
+    if (matchesPath(file, deletedPath, isFolder)) {
+      setFile("");
+      updateDirty(false);
+      if (tab === "Preview") setTab("Chat");
+    }
   };
 
   return (
@@ -51,9 +98,9 @@ export function Desktop({
         >
           <Icon name="folder" />
         </button>
-        <h2 id="desktop-title" title={name}>
+        <h1 id="desktop-title" title={name}>
           Sandy Desktop · {name}
-        </h2>
+        </h1>
         <button className="btn small" onClick={() => leaveFile(onClose)}>
           Disconnect
         </button>
@@ -70,13 +117,28 @@ export function Desktop({
             hidden={!showExplorer}
             active={active}
             selected={file}
+            dirty={dirty}
             onPreview={(path) => {
               if (path === file) setTab("Preview");
               else
                 leaveFile(() => {
+                  setInitialMode("preview");
                   setFile(path);
                   setTab("Preview");
                 });
+            }}
+            onCreatedFile={(path) => {
+              if (!dirty) {
+                setInitialMode("text");
+                setFile(path);
+                setTab("Preview");
+              }
+            }}
+            onRenamed={handleRenamed}
+            onDeleted={handleDeleted}
+            onGuardDirty={() => {
+              setTab("Preview");
+              setMessage(true);
             }}
           />
         )}
@@ -116,11 +178,8 @@ export function Desktop({
               hidden={tab !== "Preview"}
               running={running}
               message={message}
-              onDirty={(value) => {
-                setDirty(value);
-                onDirty(value);
-                if (!value) setMessage(false);
-              }}
+              initialMode={initialMode}
+              onDirty={updateDirty}
             />
           )}
         </section>

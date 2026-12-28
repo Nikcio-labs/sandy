@@ -22,8 +22,8 @@ pub type Reader = Box<dyn Read + Send>;
 
 fn size(cols: u16, rows: u16) -> PtySize {
     PtySize {
-        cols,
-        rows,
+        cols: cols.max(1),
+        rows: rows.max(1),
         ..Default::default()
     }
 }

@@ -79,7 +79,11 @@ export default function Console({
         return false;
       }
       // Some webviews treat Ctrl+C as Copy or report a control character instead of a letter.
-      if (event.ctrlKey && (event.code === "KeyC" || event.key.toLowerCase() === "c")) {
+      if (
+        event.ctrlKey &&
+        !event.shiftKey &&
+        (event.code === "KeyC" || event.key.toLowerCase() === "c")
+      ) {
         event.preventDefault();
         event.stopPropagation();
         if (event.type === "keydown") term.input("\x03");

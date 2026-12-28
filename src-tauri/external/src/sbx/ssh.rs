@@ -177,7 +177,7 @@ case "$(stat -c %m .)" in
     *) echo 'Choose a sandbox-local folder. Mounted folders may share files with your computer.' >&2; exit 1 ;;
 esac
 dest="./${{dest##*/}}"
-tmp=$(mktemp -- "${{dest}}.XXXXXX") || exit 1
+tmp=$(mktemp -- "./.sandy-upload.XXXXXX") || exit 1
 trap 'rm -f -- "$tmp"' EXIT
 cat > "$tmp" && test "$(wc -c < "$tmp")" = {size} && mv -nT -- "$tmp" "$dest" || exit 1
 if test -e "$tmp"; then echo 'File already exists.' >&2; exit 1; fi"#
@@ -189,13 +189,16 @@ fn save_script(path: &str, original: usize, size: usize) -> String {
     // Both versions travel over stdin. Compare the original with the current file before committing the replacement.
     format!(
         r#"dest={file}
-dir=$(mktemp -d -- "${{dest}}.XXXXXX") || exit 1
+dir=$(mktemp -d -- "${{dest%/*}}/.sandy-save.XXXXXX") || exit 1
 trap 'rm -f -- "$dir/new" "$dir/old"; rmdir -- "$dir"' EXIT
 head -c {original} > "$dir/old" && cat > "$dir/new" && test "$(wc -c < "$dir/new")" = {size} || exit 1
 if ! test -f "$dest" || test -L "$dest" || ! cmp -s -- "$dest" "$dir/old"; then
     echo 'File changed outside the editor. Copy your edits and reload before saving.' >&2; exit 1
 fi
-test -w "$dest" && chmod --reference="$dest" "$dir/new" && mv -fT -- "$dir/new" "$dest""#
+if ! test -w "$dest"; then
+    echo 'File is read-only and cannot be saved.' >&2; exit 1
+fi
+chmod --reference="$dest" "$dir/new" && mv -fT -- "$dir/new" "$dest""#
     )
 }
 
@@ -212,6 +215,111 @@ pub fn save(
 pub fn upload(host: &str, path: &str, input: File) -> Result<(), String> {
     let size = input.metadata().map_err(|e| e.to_string())?.len();
     run(host, &upload_script(path, size), Some(input), None).map(drop)
+}
+
+fn parse_path(bytes: Vec<u8>) -> Result<String, String> {
+    let raw = String::from_utf8(bytes).map_err(|_| "Remote returned a non-UTF-8 path.")?;
+    let path = raw
+        .strip_suffix('\0')
+        .ok_or("Incomplete remote path response.")?;
+    if !path.starts_with('/') || path.contains('\0') {
+        return Err("Remote returned an invalid path.".into());
+    }
+    Ok(path.into())
+}
+
+fn create_file_script(dir: &str, name: &str) -> String {
+    let dir = shell_quote(dir);
+    let name = shell_quote(name);
+    format!(
+        r#"dir={dir}
+name={name}
+cd -P -- "$dir" || exit 1
+if test -e "./$name" || test -L "./$name"; then
+    echo 'An item with that name already exists.' >&2; exit 1
+fi
+(set -C; : > "./$name") || exit 1
+printf '%s\0' "${{PWD%/}}/$name""#
+    )
+}
+
+fn create_folder_script(dir: &str, name: &str) -> String {
+    let dir = shell_quote(dir);
+    let name = shell_quote(name);
+    format!(
+        r#"dir={dir}
+name={name}
+cd -P -- "$dir" || exit 1
+if test -e "./$name" || test -L "./$name"; then
+    echo 'An item with that name already exists.' >&2; exit 1
+fi
+mkdir -- "./$name" || exit 1
+printf '%s\0' "${{PWD%/}}/$name""#
+    )
+}
+
+fn rename_script(path: &str, new_name: &str) -> String {
+    let path = shell_quote(path);
+    let new_name = shell_quote(new_name);
+    format!(
+        r#"src={path}
+new_name={new_name}
+parent="${{src%/*}}"
+old="./${{src##*/}}"
+new="./$new_name"
+cd -P -- "${{parent:-/}}" || exit 1
+if ! test -e "$old" || test -L "$old"; then
+    echo 'Item not found.' >&2; exit 1
+fi
+if test -e "$new" || test -L "$new"; then
+    echo 'An item with that name already exists.' >&2; exit 1
+fi
+mv -nT -- "$old" "$new" || exit 1
+if test -e "$old" || test -L "$old"; then
+    echo 'An item with that name already exists.' >&2; exit 1
+fi
+printf '%s\0' "${{PWD%/}}/$new_name""#
+    )
+}
+
+fn delete_script(path: &str) -> String {
+    let path = shell_quote(path);
+    format!(
+        r#"target={path}
+parent="${{target%/*}}"
+name="${{target##*/}}"
+case "$name" in
+    ''|.|..) echo 'Invalid path.' >&2; exit 1 ;;
+esac
+cd -P -- "${{parent:-/}}" || exit 1
+item="./$name"
+if test -L "$item"; then
+    echo 'Symbolic links cannot be deleted from Explorer.' >&2; exit 1
+fi
+if test -d "$item"; then
+    rm -rf -- "$item"
+elif test -f "$item"; then
+    rm -f -- "$item"
+else
+    echo 'Item not found.' >&2; exit 1
+fi"#
+    )
+}
+
+pub fn create_file(host: &str, dir: &str, name: &str) -> Result<String, String> {
+    parse_path(run(host, &create_file_script(dir, name), None, None)?)
+}
+
+pub fn create_folder(host: &str, dir: &str, name: &str) -> Result<String, String> {
+    parse_path(run(host, &create_folder_script(dir, name), None, None)?)
+}
+
+pub fn rename(host: &str, path: &str, new_name: &str) -> Result<String, String> {
+    parse_path(run(host, &rename_script(path, new_name), None, None)?)
+}
+
+pub fn delete(host: &str, path: &str) -> Result<(), String> {
+    run(host, &delete_script(path), None, None).map(drop)
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -298,5 +406,98 @@ mod tests {
             .unwrap();
         assert!(listing.stdout.ends_with(b"\0fa' $(echo x);\nfile\0"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn create_rename_and_delete_scripts_handle_hostile_names_and_symlinks() {
+        let dir = std::env::temp_dir().join(format!(
+            "sandy-fs-actions-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let canonical = std::fs::canonicalize(&dir).unwrap();
+        let dir_str = canonical.to_str().unwrap();
+        let exec = |script: String| Command::new("sh").arg("-c").arg(script).output().unwrap();
+
+        let created_file = exec(create_file_script(dir_str, "-draft '1'.md"));
+        assert!(created_file.status.success());
+        let file_path = parse_path(created_file.stdout).unwrap();
+        assert_eq!(file_path, format!("{dir_str}/-draft '1'.md"));
+        assert!(canonical.join("-draft '1'.md").is_file());
+
+        // Duplicate create fails.
+        assert!(
+            !exec(create_file_script(dir_str, "-draft '1'.md"))
+                .status
+                .success()
+        );
+
+        let created_dir = exec(create_folder_script(dir_str, "sub dir"));
+        assert!(created_dir.status.success());
+        let folder_path = parse_path(created_dir.stdout).unwrap();
+        assert_eq!(folder_path, format!("{dir_str}/sub dir"));
+        assert!(canonical.join("sub dir").is_dir());
+
+        // Duplicate folder create fails.
+        assert!(
+            !exec(create_folder_script(dir_str, "sub dir"))
+                .status
+                .success()
+        );
+
+        // Create a nested file so non-empty folder delete is exercised.
+        let nested = exec(create_file_script(&folder_path, "inside.txt"));
+        assert!(nested.status.success());
+
+        // Rename file to a hostile name with newline and quotes.
+        let renamed_file = exec(rename_script(&file_path, "renamed\n'file'.md"));
+        assert!(renamed_file.status.success());
+        let new_file_path = parse_path(renamed_file.stdout).unwrap();
+        assert_eq!(new_file_path, format!("{dir_str}/renamed\n'file'.md"));
+        assert!(!canonical.join("-draft '1'.md").exists());
+        assert!(canonical.join("renamed\n'file'.md").is_file());
+
+        // Rename must not overwrite an existing entry.
+        assert!(
+            !exec(rename_script(&new_file_path, "sub dir"))
+                .status
+                .success()
+        );
+        assert!(canonical.join("renamed\n'file'.md").is_file());
+        assert!(canonical.join("sub dir").is_dir());
+
+        // Rename folder.
+        let renamed_dir = exec(rename_script(&folder_path, "-renamed dir"));
+        assert!(renamed_dir.status.success());
+        let new_folder_path = parse_path(renamed_dir.stdout).unwrap();
+        assert_eq!(new_folder_path, format!("{dir_str}/-renamed dir"));
+        assert!(canonical.join("-renamed dir/inside.txt").is_file());
+
+        // Symlink refusal for rename and delete.
+        let link = canonical.join("sym");
+        std::os::unix::fs::symlink(canonical.join("renamed\n'file'.md"), &link).unwrap();
+        assert!(
+            !exec(rename_script(link.to_str().unwrap(), "other"))
+                .status
+                .success()
+        );
+        assert!(!exec(delete_script(link.to_str().unwrap())).status.success());
+        assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
+        std::fs::remove_file(&link).unwrap();
+
+        // Delete file and non-empty folder.
+        assert!(exec(delete_script(&new_file_path)).status.success());
+        assert!(!canonical.join("renamed\n'file'.md").exists());
+        assert!(exec(delete_script(&new_folder_path)).status.success());
+        assert!(!canonical.join("-renamed dir").exists());
+
+        // Deleting a missing item fails.
+        assert!(!exec(delete_script(&new_file_path)).status.success());
+
+        std::fs::remove_dir_all(canonical).unwrap();
     }
 }

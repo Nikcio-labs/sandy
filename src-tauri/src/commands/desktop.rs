@@ -30,6 +30,30 @@ pub(super) async fn desktop_save(
 }
 
 #[tauri::command]
+pub(super) async fn desktop_create(
+    name: String,
+    path: String,
+    entry_name: String,
+    directory: bool,
+) -> Result<String, String> {
+    blocking(move || desktop::create(&name, &path, &entry_name, directory)).await
+}
+
+#[tauri::command]
+pub(super) async fn desktop_rename(
+    name: String,
+    path: String,
+    new_name: String,
+) -> Result<String, String> {
+    blocking(move || desktop::rename(&name, &path, &new_name)).await
+}
+
+#[tauri::command]
+pub(super) async fn desktop_delete(name: String, path: String) -> Result<(), String> {
+    blocking(move || desktop::delete(&name, &path)).await
+}
+
+#[tauri::command]
 pub(super) async fn desktop_download(
     app: AppHandle,
     name: String,

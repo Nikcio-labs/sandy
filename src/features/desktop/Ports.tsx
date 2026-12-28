@@ -44,7 +44,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
 
   return (
     <section hidden={hidden} className="desktop-content" aria-label="Ports">
-      <h3>Publish a port</h3>
+      <h2>Publish a port</h2>
       <p>
         Run a service on 0.0.0.0 inside the sandbox. Access it on this computer at 127.0.0.1. TCP
         mappings persist after disconnecting.
@@ -84,7 +84,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
         </ErrorBanner>
       )}
       <div className="desktop-tools">
-        <h3>Published ports</h3>
+        <h2>Published ports</h2>
         <button className="textbtn" disabled={busy} onClick={() => void refresh()}>
           Refresh ports
         </button>
