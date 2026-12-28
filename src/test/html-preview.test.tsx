@@ -229,6 +229,32 @@ describe("prepareIsolatedHtml", () => {
     expect(imagePaths.sort()).toEqual(["/home/agent/img/a)b.png", "/home/agent/img/logo,wide.png"]);
   });
 
+  it("cannot break out of fallback style raw text when a resolved data URL contains markup", () => {
+    const maliciousDataUrl =
+      'data:image/svg+xml,</style><base href="https://evil.example/"><meta http-equiv="refresh" content="0;url=https://evil.example"><meta http-equiv="Content-Security-Policy" content="default-src *"><svg></svg>';
+    const resolved = new Map<string, string | null>([["/home/agent/evil.svg", maliciousDataUrl]]);
+    const { srcDoc } = prepareIsolatedHtml(
+      '<html><head><style>.hero { background: url("./evil.svg"); }</style></head><body><p>safe</p></body></html>',
+      { basePath: "/home/agent/index.html", resolvedImages: resolved },
+    );
+    const parsed = new DOMParser().parseFromString(srcDoc, "text/html");
+    expect(parsed.querySelector("base")).toBeNull();
+    expect(parsed.querySelector('meta[http-equiv="refresh"]')).toBeNull();
+    const cspMetas = parsed.querySelectorAll('meta[http-equiv="Content-Security-Policy"]');
+    expect(cspMetas).toHaveLength(1);
+    expect(cspMetas[0].getAttribute("content")).toContain("default-src https: data: blob:");
+    expect(parsed.querySelector("p")?.textContent).toBe("safe");
+    const styleText = parsed.querySelector("style")?.textContent ?? "";
+    expect(styleText).not.toContain("</style>");
+    expect(styleText).not.toContain("<base");
+    let decodedUrl = "";
+    rewriteCssUrls(styleText, (url) => {
+      decodedUrl = url;
+      return null;
+    });
+    expect(decodedUrl).toBe(maliciousDataUrl);
+  });
+
   it("confines fallback local assets and ignores encoded or traversal paths", () => {
     const resolved = new Map<string, string | null>([
       ["/etc/passwd", SAMPLE_PNG_DATA],
@@ -269,6 +295,32 @@ describe("prepareIsolatedHtml", () => {
 });
 
 describe("prepareServerHtml", () => {
+  it("cannot break out of style raw text when decoded URLs contain escaped style/base/meta tags", () => {
+    const attackSuffix =
+      '?x=</style><base href="https://evil.example/"><meta http-equiv="refresh" content="0;url=https://evil.example"><meta http-equiv="Content-Security-Policy" content="default-src *">';
+    const cssEscapedSuffix = attackSuffix.replaceAll("<", "\\3c ").replaceAll(">", "\\3e ");
+    const source = [
+      "<html><head><style>",
+      `.hero { background: url('/img/bg.png${cssEscapedSuffix}'); }`,
+      "</style></head><body><p>safe</p></body></html>",
+    ].join("");
+    const prepared = prepareServerHtml(source, { basePath: "/home/agent/index.html" });
+    const parsed = new DOMParser().parseFromString(prepared, "text/html");
+    expect(parsed.querySelector("base")).toBeNull();
+    expect(parsed.querySelector('meta[http-equiv="refresh"]')).toBeNull();
+    expect(parsed.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')).toHaveLength(0);
+    expect(parsed.querySelector("p")?.textContent).toBe("safe");
+    const styleText = parsed.querySelector("style")?.textContent ?? "";
+    expect(styleText).not.toContain("</style>");
+    expect(styleText).not.toContain("<base");
+    let decodedUrl = "";
+    rewriteCssUrls(styleText, (url) => {
+      decodedUrl = url;
+      return null;
+    });
+    expect(decodedUrl).toBe(`img/bg.png${attackSuffix}`);
+  });
+
   it("strips document overrides, preserves scripts/styles/HTTPS assets, and rewrites root-relative local URLs", () => {
     const source = [
       "<!doctype html><html><head>",

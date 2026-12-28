@@ -319,6 +319,8 @@ function formatCssUrl(value: string): string {
   const escaped = value
     .replaceAll("\\", "\\\\")
     .replaceAll('"', '\\"')
+    .replaceAll("<", "\\3c ")
+    .replaceAll(">", "\\3e ")
     .replace(/[\n\r\f]/g, (ch) => `\\${ch.charCodeAt(0).toString(16)} `);
   return `url("${escaped}")`;
 }
