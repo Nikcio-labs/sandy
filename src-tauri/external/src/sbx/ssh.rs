@@ -566,7 +566,7 @@ pub fn delete(host: &str, path: &str) -> Result<(), String> {
     run(host, &delete_script(path), None, None).map(drop)
 }
 
-// GNU stat --printf emits all fields in one call, while BusyBox stat rejects --printf with exit 1 and only supports stat -c. Probe GNU support on / so the target is stat'd once. BusyBox find -printf is also rejected with exit 1, so directory counting uses portable find -exec instead; this does not affect SSH exit 255, which is OpenSSH's own transport/connection failure and is reported separately by ssh_failure.
+// GNU stat --printf emits all fields in one call, while BusyBox stat rejects --printf with exit 1 and only supports stat -c. Probe GNU support on / so the target is stat'd once. BusyBox find -printf is also rejected with exit 1, so directory counting uses portable find -exec instead; this does not affect SSH exit 255, which is OpenSSH's own transport/connection failure and is reported separately by failure_message.
 fn properties_script(path: &str) -> String {
     let path = shell_quote(path);
     format!(
@@ -1406,9 +1406,8 @@ exec {} "$@"
             b"ok"
         );
 
-        let (_dir, ssh) = fake_ssh(
-            "i=0; while [ $i -lt 100 ]; do printf 'o'; i=$((i+1)); done; exit 0",
-        );
+        let (_dir, ssh) =
+            fake_ssh("i=0; while [ $i -lt 100 ]; do printf 'o'; i=$((i+1)); done; exit 0");
         assert_eq!(
             run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err(),
             "SSH response too large. Try a smaller folder."
@@ -1539,5 +1538,4 @@ exit 7"
             "SSH response too large. Try a smaller folder."
         );
     }
-
 }
