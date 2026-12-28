@@ -11,6 +11,45 @@ export interface PreviewDto {
   truncated: boolean;
 }
 
+export interface PublishedPortDto {
+  host_ip: string | null;
+  host_port: number | null;
+  sandbox_port: number;
+  protocol: string;
+  active: boolean;
+  state: string | null;
+}
+
+export interface PortBindingDto {
+  host_ip?: string;
+  host?: number;
+  remote: number;
+  protocol?: string;
+  publish: boolean;
+}
+
+export interface FilePropertiesDto {
+  name: string;
+  path: string;
+  directory: boolean;
+  kind: string;
+  size: number;
+  permissions: string;
+  mode: string;
+  owner: string;
+  group: string;
+  modified: number | null;
+  created: number | null;
+  item_count: number | null;
+  image: {
+    format: string;
+    width: number | null;
+    height: number | null;
+    color: string | null;
+    exif: { label: string; value: string }[];
+  } | null;
+}
+
 export const directory = (name: string, path: string) =>
   invoke<DirectoryDto>("desktop_directory", { name, path });
 export const preview = (name: string, path: string) =>
@@ -23,12 +62,14 @@ export const rename = (name: string, path: string, newName: string) =>
   invoke<string>("desktop_rename", { name, path, newName });
 export const remove = (name: string, path: string) =>
   invoke<void>("desktop_delete", { name, path });
+export const properties = (name: string, path: string) =>
+  invoke<FilePropertiesDto>("desktop_properties", { name, path });
 export const download = (name: string, path: string) =>
   invoke<boolean>("desktop_download", { name, path });
 export const upload = (name: string, path: string, dropId?: string) =>
   invoke<number>("desktop_upload", { name, path, dropId });
-export const ports = (name: string, binding?: { host: number; remote: number; publish: boolean }) =>
-  invoke<string>("desktop_ports", { name, binding });
+export const ports = (name: string, binding?: PortBindingDto) =>
+  invoke<PublishedPortDto[]>("desktop_ports", { name, binding });
 export const session = (name: string, chat: boolean, cols: number, rows: number) =>
   invoke<{ id: string; agent: string | null }>("desktop_session", { name, chat, cols, rows });
 export const read = (id: string) => invoke<ArrayBuffer>("desktop_read", { id });

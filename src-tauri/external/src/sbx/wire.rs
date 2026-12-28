@@ -358,4 +358,118 @@ mod tests {
         let entry: SettingEntry = parse(json!("not a record"));
         assert_eq!(entry.key, None);
     }
+
+    #[test]
+    fn parses_published_ports_from_array_object_and_empty_payloads() {
+        assert!(parse_published_ports("").expect("empty").is_empty());
+        assert!(parse_published_ports("null").expect("null").is_empty());
+
+        let array = parse_published_ports(
+            r#"[{"host_ip":"127.0.0.1","host_port":3000,"sandbox_port":8080,"protocol":"tcp4","active":true}]"#,
+        )
+        .expect("array");
+        assert_eq!(array.len(), 1);
+        assert_eq!(array[0].host_ip.as_deref(), Some("127.0.0.1"));
+        assert_eq!(array[0].host_port, Some(3000));
+        assert_eq!(array[0].sandbox_port, 8080);
+        assert_eq!(array[0].protocol.as_deref(), Some("tcp4"));
+        assert_eq!(array[0].active, Some(true));
+
+        let wrapped = parse_published_ports(
+            r#"{"ports":[{"hostIp":"::1","hostPort":0,"sandboxPort":9000,"protocol":"tcp6","state":"inactive"}]}"#,
+        )
+        .expect("wrapped");
+        assert_eq!(wrapped.len(), 1);
+        assert_eq!(wrapped[0].host_ip.as_deref(), Some("::1"));
+        assert_eq!(wrapped[0].host_port, None);
+        assert_eq!(wrapped[0].sandbox_port, 9000);
+        assert_eq!(wrapped[0].state.as_deref(), Some("inactive"));
+        assert_eq!(wrapped[0].active, Some(false));
+
+        let published = parse_published_ports(
+            r#"{"published":[{"address":"127.0.0.1","host_port":5173,"container_port":5173,"protocol":"tcp"}]}"#,
+        )
+        .expect("published");
+        assert_eq!(published.len(), 1);
+        assert_eq!(published[0].host_ip.as_deref(), Some("127.0.0.1"));
+        assert_eq!(published[0].sandbox_port, 5173);
+        assert_eq!(published[0].active, None);
+    }
+}
+
+/// One published port entry from `sbx port ls <name> --json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublishedPortEntry {
+    pub host_ip: Option<String>,
+    pub host_port: Option<u16>,
+    pub sandbox_port: u16,
+    pub protocol: Option<String>,
+    pub active: Option<bool>,
+    pub state: Option<String>,
+}
+
+fn port_number(value: &Value, keys: &[&str]) -> Option<u16> {
+    keys.iter()
+        .find_map(|key| value.get(*key))
+        .and_then(|field| field.as_u64())
+        .and_then(|num| u16::try_from(num).ok())
+        .filter(|port| *port > 0)
+}
+
+fn string_field(value: &Value, keys: &[&str]) -> Option<String> {
+    keys.iter()
+        .find_map(|key| value.get(*key))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(String::from)
+}
+
+pub fn parse_published_ports(raw: &str) -> Result<Vec<PublishedPortEntry>, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "null" {
+        return Ok(Vec::new());
+    }
+    let parsed: Value =
+        serde_json::from_str(trimmed).map_err(|error| format!("Invalid port list: {error}"))?;
+    let items = if let Some(array) = parsed.as_array() {
+        array
+    } else if let Some(array) = parsed
+        .get("ports")
+        .or_else(|| parsed.get("published"))
+        .and_then(Value::as_array)
+    {
+        array
+    } else {
+        return Err("Unexpected port list format.".into());
+    };
+    let mut entries = Vec::with_capacity(items.len());
+    for item in items {
+        let Some(sandbox_port) =
+            port_number(item, &["sandbox_port", "sandboxPort", "container_port"])
+        else {
+            continue;
+        };
+        let state = string_field(item, &["state"]);
+        let active = item.get("active").and_then(Value::as_bool).or_else(|| {
+            state.as_deref().and_then(|value| {
+                if value.eq_ignore_ascii_case("active") {
+                    Some(true)
+                } else if value.eq_ignore_ascii_case("inactive") {
+                    Some(false)
+                } else {
+                    None
+                }
+            })
+        });
+        entries.push(PublishedPortEntry {
+            host_ip: string_field(item, &["host_ip", "hostIp", "address"]),
+            host_port: port_number(item, &["host_port", "hostPort"]),
+            sandbox_port,
+            protocol: string_field(item, &["protocol"]),
+            active,
+            state,
+        });
+    }
+    Ok(entries)
 }

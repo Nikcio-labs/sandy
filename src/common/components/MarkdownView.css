@@ -22,7 +22,7 @@
 }
 
 .markdown-body {
-  max-width: 76ch;
+  max-width: 78ch;
   font-size: 15px;
   line-height: 1.68;
   color: var(--ink);
@@ -35,11 +35,13 @@
   font-size: 13.5px;
 }
 
-.markdown-body > :first-child {
+.markdown-body > :first-child,
+.markdown-body > div:first-child > :first-child {
   margin-top: 0;
 }
 
-.markdown-body > :last-child {
+.markdown-body > :last-child,
+.markdown-body > div:last-child > :last-child {
   margin-bottom: 0;
 }
 
@@ -53,6 +55,7 @@
   line-height: 1.28;
   color: var(--ink);
   margin: 22px 0 8px;
+  scroll-margin-top: 12px;
 }
 
 .markdown-body h1 {
@@ -90,6 +93,45 @@
   margin: 4px 0;
 }
 
+.markdown-body li.md-task {
+  list-style: none;
+  margin-left: -20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.md-check {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin-top: 5px;
+  border: 1.5px solid var(--field-border);
+  border-radius: 3px;
+  background: var(--surface);
+  display: inline-grid;
+  place-items: center;
+}
+
+.md-check.md-checked {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+
+.md-check.md-checked::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border-left: 2px solid var(--surface);
+  border-bottom: 2px solid var(--surface);
+  transform: rotate(-45deg) translate(0.5px, -0.5px);
+}
+
+.md-task-body {
+  flex: 1;
+  min-width: 0;
+}
+
 .markdown-body a {
   color: var(--brand-dark);
   text-decoration: underline;
@@ -105,8 +147,26 @@
   padding: 1px 5px;
 }
 
-.markdown-body pre {
-  margin: 12px 0;
+.md-codeblock {
+  position: relative;
+  margin: 14px 0;
+}
+
+.md-code-lang {
+  display: inline-block;
+  font: 600 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  padding: 2px 8px;
+}
+
+.md-codeblock pre {
+  margin: 0;
   padding: 12px 14px;
   border-radius: var(--radius-lg);
   background: var(--surface-sunken);
@@ -117,11 +177,67 @@
   line-height: 1.55;
 }
 
-.markdown-body pre code {
+.md-code-lang + pre {
+  border-top-left-radius: 0;
+}
+
+.md-codeblock pre code {
   background: none;
   border: none;
   padding: 0;
   font-size: 13.5px;
+}
+
+/* Syntax and diff highlighting tokens (WCAG 2.1 AA on --surface-sunken #efeee9). */
+.hl-keyword {
+  color: #8c2f05;
+  font-weight: 600;
+}
+
+.hl-string {
+  color: #0e583d;
+}
+
+.hl-comment {
+  color: #5a5851;
+  font-style: italic;
+}
+
+.hl-number {
+  color: #1d4e70;
+}
+
+.hl-attr,
+.hl-tag {
+  color: #52368a;
+}
+
+.hl-diff-add {
+  display: inline-block;
+  min-width: 100%;
+  background: #d8f0e2;
+  color: #0c4d35;
+}
+
+.hl-diff-del {
+  display: inline-block;
+  min-width: 100%;
+  background: #fae2e3;
+  color: #8f1d29;
+}
+
+.hl-diff-hunk {
+  display: inline-block;
+  min-width: 100%;
+  color: #1d4e70;
+  font-weight: 600;
+}
+
+.hl-diff-meta {
+  display: inline-block;
+  min-width: 100%;
+  color: #504e47;
+  font-weight: 600;
 }
 
 .markdown-body blockquote {
@@ -137,10 +253,14 @@
   margin: 18px 0;
 }
 
+.md-table-wrap {
+  overflow-x: auto;
+  margin: 14px 0;
+}
+
 .markdown-body table {
   border-collapse: collapse;
   width: 100%;
-  margin: 14px 0;
   font-size: 14px;
 }
 
@@ -155,4 +275,63 @@
 .markdown-body th {
   background: var(--surface-soft);
   font-weight: 600;
+}
+
+.markdown-body .md-align-left {
+  text-align: left;
+}
+
+.markdown-body .md-align-center {
+  text-align: center;
+}
+
+.markdown-body .md-align-right {
+  text-align: right;
+}
+
+.md-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  margin: 12px 0;
+}
+
+.md-img-fallback {
+  display: inline-block;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: 4px 10px;
+  margin: 4px 0;
+}
+
+.md-mermaid {
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+}
+
+.md-mermaid-img {
+  max-width: 100%;
+  height: auto;
+}
+
+.md-mermaid-error {
+  display: block;
+  background: var(--red-soft);
+  border-color: var(--red-border);
+}
+
+.md-mermaid-error figcaption {
+  font-size: 13px;
+  color: var(--red);
+  margin-bottom: 8px;
 }

@@ -139,6 +139,11 @@ const paths = {
       <circle cx="12" cy="18.5" r="1.4" fill="currentColor" stroke="none" />
     </>
   ),
+  maximize: (
+    <>
+      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+    </>
+  ),
   edit: (
     <>
       <path d="M4 20h4l11-11-4-4L4 16v4Z" />

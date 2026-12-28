@@ -1,24 +1,61 @@
 import type { TauriMock } from "../tauri-mock";
 
+interface MockPort {
+  host_ip: string | null;
+  host_port: number | null;
+  sandbox_port: number;
+  protocol: string;
+  active: boolean;
+  state: string | null;
+}
+
+const SAMPLE_JPEG_DATA =
+  "data:image/svg+xml;base64," +
+  btoa(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="#ffefd5"/><circle cx="120" cy="80" r="46" fill="#b7460c"/></svg>',
+  );
+
 export function desktopHandlers(mock: TauriMock) {
   const files = new Map([
     [
       "/home/agent/logo.svg",
       '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><circle cx="80" cy="80" r="72" fill="#f69035"/></svg>',
     ],
+    ["/home/agent/photo.jpg", SAMPLE_JPEG_DATA],
     [
       "/home/agent/README.md",
       [
         "# Web",
         "",
-        "Run `pnpm dev` to start the **local** server.",
+        "Run `pnpm dev` to start the **local** server. Jump to [Usage](#usage) or open [app.ts](./src/app.ts).",
         "",
-        "- Hot reload enabled",
-        "- [Documentation](https://example.com/docs)",
+        "![Logo](./logo.svg)",
         "",
-        "```sh",
-        "pnpm dev",
+        "- [x] Hot reload enabled",
+        "- [ ] Deploy preview",
+        "",
+        "| Option | Default | Notes |",
+        "| :--- | :---: | ---: |",
+        "| Host | `127.0.0.1` | Loopback |",
+        "| Port | `5173` | Dev server |",
+        "",
+        "```ts",
+        'const greeting = "hello";',
         "```",
+        "",
+        "```diff",
+        "- const oldPort = 3000;",
+        "+ const newPort = 5173;",
+        "```",
+        "",
+        "```mermaid",
+        "graph LR",
+        "  A[Browser] --> B[Sandbox]",
+        "```",
+        "",
+        "## Usage",
+        "",
+        "Visit [Documentation](https://example.com/docs) for details.",
       ].join("\n"),
     ],
     ["/home/agent/src/app.ts", 'console.log("Hello Sandy");'],
@@ -48,10 +85,93 @@ export function desktopHandlers(mock: TauriMock) {
     const key = String(path);
     const content = files.get(key);
     if (content === undefined) throw new Error("File not found.");
+    if (key.endsWith(".svg")) {
+      return {
+        image: `data:image/svg+xml;base64,${btoa(content)}`,
+        text: null,
+        truncated: false,
+      };
+    }
+    if (key.endsWith(".jpg")) {
+      return {
+        image: content,
+        text: null,
+        truncated: false,
+      };
+    }
     return {
-      image: key.endsWith(".svg") ? `data:image/svg+xml;base64,${btoa(content)}` : null,
-      text: key.endsWith(".svg") ? null : content,
+      image: null,
+      text: content,
       truncated: false,
+    };
+  });
+  mock.handle("desktop_properties", ({ path }) => {
+    const key = String(path);
+    if (!exists(key)) throw new Error("Item not found.");
+    const name = key === "/" ? "/" : key.slice(key.lastIndexOf("/") + 1);
+    if (folders.has(key)) {
+      const prefix = key === "/" ? "/" : `${key}/`;
+      const children = [...folders, ...files.keys()].filter(
+        (item) =>
+          item.startsWith(prefix) && item !== prefix && !item.slice(prefix.length).includes("/"),
+      );
+      return {
+        name,
+        path: key,
+        directory: true,
+        kind: "directory",
+        size: 4096,
+        permissions: "drwxr-xr-x",
+        mode: "755",
+        owner: "agent",
+        group: "agent",
+        modified: 1_735_300_000,
+        created: 1_735_200_000,
+        item_count: children.length,
+        image: null,
+      };
+    }
+    const content = files.get(key) ?? "";
+    const isPhoto = key.endsWith(".jpg");
+    const isSvg = key.endsWith(".svg");
+    return {
+      name,
+      path: key,
+      directory: false,
+      kind: "regular file",
+      size: content.length,
+      permissions: "-rw-r--r--",
+      mode: "644",
+      owner: "agent",
+      group: "agent",
+      modified: 1_735_300_000,
+      created: null,
+      item_count: null,
+      image: isPhoto
+        ? {
+            format: "JPEG",
+            width: 4032,
+            height: 3024,
+            color: "YCbCr (8-bit)",
+            exif: [
+              { label: "Camera", value: "Fujifilm X100V" },
+              { label: "Lens", value: "23mm F2" },
+              { label: "Exposure", value: "1/250 s" },
+              { label: "Aperture", value: "f/2.8" },
+              { label: "ISO", value: "400" },
+              { label: "Orientation", value: "Normal" },
+              { label: "GPS", value: "55.6761° N, 12.5683° E" },
+            ],
+          }
+        : isSvg
+          ? {
+              format: "SVG",
+              width: 160,
+              height: 160,
+              color: "Vector",
+              exif: [],
+            }
+          : null,
     };
   });
   mock.handle("desktop_save", ({ path, original, text }) => {
@@ -116,19 +236,34 @@ export function desktopHandlers(mock: TauriMock) {
     return 1;
   });
   mock.handle("desktop_download", ({ path }) => files.has(String(path)));
-  const mappings = new Set<string>();
+  const mappings = new Map<string, MockPort>();
   mock.handle("desktop_ports", ({ binding }) => {
     if (binding) {
-      const { host, remote, publish } = binding as {
-        host: number;
+      const { host_ip, host, remote, protocol, publish } = binding as {
+        host_ip?: string;
+        host?: number;
         remote: number;
+        protocol?: string;
         publish: boolean;
       };
-      const row = `127.0.0.1:${host} → ${remote}/tcp`;
-      if (publish) mappings.add(row);
-      else mappings.delete(row);
+      const ip = host_ip ?? (publish ? "127.0.0.1" : "");
+      const hostPort = host ?? (publish ? remote : null);
+      const proto = protocol ?? "tcp4";
+      const key = `${ip}:${hostPort ?? ""}:${remote}/${proto}`;
+      if (publish) {
+        mappings.set(key, {
+          host_ip: ip || "127.0.0.1",
+          host_port: hostPort,
+          sandbox_port: remote,
+          protocol: proto,
+          active: true,
+          state: "active",
+        });
+      } else {
+        mappings.delete(key);
+      }
     }
-    return [...mappings].join("\n");
+    return [...mappings.values()];
   });
 
   const sessions = new Map<string, { output: string; wake?: () => void }>();

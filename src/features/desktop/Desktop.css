@@ -4,7 +4,9 @@
 .desktop-file,
 .desktop-status,
 .desktop-path,
-.desktop-tabs {
+.desktop-tabs,
+.desktop-file-tabs,
+.desktop-file-tab {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
@@ -48,6 +50,43 @@
 
 .desktop-screen .xterm-scrollable-element > .scrollbar > .slider:hover {
   background: #faf9f677;
+}
+
+/* Keep xterm's viewport background aligned with the console surface and hide its #000 scroll shadow. */
+.desktop-screen .xterm-viewport {
+  background-color: var(--ink) !important;
+}
+
+.desktop-screen .xterm-scrollable-element > .shadow {
+  display: none;
+}
+
+.desktop-disconnected {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: var(--surface);
+}
+
+.desktop-disconnected .empty-icon {
+  margin-bottom: 4px;
+}
+
+.desktop-disconnected h2 {
+  font-size: 20px;
+  margin: 0;
+}
+
+.desktop-disconnected p {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .desktop-explorer,
@@ -186,11 +225,13 @@
   overflow: auto;
   background: var(--surface);
 }
+
 .desktop-editor .desktop-tools {
   gap: 6px;
   flex-wrap: wrap;
   padding-left: 0;
 }
+
 .desktop-filepath {
   flex: 1;
   min-width: 80px;
@@ -199,6 +240,7 @@
   white-space: nowrap;
   direction: ltr;
 }
+
 .desktop-mode-switch {
   display: inline-flex;
   border: 1px solid var(--line-strong);
@@ -207,6 +249,7 @@
   padding: 2px;
   gap: 2px;
 }
+
 .desktop-mode-switch button {
   border: 0;
   background: transparent;
@@ -217,23 +260,28 @@
   color: var(--muted);
   min-height: 28px;
 }
+
 .desktop-mode-switch button[aria-pressed="true"] {
   background: var(--surface);
   color: var(--brand-dark);
   box-shadow: var(--shadow-panel);
 }
+
 .desktop-partial-note {
   margin: 0;
   font-size: 13px;
   color: var(--muted);
 }
+
 .desktop-preview-image {
   min-height: 0;
   flex: 1;
   object-fit: contain;
   max-width: 100%;
 }
-.desktop-editor textarea {
+
+.desktop-editor textarea,
+.markdown-fullscreen-body textarea {
   resize: none;
   flex: 1;
   min-height: 100px;
@@ -242,9 +290,72 @@
   white-space: pre;
   overscroll-behavior: contain;
 }
+
 .desktop-editor > pre {
   max-height: none;
 }
+
+.appdialog.markdown-fullscreen-dialog {
+  width: min(1240px, calc(100vw - 32px));
+  height: min(92dvh, 960px);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  overflow: hidden;
+}
+
+.markdown-fullscreen-dialog .desktop-tools {
+  flex-shrink: 0;
+  gap: 6px;
+  padding-left: 0;
+  flex-wrap: wrap;
+}
+
+.markdown-fullscreen-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.appdialog.desktop-properties-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.desktop-properties-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  margin: 12px 0;
+}
+
+.desktop-properties-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 8px;
+}
+
+.desktop-properties-body h3 {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+
+.desktop-properties-list {
+  grid-template-columns: 112px minmax(0, 1fr);
+  margin: 0;
+  gap: 6px 12px;
+}
+
+.desktop-properties-pair {
+  display: contents;
+}
+
 .desktop-delayed {
   animation-delay: 180ms;
   transition: opacity 100ms 180ms;
@@ -257,12 +368,14 @@
   gap: 0;
   background: var(--surface-soft);
   border-bottom: 1px solid var(--line);
+  min-width: 0;
+  overflow: hidden;
 }
 
-.desktop-tabs button {
-  flex: 1;
-  max-width: 124px;
-  padding: 12px 4px;
+.desktop-tabs > button {
+  flex: 0 0 auto;
+  min-width: 82px;
+  padding: 12px 14px;
   background: transparent;
   color: var(--muted);
   border: none;
@@ -271,11 +384,78 @@
   font-weight: 600;
 }
 
-.desktop-tabs button[aria-pressed="true"],
-.desktop-tabs button:hover {
+.desktop-tabs > button[aria-pressed="true"],
+.desktop-tabs > button:hover {
   background: var(--surface);
   border-color: var(--brand);
   color: var(--brand-dark);
+}
+
+.desktop-file-tabs {
+  flex: 1;
+  min-width: 0;
+  gap: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-left: 1px solid var(--line);
+}
+
+.desktop-file-tab {
+  flex: 0 0 auto;
+  max-width: 220px;
+  gap: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.desktop-file-tab[data-active="true"],
+.desktop-file-tab:hover {
+  background: var(--surface);
+  color: var(--brand-dark);
+}
+
+.desktop-file-tab[data-active="true"] {
+  border-bottom-color: var(--brand);
+}
+
+.desktop-file-tab-select {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 186px;
+  border: 0;
+  background: transparent;
+  padding: 12px 6px 12px 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: inherit;
+}
+
+.desktop-file-tab-select span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-file-tab-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.desktop-file-tab-close:hover {
+  background: var(--surface-sunken);
+  color: var(--ink);
 }
 
 .desktop-screen {
@@ -303,6 +483,8 @@
 
 .desktop-status {
   padding: 7px 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
 }
 
 .desktop-status span:first-child {
@@ -310,6 +492,8 @@
 }
 
 .desktop-content {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   overflow-wrap: anywhere;
   padding: 18px;
@@ -318,7 +502,7 @@
 
 .desktop-content h2 {
   font-size: 19px;
-  margin: 0 0 8px;
+  margin: 0;
 }
 
 .desktop-content .desktop-tools {
@@ -333,4 +517,93 @@
   max-height: none;
   white-space: pre;
   line-height: 1.5;
+}
+
+.desktop-ports {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.desktop-ports-card {
+  max-width: 720px;
+}
+
+.desktop-ports-help {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 8px 0 14px;
+}
+
+.desktop-ports-form .fields {
+  margin-bottom: 12px;
+}
+
+.desktop-ports-status {
+  margin: 0;
+  font-size: 14px;
+  color: var(--green);
+}
+
+.desktop-ports-head {
+  margin-bottom: 12px;
+}
+
+.desktop-ports-head .badge {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.desktop-ports-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.desktop-ports-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.desktop-port-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.desktop-port-info,
+.desktop-port-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.desktop-port-mapping {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.desktop-port-state {
+  font-size: 12px;
+  text-transform: capitalize;
+}
+
+.desktop-port-active {
+  background: var(--green-soft);
+  color: var(--green);
 }

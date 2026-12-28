@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import Icon from "../../common/components/Icon";
+import { copyText } from "../../common/lib/clipboard";
 import { connect } from "../../domain/desktop";
 import "@xterm/xterm/css/xterm.css";
 
@@ -79,6 +81,7 @@ export default function Console({
         return false;
       }
       // Some webviews treat Ctrl+C as Copy or report a control character instead of a letter.
+      // In Chat, Ctrl+C copies selected text (if any) instead of terminating the agent session.
       if (
         event.ctrlKey &&
         !event.shiftKey &&
@@ -86,7 +89,13 @@ export default function Console({
       ) {
         event.preventDefault();
         event.stopPropagation();
-        if (event.type === "keydown") term.input("\x03");
+        if (event.type === "keydown") {
+          if (chat) {
+            if (term.hasSelection()) void copyText(term.getSelection()).catch(() => {});
+          } else {
+            term.input("\x03");
+          }
+        }
         return false;
       }
       return true;
@@ -176,17 +185,20 @@ export default function Console({
       className="desktop-console"
       aria-label={chat ? "Agent chat" : "SSH terminal"}
     >
-      <div className="desktop-screen">
+      <div className="desktop-screen" hidden={!!ended}>
         <div className="desktop-terminal" ref={container} />
       </div>
-      <div className="desktop-status">
-        <span role="status" title={ended}>
-          {ended || (opening ? "Connecting…" : agent ? `Chat · ${agent}` : `SSH · ${name}.sbx`)}
-        </span>
-        {ended ? (
+      {ended && (
+        <div className="desktop-disconnected">
+          <span className="empty-icon" aria-hidden="true">
+            <Icon name="terminal" size={24} />
+          </span>
+          <h2>{chat ? "Chat disconnected" : "Terminal disconnected"}</h2>
+          <p>{ended}</p>
           <button
             ref={reconnect}
-            className="btn small"
+            type="button"
+            className="btn primary"
             onClick={() => {
               setEnded("");
               setAttempt(attempt + 1);
@@ -194,9 +206,13 @@ export default function Console({
           >
             Reconnect
           </button>
-        ) : (
-          <span>F6 to leave</span>
-        )}
+        </div>
+      )}
+      <div className="desktop-status">
+        <span role="status" title={ended}>
+          {ended || (opening ? "Connecting…" : agent ? `Chat · ${agent}` : `SSH · ${name}.sbx`)}
+        </span>
+        {!ended && <span>F6 to leave</span>}
       </div>
     </section>
   );

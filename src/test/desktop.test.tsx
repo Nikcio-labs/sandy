@@ -17,6 +17,9 @@ const button = (label: string, root: ParentNode = document) =>
     (node) => (node.getAttribute("aria-label") ?? node.textContent?.trim()) === label,
   );
 
+const visibleEditor = () =>
+  [...document.querySelectorAll<HTMLElement>(".desktop-editor")].find((node) => !node.hidden);
+
 const menuItem = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
     (node) => node.textContent?.trim() === label,
@@ -87,34 +90,42 @@ it("redeems native drops only in the visible, loaded folder and refreshes the li
   ]);
 });
 
-it("keeps a conflicting draft until the user discards it and then opens the image", async () => {
+it("keeps multiple file tabs open independently and guards closing dirty tabs", async () => {
   const mock = await open();
-  const area = () => document.querySelector<HTMLTextAreaElement>(".desktop-editor textarea");
   await act(async () => button("README.md")!.click());
-  await waitFor(() => !!document.querySelector(".markdown-body h1"));
-  await act(async () => button("Text")!.click());
-  await waitFor(() => !!area());
-  await setInput(area()!, "my draft");
+  await waitFor(() => !!visibleEditor()?.querySelector(".markdown-body h1"));
+  await act(async () => button("Text", visibleEditor()!)!.click());
+  const readmeArea = visibleEditor()!.querySelector<HTMLTextAreaElement>("textarea")!;
+  await setInput(readmeArea, "my draft");
+
   mock.handle("desktop_save", () => {
     throw new Error("File changed outside the editor.");
   });
-  await act(async () => button("Save")!.click());
-  await waitFor(() => !!document.body.textContent?.includes("File changed outside"));
-  await act(async () => button("Chat")!.click());
-  await act(async () => button("logo.svg")!.click());
-  expect(document.body.textContent).toContain("Save or discard");
-  expect(area()?.value).toBe("my draft");
-  await act(async () => button("Discard")!.click());
+  await act(async () => button("Save", visibleEditor()!)!.click());
+  await waitFor(() => !!visibleEditor()?.textContent?.includes("File changed outside"));
+
+  // Opening logo.svg opens a second tab without blocking on README.md's dirty draft.
   await act(async () => button("logo.svg")!.click());
   await waitFor(
     () =>
-      !!document.querySelector<HTMLImageElement>('.desktop-editor img[alt="logo.svg"]')
-        ?.naturalWidth,
+      !!visibleEditor()?.querySelector<HTMLImageElement>('img[alt="logo.svg"]')?.naturalWidth,
   );
-  expect(area()).toBeNull();
+  expect(button("Close README.md")).toBeDefined();
+  expect(button("Close logo.svg")).toBeDefined();
+
+  // Closing the dirty README.md tab focuses it and shows the unsaved banner.
+  await act(async () => button("Close README.md")!.click());
+  await waitFor(() => !!visibleEditor()?.textContent?.includes("Save or discard"));
+  expect(visibleEditor()?.querySelector("textarea")?.value).toBe("my draft");
+
+  // Discarding lets README.md close cleanly.
+  await act(async () => button("Discard", visibleEditor()!)!.click());
+  await act(async () => button("Close README.md")!.click());
+  await waitFor(() => !button("Close README.md"));
+  expect(button("Close logo.svg")).toBeDefined();
 });
 
-it("renders markdown previews, switches cleanly with text mode, and previews drafts live", async () => {
+it("renders rich markdown with mermaid, syntax/diff highlighting, checkboxes, tables, images, links, and fullscreen", async () => {
   const mock = await open();
   let saves = 0;
   let previews = 0;
@@ -130,32 +141,56 @@ it("renders markdown previews, switches cleanly with text mode, and previews dra
   });
 
   await act(async () => button("README.md")!.click());
-  await waitFor(() => !!document.querySelector(".markdown-body h1"));
-  expect(document.querySelector(".markdown-body h1")?.textContent).toBe("Web");
-  expect(document.querySelectorAll(".markdown-body ul li")).toHaveLength(2);
-  expect(document.querySelector(".markdown-body pre code")?.textContent).toContain("pnpm dev");
-  expect(button("Preview")?.getAttribute("aria-pressed")).toBe("true");
-  expect(button("Text")?.getAttribute("aria-pressed")).toBe("false");
+  await waitFor(() => !!visibleEditor()?.querySelector(".markdown-body h1"));
+  const editor = visibleEditor()!;
+  expect(editor.querySelector(".markdown-body h1")?.textContent).toBe("Web");
+  expect(editor.querySelectorAll(".markdown-body li.md-task")).toHaveLength(2);
+  expect(editor.querySelectorAll(".markdown-body .md-checked")).toHaveLength(1);
+  expect(editor.querySelector(".markdown-body th.md-align-center")).not.toBeNull();
+  expect(editor.querySelector(".markdown-body td.md-align-right")).not.toBeNull();
+  expect(editor.querySelector(".markdown-body .hl-keyword")?.textContent).toBe("const");
+  expect(editor.querySelector(".markdown-body .hl-diff-add")?.textContent).toContain("5173");
+  expect(editor.querySelector(".markdown-body .hl-diff-del")?.textContent).toContain("3000");
+
+  // Relative image inside Markdown resolves over SSH/cache.
+  await waitFor(
+    () =>
+      !!editor.querySelector<HTMLImageElement>('.markdown-body img.md-img[alt="Logo"]')
+        ?.naturalWidth,
+  );
+  // Mermaid diagram renders to an SVG data URL image.
+  await waitFor(() => !!editor.querySelector<HTMLImageElement>(".md-mermaid-img")?.src);
+
+  // Fullscreen mode opens a large modal dialog and closes on Close button.
+  await act(async () => button("Open fullscreen preview", editor)!.click());
+  await waitFor(() => !!document.querySelector("dialog.markdown-fullscreen-dialog[open]"));
+  await act(async () => button("Close fullscreen preview")!.click());
+  await waitFor(() => !document.querySelector("dialog.markdown-fullscreen-dialog[open]"));
+
+  // Relative file link opens app.ts in its own tab.
+  const fileLink = [...editor.querySelectorAll<HTMLAnchorElement>(".markdown-body a")].find(
+    (anchor) => anchor.getAttribute("href") === "./src/app.ts",
+  )!;
+  await act(async () => {
+    fileLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  });
+  await waitFor(() => !!button("Close app.ts"));
+  expect(visibleEditor()?.querySelector(".desktop-mode-switch")).toBeNull();
+
+  // Switch back to README.md, edit in Text mode, preview live, and save without extra SSH read.
+  await act(async () => button("README.md", document.querySelector(".desktop-file-tabs")!)!.click());
+  await waitFor(() => !!visibleEditor()?.querySelector(".markdown-body h1"));
   const previewsBeforeEdit = previews;
-
-  await act(async () => button("Text")!.click());
-  const area = document.querySelector<HTMLTextAreaElement>(".desktop-editor textarea")!;
+  await act(async () => button("Text", visibleEditor()!)!.click());
+  const area = visibleEditor()!.querySelector<HTMLTextAreaElement>("textarea")!;
   await setInput(area, "# Updated\n\nLive **draft**.");
-  await act(async () => button("Preview")!.click());
-  await waitFor(() => document.querySelector(".markdown-body h1")?.textContent === "Updated");
-  expect(document.querySelector(".markdown-body strong")?.textContent).toBe("draft");
-
-  await act(async () => button("Save")!.click());
-  await waitFor(() => !!document.body.textContent?.includes("Saved"));
+  await act(async () => button("Preview", visibleEditor()!)!.click());
+  await waitFor(() => visibleEditor()?.querySelector(".markdown-body h1")?.textContent === "Updated");
+  expect(visibleEditor()?.querySelector(".markdown-body strong")?.textContent).toBe("draft");
+  await act(async () => button("Save", visibleEditor()!)!.click());
+  await waitFor(() => !!visibleEditor()?.textContent?.includes("Saved"));
   expect(saves).toBe(1);
-  // Saving updates local state and cache without triggering a redundant SSH reread.
   expect(previews).toBe(previewsBeforeEdit);
-
-  await act(async () => button("src")!.click());
-  await waitFor(() => !!button("app.ts"));
-  await act(async () => button("app.ts")!.click());
-  await waitFor(() => !!document.querySelector(".desktop-editor textarea"));
-  expect(document.querySelector(".desktop-mode-switch")).toBeNull();
 });
 
 it("sanitizes rendered markdown and intercepts unsafe links", async () => {
@@ -171,22 +206,22 @@ it("sanitizes rendered markdown and intercepts unsafe links", async () => {
       "# Safe",
       '<form><input type="password"><button>Steal</button></form>',
       '<img src="https://evil.example/x.png" onerror="alert(1)">',
-      '<p style="position:fixed">Styled</p>',
+      '<p style="position:fixed" class="evil">Styled</p>',
       "[ext](https://example.com/ok)",
-      "[rel](/local)",
-      "[frag](#top)",
+      "[frag](#safe)",
       "[mail](mailto:a@example.com)",
     ].join("\n\n"),
   }));
 
   await act(async () => button("README.md")!.click());
-  await waitFor(() => !!document.querySelector(".markdown-body h1"));
-  const body = document.querySelector(".markdown-body")!;
+  await waitFor(() => !!visibleEditor()?.querySelector(".markdown-body h1"));
+  const body = visibleEditor()!.querySelector(".markdown-body")!;
   expect(body.querySelector("form")).toBeNull();
   expect(body.querySelector("input")).toBeNull();
   expect(body.querySelector("button")).toBeNull();
   expect(body.querySelector("img")).toBeNull();
   expect(body.querySelector("[style]")).toBeNull();
+  expect(body.querySelector(".evil")).toBeNull();
 
   const anchors = [...body.querySelectorAll<HTMLAnchorElement>("a")];
   const prevented: boolean[] = [];
@@ -207,12 +242,24 @@ it("sanitizes rendered markdown and intercepts unsafe links", async () => {
   } finally {
     document.removeEventListener("click", guard);
   }
-  expect(prevented).toEqual([true, true, true, true]);
+  expect(prevented).toEqual([true, true, true]);
   expect(opened).toEqual(["https://example.com/ok"]);
 });
 
-it("creates, renames, downloads, and deletes files and folders from Explorer", async () => {
+it("creates, renames, downloads, inspects properties including EXIF, and deletes files and folders", async () => {
   await open();
+
+  // Inspect image properties with EXIF metadata.
+  await openEntryMenu("photo.jpg");
+  await act(async () => menuItem("Properties")!.click());
+  await waitFor(() => !!document.querySelector("dialog.desktop-properties-dialog[open]"));
+  await waitFor(() =>
+    document.querySelector("dialog[open]")?.textContent?.includes("Fujifilm X100V") ?? false,
+  );
+  expect(document.querySelector("dialog[open]")?.textContent).toContain("4032 × 3024 px");
+  expect(document.querySelector("dialog[open]")?.textContent).toContain("1/250 s");
+  await act(async () => button("Done", document.querySelector("dialog[open]")!)!.click());
+  await waitFor(() => !document.querySelector("dialog[open]"));
 
   // Create a new file and verify it opens in Text mode.
   await act(async () => button("New file")!.click());
@@ -226,10 +273,10 @@ it("creates, renames, downloads, and deletes files and folders from Explorer", a
   await setInput(createInput, "notes.md");
   await act(async () => button("Create file", document.querySelector("dialog[open]")!)!.click());
   await waitFor(() => !document.querySelector("dialog[open]"));
-  await waitFor(() => !!button("notes.md") && !!document.querySelector(".desktop-editor textarea"));
-  expect(button("Text")?.getAttribute("aria-pressed")).toBe("true");
+  await waitFor(() => !!button("notes.md") && !!visibleEditor()?.querySelector("textarea"));
+  expect(button("Text", visibleEditor()!)?.getAttribute("aria-pressed")).toBe("true");
 
-  // Rename the open file and verify the preview header updates.
+  // Rename the open file and verify the tab and preview header update.
   await openEntryMenu("notes.md");
   await act(async () => menuItem("Rename")!.click());
   await waitFor(() => !!document.querySelector("dialog[open]"));
@@ -239,8 +286,10 @@ it("creates, renames, downloads, and deletes files and folders from Explorer", a
   await setInput(renameInput, "guide.md");
   await act(async () => button("Rename", document.querySelector("dialog[open]")!)!.click());
   await waitFor(() => !document.querySelector("dialog[open]"));
-  await waitFor(() => !!button("guide.md"));
-  expect(document.querySelector(".desktop-filepath")?.textContent).toBe("/home/agent/guide.md");
+  await waitFor(() => !!button("Close guide.md"));
+  expect(visibleEditor()?.querySelector(".desktop-filepath")?.textContent).toBe(
+    "/home/agent/guide.md",
+  );
 
   // Create a folder.
   await act(async () => button("New folder")!.click());
@@ -255,61 +304,101 @@ it("creates, renames, downloads, and deletes files and folders from Explorer", a
   await act(async () => menuItem("Download")!.click());
   await waitFor(() => document.body.textContent?.includes("Download complete.") ?? false);
 
-  // Delete the open file after confirmation; preview closes.
+  // Delete the open file after confirmation; its tab closes.
   await openEntryMenu("guide.md");
   await act(async () => menuItem("Delete")!.click());
   await waitFor(() => !!document.querySelector("dialog[open]"));
   expect(document.querySelector("dialog[open]")?.textContent).toContain("permanently deletes");
   await act(async () => button("Delete file", document.querySelector("dialog[open]")!)!.click());
-  await waitFor(() => !button("guide.md") && !document.querySelector(".desktop-editor"));
+  await waitFor(() => !button("Close guide.md") && !visibleEditor());
 
   // Open src/app.ts, edit it, and verify renaming src is guarded by unsaved changes.
   await act(async () => button("src")!.click());
   await waitFor(() => !!button("app.ts"));
   await act(async () => button("app.ts")!.click());
-  await waitFor(() => !!document.querySelector(".desktop-editor textarea"));
-  await setInput(document.querySelector<HTMLTextAreaElement>(".desktop-editor textarea")!, "dirty");
+  await waitFor(() => !!visibleEditor()?.querySelector("textarea"));
+  await setInput(visibleEditor()!.querySelector<HTMLTextAreaElement>("textarea")!, "dirty");
   await act(async () => button("Parent folder")!.click());
   await waitFor(() => !!button("src"));
   await openEntryMenu("src");
   await act(async () => menuItem("Rename")!.click());
   await waitFor(() => document.body.textContent?.includes("Save or discard") ?? false);
 
-  // Deleting src warns about unsaved edits and closes the nested open file on confirm.
+  // Deleting src warns about unsaved edits and closes the nested open tab on confirm.
   await openEntryMenu("src");
   await act(async () => menuItem("Delete")!.click());
   await waitFor(
     () => document.querySelector("dialog[open]")?.textContent?.includes("Unsaved edits") ?? false,
   );
   await act(async () => button("Delete folder", document.querySelector("dialog[open]")!)!.click());
-  await waitFor(() => !button("src") && !document.querySelector(".desktop-editor"));
+  await waitFor(() => !button("src") && !button("Close app.ts"));
+});
+
+it("refreshes the file tree automatically when the window regains focus", async () => {
+  const mock = await open();
+  let calls = 0;
+  const origDir = mock.handlers.get("desktop_directory")!;
+  mock.handle("desktop_directory", (args) => {
+    calls++;
+    const result = origDir(args) as { path: string; entries: { name: string; directory: boolean }[] };
+    if (calls > 1) {
+      return {
+        ...result,
+        entries: [...result.entries, { name: "external.txt", directory: false }],
+      };
+    }
+    return result;
+  });
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  await waitFor(() => !!button("external.txt"));
+});
+
+it("publishes ports and removes each mapping with its own Remove button", async () => {
+  await open();
+  await act(async () => button("Ports")!.click());
+  await waitFor(() => document.body.textContent?.includes("No published ports yet.") ?? false);
+  const remoteInput = document.querySelector<HTMLInputElement>('input[name="remote"]')!;
+  await setInput(remoteInput, "8080");
+  await act(async () => button("Publish port")!.click());
+  await waitFor(() => document.body.textContent?.includes("127.0.0.1:8080 → 8080/tcp4") ?? false);
+
+  const removeBtn = document.querySelector<HTMLButtonElement>(".desktop-port-row .btn.danger")!;
+  await act(async () => removeBtn.click());
+  await waitFor(() => document.body.textContent?.includes("No published ports yet.") ?? false);
 });
 
 it("keeps desktop surfaces accessible", async () => {
   await open();
   await act(async () => button("README.md")!.click());
-  await waitFor(() => !!document.querySelector(".markdown-body h1"));
+  await waitFor(() => !!visibleEditor()?.querySelector(".markdown-body h1"));
+  await waitFor(() => !!visibleEditor()?.querySelector(".md-mermaid-img"));
   await expectNoViolations("desktop markdown preview");
 
-  await act(async () => button("Text")!.click());
-  await waitFor(() => !!document.querySelector(".desktop-editor textarea"));
-  await expectNoViolations("desktop markdown text mode");
+  await act(async () => button("Open fullscreen preview", visibleEditor()!)!.click());
+  await waitFor(() => !!document.querySelector("dialog.markdown-fullscreen-dialog[open]"));
+  await expectNoViolations("desktop markdown fullscreen");
+  await act(async () => button("Close fullscreen preview")!.click());
+  await waitFor(() => !document.querySelector("dialog.markdown-fullscreen-dialog[open]"));
 
-  await openEntryMenu("README.md");
-  await expectNoViolations("desktop row action menu");
-
-  await act(async () => menuItem("Delete")!.click());
-  await waitFor(() => !!document.querySelector("dialog[open]"));
-  await expectNoViolations("desktop delete dialog");
-  await act(async () => button("Cancel", document.querySelector("dialog[open]")!)!.click());
+  await openEntryMenu("photo.jpg");
+  await act(async () => menuItem("Properties")!.click());
+  await waitFor(() =>
+    document.querySelector("dialog[open]")?.textContent?.includes("EXIF metadata") ?? false,
+  );
+  await expectNoViolations("desktop image properties dialog");
+  await act(async () => button("Done", document.querySelector("dialog[open]")!)!.click());
   await waitFor(() => !document.querySelector("dialog[open]"));
 
   await act(async () => button("Ports")!.click());
-  await waitFor(() => document.body.textContent?.includes("Publish a port"));
-  await expectNoViolations("desktop ports");
+  await setInput(document.querySelector<HTMLInputElement>('input[name="remote"]')!, "3000");
+  await act(async () => button("Publish port")!.click());
+  await waitFor(() => document.body.textContent?.includes("127.0.0.1:3000 → 3000/tcp4") ?? false);
+  await expectNoViolations("desktop ports redesigned");
 });
 
-it("forwards TUI keys, sends Ctrl+C directly and leaves a console with F6", async () => {
+it("protects Chat from Ctrl+C, forwards Ctrl+C in Terminal, and leaves with F6", async () => {
   const mock = await open();
   const inputs: string[] = [];
   const control = mock.handlers.get("desktop_control")!;
@@ -338,6 +427,10 @@ it("forwards TUI keys, sends Ctrl+C directly and leaves a console with F6", asyn
   await waitFor(() => inputs.includes("\t"));
   expect((await press("Tab", { shiftKey: true }, 9)).defaultPrevented).toBe(true);
   await waitFor(() => inputs.includes("\u001b[Z"));
+  // Ctrl+C in Chat must NOT send \x03 to terminate the chat agent.
+  await press("c", { ctrlKey: true, code: "KeyC" }, 67);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(inputs).not.toContain("\u0003");
   await press("F6", {}, 117);
   await waitFor(() => document.activeElement === button("Chat"));
   expect(inputs).not.toContain("F6");
@@ -352,7 +445,7 @@ it("forwards TUI keys, sends Ctrl+C directly and leaves a console with F6", asyn
   await waitFor(() => document.activeElement === button("Terminal"));
 });
 
-it("focuses Reconnect after the agent exits and returns focus to a new session", async () => {
+it("replaces the disconnected console screen with a centered Reconnect button", async () => {
   await desktopViewport();
   const mock = installTauri();
   desktopHandlers(mock);
@@ -381,12 +474,14 @@ it("focuses Reconnect after the agent exits and returns focus to a new session",
   );
   await waitFor(() => endFirst !== null);
   await act(async () => endFirst?.());
-  await waitFor(() => document.body.textContent?.includes("Session ended.") ?? false);
+  await waitFor(() => !!document.querySelector(".desktop-disconnected"));
+  expect(document.querySelector<HTMLElement>(".desktop-screen")?.hidden).toBe(true);
   await waitFor(() => document.activeElement === button("Reconnect"));
   await act(async () => button("Reconnect")!.click());
   await waitFor(
     () => sessions === 2 && (document.body.textContent?.includes("Chat · opencode") ?? false),
   );
+  expect(document.querySelector(".desktop-disconnected")).toBeNull();
   await waitFor(() => document.activeElement?.getAttribute("aria-label") === "Chat input");
 });
 

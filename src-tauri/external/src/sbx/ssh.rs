@@ -322,6 +322,26 @@ pub fn delete(host: &str, path: &str) -> Result<(), String> {
     run(host, &delete_script(path), None, None).map(drop)
 }
 
+fn properties_script(path: &str) -> String {
+    let path = shell_quote(path);
+    format!(
+        r#"target={path}
+if ! test -e "$target" || test -L "$target"; then
+    echo 'Item not found.' >&2; exit 1
+fi
+stat -c '%F\0%s\0%a\0%A\0%U\0%G\0%Y\0%W\0' -- "$target" || exit 1
+if test -d "$target"; then
+    printf '%s\0' "$(find "$target" -mindepth 1 -maxdepth 1 -printf 'x' | wc -c)"
+else
+    printf '\0'
+fi"#
+    )
+}
+
+pub fn properties(host: &str, path: &str) -> Result<Vec<u8>, String> {
+    run(host, &properties_script(path), None, None)
+}
+
 #[cfg(all(test, target_os = "linux"))]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -499,5 +519,59 @@ mod tests {
         assert!(!exec(delete_script(&new_file_path)).status.success());
 
         std::fs::remove_dir_all(canonical).unwrap();
+    }
+
+    #[test]
+    fn properties_script_reports_file_and_folder_metadata() {
+        let dir = std::env::temp_dir().join(format!(
+            "sandy-props-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join("note '1'\n.txt");
+        std::fs::write(&file, "hello").unwrap();
+        let folder = dir.join("sub");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("a"), "1").unwrap();
+        std::fs::write(folder.join("b"), "2").unwrap();
+
+        let file_out = Command::new("sh")
+            .arg("-c")
+            .arg(properties_script(file.to_str().unwrap()))
+            .output()
+            .unwrap();
+        assert!(file_out.status.success());
+        let file_fields: Vec<&str> = std::str::from_utf8(&file_out.stdout)
+            .unwrap()
+            .strip_suffix('\0')
+            .unwrap()
+            .split('\0')
+            .collect();
+        assert_eq!(file_fields.len(), 9);
+        assert_eq!(file_fields[0], "regular file");
+        assert_eq!(file_fields[1], "5");
+        assert_eq!(file_fields[8], "");
+
+        let dir_out = Command::new("sh")
+            .arg("-c")
+            .arg(properties_script(folder.to_str().unwrap()))
+            .output()
+            .unwrap();
+        assert!(dir_out.status.success());
+        let dir_fields: Vec<&str> = std::str::from_utf8(&dir_out.stdout)
+            .unwrap()
+            .strip_suffix('\0')
+            .unwrap()
+            .split('\0')
+            .collect();
+        assert_eq!(dir_fields.len(), 9);
+        assert_eq!(dir_fields[0], "directory");
+        assert_eq!(dir_fields[8].trim(), "2");
+
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

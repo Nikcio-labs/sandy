@@ -37,6 +37,7 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         desktop::desktop_create,
         desktop::desktop_rename,
         desktop::desktop_delete,
+        desktop::desktop_properties,
         connect::connection_info,
         desktop::desktop_directory,
         desktop::desktop_preview,

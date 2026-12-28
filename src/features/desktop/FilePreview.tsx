@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
+import Icon from "../../common/components/Icon";
 import { MarkdownView } from "../../common/components/MarkdownView";
 import { isMarkdownPath } from "../../common/lib/markdown";
 import { preview, save } from "../../domain/desktop";
@@ -15,6 +16,9 @@ interface Props {
   running: boolean;
   message: boolean;
   initialMode?: PreviewMode;
+  anchor?: string;
+  anchorNonce?: number;
+  onOpenFile: (resolvedPath: string, anchor?: string) => void;
   onDirty: (value: boolean) => void;
 }
 
@@ -33,10 +37,17 @@ export function FilePreview({
   running,
   message,
   initialMode = "preview",
+  anchor,
+  anchorNonce,
+  onOpenFile,
   onDirty,
 }: Props) {
   const markdown = isMarkdownPath(path);
+  const fullscreenId = useId();
   const [mode, setMode] = useState<PreviewMode>(() => (markdown ? initialMode : "text"));
+  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreenDialog = useRef<HTMLDialogElement>(null);
+  const fullscreenTrigger = useRef<HTMLButtonElement>(null);
   const [content, setContent] = useState(() => cache.get(path));
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState("");
@@ -46,9 +57,17 @@ export function FilePreview({
   const request = useRef(0);
   const dirty = draft !== undefined;
   const dirtyRef = useRef(dirty);
+
   useEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const node = fullscreenDialog.current;
+    if (node && !node.open) node.showModal();
+    node?.querySelector<HTMLButtonElement>(".markdown-fullscreen-close")?.focus();
+  }, [fullscreen]);
 
   useEffect(() => {
     if (!running || dirtyRef.current) return;
@@ -71,6 +90,17 @@ export function FilePreview({
       cancelAnimationFrame(frame);
     };
   }, [name, path, cache, revision, running]);
+
+  const resolveImage = useCallback(
+    async (resolvedPath: string): Promise<string | null> => {
+      const cached = cache.get(resolvedPath);
+      if (cached?.image) return cached.image;
+      const result = await preview(name, resolvedPath);
+      remember(cache, resolvedPath, result);
+      return result.image;
+    },
+    [name, cache],
+  );
 
   const edit = (value: string | undefined) => {
     request.current++;
@@ -100,7 +130,145 @@ export function FilePreview({
     }
   };
 
+  const closeFullscreen = () => {
+    fullscreenDialog.current?.close();
+  };
+
+  const handleOpenLinkedFile = (resolvedPath: string, nextAnchor?: string) => {
+    if (fullscreen) closeFullscreen();
+    onOpenFile(resolvedPath, nextAnchor);
+  };
+
   const textValue = draft ?? content?.text ?? "";
+
+  const renderToolbar = (inFullscreen: boolean) => (
+    <div className="desktop-tools">
+      <code className="desktop-filepath" id={inFullscreen ? fullscreenId : undefined} title={path}>
+        {path}
+      </code>
+      {saved && <span role="status">Saved</span>}
+      {markdown && content?.text != null && (
+        <div className="desktop-mode-switch" role="group" aria-label="Markdown view">
+          <button
+            type="button"
+            aria-pressed={mode === "preview"}
+            onClick={() => setMode("preview")}
+          >
+            Preview
+          </button>
+          <button type="button" aria-pressed={mode === "text"} onClick={() => setMode("text")}>
+            Text
+          </button>
+        </div>
+      )}
+      {dirty && (
+        <button
+          type="button"
+          className="btn small"
+          disabled={saving}
+          onClick={() => {
+            edit(undefined);
+            setRevision((value) => value + 1);
+          }}
+        >
+          Discard
+        </button>
+      )}
+      {!dirty && (
+        <button
+          type="button"
+          className="btn small"
+          disabled={!running}
+          onClick={() => {
+            setSaved(false);
+            setRevision((value) => value + 1);
+          }}
+        >
+          Reload
+        </button>
+      )}
+      {content?.text != null && !content.truncated && (
+        <button
+          type="button"
+          className="btn primary small"
+          disabled={!running || !dirty || saving}
+          onClick={() => void commit()}
+        >
+          {saving ? "Saving…" : "Save"}
+        </button>
+      )}
+      {markdown && content?.text != null && !inFullscreen && (
+        <button
+          ref={fullscreenTrigger}
+          type="button"
+          className="iconbtn"
+          aria-label="Open fullscreen preview"
+          title="Fullscreen"
+          onClick={() => setFullscreen(true)}
+        >
+          <Icon name="maximize" size={16} />
+        </button>
+      )}
+      {inFullscreen && (
+        <button
+          type="button"
+          className="iconbtn markdown-fullscreen-close"
+          aria-label="Close fullscreen preview"
+          title="Close fullscreen"
+          onClick={closeFullscreen}
+        >
+          <Icon name="close" size={18} />
+        </button>
+      )}
+    </div>
+  );
+
+  const renderMarkdownBody = () => {
+    if (!content || content.text === null) return null;
+    if (markdown && mode === "preview") {
+      return (
+        <>
+          {content.truncated && (
+            <p className="desktop-partial-note">
+              Showing the first 1 MiB. Editing is disabled for partial files.
+            </p>
+          )}
+          <MarkdownView
+            source={textValue}
+            basePath={path}
+            resolveImage={resolveImage}
+            onOpenFile={handleOpenLinkedFile}
+            anchor={anchor}
+            anchorNonce={anchorNonce}
+          />
+        </>
+      );
+    }
+    if (content.truncated) {
+      return (
+        <>
+          <p className="desktop-partial-note">
+            Showing the first 1 MiB. Editing is disabled for partial files.
+          </p>
+          <pre>{content.text}</pre>
+        </>
+      );
+    }
+    return (
+      <textarea
+        className="fieldcontrol"
+        aria-label="File contents"
+        spellCheck={false}
+        readOnly={saving}
+        value={textValue}
+        wrap="off"
+        onChange={(event) => {
+          const value = event.currentTarget.value;
+          edit(value === content.text?.replace(/\r\n?/g, "\n") ? undefined : value);
+        }}
+      />
+    );
+  };
 
   return (
     <section
@@ -114,63 +282,7 @@ export function FilePreview({
         }
       }}
     >
-      <div className="desktop-tools">
-        <code className="desktop-filepath" title={path}>
-          {path}
-        </code>
-        {saved && <span role="status">Saved</span>}
-        {markdown && content?.text != null && (
-          <div className="desktop-mode-switch" role="group" aria-label="Markdown view">
-            <button
-              type="button"
-              aria-pressed={mode === "preview"}
-              onClick={() => setMode("preview")}
-            >
-              Preview
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === "text"}
-              onClick={() => setMode("text")}
-            >
-              Text
-            </button>
-          </div>
-        )}
-        {dirty && (
-          <button
-            className="btn small"
-            disabled={saving}
-            onClick={() => {
-              edit(undefined);
-              setRevision((value) => value + 1);
-            }}
-          >
-            Discard
-          </button>
-        )}
-        {!dirty && (
-          <button
-            className="btn small"
-            disabled={!running}
-            onClick={() => {
-              setSaved(false);
-              setRevision((value) => value + 1);
-            }}
-          >
-            Reload
-          </button>
-        )}
-        {content?.text != null && !content.truncated && (
-          <button
-            className="btn primary small"
-            disabled={!running || !dirty || saving}
-            onClick={() => void commit()}
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
-        )}
-      </div>
+      {renderToolbar(false)}
       {message && (
         <p className="banner" role="alert">
           Save or discard your changes before leaving this file.
@@ -197,35 +309,34 @@ export function FilePreview({
           {content.truncated ? "File too large for preview." : "Binary file."} Use Download in
           Explorer to save it.
         </p>
-      ) : markdown && mode === "preview" ? (
-        <>
-          {content.truncated && (
-            <p className="desktop-partial-note">
-              Showing the first 1 MiB. Editing is disabled for partial files.
-            </p>
-          )}
-          <MarkdownView source={textValue} />
-        </>
-      ) : content.truncated ? (
-        <>
-          <p className="desktop-partial-note">
-            Showing the first 1 MiB. Editing is disabled for partial files.
-          </p>
-          <pre>{content.text}</pre>
-        </>
-      ) : (
-        <textarea
-          className="fieldcontrol"
-          aria-label="File contents"
-          spellCheck={false}
-          readOnly={saving}
-          value={textValue}
-          wrap="off"
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            edit(value === content.text?.replace(/\r\n?/g, "\n") ? undefined : value);
+      ) : !fullscreen ? (
+        renderMarkdownBody()
+      ) : null}
+      {fullscreen && (
+        <dialog
+          ref={fullscreenDialog}
+          className="appdialog markdown-fullscreen-dialog"
+          aria-labelledby={fullscreenId}
+          onClose={(event) => {
+            if (event.currentTarget.open) return;
+            setFullscreen(false);
+            requestAnimationFrame(() => fullscreenTrigger.current?.focus({ preventScroll: true }));
           }}
-        />
+          onKeyDown={(event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+              event.preventDefault();
+              void commit();
+            }
+          }}
+        >
+          {renderToolbar(true)}
+          {error && (
+            <ErrorBanner title="File error">
+              <p>{error}</p>
+            </ErrorBanner>
+          )}
+          <div className="markdown-fullscreen-body">{renderMarkdownBody()}</div>
+        </dialog>
       )}
     </section>
   );

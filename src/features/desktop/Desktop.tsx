@@ -6,12 +6,27 @@ import { Ports } from "./Ports";
 import "./Desktop.css";
 
 const Console = lazy(() => import("./Console"));
-type Tab = "Terminal" | "Chat" | "Ports" | "Preview";
 
-function matchesPath(openFile: string, targetPath: string, isFolder: boolean) {
+type FixedTab = "Chat" | "Terminal" | "Ports";
+type ActiveTab = FixedTab | `file:${string}`;
+
+interface OpenFile {
+  path: string;
+  initialMode: PreviewMode;
+  anchor?: string;
+  anchorNonce?: number;
+}
+
+const FIXED_TABS: FixedTab[] = ["Chat", "Terminal", "Ports"];
+
+function basename(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1) || path;
+}
+
+function matchesPath(openPath: string, targetPath: string, isFolder: boolean) {
   return (
-    !!openFile &&
-    (openFile === targetPath || (isFolder && openFile.startsWith(`${targetPath}/`)))
+    !!openPath &&
+    (openPath === targetPath || (isFolder && openPath.startsWith(`${targetPath}/`)))
   );
 }
 
@@ -28,30 +43,79 @@ export function Desktop({
   onDirty: (value: boolean) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("Chat");
+  const [tab, setTab] = useState<ActiveTab>("Chat");
   const selectedTab = useRef<HTMLButtonElement>(null);
   const focusTab = useCallback(() => selectedTab.current?.focus(), []);
   const [terminalStarted, setTerminalStarted] = useState(false);
   const [portsStarted, setPortsStarted] = useState(false);
   const [showExplorer, setShowExplorer] = useState(true);
-  const [file, setFile] = useState("");
-  const [initialMode, setInitialMode] = useState<PreviewMode>("preview");
+  const [openFiles, setOpenFiles] = useState<OpenFile[]>([]);
+  const [dirtyFiles, setDirtyFiles] = useState<Set<string>>(() => new Set());
+  const [dirtyWarning, setDirtyWarning] = useState<string | null>(null);
   const [cache] = useState(() => new Map<string, Content>());
-  const [dirty, setDirty] = useState(false);
-  const [message, setMessage] = useState(false);
-  const tabs: Tab[] = ["Chat", "Terminal", "Ports"];
-  if (file) tabs.push("Preview");
+  const anchorCounter = useRef(0);
 
-  const updateDirty = (value: boolean) => {
-    setDirty(value);
-    onDirty(value);
-    if (!value) setMessage(false);
+  const selectedFile = tab.startsWith("file:") ? tab.slice("file:".length) : "";
+
+  const setFileDirty = useCallback(
+    (path: string, isDirty: boolean) => {
+      setDirtyFiles((current) => {
+        if (current.has(path) === isDirty) return current;
+        const next = new Set(current);
+        if (isDirty) next.add(path);
+        else next.delete(path);
+        onDirty(next.size > 0);
+        return next;
+      });
+      if (!isDirty) {
+        setDirtyWarning((current) => (current === path ? null : current));
+      }
+    },
+    [onDirty],
+  );
+
+  const openFileTab = useCallback(
+    (path: string, initialMode: PreviewMode = "preview", anchor?: string) => {
+      const nonce = anchor ? ++anchorCounter.current : undefined;
+      setOpenFiles((current) => {
+        const index = current.findIndex((item) => item.path === path);
+        if (index === -1) {
+          return [...current, { path, initialMode, anchor, anchorNonce: nonce }];
+        }
+        if (!anchor) return current;
+        const next = [...current];
+        next[index] = { ...next[index], anchor, anchorNonce: nonce };
+        return next;
+      });
+      setTab(`file:${path}`);
+    },
+    [],
+  );
+
+  const closeFileTab = (path: string) => {
+    if (dirtyFiles.has(path)) {
+      setTab(`file:${path}`);
+      setDirtyWarning(path);
+      return;
+    }
+    const index = openFiles.findIndex((item) => item.path === path);
+    if (index === -1) return;
+    const next = openFiles.filter((item) => item.path !== path);
+    setOpenFiles(next);
+    if (tab === `file:${path}`) {
+      const neighbor = next[index] ?? next[index - 1];
+      setTab(neighbor ? `file:${neighbor.path}` : "Chat");
+    }
   };
 
-  const leaveFile = (next: () => void) => {
-    if (!dirty) return next();
-    setTab("Preview");
-    setMessage(true);
+  const guardDisconnect = () => {
+    const firstDirty = [...dirtyFiles][0];
+    if (!firstDirty) {
+      onClose();
+      return;
+    }
+    setTab(`file:${firstDirty}`);
+    setDirtyWarning(firstDirty);
   };
 
   const handleRenamed = (oldPath: string, newPath: string, isFolder: boolean) => {
@@ -67,9 +131,32 @@ export function Desktop({
       }
     }
     for (const [key, value] of moved) cache.set(key, value);
-    if (matchesPath(file, oldPath, isFolder)) {
-      setInitialMode("preview");
-      setFile(file === oldPath ? newPath : `${newPath}${file.slice(oldPath.length)}`);
+
+    const remap = (path: string) =>
+      matchesPath(path, oldPath, isFolder)
+        ? path === oldPath
+          ? newPath
+          : `${newPath}${path.slice(oldPath.length)}`
+        : path;
+
+    setOpenFiles((current) =>
+      current.map((item) => {
+        const updated = remap(item.path);
+        return updated === item.path ? item : { ...item, path: updated };
+      }),
+    );
+    setDirtyFiles((current) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const path of current) {
+        const updated = remap(path);
+        if (updated !== path) changed = true;
+        next.add(updated);
+      }
+      return changed ? next : current;
+    });
+    if (selectedFile && matchesPath(selectedFile, oldPath, isFolder)) {
+      setTab(`file:${remap(selectedFile)}`);
     }
   };
 
@@ -80,10 +167,26 @@ export function Desktop({
         cache.delete(key);
       }
     }
-    if (matchesPath(file, deletedPath, isFolder)) {
-      setFile("");
-      updateDirty(false);
-      if (tab === "Preview") setTab("Chat");
+    const remaining = openFiles.filter(
+      (item) => !matchesPath(item.path, deletedPath, isFolder),
+    );
+    setOpenFiles(remaining);
+    setDirtyFiles((current) => {
+      const next = new Set(
+        [...current].filter((path) => !matchesPath(path, deletedPath, isFolder)),
+      );
+      if (next.size !== current.size) {
+        onDirty(next.size > 0);
+        return next;
+      }
+      return current;
+    });
+    setDirtyWarning((current) =>
+      current && matchesPath(current, deletedPath, isFolder) ? null : current,
+    );
+    if (selectedFile && matchesPath(selectedFile, deletedPath, isFolder)) {
+      const fallback = remaining[remaining.length - 1];
+      setTab(fallback ? `file:${fallback.path}` : "Chat");
     }
   };
 
@@ -101,7 +204,7 @@ export function Desktop({
         <h1 id="desktop-title" title={name}>
           Sandy Desktop · {name}
         </h1>
-        <button className="btn small" onClick={() => leaveFile(onClose)}>
+        <button className="btn small" onClick={guardDisconnect}>
           Disconnect
         </button>
       </header>
@@ -116,37 +219,29 @@ export function Desktop({
             name={name}
             hidden={!showExplorer}
             active={active}
-            selected={file}
-            dirty={dirty}
-            onPreview={(path) => {
-              if (path === file) setTab("Preview");
-              else
-                leaveFile(() => {
-                  setInitialMode("preview");
-                  setFile(path);
-                  setTab("Preview");
-                });
-            }}
-            onCreatedFile={(path) => {
-              if (!dirty) {
-                setInitialMode("text");
-                setFile(path);
-                setTab("Preview");
-              }
-            }}
+            selected={selectedFile}
+            dirtyPaths={dirtyFiles}
+            onPreview={(path) => openFileTab(path, "preview")}
+            onCreatedFile={(path) => openFileTab(path, "text")}
             onRenamed={handleRenamed}
             onDeleted={handleDeleted}
-            onGuardDirty={() => {
-              setTab("Preview");
-              setMessage(true);
+            onGuardDirty={(targetPath, isFolder) => {
+              const dirtyPath = [...dirtyFiles].find((item) =>
+                matchesPath(item, targetPath, isFolder),
+              );
+              if (dirtyPath) {
+                setTab(`file:${dirtyPath}`);
+                setDirtyWarning(dirtyPath);
+              }
             }}
           />
         )}
         <section className="desktop-pane" aria-label="Workspace">
           <div className="desktop-tabs" role="group" aria-label="Desktop tabs">
-            {tabs.map((item) => (
+            {FIXED_TABS.map((item) => (
               <button
                 key={item}
+                type="button"
                 ref={tab === item ? selectedTab : null}
                 aria-pressed={tab === item}
                 onClick={() => {
@@ -156,9 +251,54 @@ export function Desktop({
                 }}
               >
                 {item}
-                {item === "Preview" && dirty ? " •" : ""}
               </button>
             ))}
+            {openFiles.length > 0 && (
+              <div className="desktop-file-tabs" role="group" aria-label="Open files">
+                {openFiles.map((item) => {
+                  const fileTabId: ActiveTab = `file:${item.path}`;
+                  const label = basename(item.path);
+                  const isDirty = dirtyFiles.has(item.path);
+                  const isActive = tab === fileTabId;
+                  return (
+                    <div
+                      key={item.path}
+                      className="desktop-file-tab"
+                      data-active={isActive}
+                      onAuxClick={(event) => {
+                        if (event.button === 1) {
+                          event.preventDefault();
+                          closeFileTab(item.path);
+                        }
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="desktop-file-tab-select"
+                        ref={isActive ? selectedTab : null}
+                        aria-pressed={isActive}
+                        title={item.path}
+                        onClick={() => setTab(fileTabId)}
+                      >
+                        <span>
+                          {label}
+                          {isDirty ? " •" : ""}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="desktop-file-tab-close"
+                        aria-label={`Close ${label}`}
+                        title={`Close ${label}`}
+                        onClick={() => closeFileTab(item.path)}
+                      >
+                        <Icon name="close" size={12} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
           {running && (
             <Suspense fallback={null}>
@@ -169,19 +309,22 @@ export function Desktop({
             </Suspense>
           )}
           {running && portsStarted && <Ports name={name} hidden={tab !== "Ports"} />}
-          {file && (
+          {openFiles.map((item) => (
             <FilePreview
-              key={file}
+              key={item.path}
               name={name}
-              path={file}
+              path={item.path}
               cache={cache}
-              hidden={tab !== "Preview"}
+              hidden={tab !== `file:${item.path}`}
               running={running}
-              message={message}
-              initialMode={initialMode}
-              onDirty={updateDirty}
+              message={dirtyWarning === item.path}
+              initialMode={item.initialMode}
+              anchor={item.anchor}
+              anchorNonce={item.anchorNonce}
+              onOpenFile={(resolvedPath, anchor) => openFileTab(resolvedPath, "preview", anchor)}
+              onDirty={(value) => setFileDirty(item.path, value)}
             />
-          )}
+          ))}
         </section>
       </div>
     </>

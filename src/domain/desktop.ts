@@ -1,6 +1,99 @@
 import * as ipc from "./ipc/desktop";
 
-export const { create, download, ports, remove, rename, save, upload } = ipc;
+export const { create, download, remove, rename, save, upload } = ipc;
+
+export interface PublishedPort {
+  id: string;
+  hostIp: string | null;
+  hostPort: number | null;
+  sandboxPort: number;
+  protocol: string;
+  active: boolean;
+  state: string | null;
+  address: string | null;
+}
+
+export interface PortBinding {
+  hostIp?: string;
+  host?: number;
+  remote: number;
+  protocol?: string;
+  publish: boolean;
+}
+
+export interface ImageMetadata {
+  format: string;
+  width: number | null;
+  height: number | null;
+  color: string | null;
+  exif: { label: string; value: string }[];
+}
+
+export interface FileProperties {
+  name: string;
+  path: string;
+  isFolder: boolean;
+  kind: string;
+  size: number;
+  permissions: string;
+  mode: string;
+  owner: string;
+  group: string;
+  modified: number | null;
+  created: number | null;
+  itemCount: number | null;
+  image: ImageMetadata | null;
+}
+
+export function formatHostAddress(hostIp: string | null, hostPort: number | null): string | null {
+  if (hostPort === null) return null;
+  const host = hostIp || "127.0.0.1";
+  return `${host.includes(":") && !host.startsWith("[") ? `[${host}]` : host}:${hostPort}`;
+}
+
+export async function ports(name: string, binding?: PortBinding): Promise<PublishedPort[]> {
+  const rows = await ipc.ports(
+    name,
+    binding
+      ? {
+          host_ip: binding.hostIp,
+          host: binding.host,
+          remote: binding.remote,
+          protocol: binding.protocol,
+          publish: binding.publish,
+        }
+      : undefined,
+  );
+  return rows.map((row) => ({
+    id: `${row.host_ip ?? ""}:${row.host_port ?? ""}:${row.sandbox_port}/${row.protocol}`,
+    hostIp: row.host_ip,
+    hostPort: row.host_port,
+    sandboxPort: row.sandbox_port,
+    protocol: row.protocol,
+    active: row.active,
+    state: row.state,
+    address: formatHostAddress(row.host_ip, row.host_port),
+  }));
+}
+
+export async function properties(name: string, path: string): Promise<FileProperties> {
+  const dto = await ipc.properties(name, path);
+  return {
+    name: dto.name,
+    path: dto.path,
+    isFolder: dto.directory,
+    kind: dto.kind,
+    size: dto.size,
+    permissions: dto.permissions,
+    mode: dto.mode,
+    owner: dto.owner,
+    group: dto.group,
+    modified: dto.modified,
+    created: dto.created,
+    itemCount: dto.item_count,
+    image: dto.image,
+  };
+}
 
 export async function folder(name: string, path: string) {
   const result = await ipc.directory(name, path);

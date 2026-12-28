@@ -10,26 +10,46 @@ import {
   type ExplorerDialogState,
   type ExplorerEntry,
 } from "./ExplorerDialog";
+import { PropertiesDialog } from "./PropertiesDialog";
 import "../../common/components/SelectField.css";
+
+type DirectoryListing = Awaited<ReturnType<typeof folder>>;
 
 interface ExplorerProps {
   name: string;
   hidden: boolean;
   active: boolean;
   selected: string;
-  dirty: boolean;
+  dirtyPaths: ReadonlySet<string>;
   onPreview: (path: string) => void;
   onCreatedFile: (path: string) => void;
   onRenamed: (oldPath: string, newPath: string, isFolder: boolean) => void;
   onDeleted: (path: string, isFolder: boolean) => void;
-  onGuardDirty: () => void;
+  onGuardDirty: (targetPath: string, isFolder: boolean) => void;
 }
 
-function matchesPath(openFile: string, targetPath: string, isFolder: boolean) {
-  return (
-    !!openFile &&
-    (openFile === targetPath || (isFolder && openFile.startsWith(`${targetPath}/`)))
-  );
+const TREE_REFRESH_MS = 5000;
+
+function matchesAnyDirty(dirtyPaths: ReadonlySet<string>, targetPath: string, isFolder: boolean) {
+  for (const openPath of dirtyPaths) {
+    if (openPath === targetPath || (isFolder && openPath.startsWith(`${targetPath}/`))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sameListing(a: DirectoryListing | undefined, b: DirectoryListing): boolean {
+  if (!a || a.path !== b.path || a.entries.length !== b.entries.length) return false;
+  for (let i = 0; i < a.entries.length; i += 1) {
+    if (
+      a.entries[i].path !== b.entries[i].path ||
+      a.entries[i].isFolder !== b.entries[i].isFolder
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function Explorer({
@@ -37,17 +57,17 @@ export function Explorer({
   active,
   hidden,
   selected,
-  dirty,
+  dirtyPaths,
   onPreview,
   onCreatedFile,
   onRenamed,
   onDeleted,
   onGuardDirty,
 }: ExplorerProps) {
-  const [cache] = useState(() => new Map<string, Awaited<ReturnType<typeof folder>>>());
+  const [cache] = useState(() => new Map<string, DirectoryListing>());
   const root = useRef<HTMLElement>(null);
   const [dropTarget, setDropTarget] = useState("");
-  const [directory, setDirectory] = useState<Awaited<ReturnType<typeof folder>>>();
+  const [directory, setDirectory] = useState<DirectoryListing>();
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -56,23 +76,31 @@ export function Explorer({
   const menuAnchor = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [dialog, setDialog] = useState<ExplorerDialogState | null>(null);
+  const [propertiesEntry, setPropertiesEntry] = useState<ExplorerEntry | null>(null);
   const dialogRef = useRef<ExplorerDialogState | null>(null);
+  const propertiesRef = useRef<ExplorerEntry | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const focusFrame = useRef<number | null>(null);
   const request = useRef(0);
+  const path = directory?.path ?? "";
+  const { placement, portalTarget } = useAnchoredMenu(Boolean(menuEntry), menuAnchor, {
+    minWidth: 168,
+  });
+
   useEffect(() => {
     dialogRef.current = dialog;
   }, [dialog]);
+
+  useEffect(() => {
+    propertiesRef.current = propertiesEntry;
+  }, [propertiesEntry]);
+
   useEffect(
     () => () => {
       if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
     },
     [],
   );
-  const path = directory?.path ?? "";
-  const { placement, portalTarget } = useAnchoredMenu(Boolean(menuEntry), menuAnchor, {
-    minWidth: 168,
-  });
 
   const invalidateSubtree = useCallback(
     (targetPath?: string) => {
@@ -110,10 +138,48 @@ export function Explorer({
     [name, cache],
   );
 
+  const refreshSilent = useCallback(async () => {
+    if (!path || address !== path || busy || dialogRef.current || propertiesRef.current || menuEntry) {
+      return;
+    }
+    const id = ++request.current;
+    try {
+      const result = await folder(name, path);
+      if (request.current !== id) return;
+      if (cache.size >= 20) cache.delete(cache.keys().next().value!);
+      cache.set(result.path, result);
+      setDirectory((current) => (sameListing(current, result) ? current : result));
+    } catch {
+      // Background refreshes never overwrite user notices or surface transient errors.
+    }
+  }, [name, path, address, busy, menuEntry, cache]);
+
   useEffect(() => {
     const frame = requestAnimationFrame(() => void navigate(""));
     return () => cancelAnimationFrame(frame);
   }, [navigate]);
+
+  useEffect(() => {
+    if (!active || hidden || !path || address !== path) return;
+    const timer = setInterval(() => {
+      void refreshSilent();
+    }, TREE_REFRESH_MS);
+    const onFocus = () => void refreshSilent();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [active, hidden, path, address, refreshSilent]);
+
+  const wasVisible = useRef(active && !hidden);
+  useEffect(() => {
+    const visible = active && !hidden;
+    if (visible && !wasVisible.current && path && address === path) {
+      void refreshSilent();
+    }
+    wasVisible.current = visible;
+  }, [active, hidden, path, address, refreshSilent]);
 
   useEffect(() => {
     if (!menuEntry || !placement) return;
@@ -180,7 +246,7 @@ export function Explorer({
 
   const handleDrop = useEffectEvent((point: { x: number; y: number } | null, id: string | null) => {
     const element =
-      point && active && !hidden && !busy && !dialog && address === path
+      point && active && !hidden && !busy && !dialog && !propertiesEntry && address === path
         ? document.elementFromPoint(point.x, point.y)
         : null;
     const target =
@@ -224,6 +290,14 @@ export function Explorer({
     returnFocus.current = trigger;
     dialogRef.current = next;
     setDialog(next);
+  };
+
+  const startProperties = (entry: ExplorerEntry, trigger: HTMLElement | null) => {
+    cancelPendingFocus();
+    setMenuEntry(null);
+    returnFocus.current = trigger;
+    propertiesRef.current = entry;
+    setPropertiesEntry(entry);
   };
 
   const restoreFocusAfterDialog = () => {
@@ -422,9 +496,9 @@ export function Explorer({
               className="select-option"
               onClick={() => {
                 const entry = menuEntry;
-                if (dirty && matchesPath(selected, entry.path, entry.isFolder)) {
+                if (matchesAnyDirty(dirtyPaths, entry.path, entry.isFolder)) {
                   closeMenu(false);
-                  onGuardDirty();
+                  onGuardDirty(entry.path, entry.isFolder);
                   return;
                 }
                 startDialog({ kind: "rename", entry }, menuAnchor.current);
@@ -451,6 +525,17 @@ export function Explorer({
             <button
               type="button"
               role="menuitem"
+              className="select-option"
+              onClick={() => {
+                startProperties(menuEntry, menuAnchor.current);
+              }}
+            >
+              <Icon name="info" size={15} />
+              Properties
+            </button>
+            <button
+              type="button"
+              role="menuitem"
               className="select-option desktop-menu-danger"
               onClick={() => {
                 const entry = menuEntry;
@@ -458,7 +543,7 @@ export function Explorer({
                   {
                     kind: "delete",
                     entry,
-                    hasUnsavedEdits: dirty && matchesPath(selected, entry.path, entry.isFolder),
+                    hasUnsavedEdits: matchesAnyDirty(dirtyPaths, entry.path, entry.isFolder),
                   },
                   menuAnchor.current,
                 );
@@ -498,6 +583,19 @@ export function Explorer({
               void navigate(path).then(() => setNotice(`Deleted ${result.entry.name}.`));
               onDeleted(result.entry.path, result.entry.isFolder);
             }
+          }}
+        />
+      )}
+      {propertiesEntry && (
+        <PropertiesDialog
+          key={propertiesEntry.path}
+          sandbox={name}
+          entry={propertiesEntry}
+          onClose={() => {
+            if (propertiesRef.current !== propertiesEntry) return;
+            propertiesRef.current = null;
+            setPropertiesEntry(null);
+            restoreFocusAfterDialog();
           }}
         />
       )}

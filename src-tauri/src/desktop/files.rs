@@ -28,6 +28,23 @@ pub struct Preview {
     truncated: bool,
 }
 
+#[derive(Serialize)]
+pub struct FileProperties {
+    name: String,
+    path: String,
+    directory: bool,
+    kind: String,
+    size: u64,
+    permissions: String,
+    mode: String,
+    owner: String,
+    group: String,
+    modified: Option<i64>,
+    created: Option<i64>,
+    item_count: Option<u64>,
+    image: Option<super::metadata::ImageProperties>,
+}
+
 fn absolute(path: &str) -> Result<(), String> {
     if !path.starts_with('/') || path.contains('\0') {
         return Err("Enter an absolute sandbox path.".into());
@@ -296,6 +313,68 @@ pub fn delete(name: &str, path: &str) -> Result<(), String> {
     ssh::delete(&host, path)
 }
 
+fn parse_properties(bytes: &[u8], path: &str) -> Result<FileProperties, String> {
+    let raw = std::str::from_utf8(bytes).map_err(|_| "Properties contain invalid UTF-8.")?;
+    let mut fields = raw
+        .strip_suffix('\0')
+        .ok_or("Incomplete properties response.")?
+        .split('\0');
+    let kind = fields.next().ok_or("Missing file type.")?.trim();
+    let size = fields
+        .next()
+        .ok_or("Missing file size.")?
+        .trim()
+        .parse::<u64>()
+        .map_err(|_| "Invalid file size.")?;
+    let mode = fields.next().ok_or("Missing mode.")?.trim();
+    let permissions = fields.next().ok_or("Missing permissions.")?.trim();
+    let owner = fields.next().ok_or("Missing owner.")?.trim();
+    let group = fields.next().ok_or("Missing group.")?.trim();
+    let modified = fields
+        .next()
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .filter(|&v| v > 0);
+    let created = fields
+        .next()
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .filter(|&v| v > 0);
+    let item_count = fields.next().and_then(|v| v.trim().parse::<u64>().ok());
+    let directory = kind.eq_ignore_ascii_case("directory");
+    let display_name = if path == "/" {
+        "/".into()
+    } else {
+        path.rsplit('/').next().unwrap_or(path).into()
+    };
+    Ok(FileProperties {
+        name: display_name,
+        path: path.into(),
+        directory,
+        kind: kind.into(),
+        size,
+        permissions: permissions.into(),
+        mode: mode.into(),
+        owner: owner.into(),
+        group: group.into(),
+        modified,
+        created,
+        item_count: directory.then_some(item_count).flatten(),
+        image: None,
+    })
+}
+
+pub fn properties(name: &str, path: &str) -> Result<FileProperties, String> {
+    let host = host(name, path)?;
+    let mut props = parse_properties(&ssh::properties(&host, path)?, path)?;
+    if !props.directory
+        && props.size > 0
+        && super::metadata::is_image_path(path)
+        && let Ok(header) = ssh::preview(&host, path, 262_144)
+    {
+        props.image = super::metadata::inspect_image(&header, path);
+    }
+    Ok(props)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -380,5 +459,30 @@ mod tests {
         let text = preview.text.unwrap();
         assert_eq!(text.len(), TEXT_LIMIT - 1);
         assert!(!text.contains('\u{FFFD}'));
+    }
+
+    #[test]
+    fn parses_file_and_folder_properties_from_nul_records() {
+        let file = parse_properties(
+            b"regular file\02048\0644\0-rw-r--r--\0agent\0agent\01700000000\00\0\0",
+            "/home/agent/photo.jpg",
+        )
+        .unwrap();
+        assert_eq!(file.name, "photo.jpg");
+        assert!(!file.directory);
+        assert_eq!(file.size, 2048);
+        assert_eq!(file.mode, "644");
+        assert_eq!(file.modified, Some(1_700_000_000));
+        assert_eq!(file.created, None);
+        assert_eq!(file.item_count, None);
+
+        let dir = parse_properties(
+            b"directory\04096\0755\0drwxr-xr-x\0root\0root\01700000001\01699999999\07\0",
+            "/home/agent/src",
+        )
+        .unwrap();
+        assert!(dir.directory);
+        assert_eq!(dir.item_count, Some(7));
+        assert_eq!(dir.created, Some(1_699_999_999));
     }
 }

@@ -34,6 +34,7 @@
     "allow-desktop-create",
     "allow-desktop-rename",
     "allow-desktop-delete",
+    "allow-desktop-properties",
     "allow-connection-info",
     "allow-desktop-directory",
     "allow-desktop-preview",

@@ -54,6 +54,14 @@ pub(super) async fn desktop_delete(name: String, path: String) -> Result<(), Str
 }
 
 #[tauri::command]
+pub(super) async fn desktop_properties(
+    name: String,
+    path: String,
+) -> Result<desktop::FileProperties, String> {
+    blocking(move || desktop::properties(&name, &path)).await
+}
+
+#[tauri::command]
 pub(super) async fn desktop_download(
     app: AppHandle,
     name: String,
@@ -76,7 +84,7 @@ pub(super) async fn desktop_upload(
 pub(super) async fn desktop_ports(
     name: String,
     binding: Option<desktop::Binding>,
-) -> Result<String, String> {
+) -> Result<Vec<desktop::PublishedPort>, String> {
     blocking(move || desktop::ports(&name, binding)).await
 }
 

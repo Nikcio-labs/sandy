@@ -22,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "desktop_create",
     "desktop_rename",
     "desktop_delete",
+    "desktop_properties",
     "connection_info",
     "desktop_directory",
     "desktop_preview",

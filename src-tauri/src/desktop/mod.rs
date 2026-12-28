@@ -1,15 +1,17 @@
 mod files;
+mod metadata;
 mod sessions;
 
 pub use files::{
-    Directory, DroppedFiles, Preview, create, delete, directory, download, preview, rename, save,
-    upload,
+    Directory, DroppedFiles, FileProperties, Preview, create, delete, directory, download, preview,
+    properties, rename, save, upload,
 };
 pub use sessions::{Attachment, Control, Sessions};
 
 use crate::sbx;
-use sandy_external::sbx::commands;
-use serde::Deserialize;
+use sandy_external::sbx::{commands, wire};
+use serde::{Deserialize, Serialize};
+use std::net::IpAddr;
 use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
@@ -51,22 +53,82 @@ fn running(name: &str) -> Result<sbx::SandboxInfo, String> {
 
 #[derive(Deserialize)]
 pub struct Binding {
-    host: NonZeroU16,
+    host_ip: Option<String>,
+    host: Option<NonZeroU16>,
     remote: NonZeroU16,
+    protocol: Option<String>,
     publish: bool,
 }
 
-pub fn ports(name: &str, binding: Option<Binding>) -> Result<String, String> {
+#[derive(Serialize)]
+pub struct PublishedPort {
+    host_ip: Option<String>,
+    host_port: Option<u16>,
+    sandbox_port: u16,
+    protocol: String,
+    active: bool,
+    state: Option<String>,
+}
+
+const VALID_PROTOCOLS: &[&str] = &["tcp", "tcp4", "tcp6", "udp", "udp4", "udp6"];
+
+fn validate_host_ip(value: Option<&str>) -> Result<Option<&str>, String> {
+    let Some(raw) = value.map(str::trim).filter(|ip| !ip.is_empty()) else {
+        return Ok(None);
+    };
+    raw.parse::<IpAddr>()
+        .map_err(|_| "Enter a valid host IP address.".to_owned())?;
+    Ok(Some(raw))
+}
+
+fn validate_protocol(value: Option<&str>) -> Result<Option<&str>, String> {
+    let Some(raw) = value.map(str::trim).filter(|p| !p.is_empty()) else {
+        return Ok(None);
+    };
+    VALID_PROTOCOLS
+        .iter()
+        .copied()
+        .find(|allowed| allowed.eq_ignore_ascii_case(raw))
+        .map(Some)
+        .ok_or_else(|| "Unsupported port protocol.".into())
+}
+
+pub fn ports(name: &str, binding: Option<Binding>) -> Result<Vec<PublishedPort>, String> {
     running(name)?;
     if let Some(binding) = binding {
-        let command = commands::port_binding(
-            name,
-            binding.host.get(),
-            binding.remote.get(),
-            binding.publish,
-        );
-        sbx::run_capture_read(&command.arg_refs())
-    } else {
-        sbx::run_capture_read(&commands::published_ports(name).arg_refs())
+        let host_ip = validate_host_ip(binding.host_ip.as_deref())?;
+        let protocol = validate_protocol(binding.protocol.as_deref())?;
+        let command = if binding.publish {
+            commands::port_binding(
+                name,
+                Some(host_ip.unwrap_or("127.0.0.1")),
+                Some(binding.host.unwrap_or(binding.remote).get()),
+                binding.remote.get(),
+                Some(protocol.unwrap_or("tcp4")),
+                true,
+            )
+        } else {
+            commands::port_binding(
+                name,
+                host_ip,
+                binding.host.map(NonZeroU16::get),
+                binding.remote.get(),
+                protocol,
+                false,
+            )
+        };
+        sbx::run_capture_read(&command.arg_refs())?;
     }
+    let raw = sbx::run_capture_read(&commands::published_ports(name).arg_refs())?;
+    Ok(wire::parse_published_ports(&raw)?
+        .into_iter()
+        .map(|entry| PublishedPort {
+            host_ip: entry.host_ip,
+            host_port: entry.host_port,
+            sandbox_port: entry.sandbox_port,
+            protocol: entry.protocol.unwrap_or_else(|| "tcp".into()),
+            active: entry.active.unwrap_or(true),
+            state: entry.state,
+        })
+        .collect())
 }
