@@ -205,7 +205,7 @@
   }
 
   .rowselect .avatar,
-  .rowaction svg {
+  .rowaction .btn:only-child svg {
     display: none;
   }
 

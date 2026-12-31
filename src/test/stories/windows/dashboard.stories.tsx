@@ -38,9 +38,9 @@ export const CompactInspector = {
   ...screen(
     "ready",
     [/^web\b/],
-    /Open sandbox/,
+    /^Restart$/,
     undefined,
-    "Compact-window sandbox inspector opened for the running web sandbox, replacing the list with workspace details, MCP servers, and Stop, Restart, and Open sandbox actions.",
+    "Compact-window sandbox inspector with workspace details, MCP servers, Stop, Restart and the last-used launch method.",
   ),
   globals: compact,
 };

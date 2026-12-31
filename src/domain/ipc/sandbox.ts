@@ -47,5 +47,6 @@ export const stopSandbox = (name: string) => invoke<string>("stop_sandbox", { na
 export const restartSandbox = (name: string) => invoke<string>("restart_sandbox", { name });
 export const removeSandbox = (name: string) => invoke<string>("remove_sandbox", { name });
 export const openTerminal = (name: string) => invoke<void>("open_terminal", { name });
+export const openVSCode = (name: string) => invoke<void>("open_vscode", { name });
 export const connectionInfo = (name: string) =>
   invoke<ConnectionInfoDto>("connection_info", { name });

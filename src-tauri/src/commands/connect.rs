@@ -13,6 +13,11 @@ pub(super) async fn open_terminal(name: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub(super) async fn open_vscode(name: String) -> Result<(), String> {
+    logged("open_vscode", blocking(move || sbx::open_vscode(&name))).await
+}
+
+#[tauri::command]
 pub(super) async fn connection_info(name: String) -> Result<sbx::ConnectionInfo, String> {
     logged("connection_info", async move {
         blocking(move || sbx::connection_info(&name)).await
