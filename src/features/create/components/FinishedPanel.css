@@ -17,6 +17,7 @@
 
 .catalog-page .catalog-finished-launch > .actionbar {
   margin-top: 0;
+  flex-shrink: 0;
 }
 
 @media (min-height: 421px) {
@@ -28,8 +29,19 @@
     flex-shrink: 0;
   }
 
+  /* A failed launch keeps the error banner above the panel. On short windows the banner yields space and scrolls rather than squeezing the console below the pinned action bar. */
+  .catalog-page .wizard-stage:has(> .catalog-finished-launch) > .banner {
+    flex-shrink: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
   .catalog-page .wizard-stage > .catalog-finished-launch {
     flex: 1 1 0;
+    min-height: 160px;
+  }
+
+  .catalog-page .catalog-finished-launch > .launch-console {
     min-height: 0;
   }
 }

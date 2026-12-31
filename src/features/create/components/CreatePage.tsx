@@ -391,6 +391,7 @@ export default function CreatePage({
             {error && !errorShownInAdvanced && (
               <ErrorBanner
                 title={saved ? "Launch needs attention." : "We couldn’t complete that step."}
+                focusable={Boolean(saved)}
                 actionLabel={
                   step === 0 && !saved ? (providers ? "Retry discovery" : "Try again") : undefined
                 }
