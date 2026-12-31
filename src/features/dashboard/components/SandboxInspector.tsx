@@ -8,6 +8,7 @@ import { StatePill } from "../../../common/components/StatePill";
 import { SandboxActionLabels } from "../sandboxActions";
 import type { PendingAction, SandboxAction } from "../sandboxActions";
 import { SandboxMcpSection } from "./SandboxMcpSection";
+import { OpenButton, type Method } from "../../connect";
 import "./SandboxInspector.css";
 
 export function SandboxInspector({
@@ -18,6 +19,7 @@ export function SandboxInspector({
   installed,
   onAction,
   onOpen,
+  method,
   onRemove,
   onClose,
   onNotice,
@@ -28,7 +30,8 @@ export function SandboxInspector({
   running: boolean;
   installed: boolean;
   onAction: (action: SandboxAction) => void;
-  onOpen: () => void;
+  onOpen: (method: Method) => void;
+  method: Method;
   onRemove: () => void;
   onClose: () => void;
   onNotice: (notice: ToastNotice) => void;
@@ -113,29 +116,24 @@ export function SandboxInspector({
         <StatePill state={detail.state} />
       </div>
       <div className="insbody" aria-busy={busy}>
-        <button
+        <OpenButton
           ref={primary}
-          className="btn ink"
-          aria-disabled={blocked || undefined}
-          onClick={(event) => {
-            if (blocked) return;
-            if (!running && document.activeElement === event.currentTarget) {
+          name={detail.name}
+          disabled={blocked}
+          method={running ? method : null}
+          starting={starting}
+          onOpen={onOpen}
+          onStart={(event) => {
+            if (document.activeElement === event.currentTarget) {
               focusIntent.current = {
                 name: detail.name,
                 action: "start",
                 element: event.currentTarget,
               };
             }
-            onOpen();
+            onAction("start");
           }}
-        >
-          {starting ? (
-            <span className="spinner" aria-hidden="true" />
-          ) : (
-            <Icon name={running ? "terminal" : "play"} size={16} />
-          )}
-          {starting ? SandboxActionLabels.start : running ? "Open sandbox" : "Start sandbox"}
-        </button>
+        />
         <div className="actions">
           {running ? (
             <>

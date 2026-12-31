@@ -31,6 +31,7 @@ pub(crate) fn handlers() -> Box<tauri::ipc::InvokeHandler<tauri::Wry>> {
         dashboard::restart_sandbox,
         dashboard::remove_sandbox,
         connect::open_terminal,
+        connect::open_vscode,
         connect::connection_info,
         preferences::get_preferences,
         preferences::dismiss_clipboard_tip,

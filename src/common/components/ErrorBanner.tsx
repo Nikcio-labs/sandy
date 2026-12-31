@@ -8,6 +8,7 @@ export function ErrorBanner({
   onAction,
   disabled,
   role = "alert",
+  focusable = false,
 }: {
   title: string;
   children: ReactNode;
@@ -16,9 +17,11 @@ export function ErrorBanner({
   disabled?: boolean;
   /** Status banners announce politely; alerts (the default) interrupt. */
   role?: "alert" | "status";
+  /** Lets keyboard users scroll a banner whose content is constrained by a compact layout. */
+  focusable?: boolean;
 }) {
   return (
-    <div className="banner error" role={role}>
+    <div className="banner error" role={role} tabIndex={focusable ? 0 : undefined}>
       <strong>{title}</strong>
       {children}
       {actionLabel && onAction && (
