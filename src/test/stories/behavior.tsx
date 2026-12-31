@@ -1,7 +1,7 @@
 import { useId } from "react";
 
 const anchoredMenuPlacement =
-  "The popup portals to the nearest dialog or document.body, prefers below, flips above when space is tight, clamps 8px from viewport edges, and repositions on capture-phase scroll and resize.";
+  "The popup portals to the nearest dialog or document.body, prefers below, flips above when space is tight, clamps 8px from viewport edges, and re-measures on capture-phase scroll, window resize, anchor or ancestor size changes, and ancestor transitions so it stays aligned with its field.";
 
 export const storyRules = {
   avatars: [
@@ -53,11 +53,12 @@ export const storyRules = {
     "The input is role=combobox with aria-autocomplete=list linked to the option listbox, and it uses the shared field validation feedback.",
   ],
   comboboxOpen: [
-    "ArrowUp/ArrowDown open the popup when closed and move the highlight when open; pointer hover also moves the highlight.",
+    "ArrowUp/ArrowDown open the popup when closed and move the highlight when open; clicking or typing in the input also opens it, while receiving focus alone (including dialog autofocus) does not.",
     "Enter chooses the highlighted match, or falls through to the surrounding form or dialog when no match exists.",
-    "Escape closes the popup first and stops propagation so a second Escape reaches the dialog; an outside pointerdown closes the popup.",
+    "Escape closes the popup first and stops propagation so a second Escape reaches the dialog; an outside pointerdown, Tab/Shift+Tab, or focusing another control closes the popup.",
     anchoredMenuPlacement,
-    "Option pointerdown calls preventDefault so a mouse pick keeps the input focused; the active option scrolls inside the popup only.",
+    "Option pointerdown calls preventDefault so a mouse pick keeps the input focused and selects the option; a pointer press on the popup's own background or scrollbar keeps it open.",
+    "The popup list is not a sequential tab stop (tabIndex=-1), and Escape while the list itself is focused closes it and returns focus to the input; the active option scrolls inside the popup only.",
   ],
   choiceCards: [
     "Each card is a label wrapping a real native radio or checkbox input; the input is visually hidden but keeps keyboard, form, and screen-reader semantics.",

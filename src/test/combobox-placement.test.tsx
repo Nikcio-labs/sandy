@@ -1,7 +1,7 @@
 /** Combobox popups are portaled and placed against their field. At the app's minimum window the Kit providers version list used to render in flow below the input, clipped by the scrolling pane; these tests pin the placement, the dialog portal host, the outside-click guard for the portaled list, and the keyboard highlight staying inside the menu. */
 
 import { afterAll, afterEach, describe, expect, it } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { act, useState } from "react";
 import App from "../App";
 import { Combobox } from "../common/components/Combobox";
@@ -82,6 +82,23 @@ function Harness({ options }: { options: string[] }) {
   );
 }
 
+function FocusHarness({ options }: { options: string[] }) {
+  const [value, setValue] = useState("");
+  return (
+    <div style={{ padding: 40 }}>
+      <button type="button">Before field</button>
+      <Combobox
+        value={value}
+        onChange={setValue}
+        options={options}
+        placeholder="Pick one"
+        label="Focus probe"
+      />
+      <button type="button">After field</button>
+    </div>
+  );
+}
+
 /** A short scroll container pinned to the bottom edge so the menu must flip. */
 function BottomHarness({ options }: { options: string[] }) {
   const [value, setValue] = useState("");
@@ -125,6 +142,7 @@ describe("combobox placement", () => {
     expect(getComputedStyle(list).position).toBe("fixed");
     expect(list.closest(".panecontent")).toBeNull();
     expect(list.parentElement).toBe(document.body);
+    expect(list.tabIndex).toBe(-1);
 
     const bounds = listRect(list);
     expect(bounds.top).toBeGreaterThanOrEqual(0);
@@ -156,6 +174,77 @@ describe("combobox placement", () => {
     expect(document.activeElement).toBe(field);
   }, 90_000);
 
+  it("closes when focus leaves, keeps pointer presses on the list, and keeps the list out of tab order", async () => {
+    await page.viewport(600, 480);
+    mounted = mountApp(<FocusHarness options={VERSIONS.slice(0, 4)} />, installTauri());
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const before = button("Before field");
+    const after = button("After field");
+
+    let list = await openCombobox(input);
+    expect(list.tabIndex).toBe(-1);
+    // Focus moving onward (Tab/Shift+Tab/programmatic) closes the popup.
+    await act(async () => {
+      after!.focus();
+      await settle(30);
+    });
+    expect(document.querySelector(".comboboxlist")).toBeNull();
+    expect(document.activeElement).toBe(after);
+
+    list = await openCombobox(input);
+    await act(async () => {
+      before!.focus();
+      await settle(30);
+    });
+    expect(document.querySelector(".comboboxlist")).toBeNull();
+    expect(document.activeElement).toBe(before);
+
+    list = await openCombobox(input);
+    await act(async () => {
+      input.blur();
+      await settle(30);
+    });
+    expect(document.querySelector(".comboboxlist")).toBeNull();
+
+    // A pointer press on the portaled list's own background/scrollbar does not dismiss it, and focusing it from that press keeps it open.
+    list = await openCombobox(input);
+    await act(async () => {
+      list.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      await settle(20);
+      list.focus();
+      await settle(30);
+    });
+    expect(document.querySelector(".comboboxlist")).not.toBeNull();
+    expect(document.activeElement).toBe(list);
+    await pressKey(list, "Escape");
+    await waitFor(() => document.querySelector(".comboboxlist") === null);
+    expect(document.activeElement).toBe(input);
+
+    // Escape from the list closes only the list, and an option pick still selects and closes.
+    list = await openCombobox(input);
+    await act(async () => {
+      list.focus();
+      await settle(20);
+    });
+    expect(document.querySelector(".comboboxlist")).not.toBeNull();
+    await pressKey(list, "Escape");
+    await waitFor(() => document.querySelector(".comboboxlist") === null);
+
+    list = await openCombobox(input);
+    await pickOption(selected(list)[1]);
+    await waitFor(() => input.value === VERSIONS[1]);
+    expect(document.querySelector(".comboboxlist")).toBeNull();
+
+    // A pointer pick must not leave the list-background guard armed for the next open.
+    list = await openCombobox(input);
+    await act(async () => {
+      input.blur();
+      await settle(30);
+    });
+    expect(document.querySelector(".comboboxlist")).toBeNull();
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+  }, 90_000);
+
   it("flips above the field and escapes a short scroll container", async () => {
     await page.viewport(600, 480);
     mounted = mountApp(<BottomHarness options={VERSIONS.slice(0, 6)} />, installTauri());
@@ -182,7 +271,7 @@ describe("combobox placement", () => {
     expect(bounds.height).toBeGreaterThan(wrapper.getBoundingClientRect().height);
   }, 90_000);
 
-  it("portals the Add-secret Scope list into the dialog and ignores pointerdown on the list", async () => {
+  it("portals the Add-secret Scope list into the dialog without auto-opening on mount", async () => {
     await page.viewport(600, 480);
     mounted = mountApp(<Secrets />, installTauri());
     const addButton = [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
@@ -191,38 +280,187 @@ describe("combobox placement", () => {
     await waitFor(() => addButton !== undefined && !addButton.disabled);
     await click(addButton, "Add secret");
     await waitFor(() => document.querySelector("dialog[open]") !== null);
-    // The dialog fades in over a transform, so measure against a settled open.
-    await waitForEntrance();
-
     const input = document.querySelector<HTMLInputElement>(
       'input[role="combobox"][aria-label="Scope"]',
     )!;
-    // Autofocus already opened the menu during the entrance; reopen it now that the dialog's transform has finished so placement is against final geometry.
-    await pressKey(input, "Escape");
-    await waitFor(() => document.querySelector(".comboboxlist") === null);
+    // Autofocus lands on Scope without opening its list over the form.
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector(".comboboxlist")).toBeNull();
+    // The dialog fades in over a transform, so measure against a settled open.
+    await waitForEntrance();
+    expect(document.querySelector(".comboboxlist")).toBeNull();
+
     const list = await openCombobox(input);
 
     const dialog = document.querySelector<HTMLDialogElement>("dialog[open]")!;
     expect(list.closest("dialog")).toBe(dialog);
     expect(getComputedStyle(list).position).toBe("fixed");
+    expect(list.tabIndex).toBe(-1);
     const bounds = listRect(list);
+    const fieldRect = input.getBoundingClientRect();
     const dialogBounds = dialog.getBoundingClientRect();
     expect(bounds.top).toBeGreaterThanOrEqual(dialogBounds.top);
     expect(bounds.bottom).toBeLessThanOrEqual(dialogBounds.bottom);
     expect(bounds.left).toBeGreaterThanOrEqual(dialogBounds.left);
     expect(bounds.right).toBeLessThanOrEqual(dialogBounds.right);
+    expect(Math.abs(bounds.left - fieldRect.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bounds.width - fieldRect.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bounds.top - fieldRect.bottom - 4)).toBeLessThanOrEqual(1);
 
-    // The list is outside the field's root once portaled; a pointerdown on its background or scrollbar must not count as an outside click.
+    // The list is outside the field's root once portaled; a pointer press/focus on its background or scrollbar must not count as an outside click.
     await act(async () => {
       list.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
       await settle(50);
+      list.focus();
+      await settle(30);
     });
     expect(document.querySelector(".comboboxlist")).not.toBeNull();
+    expect(document.activeElement).toBe(list);
 
     await pickOption(selected(list)[0]);
     await waitFor(() => input.value === "global");
     expect(document.querySelector(".comboboxlist")).toBeNull();
     expect(document.querySelector("dialog[open]")).not.toBeNull();
+  }, 90_000);
+
+  it("closes the Add-secret popup when Tab or Shift+Tab leaves a field", async () => {
+    await page.viewport(600, 480);
+    mounted = mountApp(<Secrets />, installTauri());
+    const addButton = () => button("Add secret");
+    await waitFor(() => addButton() !== undefined && !addButton()!.disabled);
+    await click(addButton(), "Add secret");
+    await waitFor(() => document.querySelector("dialog[open]") !== null);
+    await waitForEntrance();
+
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]")!;
+    const fieldInput = (labelText: string) => {
+      const label = [...dialog.querySelectorAll("label")].find(
+        (candidate) => candidate.textContent?.trim() === labelText,
+      );
+      return label ? document.getElementById(label.htmlFor) : null;
+    };
+    const scope = fieldInput("Scope") as HTMLInputElement;
+    const name = document.querySelector<HTMLInputElement>(
+      'input[role="combobox"][aria-label="Secret name"]',
+    )!;
+    const valueInput = fieldInput("New value") as HTMLInputElement;
+
+    // Open Scope, then Tab: focus lands on Secret name and only that field remains focused, with no popup open.
+    await openCombobox(scope);
+    await act(async () => {
+      await userEvent.tab();
+      await settle(60);
+    });
+    expect(document.activeElement).toBe(name);
+    expect(scope.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector(".comboboxlist")).toBeNull();
+
+    // Typing opens Secret name's popup; Tab away to New value closes it.
+    await act(async () => {
+      await userEvent.keyboard("gh");
+      await settle(60);
+    });
+    expect(document.querySelector(".comboboxlist")).not.toBeNull();
+    await act(async () => {
+      await userEvent.tab();
+      await settle(60);
+    });
+    expect(document.activeElement).toBe(valueInput);
+    expect(name.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector(".comboboxlist")).toBeNull();
+
+    // Shift+Tab back to Secret name; the popup opens on typing and closes when Shift+Tab moves on to Scope.
+    await act(async () => {
+      await userEvent.tab({ shift: true });
+      await settle(60);
+    });
+    expect(document.activeElement).toBe(name);
+    await act(async () => {
+      await userEvent.keyboard("g");
+      await settle(60);
+    });
+    expect(document.querySelector(".comboboxlist")).not.toBeNull();
+    await act(async () => {
+      await userEvent.tab({ shift: true });
+      await settle(60);
+    });
+    expect(document.activeElement).toBe(scope);
+    expect(document.querySelector(".comboboxlist")).toBeNull();
+  }, 90_000);
+
+  it("re-measures Add-secret placement when validation feedback moves the dialog", async () => {
+    await page.viewport(600, 480);
+    mounted = mountApp(<Secrets />, installTauri());
+    const addButton = () => button("Add secret");
+    await waitFor(() => addButton() !== undefined && !addButton()!.disabled);
+    await click(addButton(), "Add secret");
+    await waitFor(() => document.querySelector("dialog[open]") !== null);
+    await waitForEntrance();
+
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]")!;
+    const scope = document.querySelector<HTMLInputElement>(
+      'input[role="combobox"][aria-label="Scope"]',
+    )!;
+    const before = dialog.getBoundingClientRect();
+    await openCombobox(scope);
+    const list = document.querySelector<HTMLUListElement>(".comboboxlist")!;
+
+    // An invalid scope shows feedback while typing, growing and re-centering the dialog without closing the open list.
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(scope, "a b");
+      scope.dispatchEvent(new Event("input", { bubbles: true }));
+      await settle(80);
+    });
+    await waitFor(() => dialog.querySelector('[role="alert"]') !== null);
+    const after = dialog.getBoundingClientRect();
+    expect(Math.abs(after.top - before.top) > 1 || Math.abs(after.height - before.height) > 1).toBe(
+      true,
+    );
+    const align = () => {
+      const fieldRect = scope.getBoundingClientRect();
+      const bounds = listRect(list);
+      return (
+        Math.abs(bounds.left - fieldRect.left) <= 1 &&
+        Math.abs(bounds.width - fieldRect.width) <= 1 &&
+        Math.abs(bounds.top - fieldRect.bottom - 4) <= 1
+      );
+    };
+    await waitFor(align);
+    expect(document.querySelectorAll(".comboboxlist")).toHaveLength(1);
+  }, 90_000);
+
+  it("re-measures placement when the menu is opened during the dialog entrance", async () => {
+    await page.viewport(600, 480);
+    mounted = mountApp(<Secrets />, installTauri());
+    const addButton = () => button("Add secret");
+    await waitFor(() => addButton() !== undefined && !addButton()!.disabled);
+    await click(addButton(), "Add secret");
+    await waitFor(() => document.querySelector("dialog[open]") !== null);
+    const scope = document.querySelector<HTMLInputElement>(
+      'input[role="combobox"][aria-label="Scope"]',
+    )!;
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]")!;
+    await act(async () => {
+      scope.click();
+      await settle(20);
+    });
+    await waitFor(() => document.querySelector(".comboboxlist") !== null);
+    const list = document.querySelector<HTMLUListElement>(".comboboxlist")!;
+    await waitForEntrance();
+    const align = () => {
+      const fieldRect = scope.getBoundingClientRect();
+      const bounds = listRect(list);
+      const dialogBounds = dialog.getBoundingClientRect();
+      return (
+        Math.abs(bounds.left - fieldRect.left) <= 1 &&
+        Math.abs(bounds.width - fieldRect.width) <= 1 &&
+        Math.abs(bounds.top - fieldRect.bottom - 4) <= 1 &&
+        bounds.top >= dialogBounds.top &&
+        bounds.bottom <= dialogBounds.bottom
+      );
+    };
+    await waitFor(align);
   }, 90_000);
 
   it("scrolls the keyboard highlight into the menu instead of offscreen", async () => {
