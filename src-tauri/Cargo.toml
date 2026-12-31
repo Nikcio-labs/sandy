@@ -20,7 +20,6 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-base64 = "=0.23.1"
 sandy-external = { path = "external" }
 tauri = { version = "2", default-features = false, features = [
   "wry",

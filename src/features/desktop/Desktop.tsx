@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "../../common/components/Icon";
 import { Explorer } from "./Explorer";
+import { matchesPath } from "./ExplorerDialog";
 import { FilePreview, type Content, type PreviewMode } from "./FilePreview";
 import { Ports } from "./Ports";
 import "./Desktop.css";
@@ -19,16 +20,14 @@ interface OpenFile {
 
 const FIXED_TABS: FixedTab[] = ["Chat", "Terminal", "Ports"];
 
-function basename(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1) || path;
-}
+const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
 
-function matchesPath(openPath: string, targetPath: string, isFolder: boolean) {
-  return (
-    !!openPath &&
-    (openPath === targetPath || (isFolder && openPath.startsWith(`${targetPath}/`)))
-  );
-}
+const remapPath = (path: string, oldPath: string, newPath: string, isFolder: boolean) =>
+  matchesPath(path, oldPath, isFolder)
+    ? path === oldPath
+      ? newPath
+      : `${newPath}${path.slice(oldPath.length)}`
+    : path;
 
 export function Desktop({
   name,
@@ -70,8 +69,7 @@ export function Desktop({
     if ("path" in pending) {
       const buttons =
         tabs.current?.querySelectorAll<HTMLButtonElement>(".desktop-file-tab-select") ?? [];
-      const target = [...buttons].find((node) => node.title === pending.path);
-      target?.focus({ preventScroll: true });
+      [...buttons].find((node) => node.title === pending.path)?.focus({ preventScroll: true });
     } else {
       selectedTab.current?.focus({ preventScroll: true });
     }
@@ -85,9 +83,7 @@ export function Desktop({
       else next.delete(path);
       return next;
     });
-    if (!isDirty) {
-      setDirtyWarning((current) => (current === path ? null : current));
-    }
+    if (!isDirty) setDirtyWarning((current) => (current === path ? null : current));
   }, []);
 
   const openFileTab = useCallback(
@@ -95,9 +91,7 @@ export function Desktop({
       const nonce = anchor ? ++anchorCounter.current : undefined;
       setOpenFiles((current) => {
         const index = current.findIndex((item) => item.path === path);
-        if (index === -1) {
-          return [...current, { path, initialMode, anchor, anchorNonce: nonce }];
-        }
+        if (index === -1) return [...current, { path, initialMode, anchor, anchorNonce: nonce }];
         if (!anchor) return current;
         const next = [...current];
         next[index] = { ...next[index], anchor, anchorNonce: nonce };
@@ -108,68 +102,57 @@ export function Desktop({
     [],
   );
 
+  const warnDirty = (path: string) => {
+    setTab(`file:${path}`);
+    setDirtyWarning(path);
+  };
+
   const closeFileTab = (path: string) => {
     if (dirtyFiles.has(path)) {
-      setTab(`file:${path}`);
-      setDirtyWarning(path);
+      warnDirty(path);
       return;
     }
     const index = openFiles.findIndex((item) => item.path === path);
     if (index === -1) return;
-    const active = document.activeElement;
-    const focusedTab =
-      active instanceof Element ? active.closest(".desktop-file-tab") : null;
-    const focusedPath = focusedTab
-      ?.querySelector(".desktop-file-tab-select")
-      ?.getAttribute("title");
+    const focused = document.activeElement;
+    const focusedPath =
+      focused instanceof Element
+        ? focused
+            .closest(".desktop-file-tab")
+            ?.querySelector(".desktop-file-tab-select")
+            ?.getAttribute("title")
+        : null;
     const focusInClosingEditor =
       tab === `file:${path}` &&
-      active instanceof Element &&
-      !!active.closest(".desktop-editor:not([hidden])");
-    const restoreFocus = focusedPath === path || focusInClosingEditor;
+      focused instanceof Element &&
+      !!focused.closest(".desktop-editor:not([hidden])");
     const next = openFiles.filter((item) => item.path !== path);
+    const neighbor = next[index] ?? next[index - 1];
     setOpenFiles(next);
-    if (tab === `file:${path}`) {
-      const neighbor = next[index] ?? next[index - 1];
-      setTab(neighbor ? `file:${neighbor.path}` : "Chat");
-    }
-    if (restoreFocus) {
-      const neighbor = next[index] ?? next[index - 1];
+    if (tab === `file:${path}`) setTab(neighbor ? `file:${neighbor.path}` : "Chat");
+    if (focusedPath === path || focusInClosingEditor) {
       pendingTabFocus.current = neighbor ? { path: neighbor.path } : { fixed: true };
     }
   };
 
   const guardDisconnect = () => {
     const firstDirty = [...dirtyFiles][0];
-    if (!firstDirty) {
-      onClose();
-      return;
-    }
-    setTab(`file:${firstDirty}`);
-    setDirtyWarning(firstDirty);
+    if (firstDirty) warnDirty(firstDirty);
+    else onClose();
   };
 
   const handleRenamed = (oldPath: string, newPath: string, isFolder: boolean) => {
-    const prefix = `${oldPath}/`;
     const moved: [string, Content][] = [];
     for (const [key, value] of cache) {
-      if (key === oldPath) {
+      const updated = remapPath(key, oldPath, newPath, isFolder);
+      if (updated !== key) {
         cache.delete(key);
-        moved.push([newPath, value]);
-      } else if (isFolder && key.startsWith(prefix)) {
-        cache.delete(key);
-        moved.push([`${newPath}${key.slice(oldPath.length)}`, value]);
+        moved.push([updated, value]);
       }
     }
     for (const [key, value] of moved) cache.set(key, value);
 
-    const remap = (path: string) =>
-      matchesPath(path, oldPath, isFolder)
-        ? path === oldPath
-          ? newPath
-          : `${newPath}${path.slice(oldPath.length)}`
-        : path;
-
+    const remap = (path: string) => remapPath(path, oldPath, newPath, isFolder);
     setOpenFiles((current) =>
       current.map((item) => {
         const updated = remap(item.path);
@@ -177,14 +160,8 @@ export function Desktop({
       }),
     );
     setDirtyFiles((current) => {
-      let changed = false;
-      const next = new Set<string>();
-      for (const path of current) {
-        const updated = remap(path);
-        if (updated !== path) changed = true;
-        next.add(updated);
-      }
-      return changed ? next : current;
+      const next = new Set([...current].map(remap));
+      return [...current].some((path) => remap(path) !== path) ? next : current;
     });
     if (selectedFile && matchesPath(selectedFile, oldPath, isFolder)) {
       setTab(`file:${remap(selectedFile)}`);
@@ -192,20 +169,13 @@ export function Desktop({
   };
 
   const handleDeleted = (deletedPath: string, isFolder: boolean) => {
-    const prefix = `${deletedPath}/`;
     for (const key of cache.keys()) {
-      if (key === deletedPath || (isFolder && key.startsWith(prefix))) {
-        cache.delete(key);
-      }
+      if (matchesPath(key, deletedPath, isFolder)) cache.delete(key);
     }
-    const remaining = openFiles.filter(
-      (item) => !matchesPath(item.path, deletedPath, isFolder),
-    );
+    const remaining = openFiles.filter((item) => !matchesPath(item.path, deletedPath, isFolder));
     setOpenFiles(remaining);
     setDirtyFiles((current) => {
-      const next = new Set(
-        [...current].filter((path) => !matchesPath(path, deletedPath, isFolder)),
-      );
+      const next = new Set([...current].filter((path) => !matchesPath(path, deletedPath, isFolder)));
       return next.size !== current.size ? next : current;
     });
     setDirtyWarning((current) =>
@@ -256,10 +226,7 @@ export function Desktop({
               const dirtyPath = [...dirtyFiles].find((item) =>
                 matchesPath(item, targetPath, isFolder),
               );
-              if (dirtyPath) {
-                setTab(`file:${dirtyPath}`);
-                setDirtyWarning(dirtyPath);
-              }
+              if (dirtyPath) warnDirty(dirtyPath);
             }}
           />
         )}
@@ -294,7 +261,6 @@ export function Desktop({
                 {openFiles.map((item) => {
                   const fileTabId: ActiveTab = `file:${item.path}`;
                   const label = basename(item.path);
-                  const isDirty = dirtyFiles.has(item.path);
                   const isActive = tab === fileTabId;
                   return (
                     <div
@@ -318,7 +284,7 @@ export function Desktop({
                       >
                         <span>
                           {label}
-                          {isDirty ? " •" : ""}
+                          {dirtyFiles.has(item.path) ? " •" : ""}
                         </span>
                       </button>
                       <button

@@ -28,6 +28,11 @@ import { TextField } from "../../common/components/TextField";
 import { Toast, ToastHost } from "../../common/components/Toast";
 import { toggleMarkdownTask } from "../../common/lib/markdown";
 import {
+  SAMPLE_DESKTOP_HTML,
+  SAMPLE_DESKTOP_LOGO_DATA,
+  SAMPLE_DESKTOP_MARKDOWN,
+} from "../mode/desktop";
+import {
   cliNameCheck,
   portCheck,
   requiredValue,
@@ -1162,58 +1167,11 @@ export const Console: StoryObj<typeof LaunchConsole> = {
   ),
 };
 
-const SAMPLE_MARKDOWN_LOGO =
-  "data:image/svg+xml;base64," +
-  btoa(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><circle cx="60" cy="60" r="52" fill="#f69035"/></svg>',
-  );
-
-const initialMarkdownSample = [
-  "# Web sandbox",
-  "",
-  "Run `pnpm dev` to start the **local** server. Jump to [Usage](#usage) or open [app.ts](./src/app.ts).",
-  "",
-  "![Sample logo](./logo.svg)",
-  "",
-  "- [x] Hot reload enabled",
-  "- [ ] Deploy preview",
-  "",
-  "| Option | Default | Notes |",
-  "| :--- | :---: | ---: |",
-  "| Host | `127.0.0.1` | Loopback |",
-  "| Port | `5173` | Dev server |",
-  "",
-  "```ts",
-  'const greeting = "hello";',
-  "```",
-  "",
-  "```diff",
-  "- const oldPort = 3000;",
-  "+ const newPort = 5173;",
-  "```",
-  "",
-  "```mermaid",
-  "graph LR",
-  "  A[Browser] --> B[Sandbox]",
-  "```",
-  "",
-  "## Usage",
-  "",
-  "Read the release notes for details[^note].",
-  "",
-  "<details>",
-  "<summary>Advanced notes</summary>",
-  "Inner **collapsible** content with `code`.",
-  "</details>",
-  "",
-  "[^note]: Footnote details with back-link.",
-].join("\n");
-
 const resolveSampleImage = async (resolvedPath: string) =>
-  resolvedPath.endsWith("/logo.svg") ? SAMPLE_MARKDOWN_LOGO : null;
+  resolvedPath.endsWith("/logo.svg") ? SAMPLE_DESKTOP_LOGO_DATA : null;
 
 function MarkdownViewSample() {
-  const [source, setSource] = useState(initialMarkdownSample);
+  const [source, setSource] = useState(SAMPLE_DESKTOP_MARKDOWN);
   const [openedPath, setOpenedPath] = useState("");
   return (
     <div className="demo-stack">
@@ -1270,7 +1228,7 @@ export const MarkdownView: StoryObj = {
     });
     await expect(mermaidImg).toBeVisible();
     await waitFor(() => {
-      const logo = canvasElement.querySelector<HTMLImageElement>('img.md-img[alt="Sample logo"]');
+      const logo = canvasElement.querySelector<HTMLImageElement>('img.md-img[alt="Logo"]');
       if (!logo?.naturalWidth) throw new Error("Waiting for resolved local SVG image.");
     });
 
@@ -1289,21 +1247,6 @@ export const MarkdownView: StoryObj = {
     await expect(canvas.getByText(/Footnote details/)).toBeVisible();
   },
 };
-
-const sampleHtmlDocument = [
-  "<!doctype html>",
-  '<html lang="en"><head><style>',
-  "  .card { border: 1px solid #d9d1c2; border-radius: 12px; padding: 16px; background: #fffbf5; }",
-  "  .lead { color: #5b5346; margin: 6px 0 0; }",
-  "</style></head><body>",
-  '  <div class="card">',
-  '    <img src="./logo.svg" alt="Sample logo" width="44" height="44">',
-  '    <h1 style="margin: 10px 0 0; color: #b7460c; font-size: 22px;">Isolated HTML document</h1>',
-  '    <p class="lead">Scripts, external requests, and navigation are blocked.</p>',
-  "    <details><summary>Details</summary><p>Sanitized styles and local data images render safely.</p></details>",
-  "  </div>",
-  "</body></html>",
-].join("\n");
 
 export const HtmlView: StoryObj = {
   name: "HTML View",
@@ -1326,7 +1269,7 @@ export const HtmlView: StoryObj = {
       >
         <div className="html-demo">
           <HtmlViewComponent
-            source={sampleHtmlDocument}
+            source={SAMPLE_DESKTOP_HTML}
             basePath="/home/agent/index.html"
             label="Isolated HTML sample"
             resolveImage={resolveSampleImage}

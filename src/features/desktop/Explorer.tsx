@@ -2,11 +2,17 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
 import Icon from "../../common/components/Icon";
-import { useAnchoredMenu } from "../../common/components/useAnchoredMenu";
+import {
+  handleMenuKeyDown,
+  useAnchoredMenu,
+  useMenuDismiss,
+} from "../../common/components/useAnchoredMenu";
+import { useMountedRef } from "../../common/hooks/useMountedRef";
 import { onDesktopDrop } from "../../common/platform";
 import { download, folder, upload } from "../../domain/desktop";
 import {
   ExplorerDialog,
+  matchesPath,
   type ExplorerDialogState,
   type ExplorerEntry,
 } from "./ExplorerDialog";
@@ -30,26 +36,23 @@ interface ExplorerProps {
 
 const TREE_REFRESH_MS = 5000;
 
-function matchesAnyDirty(dirtyPaths: ReadonlySet<string>, targetPath: string, isFolder: boolean) {
-  for (const openPath of dirtyPaths) {
-    if (openPath === targetPath || (isFolder && openPath.startsWith(`${targetPath}/`))) {
-      return true;
-    }
-  }
-  return false;
-}
+const matchesAnyDirty = (dirtyPaths: ReadonlySet<string>, targetPath: string, isFolder: boolean) =>
+  [...dirtyPaths].some((openPath) => matchesPath(openPath, targetPath, isFolder));
 
 function sameListing(a: DirectoryListing | undefined, b: DirectoryListing): boolean {
-  if (!a || a.path !== b.path || a.entries.length !== b.entries.length) return false;
-  for (let i = 0; i < a.entries.length; i += 1) {
-    if (
-      a.entries[i].path !== b.entries[i].path ||
-      a.entries[i].isFolder !== b.entries[i].isFolder
-    ) {
-      return false;
-    }
-  }
-  return true;
+  return (
+    !!a &&
+    a.path === b.path &&
+    a.entries.length === b.entries.length &&
+    a.entries.every(
+      (entry, i) => entry.path === b.entries[i].path && entry.isFolder === b.entries[i].isFolder,
+    )
+  );
+}
+
+function rememberListing(cache: Map<string, DirectoryListing>, listing: DirectoryListing) {
+  if (cache.size >= 20) cache.delete(cache.keys().next().value!);
+  cache.set(listing.path, listing);
 }
 
 export function Explorer({
@@ -66,6 +69,7 @@ export function Explorer({
 }: ExplorerProps) {
   const [cache] = useState(() => new Map<string, DirectoryListing>());
   const root = useRef<HTMLElement>(null);
+  const mountedRef = useMountedRef();
   const [dropTarget, setDropTarget] = useState("");
   const [directory, setDirectory] = useState<DirectoryListing>();
   const [address, setAddress] = useState("");
@@ -77,34 +81,23 @@ export function Explorer({
   const menuRef = useRef<HTMLDivElement>(null);
   const [dialog, setDialog] = useState<ExplorerDialogState | null>(null);
   const [propertiesEntry, setPropertiesEntry] = useState<ExplorerEntry | null>(null);
-  const dialogRef = useRef<ExplorerDialogState | null>(null);
-  const propertiesRef = useRef<ExplorerEntry | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const navigation = useRef(0);
-  const silentRead = useRef(0);
-  const navigationPending = useRef(false);
-  const silentPending = useRef(false);
+  const loadGen = useRef(0);
+  const pendingLoad = useRef<"none" | "nav" | "silent">("none");
   const path = directory?.path ?? "";
+  const modalOpen = Boolean(dialog || propertiesEntry);
   const { placement, portalTarget } = useAnchoredMenu(Boolean(menuEntry), menuAnchor, {
     minWidth: 168,
   });
 
-  useEffect(() => {
-    dialogRef.current = dialog;
-  }, [dialog]);
-
-  useEffect(() => {
-    propertiesRef.current = propertiesEntry;
-  }, [propertiesEntry]);
+  useMenuDismiss(Boolean(menuEntry), placement, menuRef, menuAnchor, () => setMenuEntry(null));
 
   const invalidateSubtree = useCallback(
     (targetPath?: string) => {
       if (path) cache.delete(path);
       if (!targetPath) return;
-      cache.delete(targetPath);
-      const prefix = `${targetPath}/`;
       for (const key of cache.keys()) {
-        if (key.startsWith(prefix)) cache.delete(key);
+        if (matchesPath(key, targetPath, true)) cache.delete(key);
       }
     },
     [cache, path],
@@ -112,11 +105,9 @@ export function Explorer({
 
   const navigate = useCallback(
     async (target: string): Promise<boolean> => {
-      const id = ++navigation.current;
-      // Explicit navigation owns the error and displayed path; a background read that started earlier must not apply after it.
-      silentRead.current += 1;
-      silentPending.current = false;
-      navigationPending.current = true;
+      const id = ++loadGen.current;
+      // Explicit navigation supersedes any pending silent refresh and owns error/path state.
+      pendingLoad.current = "nav";
       const cached = cache.get(target);
       if (cached) setDirectory(cached);
       setAddress(target);
@@ -125,17 +116,16 @@ export function Explorer({
       setMenuEntry(null);
       try {
         const result = await folder(name, target);
-        if (navigation.current !== id) return false;
-        if (cache.size >= 20) cache.delete(cache.keys().next().value!);
-        cache.set(result.path, result);
+        if (loadGen.current !== id) return false;
+        rememberListing(cache, result);
         setDirectory(result);
         setAddress((current) => (current === target ? result.path : current));
         return true;
       } catch (failure) {
-        if (navigation.current === id) setError(String(failure));
+        if (loadGen.current === id) setError(String(failure));
         return false;
       } finally {
-        if (navigation.current === id) navigationPending.current = false;
+        if (loadGen.current === id) pendingLoad.current = "none";
       }
     },
     [name, cache],
@@ -146,28 +136,25 @@ export function Explorer({
       !path ||
       address !== path ||
       busy ||
-      dialogRef.current ||
-      propertiesRef.current ||
+      modalOpen ||
       menuEntry ||
-      navigationPending.current ||
-      silentPending.current
+      pendingLoad.current !== "none"
     ) {
       return;
     }
-    const id = ++silentRead.current;
-    silentPending.current = true;
+    const id = ++loadGen.current;
+    pendingLoad.current = "silent";
     try {
       const result = await folder(name, path);
-      if (silentRead.current !== id) return;
-      if (cache.size >= 20) cache.delete(cache.keys().next().value!);
-      cache.set(result.path, result);
+      if (loadGen.current !== id) return;
+      rememberListing(cache, result);
       setDirectory((current) => (sameListing(current, result) ? current : result));
     } catch {
       // Background refreshes never overwrite user notices or surface transient errors.
     } finally {
-      if (silentRead.current === id) silentPending.current = false;
+      if (loadGen.current === id) pendingLoad.current = "none";
     }
-  }, [name, path, address, busy, menuEntry, cache]);
+  }, [name, path, address, busy, modalOpen, menuEntry, cache]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => void navigate(""));
@@ -175,45 +162,22 @@ export function Explorer({
   }, [navigate]);
 
   useEffect(() => {
-    if (!active || hidden || !path || address !== path) return;
-    const timer = setInterval(() => {
-      void refreshSilent();
-    }, TREE_REFRESH_MS);
+    if (!active || hidden || !path || address !== path || modalOpen) return;
+    const timer = setInterval(() => void refreshSilent(), TREE_REFRESH_MS);
     const onFocus = () => void refreshSilent();
     window.addEventListener("focus", onFocus);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [active, hidden, path, address, refreshSilent]);
+  }, [active, hidden, path, address, modalOpen, refreshSilent]);
 
   const wasVisible = useRef(active && !hidden);
   useEffect(() => {
     const visible = active && !hidden;
-    if (visible && !wasVisible.current && path && address === path) {
-      void refreshSilent();
-    }
+    if (visible && !wasVisible.current && path && address === path) void refreshSilent();
     wasVisible.current = visible;
   }, [active, hidden, path, address, refreshSilent]);
-
-  useEffect(() => {
-    if (!menuEntry || !placement) return;
-    const dismiss = (event: Event) => {
-      const target = event.target as Node;
-      if (!menuRef.current?.contains(target) && !menuAnchor.current?.contains(target)) {
-        setMenuEntry(null);
-      }
-    };
-    if (!menuRef.current?.contains(document.activeElement)) {
-      menuRef.current?.querySelector("button")?.focus({ preventScroll: true });
-    }
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("focusin", dismiss);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("focusin", dismiss);
-    };
-  }, [menuEntry, placement]);
 
   useEffect(() => {
     if (hidden || busy || !active) setMenuEntry(null);
@@ -253,7 +217,7 @@ export function Explorer({
 
   const handleDrop = useEffectEvent((point: { x: number; y: number } | null, id: string | null) => {
     const element =
-      point && active && !hidden && !busy && !dialog && !propertiesEntry && address === path
+      point && active && !hidden && !busy && !modalOpen && address === path
         ? document.elementFromPoint(point.x, point.y)
         : null;
     const target =
@@ -265,18 +229,16 @@ export function Explorer({
   });
 
   useEffect(() => {
-    let mounted = true;
     const registered = onDesktopDrop((point, id) => {
-      if (mounted) handleDrop(point, id);
+      if (mountedRef.current) handleDrop(point, id);
     });
     void registered.catch((failure: unknown) => {
-      if (mounted) setError(String(failure));
+      if (mountedRef.current) setError(String(failure));
     });
     return () => {
-      mounted = false;
       void registered.then((stop) => stop()).catch(() => {});
     };
-  }, []);
+  }, [mountedRef]);
 
   const save = async (target: string) => {
     setError("");
@@ -291,25 +253,17 @@ export function Explorer({
     }
   };
 
-  const startDialog = (next: ExplorerDialogState, trigger: HTMLElement | null) => {
+  const openModal = (trigger: HTMLElement | null, open: () => void) => {
     setMenuEntry(null);
     returnFocus.current = trigger;
-    dialogRef.current = next;
-    setDialog(next);
-  };
-
-  const startProperties = (entry: ExplorerEntry, trigger: HTMLElement | null) => {
-    setMenuEntry(null);
-    returnFocus.current = trigger;
-    propertiesRef.current = entry;
-    setPropertiesEntry(entry);
+    open();
   };
 
   const restoreFocusAfterDialog = () => {
     const target = returnFocus.current;
     returnFocus.current = null;
-    const active = document.activeElement;
-    if (active && active !== document.body && !active.closest("dialog")) return;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !focused.closest("dialog")) return;
     if (target?.isConnected) target.focus({ preventScroll: true });
     else root.current?.querySelector<HTMLButtonElement>(".desktop-actions button")?.focus();
   };
@@ -333,8 +287,9 @@ export function Explorer({
           aria-disabled={!!busy || undefined}
           aria-label="Parent folder"
           onClick={() => {
-            if (busy || !path || path === "/") return;
-            void navigate(path.slice(0, path.lastIndexOf("/")) || "/");
+            if (!busy && path && path !== "/") {
+              void navigate(path.slice(0, path.lastIndexOf("/")) || "/");
+            }
           }}
         >
           <Icon name="back" />
@@ -344,8 +299,7 @@ export function Explorer({
           aria-disabled={!!busy || !path || undefined}
           aria-label="Refresh folder"
           onClick={() => {
-            if (busy || !path) return;
-            void navigate(path);
+            if (!busy && path) void navigate(path);
           }}
         >
           <Icon name="refresh" />
@@ -378,32 +332,28 @@ export function Explorer({
         </button>
       </form>
       <div className="desktop-actions" role="group" aria-label="Create in current folder">
-        <button
-          type="button"
-          className="btn small"
-          disabled={!ready}
-          aria-disabled={!!busy || undefined}
-          onClick={(event) => {
-            if (!canCreate) return;
-            startDialog({ kind: "create-file", parentPath: path }, event.currentTarget);
-          }}
-        >
-          <Icon name="file-plus" size={15} />
-          New file
-        </button>
-        <button
-          type="button"
-          className="btn small"
-          disabled={!ready}
-          aria-disabled={!!busy || undefined}
-          onClick={(event) => {
-            if (!canCreate) return;
-            startDialog({ kind: "create-folder", parentPath: path }, event.currentTarget);
-          }}
-        >
-          <Icon name="folder-plus" size={15} />
-          New folder
-        </button>
+        {(
+          [
+            ["create-file", "file-plus", "New file"],
+            ["create-folder", "folder-plus", "New folder"],
+          ] as const
+        ).map(([kind, icon, label]) => (
+          <button
+            key={kind}
+            type="button"
+            className="btn small"
+            disabled={!ready}
+            aria-disabled={!!busy || undefined}
+            onClick={(event) => {
+              if (canCreate) {
+                openModal(event.currentTarget, () => setDialog({ kind, parentPath: path }));
+              }
+            }}
+          >
+            <Icon name={icon} size={15} />
+            {label}
+          </button>
+        ))}
       </div>
       <div className="desktop-files" aria-busy={!!busy}>
         {error && (
@@ -464,8 +414,7 @@ export function Explorer({
           disabled={!ready}
           aria-disabled={!!busy || undefined}
           onClick={() => {
-            if (!canCreate) return;
-            void transfer(path);
+            if (canCreate) void transfer(path);
           }}
         >
           <Icon name="plus" size={16} /> Upload files
@@ -489,36 +438,7 @@ export function Explorer({
             style={placement}
             role="menu"
             aria-label={`Actions for ${menuEntry.name}`}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                closeMenu(true);
-                return;
-              }
-              if (
-                event.key === "ArrowUp" ||
-                event.key === "ArrowDown" ||
-                event.key === "Home" ||
-                event.key === "End"
-              ) {
-                event.preventDefault();
-                const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
-                if (!items.length) return;
-                if (event.key === "Home") {
-                  items[0].focus();
-                  return;
-                }
-                if (event.key === "End") {
-                  items[items.length - 1].focus();
-                  return;
-                }
-                const index = items.indexOf(document.activeElement as HTMLButtonElement);
-                items[
-                  (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length
-                ]?.focus();
-              }
-            }}
+            onKeyDown={(event) => handleMenuKeyDown(event, () => closeMenu(true))}
           >
             <button
               type="button"
@@ -531,7 +451,7 @@ export function Explorer({
                   onGuardDirty(entry.path, entry.isFolder);
                   return;
                 }
-                startDialog({ kind: "rename", entry }, menuAnchor.current);
+                openModal(menuAnchor.current, () => setDialog({ kind: "rename", entry }));
               }}
             >
               <Icon name="edit" size={15} />
@@ -556,9 +476,9 @@ export function Explorer({
               type="button"
               role="menuitem"
               className="select-option"
-              onClick={() => {
-                startProperties(menuEntry, menuAnchor.current);
-              }}
+              onClick={() =>
+                openModal(menuAnchor.current, () => setPropertiesEntry(menuEntry))
+              }
             >
               <Icon name="info" size={15} />
               Properties
@@ -569,13 +489,12 @@ export function Explorer({
               className="select-option desktop-menu-danger"
               onClick={() => {
                 const entry = menuEntry;
-                startDialog(
-                  {
+                openModal(menuAnchor.current, () =>
+                  setDialog({
                     kind: "delete",
                     entry,
                     hasUnsavedEdits: matchesAnyDirty(dirtyPaths, entry.path, entry.isFolder),
-                  },
-                  menuAnchor.current,
+                  }),
                 );
               }}
             >
@@ -591,34 +510,28 @@ export function Explorer({
           sandbox={name}
           state={dialog}
           onClose={() => {
-            if (dialogRef.current !== dialog) return;
-            dialogRef.current = null;
-            setDialog(null);
+            setDialog((current) => (current === dialog ? null : current));
             restoreFocusAfterDialog();
           }}
           onComplete={(result) => {
-            if (result.kind === "create-file") {
-              invalidateSubtree();
-              void navigate(path).then((applied) => {
-                if (applied) setNotice(`Created ${result.name}.`);
-              });
-              onCreatedFile(result.path);
-            } else if (result.kind === "create-folder") {
-              invalidateSubtree();
-              void navigate(path).then((applied) => {
-                if (applied) setNotice(`Created folder ${result.name}.`);
-              });
-            } else if (result.kind === "rename") {
-              invalidateSubtree(result.entry.path);
-              void navigate(path).then((applied) => {
-                if (applied) setNotice(`Renamed to ${result.newName}.`);
-              });
+            const staleTarget =
+              result.kind === "rename" || result.kind === "delete" ? result.entry.path : undefined;
+            const message =
+              result.kind === "create-file"
+                ? `Created ${result.name}.`
+                : result.kind === "create-folder"
+                  ? `Created folder ${result.name}.`
+                  : result.kind === "rename"
+                    ? `Renamed to ${result.newName}.`
+                    : `Deleted ${result.entry.name}.`;
+            invalidateSubtree(staleTarget);
+            void navigate(path).then((applied) => {
+              if (applied) setNotice(message);
+            });
+            if (result.kind === "create-file") onCreatedFile(result.path);
+            else if (result.kind === "rename") {
               onRenamed(result.entry.path, result.newPath, result.entry.isFolder);
-            } else {
-              invalidateSubtree(result.entry.path);
-              void navigate(path).then((applied) => {
-                if (applied) setNotice(`Deleted ${result.entry.name}.`);
-              });
+            } else if (result.kind === "delete") {
               onDeleted(result.entry.path, result.entry.isFolder);
             }
           }}
@@ -630,9 +543,7 @@ export function Explorer({
           sandbox={name}
           entry={propertiesEntry}
           onClose={() => {
-            if (propertiesRef.current !== propertiesEntry) return;
-            propertiesRef.current = null;
-            setPropertiesEntry(null);
+            setPropertiesEntry((current) => (current === propertiesEntry ? null : current));
             restoreFocusAfterDialog();
           }}
         />

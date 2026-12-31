@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
 import { HtmlView } from "../../common/components/HtmlView";
 import Icon from "../../common/components/Icon";
@@ -24,6 +24,8 @@ interface Props {
   onOpenFile: (resolvedPath: string, anchor?: string) => void;
   onDirty: (value: boolean) => void;
 }
+
+const normalizeNewlines = (value: string) => value.replace(/\r\n?/g, "\n");
 
 function remember(cache: Map<string, Content>, path: string, value: Content) {
   cache.delete(path);
@@ -56,7 +58,7 @@ export function FilePreview({
   const fullscreenFocusFrame = useRef<number | null>(null);
   const [content, setContent] = useState(() => cache.get(path));
   const [draft, setDraft] = useState<string>();
-  const draftRef = useRef<string | undefined>(draft);
+  const draftRef = useRef<string | undefined>(undefined);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -64,11 +66,6 @@ export function FilePreview({
   const [revision, setRevision] = useState(0);
   const request = useRef(0);
   const dirty = draft !== undefined;
-  const dirtyRef = useRef(dirty);
-
-  useEffect(() => {
-    dirtyRef.current = dirty;
-  }, [dirty]);
 
   useEffect(
     () => () => {
@@ -89,19 +86,21 @@ export function FilePreview({
   }, [fullscreen]);
 
   useEffect(() => {
-    if (!running || dirtyRef.current) return;
+    if (!running || draftRef.current !== undefined) return;
     const id = ++request.current;
     let active = true;
     const frame = requestAnimationFrame(() => {
       void preview(name, path)
         .then((value) => {
-          if (!active || id !== request.current || dirtyRef.current) return;
+          if (!active || id !== request.current || draftRef.current !== undefined) return;
           remember(cache, path, value);
           setContent(value);
           setError("");
         })
         .catch((failure: unknown) => {
-          if (active && id === request.current && !dirtyRef.current) setError(String(failure));
+          if (active && id === request.current && draftRef.current === undefined) {
+            setError(String(failure));
+          }
         });
     });
     return () => {
@@ -124,7 +123,6 @@ export function FilePreview({
   const edit = (value: string | undefined) => {
     request.current++;
     draftRef.current = value;
-    dirtyRef.current = value !== undefined;
     setSaved(false);
     setDraft(value);
     onDirty(value !== undefined);
@@ -137,8 +135,9 @@ export function FilePreview({
       draft === undefined ||
       content?.text == null ||
       content.truncated
-    )
+    ) {
       return;
+    }
     const newline = content.text.includes("\r\n")
       ? "\r\n"
       : content.text.includes("\r")
@@ -168,9 +167,7 @@ export function FilePreview({
     }
   };
 
-  const closeFullscreen = () => {
-    fullscreenDialog.current?.close();
-  };
+  const closeFullscreen = () => fullscreenDialog.current?.close();
   const fullscreenBackdrop = useDialogBackdropClose(closeFullscreen);
 
   const handleOpenLinkedFile = (resolvedPath: string, nextAnchor?: string) => {
@@ -180,8 +177,6 @@ export function FilePreview({
 
   const textValue = draft ?? content?.text ?? "";
   const canFullscreen = (previewable && content?.text != null) || !!content?.image;
-
-  const normalizeNewlines = (value: string) => value.replace(/\r\n?/g, "\n");
   const originalText = content?.text ?? null;
 
   const handleToggleTask =
@@ -189,11 +184,18 @@ export function FilePreview({
       ? (taskIndex: number) => {
           const next = toggleMarkdownTask(textValue, taskIndex);
           if (next === textValue) return;
-          edit(
-            normalizeNewlines(next) === normalizeNewlines(originalText) ? undefined : next,
-          );
+          edit(normalizeNewlines(next) === normalizeNewlines(originalText) ? undefined : next);
         }
       : undefined;
+
+  const onSaveKeyDown = (event: KeyboardEvent<HTMLElement>, stop = false) => {
+    if (event.defaultPrevented) return;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      if (stop) event.stopPropagation();
+      void commit();
+    }
+  };
 
   const renderToolbar = (inFullscreen: boolean) => (
     <div className="desktop-tools">
@@ -207,19 +209,19 @@ export function FilePreview({
           role="group"
           aria-label={markdown ? "Markdown view" : "HTML view"}
         >
-          <button
-            type="button"
-            aria-pressed={mode === "preview"}
-            onClick={() => setMode("preview")}
-          >
-            Preview
-          </button>
-          <button type="button" aria-pressed={mode === "text"} onClick={() => setMode("text")}>
-            Text
-          </button>
+          {(["preview", "text"] as const).map((nextMode) => (
+            <button
+              key={nextMode}
+              type="button"
+              aria-pressed={mode === nextMode}
+              onClick={() => setMode(nextMode)}
+            >
+              {nextMode === "preview" ? "Preview" : "Text"}
+            </button>
+          ))}
         </div>
       )}
-      {dirty && (
+      {dirty ? (
         <button
           type="button"
           className="btn small"
@@ -231,8 +233,7 @@ export function FilePreview({
         >
           Discard
         </button>
-      )}
-      {!dirty && (
+      ) : (
         <button
           type="button"
           className="btn small"
@@ -281,16 +282,34 @@ export function FilePreview({
     </div>
   );
 
-  const renderDocumentBody = () => {
-    if (!content || content.text === null) return null;
-    if (markdown && mode === "preview") {
+  const renderPreviewContent = () => {
+    if (!content) return null;
+    if (content.image) {
       return (
-        <>
-          {content.truncated && (
-            <p className="desktop-partial-note">
-              Showing the first 1 MiB. Editing is disabled for partial files.
-            </p>
-          )}
+        <img
+          className="desktop-preview-image"
+          src={content.image}
+          alt={path.split("/").pop()}
+          onError={() => setError("This image could not be displayed.")}
+        />
+      );
+    }
+    if (content.text === null) {
+      return (
+        <p>
+          {content.truncated ? "File too large for preview." : "Binary file."} Use Download in
+          Explorer to save it.
+        </p>
+      );
+    }
+    return (
+      <>
+        {content.truncated && (
+          <p className="desktop-partial-note">
+            Showing the first 1 MiB. Editing is disabled for partial files.
+          </p>
+        )}
+        {markdown && mode === "preview" ? (
           <MarkdownView
             source={textValue}
             basePath={path}
@@ -300,17 +319,7 @@ export function FilePreview({
             anchor={anchor}
             anchorNonce={anchorNonce}
           />
-        </>
-      );
-    }
-    if (html && mode === "preview") {
-      return (
-        <>
-          {content.truncated && (
-            <p className="desktop-partial-note">
-              Showing the first 1 MiB. Editing is disabled for partial files.
-            </p>
-          )}
+        ) : html && mode === "preview" ? (
           <HtmlView
             source={textValue}
             sandbox={name}
@@ -319,32 +328,23 @@ export function FilePreview({
             active={!hidden}
             resolveImage={resolveImage}
           />
-        </>
-      );
-    }
-    if (content.truncated) {
-      return (
-        <>
-          <p className="desktop-partial-note">
-            Showing the first 1 MiB. Editing is disabled for partial files.
-          </p>
+        ) : content.truncated ? (
           <pre>{content.text}</pre>
-        </>
-      );
-    }
-    return (
-      <textarea
-        className="fieldcontrol"
-        aria-label="File contents"
-        spellCheck={false}
-        readOnly={saving}
-        value={textValue}
-        wrap="off"
-        onChange={(event) => {
-          const value = event.currentTarget.value;
-          edit(value === content.text?.replace(/\r\n?/g, "\n") ? undefined : value);
-        }}
-      />
+        ) : (
+          <textarea
+            className="fieldcontrol"
+            aria-label="File contents"
+            spellCheck={false}
+            readOnly={saving}
+            value={textValue}
+            wrap="off"
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              edit(value === normalizeNewlines(content.text ?? "") ? undefined : value);
+            }}
+          />
+        )}
+      </>
     );
   };
 
@@ -353,13 +353,7 @@ export function FilePreview({
       className="desktop-editor"
       hidden={hidden}
       aria-label="File preview"
-      onKeyDown={(event) => {
-        if (event.defaultPrevented) return;
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-          event.preventDefault();
-          void commit();
-        }
-      }}
+      onKeyDown={(event) => onSaveKeyDown(event)}
     >
       {renderToolbar(false)}
       {message && (
@@ -372,27 +366,13 @@ export function FilePreview({
           <p>{error}</p>
         </ErrorBanner>
       )}
-      {!content ? (
-        !error && (
-          <span role="status" className="spinner desktop-delayed" aria-label="Reading file" />
-        )
-      ) : content.image ? (
-        !fullscreen ? (
-          <img
-            className="desktop-preview-image"
-            src={content.image}
-            alt={path.split("/").pop()}
-            onError={() => setError("This image could not be displayed.")}
-          />
-        ) : null
-      ) : content.text === null ? (
-        <p>
-          {content.truncated ? "File too large for preview." : "Binary file."} Use Download in
-          Explorer to save it.
-        </p>
-      ) : !fullscreen ? (
-        renderDocumentBody()
-      ) : null}
+      {!content
+        ? !error && (
+            <span role="status" className="spinner desktop-delayed" aria-label="Reading file" />
+          )
+        : !fullscreen
+          ? renderPreviewContent()
+          : null}
       {fullscreen && (
         <dialog
           ref={fullscreenDialog}
@@ -411,13 +391,7 @@ export function FilePreview({
               }
             });
           }}
-          onKeyDown={(event) => {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-              event.preventDefault();
-              event.stopPropagation();
-              void commit();
-            }
-          }}
+          onKeyDown={(event) => onSaveKeyDown(event, true)}
           {...fullscreenBackdrop}
         >
           {renderToolbar(true)}
@@ -426,18 +400,7 @@ export function FilePreview({
               <p>{error}</p>
             </ErrorBanner>
           )}
-          <div className="markdown-fullscreen-body">
-            {content?.image ? (
-              <img
-                className="desktop-preview-image"
-                src={content.image}
-                alt={path.split("/").pop()}
-                onError={() => setError("This image could not be displayed.")}
-              />
-            ) : (
-              renderDocumentBody()
-            )}
-          </div>
+          <div className="markdown-fullscreen-body">{renderPreviewContent()}</div>
         </dialog>
       )}
     </section>

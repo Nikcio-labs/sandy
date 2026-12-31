@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
-import { useDialogBackdropClose } from "../../common/hooks/useDialogBackdropClose";
 import Icon from "../../common/components/Icon";
+import { useDialogBackdropClose } from "../../common/hooks/useDialogBackdropClose";
 import { properties, type FileProperties } from "../../domain/desktop";
 import type { ExplorerEntry } from "./ExplorerDialog";
 
@@ -50,27 +50,22 @@ export function PropertiesDialog({
   }, []);
 
   useLayoutEffect(() => {
+    const retryButton = dialog.current?.querySelector<HTMLButtonElement>(".banner.error button");
     const active = document.activeElement;
     const inside = !!active && active !== document.body && !!dialog.current?.contains(active);
     if (retryIntent.current) {
       if (error) {
-        if (!inside || active === closeButton.current) {
-          dialog.current
-            ?.querySelector<HTMLButtonElement>(".banner.error button")
-            ?.focus({ preventScroll: true });
-        }
+        if (!inside || active === closeButton.current) retryButton?.focus({ preventScroll: true });
         retryIntent.current = false;
         return;
       }
       if (data) retryIntent.current = false;
     }
-    if (inside) return;
-    const fallback = error
-      ? dialog.current?.querySelector<HTMLButtonElement>(".banner.error button")
-      : data
-        ? doneButton.current
-        : closeButton.current;
-    fallback?.focus({ preventScroll: true });
+    if (!inside) {
+      (error ? retryButton : data ? doneButton.current : closeButton.current)?.focus({
+        preventScroll: true,
+      });
+    }
   }, [error, data]);
 
   useEffect(() => {
@@ -146,17 +141,12 @@ export function PropertiesDialog({
               </dd>
               <dt>Type</dt>
               <dd>{data.kind}</dd>
-              {data.isFolder ? (
-                <>
-                  <dt>Items</dt>
-                  <dd>{data.itemCount !== null ? data.itemCount : "—"}</dd>
-                </>
-              ) : (
-                <>
-                  <dt>Size</dt>
-                  <dd>{formatBytes(data.size)}</dd>
-                </>
-              )}
+              <dt>{data.isFolder ? "Items" : "Size"}</dt>
+              <dd>
+                {data.isFolder
+                  ? (data.itemCount ?? "—")
+                  : formatBytes(data.size)}
+              </dd>
               <dt>Permissions</dt>
               <dd>
                 <code>{data.permissions}</code> ({data.mode})

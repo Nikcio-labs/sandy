@@ -9,143 +9,123 @@ interface MockPort {
   state: string | null;
 }
 
+const SAMPLE_LOGO_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><circle cx="80" cy="80" r="72" fill="#f69035"/></svg>';
+
+export const SAMPLE_DESKTOP_LOGO_DATA = `data:image/svg+xml;base64,${btoa(SAMPLE_LOGO_SVG)}`;
+
 const SAMPLE_JPEG_DATA =
   "data:image/svg+xml;base64," +
   btoa(
     '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="#ffefd5"/><circle cx="120" cy="80" r="46" fill="#b7460c"/></svg>',
   );
 
+export const SAMPLE_DESKTOP_MARKDOWN = [
+  "# Web",
+  "",
+  "Run `pnpm dev` to start the **local** server. Jump to [Usage](#usage) or open [app.ts](./src/app.ts).",
+  "",
+  "![Logo](./logo.svg)",
+  "",
+  "- [x] Hot reload enabled",
+  "- [ ] Deploy preview",
+  "",
+  "| Option | Default | Notes |",
+  "| :--- | :---: | ---: |",
+  "| Host | `127.0.0.1` | Loopback |",
+  "| Port | `5173` | Dev server |",
+  "",
+  "```ts",
+  'const greeting = "hello";',
+  "```",
+  "",
+  "```diff",
+  "- const oldPort = 3000;",
+  "+ const newPort = 5173;",
+  "```",
+  "",
+  "```mermaid",
+  "graph LR",
+  "  A[Browser] --> B[Sandbox]",
+  "```",
+  "",
+  "## Usage",
+  "",
+  "Visit [Documentation](https://example.com/docs) for details[^note].",
+  "",
+  "<details>",
+  "<summary>Advanced notes</summary>",
+  "Inner **collapsible** content with `code`.",
+  "</details>",
+  "",
+  "[^note]: Footnote details with a [link](https://example.com).",
+].join("\n");
+
+export const SAMPLE_DESKTOP_HTML = [
+  "<!doctype html>",
+  '<html lang="en">',
+  "<head>",
+  '<meta charset="utf-8">',
+  "<title>Web preview</title>",
+  "<style>",
+  "  .card { border: 1px solid #d9d1c2; border-radius: 12px; padding: 16px; background: #fffbf5; }",
+  "  .lead { color: #5b5346; margin-top: 6px; }",
+  "</style>",
+  "</head>",
+  "<body>",
+  '  <div class="card">',
+  '    <img src="./logo.svg" alt="Sandy logo" width="48" height="48">',
+  '    <h1 style="margin: 10px 0 0; color: #b7460c;">Isolated HTML preview</h1>',
+  '    <p class="lead">Rendered inside a sandboxed frame with no scripts or external access.</p>',
+  "    <details><summary>Details</summary><p>Styles and local images work safely.</p></details>",
+  "  </div>",
+  "</body>",
+  "</html>",
+].join("\n");
+
 export function desktopHandlers(mock: TauriMock) {
   const files = new Map([
-    [
-      "/home/agent/logo.svg",
-      '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><circle cx="80" cy="80" r="72" fill="#f69035"/></svg>',
-    ],
+    ["/home/agent/logo.svg", SAMPLE_LOGO_SVG],
     ["/home/agent/photo.jpg", SAMPLE_JPEG_DATA],
-    [
-      "/home/agent/README.md",
-      [
-        "# Web",
-        "",
-        "Run `pnpm dev` to start the **local** server. Jump to [Usage](#usage) or open [app.ts](./src/app.ts).",
-        "",
-        "![Logo](./logo.svg)",
-        "",
-        "- [x] Hot reload enabled",
-        "- [ ] Deploy preview",
-        "",
-        "| Option | Default | Notes |",
-        "| :--- | :---: | ---: |",
-        "| Host | `127.0.0.1` | Loopback |",
-        "| Port | `5173` | Dev server |",
-        "",
-        "```ts",
-        'const greeting = "hello";',
-        "```",
-        "",
-        "```diff",
-        "- const oldPort = 3000;",
-        "+ const newPort = 5173;",
-        "```",
-        "",
-        "```mermaid",
-        "graph LR",
-        "  A[Browser] --> B[Sandbox]",
-        "```",
-        "",
-        "## Usage",
-        "",
-        "Visit [Documentation](https://example.com/docs) for details[^note].",
-        "",
-        "<details>",
-        "<summary>Advanced notes</summary>",
-        "Inner **collapsible** content with `code`.",
-        "</details>",
-        "",
-        "[^note]: Footnote details with a [link](https://example.com).",
-      ].join("\n"),
-    ],
+    ["/home/agent/README.md", SAMPLE_DESKTOP_MARKDOWN],
     ["/home/agent/src/app.ts", 'console.log("Hello Sandy");'],
-    [
-      "/home/agent/index.html",
-      [
-        "<!doctype html>",
-        '<html lang="en">',
-        "<head>",
-        '<meta charset="utf-8">',
-        "<title>Web preview</title>",
-        "<style>",
-        "  .card { border: 1px solid #d9d1c2; border-radius: 12px; padding: 16px; background: #fffbf5; }",
-        "  .lead { color: #5b5346; margin-top: 6px; }",
-        "</style>",
-        "</head>",
-        "<body>",
-        '  <div class="card">',
-        '    <img src="./logo.svg" alt="Sandy logo" width="48" height="48">',
-        '    <h1 style="margin: 10px 0 0; color: #b7460c;">Isolated HTML preview</h1>',
-        '    <p class="lead">Rendered inside a sandboxed frame with no scripts or external access.</p>',
-        "    <details><summary>Details</summary><p>Styles and local images work safely.</p></details>",
-        "  </div>",
-        "</body>",
-        "</html>",
-      ].join("\n"),
-    ],
+    ["/home/agent/index.html", SAMPLE_DESKTOP_HTML],
   ]);
   const folders = new Set(["/", "/home", "/home/agent", "/home/agent/src"]);
-  const join = (dir: string, entryName: string) =>
-    `${dir === "/" ? "" : dir}/${entryName}`;
+  const join = (dir: string, entryName: string) => `${dir === "/" ? "" : dir}/${entryName}`;
   const exists = (target: string) => files.has(target) || folders.has(target);
-  const sortEntries = (entries: { name: string; directory: boolean }[]) =>
-    entries.sort(
-      (a, b) => Number(b.directory) - Number(a.directory) || a.name.localeCompare(b.name),
+  const directChildren = (dir: string) => {
+    const prefix = dir === "/" ? "/" : `${dir}/`;
+    return [...folders, ...files.keys()].filter(
+      (item) =>
+        item.startsWith(prefix) && item !== prefix && !item.slice(prefix.length).includes("/"),
     );
+  };
 
   mock.handle("desktop_directory", ({ path }) => {
     const current = String(path) || "/home/agent";
     if (!folders.has(current)) throw new Error("No such folder.");
     const prefix = current === "/" ? "/" : `${current}/`;
-    const entries = [...folders, ...files.keys()]
-      .filter(
-        (item) =>
-          item.startsWith(prefix) && item !== prefix && !item.slice(prefix.length).includes("/"),
-      )
-      .map((item) => ({ name: item.slice(prefix.length), directory: folders.has(item) }));
-    return { path: current, entries: sortEntries(entries) };
+    const entries = directChildren(current)
+      .map((item) => ({ name: item.slice(prefix.length), directory: folders.has(item) }))
+      .sort((a, b) => Number(b.directory) - Number(a.directory) || a.name.localeCompare(b.name));
+    return { path: current, entries };
   });
   mock.handle("desktop_preview", ({ path }) => {
     const key = String(path);
     const content = files.get(key);
     if (content === undefined) throw new Error("File not found.");
     if (key.endsWith(".svg")) {
-      return {
-        image: `data:image/svg+xml;base64,${btoa(content)}`,
-        text: null,
-        truncated: false,
-      };
+      return { image: `data:image/svg+xml;base64,${btoa(content)}`, text: null, truncated: false };
     }
-    if (key.endsWith(".jpg")) {
-      return {
-        image: content,
-        text: null,
-        truncated: false,
-      };
-    }
-    return {
-      image: null,
-      text: content,
-      truncated: false,
-    };
+    if (key.endsWith(".jpg")) return { image: content, text: null, truncated: false };
+    return { image: null, text: content, truncated: false };
   });
   mock.handle("desktop_properties", ({ path }) => {
     const key = String(path);
     if (!exists(key)) throw new Error("Item not found.");
     const name = key === "/" ? "/" : key.slice(key.lastIndexOf("/") + 1);
     if (folders.has(key)) {
-      const prefix = key === "/" ? "/" : `${key}/`;
-      const children = [...folders, ...files.keys()].filter(
-        (item) =>
-          item.startsWith(prefix) && item !== prefix && !item.slice(prefix.length).includes("/"),
-      );
       return {
         name,
         path: key,
@@ -158,13 +138,30 @@ export function desktopHandlers(mock: TauriMock) {
         group: "agent",
         modified: 1_735_300_000,
         created: 1_735_200_000,
-        item_count: children.length,
+        item_count: directChildren(key).length,
         image: null,
       };
     }
     const content = files.get(key) ?? "";
-    const isPhoto = key.endsWith(".jpg");
-    const isSvg = key.endsWith(".svg");
+    const image = key.endsWith(".jpg")
+      ? {
+          format: "JPEG",
+          width: 4032,
+          height: 3024,
+          color: "YCbCr (8-bit)",
+          exif: [
+            { label: "Camera", value: "Fujifilm X100V" },
+            { label: "Lens", value: "23mm F2" },
+            { label: "Exposure", value: "1/250 s" },
+            { label: "Aperture", value: "f/2.8" },
+            { label: "ISO", value: "400" },
+            { label: "Orientation", value: "Normal" },
+            { label: "GPS", value: "55.6761° N, 12.5683° E" },
+          ],
+        }
+      : key.endsWith(".svg")
+        ? { format: "SVG", width: 160, height: 160, color: "Vector", exif: [] }
+        : null;
     return {
       name,
       path: key,
@@ -178,31 +175,7 @@ export function desktopHandlers(mock: TauriMock) {
       modified: 1_735_300_000,
       created: null,
       item_count: null,
-      image: isPhoto
-        ? {
-            format: "JPEG",
-            width: 4032,
-            height: 3024,
-            color: "YCbCr (8-bit)",
-            exif: [
-              { label: "Camera", value: "Fujifilm X100V" },
-              { label: "Lens", value: "23mm F2" },
-              { label: "Exposure", value: "1/250 s" },
-              { label: "Aperture", value: "f/2.8" },
-              { label: "ISO", value: "400" },
-              { label: "Orientation", value: "Normal" },
-              { label: "GPS", value: "55.6761° N, 12.5683° E" },
-            ],
-          }
-        : isSvg
-          ? {
-              format: "SVG",
-              width: 160,
-              height: 160,
-              color: "Vector",
-              exif: [],
-            }
-          : null,
+      image,
     };
   });
   mock.handle("desktop_save", ({ path, original, text }) => {
@@ -211,9 +184,8 @@ export function desktopHandlers(mock: TauriMock) {
   });
   mock.handle("desktop_create", ({ path, entryName, directory }) => {
     const parent = String(path);
-    const name = String(entryName);
     if (!folders.has(parent)) throw new Error("No such folder.");
-    const target = join(parent, name);
+    const target = join(parent, String(entryName));
     if (exists(target)) throw new Error("An item with that name already exists.");
     if (directory) folders.add(target);
     else files.set(target, "");
@@ -221,9 +193,8 @@ export function desktopHandlers(mock: TauriMock) {
   });
   mock.handle("desktop_rename", ({ path, newName }) => {
     const source = String(path);
-    const nextName = String(newName);
     const parent = source.slice(0, source.lastIndexOf("/")) || "/";
-    const target = join(parent, nextName);
+    const target = join(parent, String(newName));
     if (!exists(source)) throw new Error("Item not found.");
     if (exists(target)) throw new Error("An item with that name already exists.");
     if (files.has(source)) {
@@ -261,7 +232,7 @@ export function desktopHandlers(mock: TauriMock) {
   });
   mock.handle("open_vscode", () => {});
   mock.handle("desktop_upload", ({ path }) => {
-    const file = `${path === "/" ? "" : String(path)}/upload.txt`;
+    const file = join(String(path), "upload.txt");
     if (files.has(file)) throw new Error("File already exists.");
     files.set(file, "Uploaded from this computer.");
     return 1;
@@ -309,10 +280,11 @@ export function desktopHandlers(mock: TauriMock) {
   mock.handle("desktop_read", async ({ id }) => {
     const session = sessions.get(String(id));
     if (!session) return new ArrayBuffer(0);
-    if (!session.output)
+    if (!session.output) {
       await new Promise<void>((resolve) => {
         session.wake = resolve;
       });
+    }
     const bytes = encoder.encode(session.output);
     session.output = "";
     return bytes.buffer;

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { closeHtmlPreview, htmlPreview } from "../../domain/desktop";
+import { useMountedRef } from "../hooks/useMountedRef";
+import { useResolvedImages } from "../hooks/useResolvedImages";
 import { allowsHtmlPreviewFallback } from "../platform";
 import {
   prepareIsolatedHtml,
@@ -9,6 +11,9 @@ import {
 import "./HtmlView.css";
 
 type ServerMode = "unknown" | "active" | "fallback" | "unavailable";
+
+const fallbackOrUnavailable = (): ServerMode =>
+  allowsHtmlPreviewFallback() ? "fallback" : "unavailable";
 
 export function HtmlView({
   source,
@@ -31,54 +36,31 @@ export function HtmlView({
 }) {
   const bounded = useMemo(() => truncateHtmlPreview(source), [source]);
   const boundedSource = bounded.source;
-  const [images, setImages] = useState<Map<string, string | null>>(() => new Map());
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [serverMode, setServerMode] = useState<ServerMode>(() =>
-    sandbox && basePath ? "unknown" : allowsHtmlPreviewFallback() ? "fallback" : "unavailable",
+    sandbox && basePath ? "unknown" : fallbackOrUnavailable(),
   );
   const [retryNonce, setRetryNonce] = useState(0);
+  const mountedRef = useMountedRef();
   const activePreviewRef = useRef<string | undefined>(undefined);
-  const mountedRef = useRef(true);
-  const inFlightRef = useRef(new Map<string, number>());
-  const requestSeqRef = useRef(0);
-  const sandboxRef = useRef(sandbox);
-  const basePathRef = useRef(basePath);
   const versionRef = useRef(0);
   const attemptedRef = useRef(false);
-  const serverGenerationRef = useRef(0);
 
-  const releasePreview = useCallback((id: string) => {
-    if (activePreviewRef.current === id) activePreviewRef.current = undefined;
-    void closeHtmlPreview(id).catch(() => {});
+  const releasePreview = useCallback((id?: string) => {
+    const target = id ?? activePreviewRef.current;
+    if (!target) return;
+    if (activePreviewRef.current === target) activePreviewRef.current = undefined;
+    void closeHtmlPreview(target).catch(() => {});
   }, []);
 
-  const releaseActivePreview = useCallback(() => {
-    const id = activePreviewRef.current;
-    if (!id) return;
-    activePreviewRef.current = undefined;
-    void closeHtmlPreview(id).catch(() => {});
-  }, []);
+  useEffect(() => () => releasePreview(), [releasePreview]);
 
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      releaseActivePreview();
-    };
-  }, [releaseActivePreview]);
-
-  useEffect(() => {
-    sandboxRef.current = sandbox;
-    basePathRef.current = basePath;
     attemptedRef.current = false;
-    inFlightRef.current.clear();
-    setImages(new Map());
-    releaseActivePreview();
+    releasePreview();
     setPreviewUrl(null);
-    setServerMode(
-      sandbox && basePath ? "unknown" : allowsHtmlPreviewFallback() ? "fallback" : "unavailable",
-    );
-  }, [sandbox, basePath, releaseActivePreview]);
+    setServerMode(sandbox && basePath ? "unknown" : fallbackOrUnavailable());
+  }, [sandbox, basePath, releasePreview]);
 
   const serverHtml = useMemo(
     () =>
@@ -89,38 +71,28 @@ export function HtmlView({
   );
 
   useEffect(() => {
-    const generation = ++serverGenerationRef.current;
-    if (!active) {
-      releaseActivePreview();
+    if (!active || boundedSource.trim() === "") {
+      releasePreview();
       setPreviewUrl(null);
       attemptedRef.current = false;
       return;
     }
     if (!sandbox || !basePath) return;
-    if (boundedSource.trim() === "") {
-      releaseActivePreview();
-      setPreviewUrl(null);
-      attemptedRef.current = false;
-      return;
-    }
     let cancelled = false;
     const isFirstAttempt = !attemptedRef.current;
     attemptedRef.current = true;
+    const failToFallback = () => {
+      releasePreview();
+      setPreviewUrl(null);
+      setServerMode(fallbackOrUnavailable());
+    };
     const timer = window.setTimeout(
       () => {
         void htmlPreview(sandbox, basePath, serverHtml)
           .then((handle) => {
-            const stale =
-              cancelled ||
-              !mountedRef.current ||
-              serverGenerationRef.current !== generation ||
-              sandboxRef.current !== sandbox ||
-              basePathRef.current !== basePath;
+            const stale = cancelled || !mountedRef.current;
             if (!handle) {
-              if (stale) return;
-              releaseActivePreview();
-              setPreviewUrl(null);
-              setServerMode(allowsHtmlPreviewFallback() ? "fallback" : "unavailable");
+              if (!stale) failToFallback();
               return;
             }
             if (stale) {
@@ -130,22 +102,12 @@ export function HtmlView({
             const previous = activePreviewRef.current;
             activePreviewRef.current = handle.id;
             if (previous && previous !== handle.id) releasePreview(previous);
-            const version = ++versionRef.current;
             const sep = handle.url.includes("?") ? "&" : "?";
-            setPreviewUrl(`${handle.url}${sep}v=${version}`);
+            setPreviewUrl(`${handle.url}${sep}v=${++versionRef.current}`);
             setServerMode("active");
           })
           .catch(() => {
-            const stale =
-              cancelled ||
-              !mountedRef.current ||
-              serverGenerationRef.current !== generation ||
-              sandboxRef.current !== sandbox ||
-              basePathRef.current !== basePath;
-            if (stale) return;
-            releaseActivePreview();
-            setPreviewUrl(null);
-            setServerMode(allowsHtmlPreviewFallback() ? "fallback" : "unavailable");
+            if (!cancelled && mountedRef.current) failToFallback();
           });
       },
       isFirstAttempt ? 0 : 150,
@@ -154,58 +116,19 @@ export function HtmlView({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [
-    active,
-    sandbox,
-    basePath,
-    boundedSource,
-    serverHtml,
-    revision,
-    retryNonce,
-    releaseActivePreview,
-    releasePreview,
-  ]);
+  }, [active, sandbox, basePath, boundedSource, serverHtml, revision, retryNonce, releasePreview, mountedRef]);
 
-  const useFallback = serverMode === "fallback";
-  const prepared = useMemo(
-    () =>
-      prepareIsolatedHtml(boundedSource, {
-        basePath,
-        resolvedImages: images,
-      }),
-    [boundedSource, basePath, images],
+  const prepare = useCallback(
+    (resolvedImages: ReadonlyMap<string, string | null>) =>
+      prepareIsolatedHtml(boundedSource, { basePath, resolvedImages }),
+    [boundedSource, basePath],
   );
-
-  useEffect(() => {
-    if (!useFallback || !resolveImage || !prepared.imagePaths.length) return;
-    const currentSandbox = sandbox;
-    const currentBase = basePath;
-    for (const path of prepared.imagePaths) {
-      if (images.has(path) || inFlightRef.current.has(path)) continue;
-      const token = ++requestSeqRef.current;
-      inFlightRef.current.set(path, token);
-      const record = (result: string | null) => {
-        if (inFlightRef.current.get(path) === token) inFlightRef.current.delete(path);
-        if (
-          !mountedRef.current ||
-          sandboxRef.current !== currentSandbox ||
-          basePathRef.current !== currentBase
-        ) {
-          return;
-        }
-        setImages((current) => {
-          if (current.get(path) === result && current.has(path)) return current;
-          const next = new Map(current);
-          next.set(path, result);
-          return next;
-        });
-      };
-      void Promise.resolve()
-        .then(() => resolveImage(path))
-        .then((dataUrl) => record(dataUrl ?? null))
-        .catch(() => record(null));
-    }
-  }, [useFallback, prepared.imagePaths, resolveImage, images, sandbox, basePath]);
+  const prepared = useResolvedImages(prepare, {
+    scopeKey: `${sandbox ?? ""}\0${basePath ?? ""}`,
+    basePath,
+    enabled: serverMode === "fallback",
+    resolveImage,
+  });
 
   const retryPreview = () => {
     attemptedRef.current = false;

@@ -5,6 +5,8 @@ import { ToastHost, type ToastNotice } from "../../common/components/Toast";
 import { copyText } from "../../common/lib/clipboard";
 import { ports, type PublishedPort } from "../../domain/desktop";
 
+const validPort = (value: number) => Number.isInteger(value) && value >= 1 && value <= 65535;
+
 export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
   const [busy, setBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -27,8 +29,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
       if (request.current !== id) return;
       setList(updated);
     } catch (failure) {
-      if (request.current !== id) return;
-      setError(String(failure));
+      if (request.current === id) setError(String(failure));
     } finally {
       if (request.current === id) setBusy(false);
     }
@@ -38,7 +39,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
     setList(undefined);
     void refresh();
     return () => {
-      // Invalidate in-flight reads from this mount or sandbox so their late responses cannot update the next one.
+      // Invalidate in-flight reads from this mount or sandbox so late responses cannot update the next one.
       request.current += 1;
     };
   }, [refresh]);
@@ -51,17 +52,15 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
       refreshButton.current?.focus({ preventScroll: true });
       return;
     }
-    const target = [
-      ...(section.current?.querySelectorAll<HTMLButtonElement>(".desktop-port-row .btn.danger") ?? []),
-    ].find((node) => node.dataset.portId === pending.id);
-    target?.focus({ preventScroll: true });
+    const buttons =
+      section.current?.querySelectorAll<HTMLButtonElement>(".desktop-port-row .btn.danger") ?? [];
+    [...buttons].find((node) => node.dataset.portId === pending.id)?.focus({ preventScroll: true });
   }, [list]);
 
   const publish = async () => {
     const remote = Number(remoteInput);
     const host = hostInput.trim() ? Number(hostInput) : remote;
-    if (!Number.isInteger(remote) || remote < 1 || remote > 65535) return;
-    if (!Number.isInteger(host) || host < 1 || host > 65535) return;
+    if (!validPort(remote) || !validPort(host)) return;
     const id = ++request.current;
     setNotice(null);
     setBusy(true);
@@ -80,8 +79,9 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
       setHostInput("");
       setNotice({ kind: "success", text: `Published 127.0.0.1:${host} → ${remote}/tcp4` });
     } catch (failure) {
-      if (request.current !== id) return;
-      setNotice({ kind: "error", text: `Couldn’t publish port: ${String(failure)}` });
+      if (request.current === id) {
+        setNotice({ kind: "error", text: `Couldn’t publish port: ${String(failure)}` });
+      }
     } finally {
       if (request.current === id) setBusy(false);
     }
@@ -113,8 +113,9 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
         text: `Removed ${entry.address ?? `port ${entry.sandboxPort}`} → ${entry.sandboxPort}/${entry.protocol}`,
       });
     } catch (failure) {
-      if (request.current !== id) return;
-      setNotice({ kind: "error", text: `Couldn’t remove port: ${String(failure)}` });
+      if (request.current === id) {
+        setNotice({ kind: "error", text: `Couldn’t remove port: ${String(failure)}` });
+      }
     } finally {
       if (request.current === id) setRemovingId(null);
     }
@@ -130,6 +131,24 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
   };
 
   const locked = busy || removingId !== null;
+  const portFields = [
+    {
+      label: "Sandbox port",
+      name: "remote",
+      placeholder: "8080",
+      required: true,
+      value: remoteInput,
+      set: setRemoteInput,
+    },
+    {
+      label: "Host port",
+      name: "host",
+      placeholder: "Same as sandbox",
+      required: false,
+      value: hostInput,
+      set: setHostInput,
+    },
+  ];
 
   return (
     <section ref={section} hidden={hidden} className="desktop-content desktop-ports" aria-label="Ports">
@@ -147,43 +166,26 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
           }}
         >
           <div className="fields">
-            <label className="field">
-              Sandbox port
-              <input
-                name="remote"
-                type="number"
-                className="fieldcontrol"
-                placeholder="8080"
-                required
-                min={1}
-                max={65535}
-                value={remoteInput}
-                readOnly={locked}
-                aria-disabled={locked || undefined}
-                onChange={(event) => {
-                  if (locked) return;
-                  setRemoteInput(event.target.value);
-                }}
-              />
-            </label>
-            <label className="field">
-              Host port
-              <input
-                name="host"
-                type="number"
-                className="fieldcontrol"
-                placeholder="Same as sandbox"
-                min={1}
-                max={65535}
-                value={hostInput}
-                readOnly={locked}
-                aria-disabled={locked || undefined}
-                onChange={(event) => {
-                  if (locked) return;
-                  setHostInput(event.target.value);
-                }}
-              />
-            </label>
+            {portFields.map((field) => (
+              <label key={field.name} className="field">
+                {field.label}
+                <input
+                  name={field.name}
+                  type="number"
+                  className="fieldcontrol"
+                  placeholder={field.placeholder}
+                  required={field.required}
+                  min={1}
+                  max={65535}
+                  value={field.value}
+                  readOnly={locked}
+                  aria-disabled={locked || undefined}
+                  onChange={(event) => {
+                    if (!locked) field.set(event.target.value);
+                  }}
+                />
+              </label>
+            ))}
           </div>
           <div className="actionbar">
             <button
@@ -210,8 +212,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
       <div className="panel group-body desktop-ports-card">
         <div className="desktop-tools desktop-ports-head">
           <h2>
-            Published ports{" "}
-            {list !== undefined && <span className="badge">{list.length}</span>}
+            Published ports {list !== undefined && <span className="badge">{list.length}</span>}
           </h2>
           <button
             ref={refreshButton}
@@ -219,8 +220,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
             className="textbtn"
             aria-disabled={locked || undefined}
             onClick={() => {
-              if (locked) return;
-              void refresh();
+              if (!locked) void refresh();
             }}
           >
             <Icon name="refresh" size={15} />
@@ -232,9 +232,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
             <span className="spinner" aria-hidden="true" /> Reading published ports…
           </p>
         )}
-        {list?.length === 0 && (
-          <p className="desktop-ports-empty">No published ports yet.</p>
-        )}
+        {list?.length === 0 && <p className="desktop-ports-empty">No published ports yet.</p>}
         {list && list.length > 0 && (
           <ul className="desktop-ports-list">
             {list.map((entry) => {
@@ -260,8 +258,7 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
                         title="Copy address"
                         aria-disabled={locked || undefined}
                         onClick={() => {
-                          if (locked) return;
-                          void copyAddress(entry.address!);
+                          if (!locked) void copyAddress(entry.address!);
                         }}
                       >
                         <Icon name="clipboard" size={15} />
@@ -274,8 +271,9 @@ export function Ports({ name, hidden }: { name: string; hidden: boolean }) {
                       aria-label={`Remove port mapping ${entry.address ?? entry.sandboxPort} to ${entry.sandboxPort}/${entry.protocol}`}
                       aria-disabled={locked || undefined}
                       onClick={(event) => {
-                        if (locked) return;
-                        void removeMapping(entry, document.activeElement === event.currentTarget);
+                        if (!locked) {
+                          void removeMapping(entry, document.activeElement === event.currentTarget);
+                        }
                       }}
                     >
                       {isRemoving ? (

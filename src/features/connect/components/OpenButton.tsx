@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type Ref, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../../../common/components/Icon";
-import { useAnchoredMenu } from "../../../common/components/useAnchoredMenu";
+import {
+  handleMenuKeyDown,
+  useAnchoredMenu,
+  useMenuDismiss,
+} from "../../../common/components/useAnchoredMenu";
 import logo from "../../../assets/logo.png";
 import { methods, type Method } from "../methods";
 import "../../../common/components/SelectField.css";
@@ -55,24 +59,7 @@ export function OpenButton({
   const label = methods.find((item) => item.id === method)?.label;
   const action = starting ? "Starting" : "Start";
   const style = compact ? "btn small" : "btn ink";
-  useEffect(() => {
-    if (!expanded || !placement) return;
-    const dismiss = (event: Event) => {
-      if (
-        !menu.current?.contains(event.target as Node) &&
-        !trigger.current?.contains(event.target as Node)
-      )
-        setExpanded(false);
-    };
-    if (!menu.current?.contains(document.activeElement))
-      menu.current?.querySelector("button")?.focus({ preventScroll: true });
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("focusin", dismiss);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("focusin", dismiss);
-    };
-  }, [expanded, placement]);
+  useMenuDismiss(expanded, placement, menu, trigger, () => setExpanded(false));
   useEffect(() => {
     setExpanded(false);
   }, [name, disabled, method]);
@@ -138,21 +125,7 @@ export function OpenButton({
             style={placement}
             role="group"
             aria-label="Open with"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                close();
-              }
-              if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-                event.preventDefault();
-                const items = [...event.currentTarget.querySelectorAll("button")];
-                const index = items.indexOf(document.activeElement as HTMLButtonElement);
-                items[
-                  (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length
-                ]?.focus();
-              }
-            }}
+            onKeyDown={(event) => handleMenuKeyDown(event, close)}
           >
             {methods.map((item) => (
               <button

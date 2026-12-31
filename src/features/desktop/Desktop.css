@@ -6,7 +6,9 @@
 .desktop-path,
 .desktop-tabs,
 .desktop-file-tabs,
-.desktop-file-tab {
+.desktop-file-tab,
+.desktop-port-info,
+.desktop-port-actions {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
@@ -36,11 +38,26 @@
 .desktop-explorer,
 .desktop-pane,
 .desktop-console,
-.desktop-screen {
+.desktop-screen,
+.desktop-editor,
+.markdown-fullscreen-body {
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
+}
+
+.desktop-explorer,
+.desktop-pane,
+.desktop-console,
+.desktop-editor,
+.markdown-fullscreen-body,
+.desktop-disconnected,
+.desktop-properties-body,
+.desktop-ports,
+.desktop-ports-list {
+  display: flex;
+  flex-direction: column;
 }
 
 /* xterm's scrollbar uses the host document rather than the nonce-aware renderer document. */
@@ -55,6 +72,10 @@
 /* Keep xterm's viewport background aligned with the console surface and hide native scrollbar chrome/corners. */
 .desktop-screen {
   color-scheme: dark;
+  overflow: hidden;
+  background: var(--ink);
+  padding: 12px;
+  overscroll-behavior: contain;
 }
 
 /* xterm colors text through a runtime style; keep the terminal readable if a WebView rejects that style. */
@@ -63,16 +84,18 @@
   color: #faf9f6;
 }
 
+.desktop-screen .xterm {
+  height: 100%;
+}
+
 .desktop-screen .xterm-viewport {
   background-color: var(--ink) !important;
   overflow: hidden !important;
   scrollbar-width: none;
 }
 
-.desktop-screen .xterm-viewport::-webkit-scrollbar {
-  display: none;
-}
-
+.desktop-screen .xterm-viewport::-webkit-scrollbar,
+.desktop-file-tabs::-webkit-scrollbar,
 .desktop-screen .xterm-scrollable-element > .scrollbar.horizontal,
 .desktop-screen .xterm-scrollable-element > .shadow {
   display: none;
@@ -81,8 +104,6 @@
 .desktop-disconnected {
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 10px;
@@ -106,12 +127,6 @@
   font-size: 14px;
 }
 
-.desktop-explorer,
-.desktop-pane,
-.desktop-console {
-  flex-direction: column;
-}
-
 .desktop-explorer {
   flex: 0 0 clamp(206px, 26vw, 360px);
   padding: 10px;
@@ -120,13 +135,13 @@
   gap: 8px;
 }
 
-.desktop-tools {
-  gap: 2px;
-  padding-left: 6px;
-}
-
+.desktop-tools,
 .desktop-path {
   gap: 2px;
+}
+
+.desktop-tools {
+  padding-left: 6px;
 }
 
 .desktop-path input {
@@ -197,7 +212,9 @@
   border-radius: var(--radius-lg);
 }
 
-.desktop-upload span {
+.desktop-upload span,
+.desktop-filepath,
+.desktop-file-tab-select span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -218,8 +235,7 @@
   gap: 8px;
 }
 
-.desktop-entry-menu .select-option:hover,
-.desktop-entry-menu .select-option:focus-visible {
+.desktop-entry-menu .select-option:is(:hover, :focus-visible) {
   background: var(--brand-soft);
 }
 
@@ -227,34 +243,31 @@
   color: var(--red);
 }
 
-.desktop-entry-menu .desktop-menu-danger:hover,
-.desktop-entry-menu .desktop-menu-danger:focus-visible {
+.desktop-entry-menu .desktop-menu-danger:is(:hover, :focus-visible) {
   background: var(--red-soft);
 }
 
 .desktop-editor {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
   padding: 12px;
   gap: 10px;
   overflow: auto;
   background: var(--surface);
 }
 
-.desktop-editor .desktop-tools {
+.desktop-editor .desktop-tools,
+.markdown-fullscreen-dialog .desktop-tools {
   gap: 6px;
   flex-wrap: wrap;
   padding-left: 0;
 }
 
+.markdown-fullscreen-dialog .desktop-tools {
+  flex-shrink: 0;
+}
+
 .desktop-filepath {
   flex: 1;
   min-width: 80px;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
   direction: ltr;
 }
 
@@ -308,7 +321,8 @@
   overscroll-behavior: contain;
 }
 
-.desktop-editor > pre {
+.desktop-editor > pre,
+.desktop-content pre {
   max-height: none;
 }
 
@@ -323,18 +337,7 @@
   overflow: hidden;
 }
 
-.markdown-fullscreen-dialog .desktop-tools {
-  flex-shrink: 0;
-  gap: 6px;
-  padding-left: 0;
-  flex-wrap: wrap;
-}
-
 .markdown-fullscreen-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
   gap: 10px;
 }
 
@@ -342,17 +345,19 @@
   width: min(560px, calc(100vw - 32px));
 }
 
-.desktop-properties-loading {
+.desktop-properties-loading,
+.desktop-ports-empty {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--muted);
+}
+
+.desktop-properties-loading {
   margin: 12px 0;
 }
 
 .desktop-properties-body {
-  display: flex;
-  flex-direction: column;
   gap: 18px;
   margin-top: 8px;
 }
@@ -401,8 +406,7 @@
   font-weight: 600;
 }
 
-.desktop-tabs > button[aria-pressed="true"],
-.desktop-tabs > button:hover {
+.desktop-tabs > button:is([aria-pressed="true"], :hover) {
   background: var(--surface);
   border-color: var(--brand);
   color: var(--brand-dark);
@@ -417,10 +421,6 @@
   border-left: 1px solid var(--line);
 }
 
-.desktop-file-tabs::-webkit-scrollbar {
-  display: none;
-}
-
 .desktop-file-tab {
   flex: 0 0 auto;
   max-width: 220px;
@@ -431,8 +431,7 @@
   color: var(--muted);
 }
 
-.desktop-file-tab[data-active="true"],
-.desktop-file-tab:hover {
+.desktop-file-tab:is([data-active="true"], :hover) {
   background: var(--surface);
   color: var(--brand-dark);
 }
@@ -454,12 +453,6 @@
   color: inherit;
 }
 
-.desktop-file-tab-select span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .desktop-file-tab-close {
   display: grid;
   place-items: center;
@@ -479,21 +472,10 @@
   color: var(--ink);
 }
 
-.desktop-screen {
-  overflow: hidden;
-  background: var(--ink);
-  padding: 12px;
-  overscroll-behavior: contain;
-}
-
 .desktop-terminal {
   width: 100%;
   min-width: 0;
   min-height: 0;
-}
-
-.desktop-screen .xterm {
-  height: 100%;
 }
 
 .desktop-status,
@@ -535,14 +517,11 @@
 }
 
 .desktop-content pre {
-  max-height: none;
   white-space: pre;
   line-height: 1.5;
 }
 
 .desktop-ports {
-  display: flex;
-  flex-direction: column;
   gap: 16px;
 }
 
@@ -556,16 +535,7 @@
   margin: 8px 0 14px;
 }
 
-.desktop-ports-form .fields {
-  margin-bottom: 12px;
-}
-
-.desktop-ports-status {
-  margin: 0;
-  font-size: 14px;
-  color: var(--green);
-}
-
+.desktop-ports-form .fields,
 .desktop-ports-head {
   margin-bottom: 12px;
 }
@@ -576,11 +546,7 @@
 }
 
 .desktop-ports-empty {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 8px 0 0;
-  color: var(--muted);
   font-size: 14px;
 }
 
@@ -588,8 +554,6 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
   gap: 8px;
 }
 
@@ -607,8 +571,6 @@
 
 .desktop-port-info,
 .desktop-port-actions {
-  display: flex;
-  align-items: center;
   gap: 8px;
   min-width: 0;
 }

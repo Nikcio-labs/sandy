@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
-import { useDialogBackdropClose } from "../../common/hooks/useDialogBackdropClose";
 import Icon from "../../common/components/Icon";
+import { useDialogBackdropClose } from "../../common/hooks/useDialogBackdropClose";
 import { create, remove, rename } from "../../domain/desktop";
 
 export interface ExplorerEntry {
@@ -15,6 +15,13 @@ export type ExplorerDialogState =
   | { kind: "create-folder"; parentPath: string }
   | { kind: "rename"; entry: ExplorerEntry }
   | { kind: "delete"; entry: ExplorerEntry; hasUnsavedEdits: boolean };
+
+export function matchesPath(openPath: string, targetPath: string, isFolder: boolean) {
+  return (
+    !!openPath &&
+    (openPath === targetPath || (isFolder && openPath.startsWith(`${targetPath}/`)))
+  );
+}
 
 const utf8 = new TextEncoder();
 
@@ -47,6 +54,30 @@ function validateName(value: string): string | null {
   return null;
 }
 
+const FORM_COPY = {
+  "create-file": {
+    label: "File name",
+    placeholder: "notes.md",
+    errorTitle: "Couldn’t create file.",
+    busy: "Creating…",
+    submit: "Create file",
+  },
+  "create-folder": {
+    label: "Folder name",
+    placeholder: "scripts",
+    errorTitle: "Couldn’t create folder.",
+    busy: "Creating…",
+    submit: "Create folder",
+  },
+  rename: {
+    label: "File name",
+    placeholder: undefined,
+    errorTitle: "Couldn’t rename item.",
+    busy: "Renaming…",
+    submit: "Rename",
+  },
+} as const;
+
 export function ExplorerDialog({
   sandbox,
   state,
@@ -55,11 +86,12 @@ export function ExplorerDialog({
 }: {
   sandbox: string;
   state: ExplorerDialogState;
-  onComplete: (result:
-    | { kind: "create-file"; name: string; path: string }
-    | { kind: "create-folder"; name: string; path: string }
-    | { kind: "rename"; entry: ExplorerEntry; newName: string; newPath: string }
-    | { kind: "delete"; entry: ExplorerEntry },
+  onComplete: (
+    result:
+      | { kind: "create-file"; name: string; path: string }
+      | { kind: "create-folder"; name: string; path: string }
+      | { kind: "rename"; entry: ExplorerEntry; newName: string; newPath: string }
+      | { kind: "delete"; entry: ExplorerEntry },
   ) => void;
   onClose: () => void;
 }) {
@@ -67,8 +99,7 @@ export function ExplorerDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const actionLock = useRef(false);
-  const initialName = state.kind === "rename" ? state.entry.name : "";
-  const [value, setValue] = useState(initialName);
+  const [value, setValue] = useState(state.kind === "rename" ? state.entry.name : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -89,8 +120,7 @@ export function ExplorerDialog({
   }, [state]);
 
   const close = () => {
-    if (actionLock.current) return;
-    dialog.current?.close();
+    if (!actionLock.current) dialog.current?.close();
   };
   const backdrop = useDialogBackdropClose(close);
 
@@ -115,8 +145,7 @@ export function ExplorerDialog({
             : `This permanently deletes the file ${state.entry.path}. If this folder is shared with your computer, the file is deleted there too.`;
 
   const unchanged = state.kind === "rename" && value === state.entry.name;
-  const nameError =
-    state.kind !== "delete" && value.length > 0 ? validateName(value) : null;
+  const nameError = state.kind !== "delete" && value.length > 0 ? validateName(value) : null;
 
   const submit = async () => {
     if (actionLock.current) return;
@@ -133,12 +162,7 @@ export function ExplorerDialog({
     setError(null);
     try {
       if (state.kind === "create-file" || state.kind === "create-folder") {
-        const path = await create(
-          sandbox,
-          state.parentPath,
-          value,
-          state.kind === "create-folder",
-        );
+        const path = await create(sandbox, state.parentPath, value, state.kind === "create-folder");
         onComplete({ kind: state.kind, name: value, path });
       } else if (state.kind === "rename") {
         const newPath = await rename(sandbox, state.entry.path, value);
@@ -154,6 +178,8 @@ export function ExplorerDialog({
       setBusy(false);
     }
   };
+
+  const formCopy = state.kind === "delete" ? null : FORM_COPY[state.kind];
 
   return (
     <dialog
@@ -185,13 +211,13 @@ export function ExplorerDialog({
         <p className="help intro" id={`${id}-description`}>
           {description}
         </p>
-        {state.kind === "delete" && state.hasUnsavedEdits && (
-          <p className="banner" role="alert">
-            Unsaved edits in the open preview will also be discarded.
-          </p>
-        )}
         {state.kind === "delete" ? (
           <>
+            {state.hasUnsavedEdits && (
+              <p className="banner" role="alert">
+                Unsaved edits in the open preview will also be discarded.
+              </p>
+            )}
             {error && (
               <ErrorBanner title="Couldn’t delete item.">
                 <p>{error}</p>
@@ -235,20 +261,14 @@ export function ExplorerDialog({
             }}
           >
             <label className="field" htmlFor={`${id}-name`}>
-              {state.kind === "create-folder" ? "Folder name" : "File name"}
+              {formCopy!.label}
               <input
                 ref={input}
                 id={`${id}-name`}
                 className="fieldcontrol"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder={
-                  state.kind === "create-file"
-                    ? "notes.md"
-                    : state.kind === "create-folder"
-                      ? "scripts"
-                      : undefined
-                }
+                placeholder={formCopy!.placeholder}
                 value={value}
                 readOnly={busy}
                 aria-disabled={busy || undefined}
@@ -260,15 +280,7 @@ export function ExplorerDialog({
               />
             </label>
             {(nameError || error) && (
-              <ErrorBanner
-                title={
-                  state.kind === "rename"
-                    ? "Couldn’t rename item."
-                    : state.kind === "create-folder"
-                      ? "Couldn’t create folder."
-                      : "Couldn’t create file."
-                }
-              >
+              <ErrorBanner title={formCopy!.errorTitle}>
                 <p>{nameError ?? error}</p>
               </ErrorBanner>
             )}
@@ -290,15 +302,7 @@ export function ExplorerDialog({
                   if (busy) event.preventDefault();
                 }}
               >
-                {busy
-                  ? state.kind === "rename"
-                    ? "Renaming…"
-                    : "Creating…"
-                  : state.kind === "create-file"
-                    ? "Create file"
-                    : state.kind === "create-folder"
-                      ? "Create folder"
-                      : "Rename"}
+                {busy ? formCopy!.busy : formCopy!.submit}
               </button>
             </div>
           </form>

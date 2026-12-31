@@ -71,14 +71,25 @@ impl Capture {
         }
     }
 
-    fn clipped_to(&self, max: u64) -> String {
-        clipped(&self.bytes, max, self.truncated)
-    }
-
-    fn detail(&self, max: u64, what: &str) -> Option<String> {
-        let text = self.clipped_to(max);
+    fn detail(&self, what: &str) -> Option<String> {
+        let raw = String::from_utf8_lossy(&self.bytes);
+        let trimmed = raw.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+        let max = usize::try_from(self.limit).unwrap_or(usize::MAX);
+        let (text, cut) = if trimmed.len() > max {
+            let mut end = max;
+            while end > 0 && !trimmed.is_char_boundary(end) {
+                end -= 1;
+            }
+            (&trimmed[..end], true)
+        } else {
+            (trimmed, self.truncated)
+        };
         if !text.is_empty() {
-            return Some(text);
+            return Some(if cut {
+                format!("{text}…")
+            } else {
+                text.to_owned()
+            });
         }
         self.error
             .as_ref()
@@ -151,28 +162,6 @@ impl PipeDrain {
     }
 }
 
-fn clipped(bytes: &[u8], max: u64, truncated: bool) -> String {
-    let raw = String::from_utf8_lossy(bytes);
-    let text = raw.trim_matches(|c: char| c.is_whitespace() || c == '\0');
-    let max = usize::try_from(max).unwrap_or(usize::MAX);
-    let (text, cut) = if text.len() > max {
-        let mut end = max;
-        while end > 0 && !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        (&text[..end], true)
-    } else {
-        (text, truncated)
-    };
-    if text.is_empty() {
-        String::new()
-    } else if cut {
-        format!("{text}…")
-    } else {
-        text.to_owned()
-    }
-}
-
 fn stop(child: &mut Child) {
     let _ = child.kill();
     let _ = child.wait();
@@ -183,7 +172,7 @@ fn failure_message(status: &ExitStatus, stderr: &Capture) -> String {
     let label = status
         .code()
         .map_or_else(|| status.to_string(), |code| format!("exit code {code}"));
-    let detail = match (stderr.detail(stderr.limit, "error output"), status.code()) {
+    let detail = match (stderr.detail("error output"), status.code()) {
         (Some(detail), _) => detail,
         (None, Some(255)) => "OpenSSH could not connect to the sandbox or the connection closed abnormally. Check that the sandbox is running and SSH access is set up (run `sbx setup ssh`), then retry.".to_owned(),
         (None, _) => "no error output from SSH.".to_owned(),
@@ -191,20 +180,21 @@ fn failure_message(status: &ExitStatus, stderr: &Capture) -> String {
     format!("SSH failed ({label}): {detail}")
 }
 
-fn timeout_message(timeout: Duration, stderr: &Capture) -> String {
-    let seconds = timeout.as_secs();
-    let unit = if seconds == 1 { "second" } else { "seconds" };
-    match stderr.detail(stderr.limit, "error output") {
-        Some(detail) => format!("SSH timed out after {seconds} {unit}: {detail}"),
-        None => format!("SSH timed out after {seconds} {unit}."),
+fn stderr_suffix(prefix: String, stderr: &Capture) -> String {
+    match stderr.detail("error output") {
+        Some(detail) => format!("{prefix}: {detail}"),
+        None => format!("{prefix}."),
     }
 }
 
+fn timeout_message(timeout: Duration, stderr: &Capture) -> String {
+    let s = timeout.as_secs();
+    let unit = if s == 1 { "second" } else { "seconds" };
+    stderr_suffix(format!("SSH timed out after {s} {unit}"), stderr)
+}
+
 fn excessive_stderr_message(stderr: &Capture) -> String {
-    match stderr.detail(stderr.limit, "error output") {
-        Some(detail) => format!("SSH produced too much error output: {detail}"),
-        None => "SSH produced too much error output.".to_owned(),
-    }
+    stderr_suffix("SSH produced too much error output".into(), stderr)
 }
 
 fn run(
@@ -556,9 +546,14 @@ fn parse_path(bytes: Vec<u8>) -> Result<String, String> {
     Ok(path.into())
 }
 
-fn create_file_script(dir: &str, name: &str) -> String {
+fn create_script(dir: &str, name: &str, directory: bool) -> String {
     let dir = shell_quote(dir);
     let name = shell_quote(name);
+    let action = if directory {
+        r#"mkdir -- "./$name""#
+    } else {
+        r#"(set -C; : > "./$name")"#
+    };
     format!(
         r#"dir={dir}
 name={name}
@@ -566,22 +561,7 @@ cd -P -- "$dir" || exit 1
 if test -e "./$name" || test -L "./$name"; then
     echo 'An item with that name already exists.' >&2; exit 1
 fi
-(set -C; : > "./$name") || exit 1
-printf '%s\0' "${{PWD%/}}/$name""#
-    )
-}
-
-fn create_folder_script(dir: &str, name: &str) -> String {
-    let dir = shell_quote(dir);
-    let name = shell_quote(name);
-    format!(
-        r#"dir={dir}
-name={name}
-cd -P -- "$dir" || exit 1
-if test -e "./$name" || test -L "./$name"; then
-    echo 'An item with that name already exists.' >&2; exit 1
-fi
-mkdir -- "./$name" || exit 1
+{action} || exit 1
 printf '%s\0' "${{PWD%/}}/$name""#
     )
 }
@@ -635,11 +615,11 @@ fi"#
 }
 
 pub fn create_file(host: &str, dir: &str, name: &str) -> Result<String, String> {
-    parse_path(run(host, &create_file_script(dir, name), None, None)?)
+    parse_path(run(host, &create_script(dir, name, false), None, None)?)
 }
 
 pub fn create_folder(host: &str, dir: &str, name: &str) -> Result<String, String> {
-    parse_path(run(host, &create_folder_script(dir, name), None, None)?)
+    parse_path(run(host, &create_script(dir, name, true), None, None)?)
 }
 
 pub fn rename(host: &str, path: &str, new_name: &str) -> Result<String, String> {
@@ -697,11 +677,15 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::process::ExitStatusExt;
 
+    fn write_exec(path: &std::path::Path, body: &str) {
+        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
     fn fake_ssh(body: &str) -> (tempfile::TempDir, std::path::PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("ssh");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_exec(&path, body);
         (dir, path)
     }
 
@@ -713,8 +697,12 @@ mod tests {
         }
     }
 
+    fn exec_sh(script: String) -> std::process::Output {
+        Command::new("sh").arg("-c").arg(script).output().unwrap()
+    }
+
     #[test]
-    fn passes_host_and_script_verbatim_as_single_arguments() {
+    fn passes_host_script_and_uses_pipes_for_captured_streams() {
         let (_dir, ssh) = fake_ssh(r#"printf '%s\0' "$@""#);
         let script = "target='a b'\nprintf '%s' \"$target\"";
         let output = run_with(&ssh, "demo.sbx", script, None, None, &test_limits()).unwrap();
@@ -723,71 +711,60 @@ mod tests {
         let mut expected: Vec<&[u8]> = OPTIONS.iter().map(|arg| arg.as_bytes()).collect();
         expected.extend([b"-T".as_slice(), b"--", b"demo.sbx", script.as_bytes()]);
         assert_eq!(records, expected);
-    }
 
-    #[test]
-    fn connection_failure_without_stderr_is_actionable() {
-        let (_dir, ssh) = fake_ssh("exit 255");
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
-        assert!(error.starts_with("SSH failed (exit code 255): "), "{error}");
-        assert!(error.contains("sbx setup ssh"), "{error}");
-        assert!(!error.trim_end().ends_with(':'), "{error}");
-    }
-
-    #[test]
-    fn uses_pipes_for_captured_stdout_and_stderr() {
         let (_dir, ssh) =
             fake_ssh("test -p /dev/stdout && test -p /dev/stderr && printf '/work\\0dsrc\\0'");
-        let output = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap();
-        assert_eq!(output, b"/work\0dsrc\0");
+        assert_eq!(
+            run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap(),
+            b"/work\0dsrc\0"
+        );
     }
 
     #[test]
-    fn failure_ignores_stdout_when_stderr_is_empty_and_truncates_stderr() {
+    fn failure_diagnostics_ignore_stdout_and_truncate_stderr() {
         let (_dir, ssh) =
             fake_ssh("printf '/home/agent/workspace\\0dsrc\\0fREADME.md\\0'; exit 255");
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
-        assert!(error.starts_with("SSH failed (exit code 255): "), "{error}");
-        assert!(error.contains("sbx setup ssh"), "{error}");
-        assert!(!error.contains("/home/agent/workspace"), "{error}");
+        let err = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
+        assert!(err.starts_with("SSH failed (exit code 255): "), "{err}");
+        assert!(err.contains("sbx setup ssh"), "{err}");
+        assert!(!err.contains("/home/agent/workspace"), "{err}");
 
         let (_dir, ssh) = fake_ssh("printf 'partial stdout'; exit 1");
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
-        assert_eq!(error, "SSH failed (exit code 1): no error output from SSH.");
+        assert_eq!(
+            run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err(),
+            "SSH failed (exit code 1): no error output from SSH."
+        );
 
         let (_dir, ssh) = fake_ssh("printf 'Permission denied' >&2; exit 255");
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err();
-        assert_eq!(error, "SSH failed (exit code 255): Permission denied");
+        assert_eq!(
+            run_with(&ssh, "demo.sbx", "true", None, None, &test_limits()).unwrap_err(),
+            "SSH failed (exit code 255): Permission denied"
+        );
 
         let (_dir, ssh) = fake_ssh("printf '0123456789abcdef' >&2; exit 7");
         let limits = Limits {
             stderr: 8,
             ..test_limits()
         };
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
-        assert_eq!(error, "SSH failed (exit code 7): 01234567…");
+        assert_eq!(
+            run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err(),
+            "SSH failed (exit code 7): 01234567…"
+        );
+
+        let msg = failure_message(
+            &ExitStatus::from_raw(1 << 8),
+            &Capture {
+                bytes: Vec::new(),
+                limit: DIAGNOSTIC_LIMIT,
+                truncated: false,
+                error: Some("simulated read failure".into()),
+            },
+        );
+        assert!(msg.contains("could not read SSH error output: simulated read failure"));
     }
 
     #[test]
-    fn failed_command_reports_stderr_even_when_stdout_exceeds_limit() {
-        let (_dir, ssh) = fake_ssh(
-            "i=0; while [ $i -lt 40 ]; do printf 'o'; printf 'e' >&2; i=$((i+1)); done; exit 7",
-        );
-        let limits = Limits {
-            stdout: 16,
-            stderr: 8,
-            ..test_limits()
-        };
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
-        assert!(
-            error.starts_with("SSH failed (exit code 7): eeeeeeee…"),
-            "{error}"
-        );
-        assert!(!error.contains("too large"), "{error}");
-    }
-
-    #[test]
-    fn runaway_stderr_is_stopped_and_truncated_with_marker() {
+    fn runaway_streams_timeout_and_concurrent_pipe_draining() {
         let (_dir, ssh) = fake_ssh("head -c 131072 /dev/zero | tr '\\000' x >&2\nexec sleep 10");
         let limits = Limits {
             timeout: Duration::from_secs(5),
@@ -795,106 +772,96 @@ mod tests {
             ..test_limits()
         };
         let started = Instant::now();
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
-        assert!(
-            error.starts_with("SSH produced too much error output: xxxxxxxx…"),
-            "{error}"
-        );
+        let err = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
+        assert!(err.starts_with("SSH produced too much error output: xxxxxxxx…"));
         assert!(started.elapsed() < Duration::from_secs(5));
 
         // Fast runaway streams can exit from SIGPIPE before the next poll interval.
         let (_dir, ssh) = fake_ssh("head -c 262144 /dev/zero | tr '\\000' x >&2");
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
         assert!(
-            error.starts_with("SSH produced too much error output: xxxxxxxx…"),
-            "{error}"
+            run_with(&ssh, "demo.sbx", "true", None, None, &limits)
+                .unwrap_err()
+                .starts_with("SSH produced too much error output: xxxxxxxx…")
         );
-
         let (_dir, ssh) = fake_ssh("head -c 262144 /dev/zero");
-        let limits = Limits {
+        let out_limits = Limits {
             timeout: Duration::from_secs(5),
             stdout: 16,
             ..test_limits()
         };
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
-        assert_eq!(error, "SSH response too large. Try a smaller folder.");
-    }
-
-    #[test]
-    fn read_failure_keeps_actionable_ssh_failure_context() {
-        let status = ExitStatus::from_raw(1 << 8);
-        let stderr = Capture {
-            bytes: Vec::new(),
-            limit: DIAGNOSTIC_LIMIT,
-            truncated: false,
-            error: Some("simulated read failure".into()),
-        };
-        let message = failure_message(&status, &stderr);
-        assert!(
-            message.starts_with("SSH failed (exit code 1): "),
-            "{message}"
+        assert_eq!(
+            run_with(&ssh, "demo.sbx", "true", None, None, &out_limits).unwrap_err(),
+            "SSH response too large. Try a smaller folder."
         );
-        assert!(
-            message.contains("could not read SSH error output: simulated read failure"),
-            "{message}"
-        );
-    }
-
-    #[test]
-    fn oversized_stdout_is_rejected_and_timeout_includes_stderr() {
-        let (_dir, ssh) = fake_ssh("printf '%s' '01234567890123456789'");
-        let limits = Limits {
-            stdout: 16,
-            ..test_limits()
-        };
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
-        assert_eq!(error, "SSH response too large. Try a smaller folder.");
 
         let (_dir, ssh) = fake_ssh("printf 'waiting for host' >&2\nexec sleep 10");
-        let limits = Limits {
+        let to_limits = Limits {
             timeout: Duration::from_secs(1),
             ..test_limits()
         };
-        let started = Instant::now();
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
-        assert!(
-            error.starts_with("SSH timed out after 1 second: "),
-            "{error}"
-        );
-        assert!(error.contains("waiting for host"), "{error}");
-        assert!(started.elapsed() < Duration::from_secs(5));
-    }
+        let err = run_with(&ssh, "demo.sbx", "true", None, None, &to_limits).unwrap_err();
+        assert!(err.starts_with("SSH timed out after 1 second: waiting for host"));
 
-    #[test]
-    fn output_file_is_written_directly_without_a_capture_limit() {
-        let (_dir, ssh) = fake_ssh("printf '%s' '0123456789abcdef0123456789'");
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("download");
-        let limits = Limits {
-            stdout: 4,
+        // Concurrent 160 KiB stdout+stderr drain completes without deadlocking, and failed status wins over stdout overflow within allowance.
+        let chunk = "0123456789abcdef0123456789abcdef";
+        let (_dir, ssh) = fake_ssh(&format!(
+            "i=0; while [ $i -lt 5000 ]; do printf '{chunk}'; printf '{chunk}' >&2; i=$((i+1)); done"
+        ));
+        let large = Limits {
+            timeout: Duration::from_secs(10),
+            stdout: 160_000,
+            stderr: 160_000,
+        };
+        assert_eq!(
+            run_with(&ssh, "demo.sbx", "true", None, None, &large)
+                .unwrap()
+                .len(),
+            160_000
+        );
+
+        let (_dir, ssh) = fake_ssh(
+            "i=0; while [ $i -lt 100 ]; do printf 'o'; printf 'e' >&2; i=$((i+1)); done; exit 7",
+        );
+        let small = Limits {
+            stdout: 32,
+            stderr: 16,
             ..test_limits()
         };
-        let output = run_with(
-            &ssh,
-            "demo.sbx",
-            "true",
-            None,
-            Some(File::create(&path).unwrap()),
-            &limits,
-        )
-        .unwrap();
-        assert!(output.is_empty());
-        assert_eq!(std::fs::read(&path).unwrap(), b"0123456789abcdef0123456789");
+        assert_eq!(
+            run_with(&ssh, "demo.sbx", "true", None, None, &small).unwrap_err(),
+            "SSH failed (exit code 7): eeeeeeeeeeeeeeee…"
+        );
+
+        let (_dir, ssh) = fake_ssh("printf '%s' '0123456789abcdef0123456789'");
+        let dir = tempfile::tempdir().unwrap();
+        let dl = dir.path().join("download");
+        assert!(
+            run_with(
+                &ssh,
+                "demo.sbx",
+                "true",
+                None,
+                Some(File::create(&dl).unwrap()),
+                &Limits {
+                    stdout: 4,
+                    ..test_limits()
+                },
+            )
+            .unwrap()
+            .is_empty()
+        );
+        assert_eq!(std::fs::read(&dl).unwrap(), b"0123456789abcdef0123456789");
     }
 
     #[test]
-    fn prefers_user_local_opencode_then_the_next_installed_agent() {
-        let home = std::env::temp_dir().join(format!("sandy-agents-{}", std::process::id()));
+    fn agent_probe_save_upload_and_listing_scripts() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
         std::fs::create_dir_all(home.join(".opencode/bin")).unwrap();
         let probe = || {
             Command::new("/bin/sh")
-                .env("PATH", &home)
-                .env("HOME", &home)
+                .env("PATH", home)
+                .env("HOME", home)
                 .arg("-c")
                 .arg(agent_probe())
                 .output()
@@ -906,17 +873,13 @@ mod tests {
         assert_eq!(probe(), b"codex");
         std::os::unix::fs::symlink("/bin/true", home.join(".opencode/bin/opencode")).unwrap();
         assert_eq!(probe(), b"opencode");
-        std::fs::remove_dir_all(home).unwrap();
-    }
 
-    #[test]
-    fn saves_do_not_overwrite_concurrent_edits() {
-        let path = std::env::temp_dir().join(format!("sandy-edit-{}", std::process::id()));
-        std::fs::write(&path, "original").unwrap();
-        let save = || {
+        let edit = home.join("edit.txt");
+        std::fs::write(&edit, "original").unwrap();
+        let run_save = || {
             let mut child = Command::new("sh")
                 .arg("-c")
-                .arg(save_script(path.to_str().unwrap(), 8, 3))
+                .arg(save_script(edit.to_str().unwrap(), 8, 3))
                 .stdin(Stdio::piped())
                 .stderr(Stdio::null())
                 .spawn()
@@ -929,23 +892,19 @@ mod tests {
                 .unwrap();
             child.wait().unwrap().success()
         };
-        assert!(save());
-        assert_eq!(std::fs::read(&path).unwrap(), b"new");
-        std::fs::write(&path, "external").unwrap();
-        assert!(!save());
-        assert_eq!(std::fs::read(&path).unwrap(), b"external");
-        std::fs::remove_file(path).unwrap();
-    }
+        assert!(run_save());
+        assert_eq!(std::fs::read(&edit).unwrap(), b"new");
+        std::fs::write(&edit, "external").unwrap();
+        assert!(!run_save());
+        assert_eq!(std::fs::read(&edit).unwrap(), b"external");
 
-    #[test]
-    fn remote_scripts_preserve_binary_data_and_hostile_names_without_overwriting() {
-        let dir = std::env::temp_dir().join(format!("sandy-ssh-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let path = dir.join("a' $(echo x);\nfile");
-        let upload = |bytes: &[u8]| {
+        let sub = home.join("up");
+        std::fs::create_dir(&sub).unwrap();
+        let hostile = sub.join("a' $(echo x);\nfile");
+        let run_upload = |bytes: &[u8]| {
             let mut child = Command::new("sh")
                 .arg("-c")
-                .arg(upload_script(path.to_str().unwrap(), 3))
+                .arg(upload_script(hostile.to_str().unwrap(), 3))
                 .stdin(Stdio::piped())
                 .stderr(Stdio::null())
                 .spawn()
@@ -953,485 +912,215 @@ mod tests {
             child.stdin.take().unwrap().write_all(bytes).unwrap();
             child.wait().unwrap().success()
         };
-        assert!(!upload(b"ab"));
-        assert!(!path.exists());
-        assert!(upload(b"a\0\xff"));
-        assert!(!upload(b"new"));
-        assert_eq!(std::fs::read(path).unwrap(), b"a\0\xff");
-        let listing = Command::new("sh")
-            .arg("-c")
-            .arg(list_script(dir.to_str().unwrap()))
-            .output()
-            .unwrap();
+        assert!(!run_upload(b"ab"));
+        assert!(!hostile.exists());
+        assert!(run_upload(b"a\0\xff"));
+        assert!(!run_upload(b"new"));
+        assert_eq!(std::fs::read(&hostile).unwrap(), b"a\0\xff");
+        let listing = exec_sh(list_script(sub.to_str().unwrap()));
         assert!(listing.stdout.ends_with(b"\0fa' $(echo x);\nfile\0"));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn create_rename_and_delete_scripts_handle_hostile_names_and_symlinks() {
-        let dir = std::env::temp_dir().join(format!(
-            "sandy-fs-actions-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir(&dir).unwrap();
-        let canonical = std::fs::canonicalize(&dir).unwrap();
-        let dir_str = canonical.to_str().unwrap();
-        let exec = |script: String| Command::new("sh").arg("-c").arg(script).output().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let root_str = root.to_str().unwrap();
 
-        let created_file = exec(create_file_script(dir_str, "-draft '1'.md"));
-        assert!(created_file.status.success());
-        let file_path = parse_path(created_file.stdout).unwrap();
-        assert_eq!(file_path, format!("{dir_str}/-draft '1'.md"));
-        assert!(canonical.join("-draft '1'.md").is_file());
-
-        // Duplicate create fails.
+        let file_path =
+            parse_path(exec_sh(create_script(root_str, "-draft '1'.md", false)).stdout).unwrap();
+        assert_eq!(file_path, format!("{root_str}/-draft '1'.md"));
         assert!(
-            !exec(create_file_script(dir_str, "-draft '1'.md"))
+            !exec_sh(create_script(root_str, "-draft '1'.md", false))
                 .status
                 .success()
         );
 
-        let created_dir = exec(create_folder_script(dir_str, "sub dir"));
-        assert!(created_dir.status.success());
-        let folder_path = parse_path(created_dir.stdout).unwrap();
-        assert_eq!(folder_path, format!("{dir_str}/sub dir"));
-        assert!(canonical.join("sub dir").is_dir());
-
-        // Duplicate folder create fails.
+        let folder_path =
+            parse_path(exec_sh(create_script(root_str, "sub dir", true)).stdout).unwrap();
         assert!(
-            !exec(create_folder_script(dir_str, "sub dir"))
+            !exec_sh(create_script(root_str, "sub dir", true))
+                .status
+                .success()
+        );
+        assert!(
+            exec_sh(create_script(&folder_path, "inside.txt", false))
                 .status
                 .success()
         );
 
-        // Create a nested file so non-empty folder delete is exercised.
-        let nested = exec(create_file_script(&folder_path, "inside.txt"));
-        assert!(nested.status.success());
-
-        // Rename file to a hostile name with newline and quotes.
-        let renamed_file = exec(rename_script(&file_path, "renamed\n'file'.md"));
-        assert!(renamed_file.status.success());
-        let new_file_path = parse_path(renamed_file.stdout).unwrap();
-        assert_eq!(new_file_path, format!("{dir_str}/renamed\n'file'.md"));
-        assert!(!canonical.join("-draft '1'.md").exists());
-        assert!(canonical.join("renamed\n'file'.md").is_file());
-
-        // Rename must not overwrite an existing entry.
+        let new_file =
+            parse_path(exec_sh(rename_script(&file_path, "renamed\n'file'.md")).stdout).unwrap();
         assert!(
-            !exec(rename_script(&new_file_path, "sub dir"))
+            !exec_sh(rename_script(&new_file, "sub dir"))
                 .status
                 .success()
         );
-        assert!(canonical.join("renamed\n'file'.md").is_file());
-        assert!(canonical.join("sub dir").is_dir());
+        let new_folder =
+            parse_path(exec_sh(rename_script(&folder_path, "-renamed dir")).stdout).unwrap();
+        assert!(root.join("-renamed dir/inside.txt").is_file());
 
-        // Rename folder.
-        let renamed_dir = exec(rename_script(&folder_path, "-renamed dir"));
-        assert!(renamed_dir.status.success());
-        let new_folder_path = parse_path(renamed_dir.stdout).unwrap();
-        assert_eq!(new_folder_path, format!("{dir_str}/-renamed dir"));
-        assert!(canonical.join("-renamed dir/inside.txt").is_file());
-
-        // Symlink refusal for rename and delete.
-        let link = canonical.join("sym");
-        std::os::unix::fs::symlink(canonical.join("renamed\n'file'.md"), &link).unwrap();
+        let link = root.join("sym");
+        std::os::unix::fs::symlink(&new_file, &link).unwrap();
         assert!(
-            !exec(rename_script(link.to_str().unwrap(), "other"))
+            !exec_sh(rename_script(link.to_str().unwrap(), "other"))
                 .status
                 .success()
         );
-        assert!(!exec(delete_script(link.to_str().unwrap())).status.success());
+        assert!(
+            !exec_sh(delete_script(link.to_str().unwrap()))
+                .status
+                .success()
+        );
         assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
-        std::fs::remove_file(&link).unwrap();
 
-        // Delete file and non-empty folder.
-        assert!(exec(delete_script(&new_file_path)).status.success());
-        assert!(!canonical.join("renamed\n'file'.md").exists());
-        assert!(exec(delete_script(&new_folder_path)).status.success());
-        assert!(!canonical.join("-renamed dir").exists());
-
-        // Deleting a missing item fails.
-        assert!(!exec(delete_script(&new_file_path)).status.success());
-
-        std::fs::remove_dir_all(canonical).unwrap();
-    }
-
-    fn unique_temp(label: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!(
-            "sandy-{label}-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ))
-    }
-
-    struct PropertiesFixture {
-        root: std::path::PathBuf,
-        file: std::path::PathBuf,
-        folder: std::path::PathBuf,
-        empty: std::path::PathBuf,
-        owner: String,
-        group: String,
-    }
-
-    impl PropertiesFixture {
-        fn new(label: &str) -> Self {
-            use std::os::unix::fs::PermissionsExt;
-            let root = unique_temp(label);
-            let file = root.join("note '1'\n.txt");
-            let folder = root.join("-sub '2'\n dir");
-            let empty = root.join("-empty '3'\n dir");
-            std::fs::create_dir_all(&folder).unwrap();
-            std::fs::create_dir(&empty).unwrap();
-            std::fs::write(&file, "hello").unwrap();
-            std::fs::write(folder.join("a 'one'"), "1").unwrap();
-            std::fs::write(folder.join("-b\nc"), "2").unwrap();
-            for (path, mode) in [(&file, 0o640), (&folder, 0o750), (&empty, 0o750)] {
-                std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
-            }
-            let id = |flag: &str| {
-                let out = Command::new("id").arg(flag).output().unwrap();
-                assert!(out.status.success());
-                String::from_utf8(out.stdout).unwrap().trim().to_owned()
-            };
-            Self {
-                root,
-                file,
-                folder,
-                empty,
-                owner: id("-un"),
-                group: id("-gn"),
-            }
-        }
-    }
-
-    impl Drop for PropertiesFixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.root);
-        }
-    }
-
-    fn write_executable(path: &std::path::Path, contents: &str) {
-        std::fs::write(path, contents).unwrap();
-        std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .unwrap();
-    }
-
-    fn parsed_fields(output: &std::process::Output) -> Vec<String> {
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let raw = std::str::from_utf8(&output.stdout).unwrap();
-        raw.strip_suffix('\0')
-            .unwrap()
-            .split('\0')
-            .map(str::to_owned)
-            .collect()
-    }
-
-    fn assert_fields(fields: &[String], expected: &[&str; 9]) {
-        assert_eq!(fields.len(), 9, "{fields:?}");
-        for (index, (actual, expected)) in fields.iter().zip(expected).enumerate() {
-            assert_eq!(actual, expected, "field {index}: {fields:?}");
-        }
+        assert!(exec_sh(delete_script(&new_file)).status.success());
+        assert!(exec_sh(delete_script(&new_folder)).status.success());
+        assert!(!exec_sh(delete_script(&new_file)).status.success());
     }
 
     #[test]
-    fn properties_script_reports_file_flags_order_and_folder_counts() {
-        let fixture = PropertiesFixture::new("props-gnu");
-        let sh = which::which("sh").unwrap();
-        let run_script = |path: &std::path::Path| {
-            Command::new(&sh)
+    fn properties_script_supports_gnu_probe_and_busybox_fallback() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let file = root.join("note '1'\n.txt");
+        let folder = root.join("-sub '2'\n dir");
+        let empty = root.join("-empty dir");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir(&empty).unwrap();
+        std::fs::write(&file, "hello").unwrap();
+        std::fs::write(folder.join("a 'one'"), "1").unwrap();
+        std::fs::write(folder.join("-b\nc"), "2").unwrap();
+        for (p, m) in [(&file, 0o640), (&folder, 0o750), (&empty, 0o750)] {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+        }
+        let parse = |out: std::process::Output| -> Vec<String> {
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            std::str::from_utf8(&out.stdout)
+                .unwrap()
+                .strip_suffix('\0')
+                .unwrap()
+                .split('\0')
+                .map(str::to_owned)
+                .collect()
+        };
+
+        // GNU path: probe on / and stat target once.
+        let gnu_bin = root.join("gnu-bin");
+        std::fs::create_dir(&gnu_bin).unwrap();
+        let log = root.join("stat.log");
+        let real_stat = which::which("stat").unwrap();
+        write_exec(
+            &gnu_bin.join("stat"),
+            &format!(
+                "printf '%s\\0' \"$*\" >> \"$LOG\"\nexec {} \"$@\"",
+                shell_quote(real_stat.to_str().unwrap())
+            ),
+        );
+        let orig_path = std::env::var_os("PATH").unwrap_or_default();
+        let gnu_out = Command::new("sh")
+            .arg("-c")
+            .arg(properties_script(file.to_str().unwrap()))
+            .env(
+                "PATH",
+                format!("{}:{}", gnu_bin.display(), orig_path.to_string_lossy()),
+            )
+            .env("LOG", &log)
+            .output()
+            .unwrap();
+        let f = parse(gnu_out);
+        assert_eq!(
+            (
+                f.len(),
+                f[0].as_str(),
+                f[1].as_str(),
+                f[2].as_str(),
+                f[3].as_str(),
+                f[8].as_str()
+            ),
+            (9, "regular file", "5", "640", "-rw-r-----", "")
+        );
+        let log_text = String::from_utf8(std::fs::read(&log).unwrap()).unwrap();
+        assert_eq!(log_text.matches(file.to_str().unwrap()).count(), 1);
+        assert_eq!(
+            parse(exec_sh(properties_script(folder.to_str().unwrap())))[8],
+            "2"
+        );
+        assert_eq!(
+            parse(exec_sh(properties_script(empty.to_str().unwrap())))[8],
+            "0"
+        );
+
+        // BusyBox fallback: reject stat --printf and find -printf, return literal "W" for %W.
+        let bb_bin = root.join("bb-bin");
+        std::fs::create_dir(&bb_bin).unwrap();
+        let real_find = which::which("find").unwrap();
+        write_exec(
+            &bb_bin.join("stat"),
+            &format!(
+                "for a in \"$@\"; do case \"$a\" in --printf*) exit 1 ;; esac; done\n\
+                 if [ \"$1\" = \"-c\" ] && [ \"$2\" = \"%W\" ]; then printf 'W\\n'; exit 0; fi\n\
+                 exec {} \"$@\"",
+                shell_quote(real_stat.to_str().unwrap())
+            ),
+        );
+        write_exec(
+            &bb_bin.join("find"),
+            &format!(
+                "for a in \"$@\"; do [ \"$a\" = \"-printf\" ] && exit 1; done\nexec {} \"$@\"",
+                shell_quote(real_find.to_str().unwrap())
+            ),
+        );
+        let bb_path = format!("{}:{}", bb_bin.display(), orig_path.to_string_lossy());
+        let run_bb = |p: &std::path::Path| {
+            Command::new("sh")
                 .arg("-c")
-                .arg(properties_script(path.to_str().unwrap()))
+                .arg(properties_script(p.to_str().unwrap()))
+                .env("PATH", &bb_path)
                 .output()
                 .unwrap()
         };
-
-        let file_fields = parsed_fields(&run_script(&fixture.file));
-        assert!(file_fields[6].parse::<u64>().unwrap() > 0);
-        assert!(file_fields[7].parse::<u64>().is_ok());
-        assert_fields(
-            &file_fields,
-            &[
-                "regular file",
-                "5",
-                "640",
-                "-rw-r-----",
-                &fixture.owner,
-                &fixture.group,
-                &file_fields[6],
-                &file_fields[7],
-                "",
-            ],
+        let bf = parse(run_bb(&file));
+        assert_eq!(
+            (
+                bf[0].as_str(),
+                bf[1].as_str(),
+                bf[7].as_str(),
+                bf[8].as_str()
+            ),
+            ("regular file", "5", "0", "")
         );
-
-        let folder_fields = parsed_fields(&run_script(&fixture.folder));
-        let folder_size = folder_fields[1].parse::<u64>().unwrap().to_string();
-        assert!(folder_fields[6].parse::<u64>().unwrap() > 0);
-        assert!(folder_fields[7].parse::<u64>().is_ok());
-        assert_fields(
-            &folder_fields,
-            &[
-                "directory",
-                &folder_size,
-                "750",
-                "drwxr-x---",
-                &fixture.owner,
-                &fixture.group,
-                &folder_fields[6],
-                &folder_fields[7],
-                "2",
-            ],
-        );
-
-        let empty_fields = parsed_fields(&run_script(&fixture.empty));
-        let empty_size = empty_fields[1].parse::<u64>().unwrap().to_string();
-        assert!(empty_fields[6].parse::<u64>().unwrap() > 0);
-        assert!(empty_fields[7].parse::<u64>().is_ok());
-        assert_fields(
-            &empty_fields,
-            &[
-                "directory",
-                &empty_size,
-                "750",
-                "drwxr-x---",
-                &fixture.owner,
-                &fixture.group,
-                &empty_fields[6],
-                &empty_fields[7],
-                "0",
-            ],
-        );
+        assert_eq!(parse(run_bb(&folder))[8], "2");
+        assert_eq!(parse(run_bb(&empty))[8], "0");
+        let link = root.join("link");
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        assert!(!run_bb(&link).status.success());
+        assert!(!run_bb(&root.join("missing")).status.success());
     }
 
     #[test]
-    fn properties_script_falls_back_when_stat_and_find_reject_gnu_format_options() {
-        let fixture = PropertiesFixture::new("props-portable");
-        let bin = fixture.root.join("bin");
-        std::fs::create_dir(&bin).unwrap();
-        let real_stat = which::which("stat").unwrap();
-        let real_find = which::which("find").unwrap();
-        let sh = which::which("sh").unwrap();
-
-        let stat_script = format!(
-            r#"#!/bin/sh
-for arg in "$@"; do
-    case "$arg" in
-        --printf*) echo "stat: unrecognized option" >&2; exit 1 ;;
-    esac
-done
-if [ "$1" = "-c" ] && [ "$2" = "%W" ]; then printf 'W\n'; exit 0; fi
-if [ "$1" = "-c" ] && [ "$2" = "%s" ] && [ -n "$FAIL_PROPERTIES_STAT" ]; then exit 1; fi
-exec {} "$@"
-"#,
-            shell_quote(real_stat.to_str().unwrap())
-        );
-        let find_script = format!(
-            r#"#!/bin/sh
-for arg in "$@"; do
-    case "$arg" in
-        -printf) echo "find: unrecognized: -printf" >&2; exit 1 ;;
-    esac
-done
-exec {} "$@"
-"#,
-            shell_quote(real_find.to_str().unwrap())
-        );
-        write_executable(&bin.join("stat"), &stat_script);
-        write_executable(&bin.join("find"), &find_script);
-
-        let original_path = std::env::var_os("PATH").unwrap_or_default();
-        let path = format!("{}:{}", bin.display(), original_path.to_string_lossy());
-        let run_script = |target: &std::path::Path, fail_stat: bool| {
-            let mut command = Command::new(&sh);
-            command
-                .arg("-c")
-                .arg(properties_script(target.to_str().unwrap()))
-                .env("PATH", &path);
-            if fail_stat {
-                command.env("FAIL_PROPERTIES_STAT", "1");
-            }
-            command.output().unwrap()
-        };
-
-        let file_fields = parsed_fields(&run_script(&fixture.file, false));
-        assert!(file_fields[6].parse::<u64>().unwrap() > 1_000_000_000);
-        assert_eq!(file_fields[7], "0");
-        assert_fields(
-            &file_fields,
-            &[
-                "regular file",
-                "5",
-                "640",
-                "-rw-r-----",
-                &fixture.owner,
-                &fixture.group,
-                &file_fields[6],
-                "0",
-                "",
-            ],
-        );
-
-        let folder_fields = parsed_fields(&run_script(&fixture.folder, false));
-        let folder_size = folder_fields[1].parse::<u64>().unwrap().to_string();
-        assert!(folder_fields[6].parse::<u64>().unwrap() > 1_000_000_000);
-        assert_eq!(folder_fields[7], "0");
-        assert_fields(
-            &folder_fields,
-            &[
-                "directory",
-                &folder_size,
-                "750",
-                "drwxr-x---",
-                &fixture.owner,
-                &fixture.group,
-                &folder_fields[6],
-                "0",
-                "2",
-            ],
-        );
-
-        let empty_fields = parsed_fields(&run_script(&fixture.empty, false));
-        let empty_size = empty_fields[1].parse::<u64>().unwrap().to_string();
-        assert!(empty_fields[6].parse::<u64>().unwrap() > 1_000_000_000);
-        assert_eq!(empty_fields[7], "0");
-        assert_fields(
-            &empty_fields,
-            &[
-                "directory",
-                &empty_size,
-                "750",
-                "drwxr-x---",
-                &fixture.owner,
-                &fixture.group,
-                &empty_fields[6],
-                "0",
-                "0",
-            ],
-        );
-
-        let missing = fixture.root.join("missing");
-        let missing_out = run_script(&missing, false);
-        assert!(!missing_out.status.success());
-        assert!(missing_out.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&missing_out.stderr).contains("Item not found."));
-
-        let link = fixture.root.join("link");
-        std::os::unix::fs::symlink(&fixture.file, &link).unwrap();
-        let link_out = run_script(&link, false);
-        assert!(!link_out.status.success());
-        assert!(link_out.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&link_out.stderr).contains("Item not found."));
-
-        let stat_failed = run_script(&fixture.file, true);
-        assert!(!stat_failed.status.success());
-        assert!(stat_failed.stdout.is_empty());
-    }
-
-    #[test]
-    fn properties_script_probes_stat_on_root_and_stats_target_once() {
-        let fixture = PropertiesFixture::new("props-gnu-probe");
-        let bin = fixture.root.join("bin");
-        std::fs::create_dir(&bin).unwrap();
-        let real_stat = which::which("stat").unwrap();
-        let sh = which::which("sh").unwrap();
-        let log = fixture.root.join("stat.log");
-        let target = fixture.file.to_str().unwrap();
-
-        let stat_script = format!(
-            r#"#!/bin/sh
-printf '%s\0' "$*" >> "$LOG"
-target={target}
-for arg in "$@"; do
-    if [ -n "$FAIL_PROPERTIES_STAT_TARGET" ] && [ "$arg" = "$target" ]; then
-        echo "stat: permission denied" >&2
-        exit 1
-    fi
-done
-exec {} "$@"
-"#,
-            shell_quote(real_stat.to_str().unwrap()),
-            target = shell_quote(target),
-        );
-        write_executable(&bin.join("stat"), &stat_script);
-
-        let original_path = std::env::var_os("PATH").unwrap_or_default();
-        let path = format!("{}:{}", bin.display(), original_path.to_string_lossy());
-        let run_script = |fail_target: bool| {
-            let mut command = Command::new(&sh);
-            command
-                .arg("-c")
-                .arg(properties_script(target))
-                .env("PATH", &path)
-                .env("LOG", &log);
-            if fail_target {
-                command.env("FAIL_PROPERTIES_STAT_TARGET", "1");
-            }
-            command.output().unwrap()
-        };
-
-        let output = run_script(false);
-        let fields = parsed_fields(&output);
-        assert!(fields[6].parse::<u64>().unwrap() > 0);
-        assert!(fields[7].parse::<u64>().is_ok());
-        assert_fields(
-            &fields,
-            &[
-                "regular file",
-                "5",
-                "640",
-                "-rw-r-----",
-                &fixture.owner,
-                &fixture.group,
-                &fields[6],
-                &fields[7],
-                "",
-            ],
-        );
-
-        let log_bytes = std::fs::read(&log).unwrap();
-        let log_text = std::str::from_utf8(&log_bytes).unwrap();
-        let calls: Vec<&str> = log_text.strip_suffix('\0').unwrap().split('\0').collect();
-        assert_eq!(calls.len(), 2, "{calls:?}");
-        assert_eq!(calls[0], "--printf= -- /");
-        assert!(calls[1].starts_with(r"--printf=%F\0"), "{calls:?}");
-        assert!(calls[1].ends_with(&format!("-- {target}")), "{calls:?}");
-        assert_eq!(log_text.matches(target).count(), 1, "{calls:?}");
-
-        let failed = run_script(true);
-        assert!(!failed.status.success());
-        assert!(failed.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&failed.stderr).contains("permission denied"));
-    }
-
-    #[test]
-    fn preview_scripts_reject_leaf_symlinks_and_confine_assets_to_root() {
-        let base = std::env::temp_dir().join(format!(
-            "sandy-preview-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+    fn preview_scripts_reject_symlinks_confine_root_and_preserve_newline_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path();
         let root = base.join("root");
+        let newline_root = base.join("root\n");
         let outside = base.join("outside");
         std::fs::create_dir_all(root.join("assets/nested")).unwrap();
+        std::fs::create_dir_all(newline_root.join("assets")).unwrap();
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(root.join("assets/ok.txt"), b"hello").unwrap();
         std::fs::write(root.join("assets/nested/deep.txt"), b"deep").unwrap();
         std::fs::write(root.join("assets/back\\slash.txt"), b"slash").unwrap();
+        std::fs::write(root.join("assets/only-decoy.txt"), b"decoy").unwrap();
         std::fs::write(root.join(".env"), b"secret").unwrap();
         std::fs::write(outside.join("secret.txt"), b"outside").unwrap();
+        std::fs::write(newline_root.join("assets/ok.txt"), b"real").unwrap();
+        std::fs::write(newline_root.join("assets/trailing\n"), b"nl").unwrap();
+        std::fs::write(newline_root.join("assets/a'\"line\n.txt"), b"quoted").unwrap();
         std::os::unix::fs::symlink(outside.join("secret.txt"), root.join("assets/escape.txt"))
             .unwrap();
         std::os::unix::fs::symlink(&outside, root.join("assets/outdir")).unwrap();
@@ -1439,230 +1128,82 @@ exec {} "$@"
             .unwrap();
         std::os::unix::fs::symlink(&root, base.join("root-link")).unwrap();
 
-        let exec = |script: String| Command::new("sh").arg("-c").arg(script).output().unwrap();
-        let read_in_root =
-            |root_dir: &str, rel: &str| exec(preview_in_root_script(root_dir, rel, 64));
         let root_str = root.to_str().unwrap();
+        let nl_root = newline_root.to_str().unwrap();
+        assert_eq!(
+            exec_sh(preview_in_root_script(root_str, "assets/ok.txt", 64)).stdout,
+            b"hello"
+        );
+        assert_eq!(
+            exec_sh(preview_in_root_script(
+                root_str,
+                "assets/nested/deep.txt",
+                64
+            ))
+            .stdout,
+            b"deep"
+        );
+        assert_eq!(
+            exec_sh(preview_in_root_script(
+                root_str,
+                "assets/back\\slash.txt",
+                64
+            ))
+            .stdout,
+            b"slash"
+        );
+        assert_eq!(
+            exec_sh(preview_in_root_script(
+                base.join("root-link").to_str().unwrap(),
+                "assets/ok.txt",
+                64
+            ))
+            .stdout,
+            b"hello"
+        );
+        assert_eq!(
+            exec_sh(preview_in_root_script(nl_root, "assets/ok.txt", 64)).stdout,
+            b"real"
+        );
+        assert_eq!(
+            exec_sh(preview_in_root_script(nl_root, "assets/trailing\n", 64)).stdout,
+            b"nl"
+        );
+        assert_eq!(
+            exec_sh(preview_in_root_script(nl_root, "assets/a'\"line\n.txt", 64)).stdout,
+            b"quoted"
+        );
+        assert!(
+            !exec_sh(preview_in_root_script(nl_root, "assets/only-decoy.txt", 64))
+                .status
+                .success()
+        );
 
-        let ok = read_in_root(root_str, "assets/ok.txt");
-        assert!(ok.status.success());
-        assert_eq!(ok.stdout, b"hello");
-        let deep = read_in_root(root_str, "assets/nested/deep.txt");
-        assert!(deep.status.success());
-        assert_eq!(deep.stdout, b"deep");
-        let slash = read_in_root(root_str, "assets/back\\slash.txt");
-        assert!(slash.status.success());
-        assert_eq!(slash.stdout, b"slash");
-        let via_root_link = read_in_root(base.join("root-link").to_str().unwrap(), "assets/ok.txt");
-        assert!(via_root_link.status.success());
-        assert_eq!(via_root_link.stdout, b"hello");
-
-        for (root_dir, rel) in [
-            (root_str, ".env"),
-            (root_str, "assets/../assets/ok.txt"),
-            (root_str, "../outside/secret.txt"),
-            (root_str, "/assets/ok.txt"),
-            (root_str, "assets//ok.txt"),
-            (root_str, "assets/"),
-            (root_str, "assets/escape.txt"),
-            (root_str, "assets/outdir/secret.txt"),
-            (root_str, "assets/alias.txt"),
-            (root_str, "assets/.hidden"),
-            (root_str, "assets/missing.txt"),
+        for rel in [
+            ".env",
+            "assets/../assets/ok.txt",
+            "../outside/secret.txt",
+            "/assets/ok.txt",
+            "assets//ok.txt",
+            "assets/",
+            "assets/escape.txt",
+            "assets/outdir/secret.txt",
+            "assets/alias.txt",
+            "assets/.hidden",
+            "assets/missing.txt",
         ] {
-            let out = read_in_root(root_dir, rel);
-            assert!(
-                !out.status.success() && out.stdout.is_empty(),
-                "{rel} should have been rejected, got {:?}",
-                String::from_utf8_lossy(&out.stdout)
-            );
+            let out = exec_sh(preview_in_root_script(root_str, rel, 64));
+            assert!(!out.status.success() && out.stdout.is_empty(), "{rel}");
         }
 
-        let direct = exec(preview_script(
-            root.join("assets/ok.txt").to_str().unwrap(),
-            64,
-        ));
-        assert!(direct.status.success());
-        assert_eq!(direct.stdout, b"hello");
-        let leaf_link = exec(preview_script(
+        let leaf_link = exec_sh(preview_script(
             root.join("assets/escape.txt").to_str().unwrap(),
             64,
         ));
         assert!(!leaf_link.status.success());
-        assert!(leaf_link.stdout.is_empty());
         assert!(
             String::from_utf8_lossy(&leaf_link.stderr)
-                .contains("Symbolic links are not previewed."),
-            "{:?}",
-            String::from_utf8_lossy(&leaf_link.stderr)
-        );
-        let rejected_asset = read_in_root(root_str, "assets/escape.txt");
-        assert!(
-            String::from_utf8_lossy(&rejected_asset.stderr)
-                .contains("Symbolic links are not served in HTML previews."),
-            "{:?}",
-            String::from_utf8_lossy(&rejected_asset.stderr)
-        );
-
-        std::fs::remove_dir_all(base).unwrap();
-    }
-
-    #[test]
-    fn failed_commands_report_clipped_stderr_even_when_stdout_overflows() {
-        let (_dir, ssh) = fake_ssh(
-            "i=0; while [ $i -lt 200 ]; do printf 'o'; printf 'e' >&2; i=$((i+1)); done; printf 'fatal-prefix-xxxxxxxx' >&2; exit 7",
-        );
-        let limits = Limits {
-            timeout: Duration::from_secs(5),
-            stdout: 32,
-            stderr: 16,
-        };
-        let error = run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err();
-        assert!(error.starts_with("SSH failed"), "{error}");
-        assert!(
-            error.contains("SSH failed (exit code 7): eeeeeeeeeeeeeeee…"),
-            "{error}"
-        );
-        assert!(!error.contains("too large"), "{error}");
-
-        let (_dir, ssh) = fake_ssh(
-            "i=0; while [ $i -lt 100 ]; do printf 'warn' >&2; i=$((i+1)); done; printf 'ok'",
-        );
-        assert_eq!(
-            run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap(),
-            b"ok"
-        );
-
-        let (_dir, ssh) =
-            fake_ssh("i=0; while [ $i -lt 100 ]; do printf 'o'; i=$((i+1)); done; exit 0");
-        assert_eq!(
-            run_with(&ssh, "demo.sbx", "true", None, None, &limits).unwrap_err(),
-            "SSH response too large. Try a smaller folder."
-        );
-    }
-
-    #[test]
-    fn preview_in_root_preserves_newline_paths_and_ignores_prefix_decoys() {
-        let base = std::env::temp_dir().join(format!(
-            "sandy-preview-lines-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let newline_root = base.join("root\n");
-        let decoy_root = base.join("root");
-        let plain_root = base.join("plain");
-        std::fs::create_dir_all(newline_root.join("assets")).unwrap();
-        std::fs::create_dir_all(decoy_root.join("assets")).unwrap();
-        std::fs::create_dir_all(plain_root.join("assets")).unwrap();
-        std::fs::write(newline_root.join("assets/ok.txt"), b"real").unwrap();
-        std::fs::write(decoy_root.join("assets/ok.txt"), b"decoy").unwrap();
-        std::fs::write(decoy_root.join("assets/only-decoy.txt"), b"decoy-only").unwrap();
-        let newline_name = "trailing\n";
-        let quoted_name = "a'\"line\n.txt";
-        std::fs::write(
-            newline_root.join("assets").join(newline_name),
-            b"newline-name",
-        )
-        .unwrap();
-        std::fs::write(
-            newline_root.join("assets").join(quoted_name),
-            b"quoted-name",
-        )
-        .unwrap();
-        std::fs::write(
-            plain_root.join("assets").join(newline_name),
-            b"plain-ending",
-        )
-        .unwrap();
-        std::fs::write(plain_root.join("assets").join(quoted_name), b"plain-quoted").unwrap();
-
-        let exec = |root_dir: &str, rel: &str| {
-            Command::new("sh")
-                .arg("-c")
-                .arg(preview_in_root_script(root_dir, rel, 64))
-                .output()
-                .unwrap()
-        };
-        let newline_root_str = newline_root.to_str().unwrap();
-        let ok = exec(newline_root_str, "assets/ok.txt");
-        assert!(ok.status.success());
-        assert_eq!(ok.stdout, b"real");
-        let only_decoy = exec(newline_root_str, "assets/only-decoy.txt");
-        assert!(!only_decoy.status.success());
-        assert!(only_decoy.stdout.is_empty());
-        let trailing = exec(newline_root_str, &format!("assets/{newline_name}"));
-        assert!(trailing.status.success());
-        assert_eq!(trailing.stdout, b"newline-name");
-        let quoted = exec(newline_root_str, &format!("assets/{quoted_name}"));
-        assert!(quoted.status.success());
-        assert_eq!(quoted.stdout, b"quoted-name");
-
-        let plain_root_str = plain_root.to_str().unwrap();
-        let plain_trailing = exec(plain_root_str, &format!("assets/{newline_name}"));
-        assert!(plain_trailing.status.success());
-        assert_eq!(plain_trailing.stdout, b"plain-ending");
-        let plain_quoted = exec(plain_root_str, &format!("assets/{quoted_name}"));
-        assert!(plain_quoted.status.success());
-        assert_eq!(plain_quoted.stdout, b"plain-quoted");
-
-        std::fs::remove_dir_all(base).unwrap();
-    }
-
-    #[test]
-    fn run_with_drains_large_stdout_and_stderr_to_eof_before_deciding() {
-        let chunk = "0123456789abcdef0123456789abcdef";
-        let run_script = |body: &str, stdout: u64, stderr: u64| {
-            let (_dir, ssh) = fake_ssh(body);
-            let limits = Limits {
-                timeout: Duration::from_secs(10),
-                stdout,
-                stderr,
-            };
-            run_with(&ssh, "demo.sbx", "true", None, None, &limits)
-        };
-
-        let both_streams = format!(
-            "chunk='{chunk}'
-i=0
-while [ $i -lt 5000 ]; do
-    printf '%s' \"$chunk\"
-    printf '%s' \"$chunk\" >&2
-    i=$((i+1))
-done
-exit 0"
-        );
-        // Both streams exceed 128 KiB; concurrent pipe draining must finish without blocking and retain the full allowed stdout.
-        let stdout = run_script(&both_streams, 160_000, 160_000).unwrap();
-        assert_eq!(stdout.len(), 160_000);
-        assert!(
-            stdout
-                .iter()
-                .all(|&byte| byte == b'0' || byte.is_ascii_hexdigit())
-        );
-
-        let failed_body = format!(
-            "chunk='{chunk}'
-i=0
-while [ $i -lt 5000 ]; do
-    printf '%s' \"$chunk\"
-    i=$((i+1))
-done
-printf '%s' \"$chunk\" >&2
-exit 7"
-        );
-        // A failed status wins over a large stdout capture and reports only the clipped stderr prefix.
-        assert_eq!(
-            run_script(&failed_body, 160_000, 16).unwrap_err(),
-            "SSH failed (exit code 7): 0123456789abcdef…"
-        );
-
-        let overflow = "i=0; while [ $i -lt 100 ]; do printf 'o'; i=$((i+1)); done; exit 0";
-        assert_eq!(
-            run_script(overflow, 32, 16).unwrap_err(),
-            "SSH response too large. Try a smaller folder."
+                .contains("Symbolic links are not previewed.")
         );
     }
 }

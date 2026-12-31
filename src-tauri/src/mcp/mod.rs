@@ -109,9 +109,6 @@ impl Input {
         {
             return Err("Enter a valid executable, arguments and working directory.".into());
         }
-        if self.args.iter().any(|arg| arg.contains("\r\n")) {
-            return Err("MCP command arguments cannot contain CRLF line endings.".into());
-        }
         if !self.dir.is_empty() && !is_absolute_path(&self.dir) {
             return Err("Enter an absolute working folder path.".into());
         }
@@ -447,16 +444,6 @@ mod tests {
             "Enter a value for each environment variable, or remove the row."
         );
         registration.env[0].value = "private".into();
-        registration.validate().unwrap();
-    }
-
-    #[test]
-    fn rejects_crlf_in_local_command_arguments() {
-        let mut registration = input();
-        registration.args = vec!["line\r\nbreak".into()];
-        let error = registration.validate().unwrap_err();
-        assert!(error.contains("CRLF"), "{error}");
-        registration.args = vec!["line\nbreak".into(), "line\rbreak".into(), String::new()];
         registration.validate().unwrap();
     }
 

@@ -1,12 +1,12 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
-  useState,
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
+import { useResolvedImages } from "../hooks/useResolvedImages";
 import {
   findMarkdownAnchorTarget,
   handleMarkdownLinkClick,
@@ -23,11 +23,6 @@ function taskIndexFromTarget(target: EventTarget | null): number | null {
   if (!checkbox) return null;
   const parsed = Number(checkbox.id.slice("md-task-".length));
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
-}
-
-function baseDirOf(filePath: string): string {
-  const index = filePath.lastIndexOf("/");
-  return index > 0 ? filePath.slice(0, index) : "";
 }
 
 export function MarkdownView({
@@ -54,81 +49,18 @@ export function MarkdownView({
   const container = useRef<HTMLDivElement>(null);
   const pendingTaskFocus = useRef<number | null>(null);
   const scrolledAnchor = useRef<string | null>(null);
-  const [images, setImages] = useState<Map<string, string | null>>(() => new Map());
-  const mountedRef = useRef(true);
-  const inFlightRef = useRef(new Set<string>());
-  const basePathRef = useRef(basePath);
   const interactiveTasks = Boolean(onToggleTask);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    basePathRef.current = basePath;
-    inFlightRef.current.clear();
-    setImages(new Map());
-  }, [basePath]);
-
-  const parsed = useMemo(
-    () => parseMarkdownDocument(source, { basePath, resolvedImages: images, interactiveTasks }),
-    [source, basePath, images, interactiveTasks],
+  const parse = useCallback(
+    (resolvedImages: ReadonlyMap<string, string | null>) =>
+      parseMarkdownDocument(source, { basePath, resolvedImages, interactiveTasks }),
+    [source, basePath, interactiveTasks],
   );
-
-  useEffect(() => {
-    if (!resolveImage || !parsed.imagePaths.length) return;
-    const currentBase = basePath;
-    const baseDir = currentBase ? baseDirOf(currentBase) : "";
-    const fallbackPaths = new Set(parsed.imageFallbackPaths);
-    for (const path of parsed.imagePaths) {
-      if (images.has(path) || inFlightRef.current.has(path)) continue;
-      inFlightRef.current.add(path);
-      const record = (result: string | null) => {
-        inFlightRef.current.delete(path);
-        if (!mountedRef.current || basePathRef.current !== currentBase) return;
-        setImages((current) => {
-          if (current.get(path) === result && current.has(path)) return current;
-          const next = new Map(current);
-          next.set(path, result);
-          return next;
-        });
-      };
-      const load = async (): Promise<string | null> => {
-        let dataUrl: string | null = null;
-        try {
-          dataUrl = await resolveImage(path);
-        } catch {
-          dataUrl = null;
-        }
-        if (dataUrl) return dataUrl;
-        if (
-          fallbackPaths.has(path) &&
-          baseDir &&
-          path.startsWith("/") &&
-          !path.startsWith(`${baseDir}/`)
-        ) {
-          try {
-            return await resolveImage(`${baseDir}${path}`);
-          } catch {
-            return null;
-          }
-        }
-        return null;
-      };
-      void load()
-        .then(record)
-        .catch(() => record(null));
-    }
-  }, [
-    parsed.imagePaths,
-    parsed.imageFallbackPaths,
-    resolveImage,
-    images,
+  const parsed = useResolvedImages(parse, {
+    scopeKey: basePath ?? "",
     basePath,
-  ]);
+    resolveImage,
+  });
 
   useEffect(() => {
     if (!anchor || !anchor.trim() || !container.current) {

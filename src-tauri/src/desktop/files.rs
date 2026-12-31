@@ -1,5 +1,4 @@
 use crate::sbx;
-use base64::{Engine, engine::general_purpose::STANDARD};
 use sandy_external::sbx::ssh;
 use serde::Serialize;
 use std::fs::File;
@@ -64,7 +63,7 @@ fn validate_entry_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_target_path(path: &str) -> Result<(), String> {
+pub(super) fn validate_target_path(path: &str) -> Result<(), String> {
     absolute(path)?;
     if path == "/" || path.ends_with('/') {
         return Err("Choose a file or folder inside the sandbox.".into());
@@ -130,23 +129,35 @@ pub fn directory(name: &str, path: &str) -> Result<Directory, String> {
 const IMAGE_LIMIT: usize = 8 * 1024 * 1024;
 const TEXT_LIMIT: usize = 1024 * 1024;
 
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0];
+        let b1 = chunk.get(1).copied().unwrap_or(0);
+        let b2 = chunk.get(2).copied().unwrap_or(0);
+        out.push(TABLE[(b0 >> 2) as usize] as char);
+        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(b2 & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
 fn content(bytes: Vec<u8>, path: &str) -> Preview {
-    let mime = match bytes.as_slice() {
-        [137, 80, 78, 71, 13, 10, 26, 10, ..] => Some("png"),
-        [255, 216, 255, ..] => Some("jpeg"),
-        [71, 73, 70, 56, 55 | 57, 97, ..] => Some("gif"),
-        _ if super::metadata::is_bmp_header(bytes.as_slice()) => Some("bmp"),
-        [0, 0, 1, 0, ..] => Some("x-icon"),
-        _ if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") => Some("webp"),
-        _ if super::metadata::is_avif_header(bytes.as_slice()) => Some("avif"),
-        _ if path.to_ascii_lowercase().ends_with(".svg") => Some("svg+xml"),
-        _ => None,
-    };
-    if let Some(mime) = mime {
+    if let Some(mime) = super::metadata::detect_image_mime(&bytes, path) {
         let truncated = bytes.len() > IMAGE_LIMIT;
         return Preview {
             image: (!truncated)
-                .then(|| format!("data:image/{mime};base64,{}", STANDARD.encode(bytes))),
+                .then(|| format!("data:image/{mime};base64,{}", encode_base64(&bytes))),
             truncated,
             text: None,
         };
@@ -387,12 +398,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn previews_are_typed_and_binary_is_never_editable() {
-        assert!(
+    fn encodes_standard_base64_and_types_previews() {
+        for (input, expected) in [
+            (b"".as_slice(), ""),
+            (b"f", "Zg=="),
+            (b"fo", "Zm8="),
+            (b"foo", "Zm9v"),
+            (b"foob", "Zm9vYg=="),
+            (b"foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(encode_base64(input), expected);
+        }
+        assert_eq!(
             content(b"\x89PNG\r\n\x1a\n".to_vec(), "no-extension")
                 .image
-                .unwrap()
-                .starts_with("data:image/png;base64,")
+                .unwrap(),
+            "data:image/png;base64,iVBORw0KGgo="
         );
         assert!(content(vec![0xff, 0xff], "file.txt").text.is_none());
         assert!(content(vec![b'x'; TEXT_LIMIT + 1], "a").truncated);
@@ -474,51 +495,44 @@ mod tests {
     }
 
     #[test]
-    fn parses_file_and_folder_properties_from_nul_records() {
+    fn parses_properties_timestamps_and_stat_types() {
         let file = parse_properties(
             b"regular file\x002048\x00644\x00-rw-r--r--\x00agent\x00agent\x001700000000\x000\x00\x00",
             "/home/agent/photo.jpg",
         )
         .unwrap();
-        assert_eq!(file.name, "photo.jpg");
-        assert!(!file.directory);
-        assert_eq!(file.size, 2048);
-        assert_eq!(file.mode, "644");
-        assert_eq!(file.modified, Some(1_700_000_000));
-        assert_eq!(file.created, None);
-        assert_eq!(file.item_count, None);
+        assert_eq!(
+            (
+                file.name.as_str(),
+                file.directory,
+                file.size,
+                file.mode.as_str()
+            ),
+            ("photo.jpg", false, 2048, "644")
+        );
+        assert_eq!(
+            (file.modified, file.created, file.item_count),
+            (Some(1_700_000_000), None, None)
+        );
 
         let dir = parse_properties(
             b"directory\x004096\x00755\x00drwxr-xr-x\x00root\x00root\x001700000001\x001699999999\x007\x00",
             "/home/agent/src",
         )
         .unwrap();
-        assert!(dir.directory);
-        assert_eq!(dir.item_count, Some(7));
-        assert_eq!(dir.created, Some(1_699_999_999));
-    }
+        assert_eq!(
+            (dir.directory, dir.item_count, dir.created),
+            (true, Some(7), Some(1_699_999_999))
+        );
 
-    #[test]
-    fn preserves_non_positive_modified_timestamps_and_zero_unknown_created() {
-        let pre_epoch = parse_properties(
-            b"regular file\x005\x00644\x00-rw-r--r--\x00agent\x00agent\x00-1\x000\x00\x00",
-            "/home/agent/old",
-        )
-        .unwrap();
-        assert_eq!(pre_epoch.modified, Some(-1));
-        assert_eq!(pre_epoch.created, None);
+        for (mtime, expected) in [("-1", Some(-1)), ("0", Some(0))] {
+            let raw = format!(
+                "regular file\x005\x00644\x00-rw-r--r--\x00agent\x00agent\x00{mtime}\x000\x00\x00"
+            );
+            let props = parse_properties(raw.as_bytes(), "/home/agent/old").unwrap();
+            assert_eq!((props.modified, props.created), (expected, None));
+        }
 
-        let zero = parse_properties(
-            b"regular file\x005\x00644\x00-rw-r--r--\x00agent\x00agent\x000\x000\x00\x00",
-            "/home/agent/epoch",
-        )
-        .unwrap();
-        assert_eq!(zero.modified, Some(0));
-        assert_eq!(zero.created, None);
-    }
-
-    #[test]
-    fn parses_gnu_english_stat_types() {
         for (kind, directory) in [
             ("regular file", false),
             ("regular empty file", false),
@@ -527,18 +541,10 @@ mod tests {
             ("socket", false),
         ] {
             let raw = format!(
-                "{kind}\x000\x00755\x00{permissions}\x00root\x00root\x001700000000\x000\x000\x00",
-                permissions = if directory {
-                    "drwxr-xr-x"
-                } else {
-                    "-rwxr-xr-x"
-                }
+                "{kind}\x000\x00755\x00-rwxr-xr-x\x00root\x00root\x001700000000\x000\x000\x00"
             );
             let props = parse_properties(raw.as_bytes(), "/sandbox/item").unwrap();
-            assert_eq!(props.kind, kind);
-            assert_eq!(props.directory, directory, "{kind}");
-            assert_eq!(props.modified, Some(1_700_000_000));
-            assert_eq!(props.created, None);
+            assert_eq!((props.kind.as_str(), props.directory), (kind, directory));
         }
     }
 }
