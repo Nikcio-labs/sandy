@@ -235,6 +235,110 @@ impl From<Value> for SettingEntry {
     }
 }
 
+/// One published port entry from `sbx port ls <name> --json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublishedPortEntry {
+    pub host_ip: Option<String>,
+    pub host_port: Option<u16>,
+    pub sandbox_port: u16,
+    pub protocol: Option<String>,
+    pub active: Option<bool>,
+    pub state: Option<String>,
+}
+
+// Separate alias fields allow fallback past explicit `null` without triggering serde's duplicate-field error.
+#[derive(Deserialize)]
+struct RawPortEntry {
+    sandbox_port: Option<u16>,
+    #[serde(rename = "sandboxPort")]
+    sandbox_port_camel: Option<u16>,
+    container_port: Option<u16>,
+    host_ip: Option<String>,
+    #[serde(rename = "hostIp")]
+    host_ip_camel: Option<String>,
+    address: Option<String>,
+    host_port: Option<u16>,
+    #[serde(rename = "hostPort")]
+    host_port_camel: Option<u16>,
+    protocol: Option<String>,
+    active: Option<bool>,
+    inactive: Option<bool>,
+    state: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PortsWrapper {
+    ports: Option<Vec<RawPortEntry>>,
+    published: Option<Vec<RawPortEntry>>,
+}
+
+fn non_empty_str(candidates: impl IntoIterator<Item = Option<String>>) -> Option<String> {
+    candidates
+        .into_iter()
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .find(|s| !s.is_empty())
+}
+
+fn validate_port_entry(raw: RawPortEntry) -> Result<PublishedPortEntry, String> {
+    let sandbox_candidates = [raw.sandbox_port, raw.sandbox_port_camel, raw.container_port];
+    if sandbox_candidates.contains(&Some(0)) {
+        return Err("sandbox_port must be between 1 and 65535.".into());
+    }
+    let sandbox_port = sandbox_candidates
+        .into_iter()
+        .flatten()
+        .next()
+        .ok_or_else(|| "missing sandbox_port.".to_string())?;
+    let host_port = [raw.host_port, raw.host_port_camel]
+        .into_iter()
+        .flatten()
+        .find(|&p| p > 0);
+    let state = non_empty_str([raw.state]);
+    let active =
+        raw.active
+            .or_else(|| raw.inactive.map(|v| !v))
+            .or_else(|| match state.as_deref() {
+                Some(s) if s.eq_ignore_ascii_case("active") => Some(true),
+                Some(s) if s.eq_ignore_ascii_case("inactive") => Some(false),
+                _ => None,
+            });
+    Ok(PublishedPortEntry {
+        host_ip: non_empty_str([raw.host_ip, raw.host_ip_camel, raw.address]),
+        host_port,
+        sandbox_port,
+        protocol: non_empty_str([raw.protocol]),
+        active,
+        state,
+    })
+}
+
+pub fn parse_published_ports(raw: &str) -> Result<Vec<PublishedPortEntry>, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "null" {
+        return Ok(Vec::new());
+    }
+    let items = if trimmed.starts_with('[') {
+        serde_json::from_str::<Vec<RawPortEntry>>(trimmed)
+            .map_err(|e| format!("Invalid port list: {e}"))?
+    } else {
+        let wrapper: PortsWrapper =
+            serde_json::from_str(trimmed).map_err(|e| format!("Invalid port list: {e}"))?;
+        wrapper
+            .ports
+            .or(wrapper.published)
+            .ok_or_else(|| "Unexpected port list format.".to_string())?
+    };
+    items
+        .into_iter()
+        .enumerate()
+        .map(|(i, item)| {
+            validate_port_entry(item)
+                .map_err(|e| format!("Invalid published port entry {}: {e}", i + 1))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
@@ -357,5 +461,74 @@ mod tests {
     fn non_object_setting_entries_have_no_key() {
         let entry: SettingEntry = parse(json!("not a record"));
         assert_eq!(entry.key, None);
+    }
+
+    #[test]
+    fn parses_published_ports_aliases_nulls_and_wrappers() {
+        for empty in ["", "null", "[]"] {
+            assert!(parse_published_ports(empty).expect("empty").is_empty());
+        }
+        let array = parse_published_ports(
+            r#"[{"host_ip":"127.0.0.1","host_port":3000,"sandbox_port":8080,"protocol":"tcp4","active":true}]"#,
+        )
+        .expect("array");
+        assert_eq!(
+            array,
+            [PublishedPortEntry {
+                host_ip: Some("127.0.0.1".into()),
+                host_port: Some(3000),
+                sandbox_port: 8080,
+                protocol: Some("tcp4".into()),
+                active: Some(true),
+                state: None,
+            }]
+        );
+
+        let wrapped = parse_published_ports(
+            r#"{"ports":[{"hostIp":"::1","hostPort":0,"sandboxPort":9000,"protocol":"tcp6","state":"inactive"}]}"#,
+        )
+        .expect("wrapped");
+        assert_eq!(wrapped[0].host_port, None);
+        assert_eq!(wrapped[0].active, Some(false));
+        assert_eq!(wrapped[0].state.as_deref(), Some("inactive"));
+
+        let fallback = parse_published_ports(
+            r#"{"ports":null,"published":[{"sandbox_port":null,"sandboxPort":9000,"host_port":0,"hostPort":4000,"host_ip":null,"address":" [::1] ","inactive":true}]}"#,
+        )
+        .expect("fallback");
+        assert_eq!(fallback[0].sandbox_port, 9000);
+        assert_eq!(fallback[0].host_port, Some(4000));
+        assert_eq!(fallback[0].host_ip.as_deref(), Some("[::1]"));
+        assert_eq!(fallback[0].active, Some(false));
+
+        let active_from_state =
+            parse_published_ports(r#"[{"container_port":5173,"active":null,"state":"active"}]"#)
+                .expect("state active");
+        assert_eq!(active_from_state[0].active, Some(true));
+        assert_eq!(active_from_state[0].host_port, None);
+    }
+
+    #[test]
+    fn published_ports_reject_invalid_fields_and_wrappers() {
+        for invalid in [
+            r#"[{"host_port":70000,"sandbox_port":8080}]"#,
+            r#"[{"sandbox_port":"8080"}]"#,
+            r#"[{"sandbox_port":70000}]"#,
+            r#"[{"sandbox_port":0}]"#,
+            r#"[{"sandbox_port":null}]"#,
+            r#"[{}]"#,
+            r#"[null]"#,
+            r#"[{"sandbox_port":8080,"host_port":"3000"}]"#,
+            r#"[{"sandbox_port":8080,"host_port":-1}]"#,
+            r#"[{"sandbox_port":8080,"host_ip":7}]"#,
+            r#"[{"sandbox_port":8080,"active":"yes"}]"#,
+            r#"{"ports":false}"#,
+            r#"{}"#,
+        ] {
+            assert!(
+                parse_published_ports(invalid).is_err(),
+                "{invalid} should be rejected"
+            );
+        }
     }
 }

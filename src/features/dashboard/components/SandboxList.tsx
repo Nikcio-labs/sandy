@@ -24,7 +24,7 @@ export function SandboxList({
   onRefresh,
   onSelect,
   onOpen,
-  method = "terminal",
+  method = "desktop",
   onCreate,
 }: {
   sandboxes: SandboxInfo[] | null;

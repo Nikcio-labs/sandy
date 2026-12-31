@@ -14,6 +14,7 @@ import { UpdateProvider } from "./features/updates";
 
 export default function App() {
   const [view, setView] = useState<View>("sandboxes");
+  const [desktopName, setDesktopName] = useState<string | null>(null);
   const templateLeaveGuard = useRef<((leave: () => void) => void) | null>(null);
   const requestLeave = (leave: () => void) => {
     if (templateLeaveGuard.current) templateLeaveGuard.current(leave);
@@ -68,98 +69,110 @@ export default function App() {
     <UpdateProvider>
       <RailSlotProvider>
         <div className="shell">
-        <Titlebar />
-        <div className="app">
-          <Rail
-            view={view}
-            busy={busy}
-            count={count}
-            onNavigate={(next) => requestLeave(() => navigate(next))}
-            onShowUpdates={() => requestLeave(showUpdates)}
-          />
-          <main className="main" id="main-content" tabIndex={-1}>
-            {view === "sandboxes" && (
-              <div hidden={createPane !== null}>
-                <SandboxesPage
+          <Titlebar />
+          <div className="app">
+            <Rail
+              view={view}
+              desktopName={desktopName}
+              busy={busy}
+              count={count}
+              onNavigate={(next) => requestLeave(() => navigate(next))}
+              onShowUpdates={() => requestLeave(showUpdates)}
+            />
+            <main className="main" id="main-content" tabIndex={-1}>
+              {(view === "sandboxes" || desktopName) && (
+                <div
+                  className={view === "desktop" ? "pane-open" : undefined}
+                  hidden={createPane !== null || (view !== "desktop" && view !== "sandboxes")}
+                >
+                  <SandboxesPage
+                    desktopName={desktopName}
+                    desktopActive={view === "desktop"}
+                    onDesktop={(name) => {
+                      setDesktopName(name);
+                      navigate(name ? "desktop" : "sandboxes");
+                    }}
+                    status={status}
+                    onCheckSetup={checkSetup}
+                    pendingSelection={pendingSelection}
+                    onPendingSelectionHandled={() => setPendingSelection(null)}
+                    onCreate={() => setCreatePane({})}
+                    onCount={setCount}
+                  />
+                </div>
+              )}
+              {view === "templates" && (
+                <div hidden={createPane !== null || launchPane !== null} className="pagehost">
+                  <TemplatesPage
+                    leaveGuard={templateLeaveGuard}
+                    active={createPane === null && launchPane === null}
+                    onCreate={() => setCreatePane({})}
+                    onEdit={(templateId) => setCreatePane({ templateId })}
+                    onLaunch={setLaunchPane}
+                    revision={templatesRevision}
+                  />
+                </div>
+              )}
+              {view === "mcp" && <McpServersPage />}
+              <div
+                hidden={view !== "settings" || createPane !== null || launchPane !== null}
+                className="pagehost"
+              >
+                <SettingsPage
                   status={status}
+                  statusError={statusError}
+                  busy={busy}
+                  active={view === "settings" && createPane === null && launchPane === null}
+                  homeRequest={settingsHomeRequest}
                   onCheckSetup={checkSetup}
-                  pendingSelection={pendingSelection}
-                  onPendingSelectionHandled={() => setPendingSelection(null)}
-                  onCreate={() => setCreatePane({})}
-                  onCount={setCount}
                 />
               </div>
-            )}
-            {view === "templates" && (
-              <div hidden={createPane !== null || launchPane !== null} className="pagehost">
-                <TemplatesPage
-                  leaveGuard={templateLeaveGuard}
-                  active={createPane === null && launchPane === null}
-                  onCreate={() => setCreatePane({})}
-                  onEdit={(templateId) => setCreatePane({ templateId })}
-                  onLaunch={setLaunchPane}
-                  revision={templatesRevision}
-                />
-              </div>
-            )}
-            {view === "mcp" && <McpServersPage />}
-            <div
-              hidden={view !== "settings" || createPane !== null || launchPane !== null}
-              className="pagehost"
-            >
-              <SettingsPage
-                status={status}
-                statusError={statusError}
-                busy={busy}
-                active={view === "settings" && createPane === null && launchPane === null}
-                homeRequest={settingsHomeRequest}
-                onCheckSetup={checkSetup}
-              />
-            </div>
-            {createPane && (
-              <div className="pane-open">
-                <CreatePage
-                  creatingTemplate={view === "templates"}
-                  backLabel={view === "templates" ? "Templates" : "Sandboxes"}
-                  key={createPane.templateId ?? "create"}
-                  templateId={createPane.templateId}
-                  onBusyChange={setBusy}
-                  onClose={() => {
-                    setCreatePane(null);
-                    window.requestAnimationFrame(focusMain);
-                  }}
-                  onSaved={() => setTemplatesRevision((revision) => revision + 1)}
-                  onLaunched={showLaunchedSandbox}
-                />
-              </div>
-            )}
-            {launchPane && (
-              <div className="pane-open">
-                <LaunchPage
-                  key={launchPane.id}
-                  template={launchPane}
-                  onBusyChange={setBusy}
-                  onLaunched={showLaunchedSandbox}
-                  onClose={() => {
-                    setLaunchPane(null);
-                    window.requestAnimationFrame(focusMain);
-                  }}
-                />
-              </div>
-            )}
-          </main>
-        </div>
-        <ClipboardPasteTip
-          setupReady={setupReady}
-          imagePasteOn={status?.imagePasteOn ?? null}
-          onOpenSettings={() => requestLeave(() => {
-            setCreatePane(null);
-            setLaunchPane(null);
-            setView("settings");
-            window.requestAnimationFrame(focusMain);
-          })}
-          onDismissed={focusMain}
-        />
+              {createPane && (
+                <div className="pane-open">
+                  <CreatePage
+                    creatingTemplate={view === "templates"}
+                    backLabel={view === "templates" ? "Templates" : "Sandboxes"}
+                    key={createPane.templateId ?? "create"}
+                    templateId={createPane.templateId}
+                    onBusyChange={setBusy}
+                    onClose={() => {
+                      setCreatePane(null);
+                      window.requestAnimationFrame(focusMain);
+                    }}
+                    onSaved={() => setTemplatesRevision((revision) => revision + 1)}
+                    onLaunched={showLaunchedSandbox}
+                  />
+                </div>
+              )}
+              {launchPane && (
+                <div className="pane-open">
+                  <LaunchPage
+                    key={launchPane.id}
+                    template={launchPane}
+                    onBusyChange={setBusy}
+                    onLaunched={showLaunchedSandbox}
+                    onClose={() => {
+                      setLaunchPane(null);
+                      window.requestAnimationFrame(focusMain);
+                    }}
+                  />
+                </div>
+              )}
+            </main>
+          </div>
+          <ClipboardPasteTip
+            setupReady={setupReady}
+            imagePasteOn={status?.imagePasteOn ?? null}
+            onOpenSettings={() =>
+              requestLeave(() => {
+                setCreatePane(null);
+                setLaunchPane(null);
+                setView("settings");
+                window.requestAnimationFrame(focusMain);
+              })
+            }
+            onDismissed={focusMain}
+          />
         </div>
       </RailSlotProvider>
     </UpdateProvider>

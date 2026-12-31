@@ -38,7 +38,8 @@ const rowElement = (name: string): HTMLElement | undefined =>
     (candidate) => candidate.querySelector(".rowname")?.textContent === name,
   );
 
-const rowSelect = (name: string) => rowElement(name)?.querySelector<HTMLButtonElement>(".rowselect");
+const rowSelect = (name: string) =>
+  rowElement(name)?.querySelector<HTMLButtonElement>(".rowselect");
 const rowAction = (name: string) =>
   rowElement(name)?.querySelector<HTMLButtonElement>(".rowaction button");
 const filterButton = (label: string) =>
@@ -153,7 +154,9 @@ describe("dashboard action focus", () => {
     const start = button("Start sandbox", document.querySelector(".inspector")!);
     await waitFor(() => document.activeElement === start);
     expect(accessibleName(document.activeElement as Element)).toBe("Start sandbox");
-    expect(document.activeElement).not.toBe(button("Remove", document.querySelector(".inspector")!));
+    expect(document.activeElement).not.toBe(
+      button("Remove", document.querySelector(".inspector")!),
+    );
 
     await escape();
     await waitFor(() => document.querySelector(".inspector") === null);
@@ -285,7 +288,9 @@ describe("dashboard action focus", () => {
     mock.handle("sandboxes", reads.handler);
     mounted = mountApp(<App />, mock);
     await waitFor(() => rowSelect("web") !== undefined);
-    const refresh = document.querySelector<HTMLButtonElement>('button[aria-label="Refresh sandboxes"]');
+    const refresh = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Refresh sandboxes"]',
+    );
     reads.holdAll();
     await press(refresh, "Refresh sandboxes");
     expect(document.activeElement).toBe(refresh);
@@ -361,7 +366,7 @@ describe("dashboard action focus", () => {
     });
     mounted = mountApp(<App />, mock);
     await waitFor(() => rowAction("web") !== undefined);
-    expect(button("Terminal", document.querySelector(".inspector")!)).toBeDefined();
+    expect(button("Sandy Desktop", document.querySelector(".inspector")!)).toBeDefined();
     const opener = button("Open options for web");
     await press(opener, "Open options for web");
     await press(button("Terminal", document.querySelector(".open-menu")!), "Terminal");
@@ -402,13 +407,13 @@ describe("dashboard action focus", () => {
     await press(trigger, "Open options for web");
     const menu = document.querySelector<HTMLElement>(".open-menu")!;
     expect(menu).not.toBeNull();
-    await waitFor(() => accessibleName(document.activeElement as Element) === "Terminal");
+    await waitFor(() => accessibleName(document.activeElement as Element) === "Sandy Desktop");
     await pressKey("ArrowDown");
     await waitFor(() => accessibleName(document.activeElement as Element) === "VS Code");
     await pressKey("End");
     await waitFor(() => accessibleName(document.activeElement as Element) === "OpenCode Desktop");
     await pressKey("Home");
-    await waitFor(() => accessibleName(document.activeElement as Element) === "Terminal");
+    await waitFor(() => accessibleName(document.activeElement as Element) === "Sandy Desktop");
     await pressKey("ArrowUp");
     await waitFor(() => accessibleName(document.activeElement as Element) === "OpenCode Desktop");
     await escape();

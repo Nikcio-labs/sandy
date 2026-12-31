@@ -78,6 +78,22 @@ export const storyRules = {
     'The console auto-follows the tail with scrollIntoView({ block: "nearest" }) to keep output in view without intentionally scrolling the page.',
     "Retries keep earlier output above a blank separator, and stale callbacks from an older attempt are ignored.",
   ],
+  markdownView: [
+    "Renders GFM headings with anchors, aligned tables, footnotes with back-links, collapsible <details>/<summary> sections, syntax-highlighted code and diff fences, Mermaid diagrams rendered to SVG data URIs, resolved local images, and https:// external images with referrerpolicy=\"no-referrer\" and loading=\"lazy\".",
+    "Sanitizes rendered HTML fragments with DOMPurify and recursion bounds, stripping forms, inline styles, event handlers, scripts, iframes, and insecure http:// images.",
+    "When onToggleTask is supplied, task checkboxes become interactive (role=checkbox, tabIndex=0, clickable and Space/Enter toggleable) to update drafts live; otherwise they render read-only.",
+    "Intercepts link clicks: #anchor links scroll to matching footnotes or headings, relative/absolute paths invoke onOpenFile, external http:// and https:// links open in the system browser, and unsafe schemes stay inert.",
+    "Documents above 250,000 characters show a truncation note while keeping the source intact; empty documents render an empty-state note.",
+  ],
+  htmlView: [
+    "Renders HTML files inside an isolated <iframe sandbox=\"allow-scripts\" referrerpolicy=\"no-referrer\" allow=\"\"> with an opaque origin so scripts and HTTPS resources work while access to Sandy's DOM, IPC bridge, cookies, popups, downloads, forms, and top-level navigation remain blocked.",
+    "In the desktop app, Sandy serves the preview from an ephemeral loopback HTTP server bound to 127.0.0.1 with strict Host validation, dotfile/symlink/traversal blocking, an explicit web-asset allowlist, tokenized asset CORS for sandboxed module scripts and fonts while the main HTML document has no CORS headers, and its own CSP allowing https: requests and local sandbox assets while blocking connect-src to host/loopback services; the CSP cannot prevent a script from navigating its own frame to another loopback URL, though the sandboxed opaque origin keeps that response unreadable.",
+    "Before registering server previews, HtmlView slices to the 500,000 UTF-16 code unit limit without splitting surrogate pairs, strips <base>, meta-refresh, and untrusted CSP meta tags while keeping scripts, styles, and HTTPS assets, and rewrites root-relative local src/href/srcset and CSS url(...) paths relative to the HTML file's directory; the server applies the same root-relative rewrite to url(...) and @import in local .css assets, hidden previews release their handle and re-register when shown, excess connections over the 16-connection cap receive a 503 Service Unavailable response, and stale or superseded handles are closed.",
+    "In browser testing mode and Storybook, falls back to srcDoc with an injected host-protection CSP (connect-src https:, object-src 'none', base-uri 'none', form-action 'none') after the same document cleanup; local assets are confined to the file directory and encoded separators, dotfiles, and traversal escapes are rejected.",
+    "Resolves local relative images in <img>, <source srcset>, CSS url(...), and inline style attributes with a real srcset candidate parser and CSS token scanner that preserve data URLs, commas, strings, comments, escapes, and quoted parentheses without cancelling sibling fetches.",
+    "In the packaged app, a missing or rejected preview handle shows Preview unavailable with a Retry preview action instead of a srcDoc frame blocked by the host CSP.",
+    "Documents above 500,000 UTF-16 code units show a truncation note while Text mode retains the loaded content; empty documents render an empty-state note and stale image reads are ignored after context changes.",
+  ],
   notifications: [
     "Success toasts use role=status and error toasts use role=alert.",
     "ToastHost is a polite aria-live and aria-atomic region fixed to the bottom-right in the app.",

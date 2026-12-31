@@ -6,11 +6,13 @@ import {
   useAnchoredMenu,
   useMenuDismiss,
 } from "../../../common/components/useAnchoredMenu";
+import logo from "../../../assets/logo.png";
 import { methods, type Method } from "../methods";
 import "../../../common/components/SelectField.css";
 import "./OpenButton.css";
 
 function MethodIcon({ method }: { method: Method }) {
+  if (method === "desktop") return <img src={logo} width="18" height="18" alt="" />;
   if (method === "opencode")
     return (
       <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">

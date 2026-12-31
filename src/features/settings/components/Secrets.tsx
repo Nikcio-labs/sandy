@@ -15,6 +15,7 @@ import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
 import { SecretField } from "../../../common/components/SecretInput";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import { useDialogBackdropClose } from "../../../common/hooks/useDialogBackdropClose";
 import { requiredValue, validateWith } from "../../../common/lib/validation";
 import {
   ACTION_TIMEOUT_MS,
@@ -507,6 +508,7 @@ function SetSecretDialog({
     if (actionLock.current) return;
     dialog.current?.close();
   };
+  const backdrop = useDialogBackdropClose(close);
 
   const store = async () => {
     const trimmed = value.trim();
@@ -539,6 +541,7 @@ function SetSecretDialog({
         setValue("");
         onClose();
       }}
+      {...backdrop}
     >
       <div aria-busy={saving}>
         <div className="sectionhead">
@@ -629,6 +632,7 @@ function RemoveSecretDialog({
     if (actionLock.current) return;
     dialog.current?.close();
   };
+  const backdrop = useDialogBackdropClose(close);
 
   const remove = async () => {
     if (actionLock.current) return;
@@ -658,6 +662,7 @@ function RemoveSecretDialog({
         if (actionLock.current) event.preventDefault();
       }}
       onClose={onClose}
+      {...backdrop}
     >
       <div aria-busy={removing}>
         <div className="sectionhead">
@@ -750,6 +755,7 @@ function AddSecretDialog({
     if (actionLock.current) return;
     dialog.current?.close();
   };
+  const backdrop = useDialogBackdropClose(close);
 
   const scopeOptions = useMemo(() => {
     const options = new Set<string>(knownScopes);
@@ -801,6 +807,7 @@ function AddSecretDialog({
         setValue("");
         onClose();
       }}
+      {...backdrop}
     >
       <div aria-busy={saving}>
         <div className="sectionhead">

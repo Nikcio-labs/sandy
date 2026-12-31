@@ -21,10 +21,10 @@ export default {
 
 export const Terminal = screen(
   "ready",
-  ["Open web"],
+  ["Open options for web", "Terminal"],
   /Opened a terminal for web\./,
   resetMethod,
-  "Terminal is the default method and launches directly from the row's Open action.",
+  "Terminal launches directly from the menu and becomes the primary action.",
 );
 export const Editor = {
   ...screen(

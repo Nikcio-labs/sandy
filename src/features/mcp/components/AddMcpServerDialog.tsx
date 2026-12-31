@@ -9,6 +9,7 @@ import { SecretField } from "../../../common/components/SecretInput";
 import { TextAreaField } from "../../../common/components/TextAreaField";
 import { TextField } from "../../../common/components/TextField";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
+import { useDialogBackdropClose } from "../../../common/hooks/useDialogBackdropClose";
 import {
   ACTION_TIMEOUT_MS,
   actionErrorMessage,
@@ -192,6 +193,7 @@ export function AddMcpServerDialog({
     onClose();
     dialog.current?.close();
   };
+  const backdrop = useDialogBackdropClose(close);
 
   const setEnv = (key: string, value: string) =>
     setEnvRows((rows) => setRowValue(rows, key, value));
@@ -488,6 +490,7 @@ export function AddMcpServerDialog({
         closed.current = true;
         onClose();
       }}
+      {...backdrop}
     >
       <form
         className="mcp-setup-form"

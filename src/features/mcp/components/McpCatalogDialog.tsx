@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Icon from "../../../common/components/Icon";
+import { useDialogBackdropClose } from "../../../common/hooks/useDialogBackdropClose";
 import type { McpServer } from "../../../domain/mcp";
 import type { Setup } from "../catalog";
 import { AddMcpServerDialog } from "./AddMcpServerDialog";
@@ -18,6 +19,7 @@ export function McpCatalogDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [search, setSearch] = useState("");
+  const backdrop = useDialogBackdropClose(() => dialog.current?.close());
 
   useEffect(() => {
     if (!setup) {
@@ -38,7 +40,13 @@ export function McpCatalogDialog({
     );
   }
   return (
-    <dialog ref={dialog} className="appdialog mcp-browse" aria-labelledby={id} onClose={onClose}>
+    <dialog
+      ref={dialog}
+      className="appdialog mcp-browse"
+      aria-labelledby={id}
+      onClose={onClose}
+      {...backdrop}
+    >
       <div className="sectionhead">
         <h2 id={id}>MCP catalog</h2>
         <button

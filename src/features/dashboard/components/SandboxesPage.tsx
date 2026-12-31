@@ -12,6 +12,7 @@ import { stateKind } from "../../../common/lib/sandboxState";
 import { useSandboxDashboard } from "../hooks/useSandboxDashboard";
 import { openSetupWindow, restartDaemon } from "../../../domain/sandbox";
 import { ConnectDialog, lastMethod, rememberMethod, type Method } from "../../connect";
+import { Desktop } from "../../desktop";
 import { PageHead } from "../../../common/components/PageHead";
 import "./SandboxesPage.css";
 
@@ -29,6 +30,9 @@ const focusDashboardFallback = (focused: boolean, list: HTMLDivElement | null) =
 };
 
 export interface SandboxesPageProps {
+  desktopName: string | null;
+  desktopActive: boolean;
+  onDesktop: (name: string | null) => void;
   status: SetupStatus | null;
   /** Re-run the setup check after the daemon restarts. */
   onCheckSetup: () => Promise<SetupStatus | null>;
@@ -40,6 +44,9 @@ export interface SandboxesPageProps {
 }
 
 export default function SandboxesPage({
+  desktopName,
+  desktopActive,
+  onDesktop,
   status,
   onCheckSetup,
   pendingSelection,
@@ -55,6 +62,8 @@ export default function SandboxesPage({
   const [filter, setFilter] = useState<ReturnType<typeof stateKind> | "all">("all");
   const [connecting, setConnecting] = useState<SandboxInfo | null>(null);
   const [method, setMethod] = useState<Method>(lastMethod);
+  const [dirty, setDirty] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
   const [removing, setRemoving] = useState<SandboxInfo | null>(null);
   const [search, setSearch] = useState("");
   const [restarting, setRestarting] = useState(false);
@@ -149,16 +158,30 @@ export default function SandboxesPage({
     const index = rows.findIndex((button) => button.title === name);
     const neighbor = index >= 0 ? (rows[index + 1] ?? rows[index - 1] ?? null) : null;
     setSelected(null);
+    if (desktopName === name && !dirty) onDesktop(null);
     focusListTarget(neighbor);
     recordRemoved(name);
   };
 
+  const selectMethod = (next: Method) => {
+    setMethod(next);
+    rememberMethod(next);
+  };
   const openConnection = (sandbox: SandboxInfo, next: Method) => {
     if (isActionInFlight(sandbox.name)) return;
     if (!compact) setSelected(sandbox.name);
-    setMethod(next);
-    rememberMethod(next);
-    if (next === "opencode") {
+    if (next === "desktop" && dirty && desktopName !== sandbox.name) {
+      notify({
+        kind: "error",
+        text: `Save or discard your edits in ${desktopName} before opening another desktop.`,
+      });
+      return;
+    }
+    selectMethod(next);
+    if (next === "desktop") {
+      opener.current = document.activeElement as HTMLElement;
+      onDesktop(sandbox.name);
+    } else if (next === "opencode") {
       setConnecting(sandbox);
     } else {
       void runAction(sandbox.name, next).catch(() => {});
@@ -172,6 +195,7 @@ export default function SandboxesPage({
   };
 
   const all = sandboxes ?? [];
+  const desktop = all.find((item) => item.name === desktopName);
   const visible = all.filter(
     (sandbox) =>
       (filter === "all" || filter === stateKind(sandbox.state)) &&
@@ -254,134 +278,154 @@ export default function SandboxesPage({
   const twoColumn = !compact && (!!detail || reserveInspector);
 
   return (
-    <div className="dashboard">
-      {!focused && (
-        <PageHead
-          title="Your sandboxes"
-          subtitle={subtitle}
-          action={
-            (all.length > 0 || !sandboxes || daemonRestartRequired) && (
-              <button className="btn primary" onClick={onCreate}>
-                <Icon name="plus" size={18} />
-                <span>Create sandbox</span>
-              </button>
-            )
-          }
-        />
-      )}
-      {daemonRestartRequired && (
-        <ErrorBanner
-          title="Docker Sandboxes needs to restart."
-          actionLabel={restarting ? "Restarting…" : "Restart service"}
-          disabled={restarting}
-          onAction={(trigger) => {
-            restartIntent.current =
-              trigger && document.activeElement === trigger ? trigger : null;
-            void restartDaemonService();
-          }}
-        >
-          <p>
-            The sbx CLI was updated while its background service was still running. Restart the
-            service to keep using Sandy. Running sandboxes will be stopped.
-          </p>
-          {restartError && <p>{restartError}</p>}
-        </ErrorBanner>
-      )}
-      {needsSetup && (
-        <div className="banner">
-          <strong>Finish setting up Sandy to create sandboxes.</strong>
-          <p>Your existing sandboxes are still listed below.</p>
-          <button
-            className="btn small"
-            onClick={() => {
-              void openSetupWindow().catch(() => {});
+    <>
+      <div className="dashboard" hidden={desktopActive}>
+        {!focused && (
+          <PageHead
+            title="Your sandboxes"
+            subtitle={subtitle}
+            action={
+              (all.length > 0 || !sandboxes || daemonRestartRequired) && (
+                <button className="btn primary" onClick={onCreate}>
+                  <Icon name="plus" size={18} />
+                  <span>Create sandbox</span>
+                </button>
+              )
+            }
+          />
+        )}
+        {daemonRestartRequired && (
+          <ErrorBanner
+            title="Docker Sandboxes needs to restart."
+            actionLabel={restarting ? "Restarting…" : "Restart service"}
+            disabled={restarting}
+            onAction={(trigger) => {
+              restartIntent.current =
+                trigger && document.activeElement === trigger ? trigger : null;
+              void restartDaemonService();
             }}
           >
-            Finish setup
-          </button>
-        </div>
-      )}
-      <StatusStrip
-        detail={statusNotice?.detail}
-        actionLabel={statusNotice ? (refreshing ? "Retrying…" : "Try again") : undefined}
-        onAction={
-          statusNotice
-            ? (trigger) => {
-                retryIntent.current =
-                  trigger && document.activeElement === trigger ? trigger : null;
-                void refresh();
+            <p>
+              The sbx CLI was updated while its background service was still running. Restart the
+              service to keep using Sandy. Running sandboxes will be stopped.
+            </p>
+            {restartError && <p>{restartError}</p>}
+          </ErrorBanner>
+        )}
+        {needsSetup && (
+          <div className="banner">
+            <strong>Finish setting up Sandy to create sandboxes.</strong>
+            <p>Your existing sandboxes are still listed below.</p>
+            <button
+              className="btn small"
+              onClick={() => {
+                void openSetupWindow().catch(() => {});
+              }}
+            >
+              Finish setup
+            </button>
+          </div>
+        )}
+        <StatusStrip
+          detail={statusNotice?.detail}
+          actionLabel={statusNotice ? (refreshing ? "Retrying…" : "Try again") : undefined}
+          onAction={
+            statusNotice
+              ? (trigger) => {
+                  retryIntent.current =
+                    trigger && document.activeElement === trigger ? trigger : null;
+                  void refresh();
+                }
+              : undefined
+          }
+          disabled={refreshing}
+        >
+          {statusNotice?.sentence}
+        </StatusStrip>
+        <div className={`board ${twoColumn ? "" : "no-detail"}`}>
+          <div ref={list} hidden={focused}>
+            <SandboxList
+              sandboxes={sandboxes}
+              visible={visible}
+              blocked={daemonRestartRequired || loadFailed}
+              refreshing={refreshing}
+              installed={installed}
+              selected={detail?.name ?? null}
+              pending={pending}
+              search={search}
+              onSearch={(value) => {
+                setSearch(value);
+                setSelected(undefined);
+              }}
+              filter={filter}
+              onFilter={(value) => {
+                setFilter(value);
+                setSelected(undefined);
+              }}
+              onRefresh={() => void refresh()}
+              onSelect={setSelected}
+              method={method}
+              onOpen={(sandbox, next) =>
+                next
+                  ? openConnection(sandbox, next)
+                  : void runAction(sandbox.name, "start", "list").catch(() => {})
               }
-            : undefined
-        }
-        disabled={refreshing}
-      >
-        {statusNotice?.sentence}
-      </StatusStrip>
-      <div className={`board ${twoColumn ? "" : "no-detail"}`}>
-        <div ref={list} hidden={focused}>
-          <SandboxList
-            sandboxes={sandboxes}
-            visible={visible}
-            blocked={daemonRestartRequired || loadFailed}
-            refreshing={refreshing}
-            installed={installed}
-            selected={detail?.name ?? null}
-            pending={pending}
-            search={search}
-            onSearch={(value) => {
-              setSearch(value);
-              setSelected(undefined);
-            }}
-            filter={filter}
-            onFilter={(value) => {
-              setFilter(value);
-              setSelected(undefined);
-            }}
-            onRefresh={() => void refresh()}
-            onSelect={setSelected}
-            method={method}
-            onOpen={(sandbox, next) =>
-              next
-                ? openConnection(sandbox, next)
-                : void runAction(sandbox.name, "start", "list").catch(() => {})
-            }
-            onCreate={onCreate}
-          />
+              onCreate={onCreate}
+            />
+          </div>
+          {detail ? (
+            <SandboxInspector
+              detail={detail}
+              compact={compact}
+              pending={detailPending}
+              running={detailRunning}
+              installed={installed}
+              onAction={(action) =>
+                void runAction(detail.name, action, "inspector").catch(() => {})
+              }
+              method={method}
+              onOpen={(next) => openConnection(detail, next)}
+              onRemove={() => openRemove(detail)}
+              onClose={closeDetails}
+              onNotice={notify}
+            />
+          ) : (
+            reserveInspector && <SandboxInspectorPlaceholder />
+          )}
         </div>
-        {detail ? (
-          <SandboxInspector
-            detail={detail}
-            compact={compact}
-            pending={detailPending}
-            running={detailRunning}
-            installed={installed}
-            onAction={(action) => void runAction(detail.name, action, "inspector").catch(() => {})}
-            method={method}
-            onOpen={(next) => openConnection(detail, next)}
-            onRemove={() => openRemove(detail)}
-            onClose={closeDetails}
-            onNotice={notify}
+        <ToastHost notice={notice} onDismiss={dismissNotice} />
+        {connecting && (
+          <ConnectDialog
+            key={connecting.name}
+            sandbox={all.find((sandbox) => sandbox.name === connecting.name) ?? connecting}
+            onClose={() => setConnecting(null)}
           />
-        ) : (
-          reserveInspector && <SandboxInspectorPlaceholder />
+        )}
+        {removing && (
+          <RemoveSandboxDialog
+            key={removing.name}
+            sandbox={all.find((sandbox) => sandbox.name === removing.name) ?? removing}
+            onRemoved={() => completeRemoval(removing.name)}
+            onClose={() => setRemoving(null)}
+          />
         )}
       </div>
-      <ToastHost notice={notice} onDismiss={dismissNotice} />
-      {connecting && (
-        <ConnectDialog
-          key={connecting.name}
-          sandbox={all.find((sandbox) => sandbox.name === connecting.name) ?? connecting}
-          onClose={() => setConnecting(null)}
-        />
+      {desktopName && (
+        <div hidden={!desktopActive} className={desktopActive ? "pane" : undefined}>
+          <Desktop
+            key={desktopName}
+            name={desktopName}
+            active={desktopActive}
+            running={!!desktop && stateKind(desktop.state) === "running"}
+            onDirty={setDirty}
+            onClose={() => {
+              setDirty(false);
+              onDesktop(null);
+              focusListTarget(opener.current);
+            }}
+          />
+        </div>
       )}
-      {removing && (
-        <RemoveSandboxDialog
-          key={removing.name}
-          sandbox={all.find((sandbox) => sandbox.name === removing.name) ?? removing}
-          onRemoved={() => completeRemoval(removing.name)}
-          onClose={() => setRemoving(null)}
-        />
-      )}
-    </div>
+    </>
   );
 }

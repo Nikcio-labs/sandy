@@ -3,6 +3,7 @@ import type { ConnectionInfo, SandboxInfo } from "../../../domain/sandbox";
 import { connectionInfo } from "../../../domain/sandbox";
 import { stateKind } from "../../../common/lib/sandboxState";
 import Icon from "../../../common/components/Icon";
+import { useDialogBackdropClose } from "../../../common/hooks/useDialogBackdropClose";
 import { copyText } from "../../../common/lib/clipboard";
 import { ServerInfo } from "./ServerInfo";
 import type { Feedback } from "./ServerInfo";
@@ -50,6 +51,7 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
   }, [loadInfo]);
 
   const close = () => dialog.current?.close();
+  const backdrop = useDialogBackdropClose(close);
 
   const copy = async (text: string, label: string) => {
     try {
@@ -69,21 +71,7 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
         // StrictMode can reopen the dialog before an earlier close event arrives.
         if (!event.currentTarget.open) onClose();
       }}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-      onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        if (
-          event.clientX < bounds.left ||
-          event.clientX > bounds.right ||
-          event.clientY < bounds.top ||
-          event.clientY > bounds.bottom
-        )
-          close();
-      }}
+      {...backdrop}
     >
       <button className="iconbtn dialogclose" aria-label="Close connection dialog" onClick={close}>
         <Icon name="close" />

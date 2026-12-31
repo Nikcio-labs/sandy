@@ -29,9 +29,67 @@ pub fn sandbox_start(name: &str) -> CommandLine {
     CommandLine::new(["run", "--detach", "--name", name])
 }
 
+pub fn attach_agent(name: &str) -> CommandLine {
+    CommandLine::new(["run", "--name", name])
+}
+
 /// `ls` describes host mounts. Only the guest knows its workspace after path translation, cloning or a mountless launch.
 pub fn workspace_directory(name: &str) -> CommandLine {
     CommandLine::new(["exec", "--no-progress", name, "pwd"])
+}
+
+pub fn published_ports(name: &str) -> CommandLine {
+    CommandLine::new(["port", "ls", name, "--json"])
+}
+
+pub fn port_spec(
+    host_ip: Option<&str>,
+    host: Option<u16>,
+    remote: u16,
+    protocol: Option<&str>,
+) -> String {
+    let mut spec = String::new();
+    if let Some(port) = host {
+        if let Some(ip) = host_ip
+            && !ip.is_empty()
+        {
+            if ip.contains(':') && !ip.starts_with('[') {
+                spec.push('[');
+                spec.push_str(ip);
+                spec.push(']');
+            } else {
+                spec.push_str(ip);
+            }
+            spec.push(':');
+        }
+        spec.push_str(&port.to_string());
+        spec.push(':');
+    }
+    spec.push_str(&remote.to_string());
+    if let Some(proto) = protocol
+        && !proto.is_empty()
+    {
+        spec.push('/');
+        spec.push_str(proto);
+    }
+    spec
+}
+
+pub fn port_binding(
+    name: &str,
+    host_ip: Option<&str>,
+    host: Option<u16>,
+    remote: u16,
+    protocol: Option<&str>,
+    publish: bool,
+) -> CommandLine {
+    let action = if publish { "publish" } else { "unpublish" };
+    CommandLine::new([
+        "port",
+        action,
+        name,
+        &port_spec(host_ip, host, remote, protocol),
+    ])
 }
 
 pub fn sandbox_stop(name: &str) -> CommandLine {
@@ -283,6 +341,42 @@ mod tests {
         assert_eq!(args(settings_list()), ["settings", "ls", "--json"]);
         assert_eq!(args(secret_list()), ["secret", "ls", "--json"]);
         assert_eq!(args(mcp_list()), ["mcp", "ls", "--json"]);
+        assert_eq!(
+            args(published_ports("box")),
+            ["port", "ls", "box", "--json"]
+        );
+    }
+
+    #[test]
+    fn port_specs_cover_ipv4_ipv6_and_ephemeral_mappings() {
+        assert_eq!(
+            args(port_binding(
+                "box",
+                Some("127.0.0.1"),
+                Some(3000),
+                8080,
+                Some("tcp4"),
+                true
+            )),
+            ["port", "publish", "box", "127.0.0.1:3000:8080/tcp4"]
+        );
+        assert_eq!(
+            args(port_binding(
+                "box",
+                Some("::1"),
+                Some(3000),
+                8080,
+                Some("tcp6"),
+                false
+            )),
+            ["port", "unpublish", "box", "[::1]:3000:8080/tcp6"]
+        );
+        assert_eq!(port_spec(None, None, 8080, Some("tcp4")), "8080/tcp4");
+        assert_eq!(port_spec(None, Some(4000), 8080, None), "4000:8080");
+        assert_eq!(
+            port_spec(Some("127.0.0.1"), None, 8080, Some("tcp4")),
+            "8080/tcp4"
+        );
     }
 
     #[test]

@@ -188,6 +188,7 @@ export function useSandboxDashboard({
     refresh,
     recordRemoved,
     runAction,
-    isActionInFlight: (name: string) => busySandboxes.current.has(name) || removed.current.has(name),
+    isActionInFlight: (name: string) =>
+      busySandboxes.current.has(name) || removed.current.has(name),
   };
 }
