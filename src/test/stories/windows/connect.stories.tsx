@@ -2,6 +2,10 @@ import type { Meta } from "@storybook/react-vite";
 import App from "../../../App";
 import { compact, screen } from "./screen";
 
+const resetMethod = () => {
+  localStorage.removeItem("sandy.openMethod");
+};
+
 export default {
   title: "Windows/Connect",
   component: App,
@@ -19,7 +23,7 @@ export const Terminal = screen(
   "ready",
   ["Open options for web", "Terminal"],
   /Opened a terminal for web\./,
-  undefined,
+  resetMethod,
   "Terminal launches directly from the menu and becomes the primary action.",
 );
 export const Editor = {
@@ -27,7 +31,7 @@ export const Editor = {
     "ready",
     ["Open options for web"],
     /VS Code/,
-    undefined,
+    resetMethod,
     "Open options menu with the direct VS Code Remote SSH action.",
   ),
   name: "Open options",
@@ -49,7 +53,7 @@ export const Server = {
     "ready",
     ["Open options for web", "OpenCode Desktop"],
     /web\.sbx/,
-    undefined,
+    resetMethod,
     "Connect dialog switched to OpenCode Desktop, showing SSH server setup steps for the web.sbx host.",
   ),
   name: "OpenCode Desktop",

@@ -617,6 +617,10 @@ mod tests {
             ["exec", "-it", "box", "/bin/bash"]
         );
         assert_eq!(
+            args(workspace_directory("box")),
+            ["exec", "--no-progress", "box", "pwd"]
+        );
+        assert_eq!(
             args(create_environment("box", "/tmp/sbxenv.yaml")),
             [
                 "env",

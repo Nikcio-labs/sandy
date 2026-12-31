@@ -230,7 +230,6 @@ export function desktopHandlers(mock: TauriMock) {
       if (item.startsWith(prefix)) files.delete(item);
     }
   });
-  mock.handle("open_vscode", () => {});
   mock.handle("desktop_upload", ({ path }) => {
     const file = join(String(path), "upload.txt");
     if (files.has(file)) throw new Error("File already exists.");

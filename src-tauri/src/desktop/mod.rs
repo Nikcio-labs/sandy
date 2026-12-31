@@ -17,12 +17,6 @@ use std::net::IpAddr;
 use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
-pub fn open_vscode(name: &str) -> Result<(), String> {
-    running(name)?;
-    let workspace = sbx::run_capture_read(&commands::workspace_directory(name).arg_refs())?;
-    sandy_external::vscode::open_remote(&sbx::connection_info(name)?.host, &workspace)
-}
-
 fn running(name: &str) -> Result<sbx::SandboxInfo, String> {
     sbx::validate_sandbox_name(name)?;
     // Explorer and Chat start together. Share only overlapping reads: a stale positive could let SSH resume a stopped sandbox.

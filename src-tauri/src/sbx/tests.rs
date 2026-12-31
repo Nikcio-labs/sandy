@@ -218,7 +218,7 @@ if [ "$SBX_MOCK_LS_EMPTY" = 1 ]; then printf '%s\n' '[]'; exit 0; fi
 if [ "$2" = --json ]; then
     if [ "$SBX_MOCK_FAIL_JSON" = 1 ]; then printf '%s\n' 'bad json'; exit 0; fi
     case "$SBX_MOCK_JSON" in
-    editor) printf '%s\n' '[{"name":"linked","status":"running","workspaces":["C:\\Dev\\MyProject"]},{"name":"bare","status":"running","workspaces":[]}]' ;;
+    editor) printf '%s\n' '[{"name":"linked","status":"running","workspaces":["C:\\Dev\\MyProject"]},{"name":"bare","status":"running","workspaces":[]},{"name":"stopped","status":"stopped","workspaces":["/home/me/stopped"]}]' ;;
     sparse) printf '%s\n' '[{"name":"bare"}]' ;;
     extra) printf '%s\n' '[{"name":"with-unknown","status":"running","future_field":123}]' ;;
     unicode) printf '%s\n' '[{"name":"ünïcødé-サンドボックス","workspaces":["/home/ünïcødé/プロジェクト"]}]' ;;
@@ -276,7 +276,7 @@ fn vscode_opens_new_windows_at_the_guest_workspaces() {
     ] {
         let expected =
             format!("--new-window\n--folder-uri\nvscode-remote://ssh-remote+{name}.sbx{folder}\n");
-        crate::desktop::open_vscode(name).unwrap();
+        crate::sbx::open_vscode(name).unwrap();
         let args = mock.root.join("code-args");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while std::time::Instant::now() < deadline
@@ -286,6 +286,8 @@ fn vscode_opens_new_windows_at_the_guest_workspaces() {
         }
         assert_eq!(std::fs::read_to_string(&args).unwrap(), expected);
     }
+    let error = crate::sbx::open_vscode("stopped").unwrap_err();
+    assert_eq!(error, "Start stopped on the dashboard before connecting.");
 }
 
 /// All success-path CLI scenarios, run sequentially so the mock's behavior env vars never race with each other.
