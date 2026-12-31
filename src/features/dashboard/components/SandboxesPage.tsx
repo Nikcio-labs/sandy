@@ -8,11 +8,10 @@ import { SandboxList } from "./SandboxList";
 import { SandboxInspector } from "./SandboxInspector";
 import { SandboxInspectorPlaceholder } from "./SandboxInspectorPlaceholder";
 import { RemoveSandboxDialog } from "./RemoveSandboxDialog";
-import type { ActionSource } from "../sandboxActions";
 import { stateKind } from "../../../common/lib/sandboxState";
 import { useSandboxDashboard } from "../hooks/useSandboxDashboard";
 import { openSetupWindow, restartDaemon } from "../../../domain/sandbox";
-import { ConnectDialog } from "../../connect";
+import { ConnectDialog, lastMethod, rememberMethod, type Method } from "../../connect";
 import { PageHead } from "../../../common/components/PageHead";
 import "./SandboxesPage.css";
 
@@ -21,7 +20,7 @@ const focusDashboardFallback = (focused: boolean, list: HTMLDivElement | null) =
   if (focused) {
     const inspector = document.querySelector<HTMLElement>(".inspector");
     const target = inspector?.querySelector<HTMLButtonElement>(
-      ".inspector-back, .insbody > .btn",
+      ".inspector-back, .open-split > .btn",
     );
     target?.focus();
     return;
@@ -55,6 +54,7 @@ export default function SandboxesPage({
   const [selected, setSelected] = useState<string | null | undefined>(undefined);
   const [filter, setFilter] = useState<ReturnType<typeof stateKind> | "all">("all");
   const [connecting, setConnecting] = useState<SandboxInfo | null>(null);
+  const [method, setMethod] = useState<Method>(lastMethod);
   const [removing, setRemoving] = useState<SandboxInfo | null>(null);
   const [search, setSearch] = useState("");
   const [restarting, setRestarting] = useState(false);
@@ -153,24 +153,22 @@ export default function SandboxesPage({
     recordRemoved(name);
   };
 
-  const openConnection = (sandbox: SandboxInfo) => {
+  const openConnection = (sandbox: SandboxInfo, next: Method) => {
     if (isActionInFlight(sandbox.name)) return;
     if (!compact) setSelected(sandbox.name);
-    setConnecting(sandbox);
+    setMethod(next);
+    rememberMethod(next);
+    if (next === "opencode") {
+      setConnecting(sandbox);
+    } else {
+      void runAction(sandbox.name, next).catch(() => {});
+    }
   };
 
   const openRemove = (sandbox: SandboxInfo) => {
     if (isActionInFlight(sandbox.name)) return;
     setSelected(sandbox.name);
     setRemoving(sandbox);
-  };
-
-  const runPrimaryAction = (sandbox: SandboxInfo, source: ActionSource) => {
-    if (stateKind(sandbox.state) === "running") {
-      openConnection(sandbox);
-    } else {
-      void runAction(sandbox.name, "start", source).catch(() => {});
-    }
   };
 
   const all = sandboxes ?? [];
@@ -341,7 +339,12 @@ export default function SandboxesPage({
             }}
             onRefresh={() => void refresh()}
             onSelect={setSelected}
-            onOpen={(sandbox) => runPrimaryAction(sandbox, "list")}
+            method={method}
+            onOpen={(sandbox, next) =>
+              next
+                ? openConnection(sandbox, next)
+                : void runAction(sandbox.name, "start", "list").catch(() => {})
+            }
             onCreate={onCreate}
           />
         </div>
@@ -353,7 +356,8 @@ export default function SandboxesPage({
             running={detailRunning}
             installed={installed}
             onAction={(action) => void runAction(detail.name, action, "inspector").catch(() => {})}
-            onOpen={() => runPrimaryAction(detail, "inspector")}
+            method={method}
+            onOpen={(next) => openConnection(detail, next)}
             onRemove={() => openRemove(detail)}
             onClose={closeDetails}
             onNotice={notify}
@@ -367,7 +371,6 @@ export default function SandboxesPage({
         <ConnectDialog
           key={connecting.name}
           sandbox={all.find((sandbox) => sandbox.name === connecting.name) ?? connecting}
-          onOpenTerminal={() => runAction(connecting.name, "terminal")}
           onClose={() => setConnecting(null)}
         />
       )}

@@ -76,7 +76,7 @@
   padding: 18px 20px 20px;
 }
 
-.insbody > .btn {
+.insbody > .open-split {
   width: 100%;
   margin-bottom: var(--space-sm);
 }
@@ -171,7 +171,7 @@
     flex-wrap: wrap;
   }
 
-  .insbody > .btn {
+  .insbody > .open-split {
     flex: 1 1 160px;
     margin-bottom: 0;
   }

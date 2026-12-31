@@ -1,7 +1,4 @@
-/* The connect dialog and its parts: method option cards, editor steps, and SSH server information. Dialog chrome comes from the shared .appdialog; this file owns the connect-specific layout (pinned footer over a scrolling body) and detail panels. */
-
-/* Two classes to out-rank the shared .appdialog chrome: bundling can emit
-   that rule after this file regardless of import order. */
+/* Bundling can emit the shared .appdialog chrome after the feature styles. */
 .appdialog.connect-dialog {
   width: min(540px, calc(100vw - 28px));
   height: fit-content;
@@ -22,6 +19,7 @@
 /* No dialog padding: the heading reserves its own close-button clearance. */
 .connect-dialog h2 {
   margin: 0 30px 8px 0;
+  overflow-wrap: anywhere;
 }
 
 .connect-dialog h3 {
@@ -47,21 +45,15 @@
   }
 }
 
-.connection-method {
-  margin-bottom: 14px;
-}
-
 .ssh-info summary {
   color: var(--brand-dark);
   font-size: 14px;
   font-weight: 550;
 }
 
-/* ---- Editor steps ---- */
-
 .connection-steps {
   padding-left: 19px;
-  margin: 8px 0 0;
+  margin: 16px 0;
   color: var(--muted);
   font-size: 14px;
   line-height: 1.7;

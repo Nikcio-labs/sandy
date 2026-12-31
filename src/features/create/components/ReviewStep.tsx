@@ -11,6 +11,7 @@ import {
 } from "../kit";
 import type { SaveTemplateRequest } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
+import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import InfoTip from "../../../common/components/InfoTip";
 import { CheckboxField } from "../../../common/components/CheckboxField";
 import { PathField } from "../../../common/components/PathField";
@@ -52,6 +53,7 @@ export function ReviewStep({
   editing,
   busy,
   request,
+  error,
   advancedOpen,
   advancedDrawerId,
   advancedButtonRef,
@@ -85,6 +87,7 @@ export function ReviewStep({
   editing: boolean;
   busy: boolean;
   request: SaveTemplateRequest;
+  error: string | null;
   advancedOpen: boolean;
   advancedDrawerId: string;
   advancedButtonRef: RefObject<HTMLButtonElement | null>;
@@ -100,6 +103,10 @@ export function ReviewStep({
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const drawerRef = useRef<HTMLElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const advancedErrorRef = useRef<HTMLDivElement>(null);
+  const advancedBodyRef = useRef<HTMLDivElement>(null);
+  const lastInsideFocus = useRef<HTMLElement | null>(null);
+  const previousAdvancedError = useRef<string | null>(error);
   const wasAdvancedOpen = useRef(false);
 
   useEffect(() => {
@@ -110,6 +117,42 @@ export function ReviewStep({
     }
     wasAdvancedOpen.current = advancedOpen;
   }, [advancedOpen, advancedButtonRef]);
+
+  useEffect(() => {
+    if (!advancedOpen) return;
+    // Programmatic focus changes must not move focus out of the aria-modal dialog while it is open.
+    const onFocusIn = (event: FocusEvent) => {
+      const drawer = drawerRef.current;
+      if (!drawer) return;
+      const target = event.target;
+      if (target instanceof Node && drawer.contains(target)) {
+        lastInsideFocus.current = target instanceof HTMLElement ? target : null;
+        return;
+      }
+      const previous = lastInsideFocus.current;
+      const fallback =
+        previous && previous.isConnected && !previous.matches(":disabled")
+          ? previous
+          : drawerCloseRef.current;
+      fallback?.focus({ preventScroll: true });
+    };
+    window.addEventListener("focusin", onFocusIn, true);
+    return () => window.removeEventListener("focusin", onFocusIn, true);
+  }, [advancedOpen]);
+
+  useEffect(() => {
+    if (!advancedOpen) {
+      previousAdvancedError.current = error;
+      return;
+    }
+    if (error && error !== previousAdvancedError.current) {
+      // Keep focus inside the modal even if the control that raised the error was disabled or unmounted.
+      advancedErrorRef.current?.focus({ preventScroll: true });
+      // The banner shrinks the body and browser scroll anchoring can scroll the body away from its heading; show the top of the form again.
+      if (advancedBodyRef.current) advancedBodyRef.current.scrollTop = 0;
+    }
+    previousAdvancedError.current = error;
+  }, [advancedOpen, error]);
 
   useEffect(() => {
     if (!advancedOpen) return;
@@ -476,7 +519,14 @@ export function ReviewStep({
                 <Icon name="close" size={16} />
               </button>
             </div>
-            <div className="review-advanced-body">
+            {error && (
+              <div ref={advancedErrorRef} className="review-advanced-error" tabIndex={-1}>
+                <ErrorBanner title="We couldn’t complete that step.">
+                  <p>{error}</p>
+                </ErrorBanner>
+              </div>
+            )}
+            <div ref={advancedBodyRef} className="review-advanced-body">
               {!editing && (
                 <section className="review-advanced-section" aria-labelledby={`${id}-save-title`}>
                   <h3 id={`${id}-save-title`}>Save location</h3>

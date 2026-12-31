@@ -9,14 +9,12 @@ export function ServerInfo({
   info,
   loading,
   error,
-  busy,
   onReload,
   onCopy,
 }: {
   info: ConnectionInfo | null;
   loading: boolean;
   error: string | null;
-  busy: boolean;
   onReload: () => void;
   onCopy: (text: string, label: string) => void;
 }) {
@@ -64,7 +62,7 @@ export function ServerInfo({
             retryIntent.current = !!trigger && document.activeElement === trigger;
             onReload();
           }}
-          disabled={loading || busy}
+          disabled={loading}
         >
           <p>{error}</p>
         </ErrorBanner>
@@ -76,11 +74,7 @@ export function ServerInfo({
             className="iconbtn"
             aria-label="Copy SSH command"
             title="Copy SSH command"
-            aria-disabled={busy || undefined}
-            onClick={() => {
-              if (busy) return;
-              onCopy(info.command, "SSH command");
-            }}
+            onClick={() => onCopy(info.command, "SSH command")}
           >
             <Icon name="clipboard" size={19} />
           </button>
