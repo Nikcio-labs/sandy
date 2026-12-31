@@ -72,6 +72,7 @@ export default function SandboxesPage({
     dismissNotice,
     notify,
     refresh,
+    recordRemoved,
     runAction,
     isActionInFlight,
   } = useSandboxDashboard({ installed, onCount });
@@ -127,15 +128,29 @@ export default function SandboxesPage({
     }
   };
 
-  const closeDetails = () => {
-    const row = list.current?.querySelector<HTMLButtonElement>(".rowselect[aria-pressed=true]");
-    setSelected(null);
+  const focusListTarget = (preferred: HTMLElement | null) => {
     requestAnimationFrame(() => {
-      const target = row?.isConnected
-        ? row
+      const target = preferred?.isConnected
+        ? preferred
         : list.current?.querySelector<HTMLInputElement>("input");
       target?.focus();
     });
+  };
+
+  const closeDetails = () => {
+    const row =
+      list.current?.querySelector<HTMLButtonElement>(".rowselect[aria-pressed=true]") ?? null;
+    setSelected(null);
+    focusListTarget(row);
+  };
+
+  const completeRemoval = (name: string) => {
+    const rows = Array.from(list.current?.querySelectorAll<HTMLButtonElement>(".rowselect") ?? []);
+    const index = rows.findIndex((button) => button.title === name);
+    const neighbor = index >= 0 ? (rows[index + 1] ?? rows[index - 1] ?? null) : null;
+    setSelected(null);
+    focusListTarget(neighbor);
+    recordRemoved(name);
   };
 
   const openConnection = (sandbox: SandboxInfo) => {
@@ -360,7 +375,7 @@ export default function SandboxesPage({
         <RemoveSandboxDialog
           key={removing.name}
           sandbox={all.find((sandbox) => sandbox.name === removing.name) ?? removing}
-          onRemoved={closeDetails}
+          onRemoved={() => completeRemoval(removing.name)}
           onClose={() => setRemoving(null)}
         />
       )}
