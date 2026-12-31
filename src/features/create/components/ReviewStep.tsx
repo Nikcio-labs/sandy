@@ -104,6 +104,7 @@ export function ReviewStep({
   const drawerRef = useRef<HTMLElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const advancedErrorRef = useRef<HTMLDivElement>(null);
+  const advancedBodyRef = useRef<HTMLDivElement>(null);
   const lastInsideFocus = useRef<HTMLElement | null>(null);
   const previousAdvancedError = useRef<string | null>(error);
   const wasAdvancedOpen = useRef(false);
@@ -147,6 +148,8 @@ export function ReviewStep({
     if (error && error !== previousAdvancedError.current) {
       // Keep focus inside the modal even if the control that raised the error was disabled or unmounted.
       advancedErrorRef.current?.focus({ preventScroll: true });
+      // The banner shrinks the body and browser scroll anchoring can scroll the body away from its heading; show the top of the form again.
+      if (advancedBodyRef.current) advancedBodyRef.current.scrollTop = 0;
     }
     previousAdvancedError.current = error;
   }, [advancedOpen, error]);
@@ -523,7 +526,7 @@ export function ReviewStep({
                 </ErrorBanner>
               </div>
             )}
-            <div className="review-advanced-body">
+            <div ref={advancedBodyRef} className="review-advanced-body">
               {!editing && (
                 <section className="review-advanced-section" aria-labelledby={`${id}-save-title`}>
                   <h3 id={`${id}-save-title`}>Save location</h3>

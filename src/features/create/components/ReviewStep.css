@@ -316,7 +316,7 @@
 
 .review-advanced-error {
   flex-shrink: 0;
-  padding: 12px 18px 0;
+  padding: 12px 18px var(--wizard-pad-y, 16px);
   background: var(--paper);
 }
 
@@ -326,6 +326,10 @@
 
 .review-advanced-error .banner {
   margin-bottom: 0;
+}
+
+.review-advanced-error + .review-advanced-body {
+  padding-top: 0;
 }
 
 .review-advanced-body {

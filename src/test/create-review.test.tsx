@@ -278,6 +278,12 @@ describe("Create wizard review step", () => {
     expect(drawer.contains(document.activeElement)).toBe(true);
     expect(document.activeElement?.classList.contains("wizard-stage")).toBe(false);
 
+    // The banner keeps a visible gap above the first section after its insertion shifts the drawer layout.
+    const firstSection = drawer.querySelector<HTMLElement>(".review-advanced-section")!;
+    const sectionRect = firstSection.getBoundingClientRect();
+    expect(sectionRect.top - rect.bottom).toBeGreaterThanOrEqual(12);
+    expect(drawer.querySelector<HTMLElement>(".review-advanced-body")?.scrollTop).toBe(0);
+
     // Closing the drawer keeps the persisted error readable in the wizard banner and restores focus to Advanced.
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
