@@ -8,7 +8,7 @@ The browser tests (`pnpm test:storybook` and `pnpm test`) use Playwright's Chrom
 pnpm exec playwright install chromium
 ```
 
-On Linux, add `--with-deps` if the browser's system libraries are missing (`pnpm exec playwright install --with-deps chromium`), as CI does.
+On Linux, add `--with-deps` if the browser's system libraries are missing (`pnpm exec playwright install --with-deps chromium`). Both CI projects run headless, so CI installs only the Chromium headless shell and its dependencies with `pnpm exec playwright install --with-deps --only-shell chromium`. The browser cache follows the installed Playwright version, runner OS and architecture. Install the full browser locally for headed runs.
 
 ## What the sidebar contains
 
@@ -43,7 +43,7 @@ pnpm build-storybook
 - `pnpm build-storybook` creates the production static bundle in `storybook-static/`. The directory is generated and ignored by Git. Serve it locally with `python3 -m http.server 8080 -d storybook-static` and open `http://localhost:8080`; opening `storybook-static/index.html` through `file://` can block ES modules.
 - `pnpm lint` checks the module boundaries, feature documentation, lint, and types; `pnpm build` type-checks and builds the app.
 
-CI runs `pnpm build-storybook` in the frontend job after `pnpm build`, and runs `pnpm test:storybook` in the accessibility job after `pnpm test`, reusing the cached Chromium.
+CI runs `pnpm build-storybook` in the frontend job after `pnpm build`. Use `pnpm test:ci` to reproduce the accessibility job, including both browser projects in one run.
 
 ## Contributing a story
 

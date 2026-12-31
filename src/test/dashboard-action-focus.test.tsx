@@ -17,6 +17,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  localStorage.removeItem("sandy.openMethod");
   mounted?.unmount();
   mounted = null;
 });
@@ -55,13 +56,15 @@ const press = async (element: HTMLButtonElement | null | undefined, label: strin
   });
 };
 
-const escape = async () => {
+const pressKey = async (key: string) => {
   await act(async () => {
     (document.activeElement as HTMLElement).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
     );
   });
 };
+
+const escape = () => pressKey("Escape");
 
 const setupReady = (): { mock: TauriMock; rows: SandboxInfoDto[] } => {
   const rows = rowList();
@@ -343,7 +346,7 @@ describe("dashboard action focus", () => {
     await waitFor(() => document.activeElement === searchInput());
   }, 90_000);
 
-  it("keeps terminal-launch focus inside the Connect dialog across failure, retry, and close", async () => {
+  it("launches Terminal directly, remembers the method, and keeps focus through failure and retry", async () => {
     await desktopViewport();
     const { mock } = setupReady();
     let launchCalls = 0;
@@ -358,16 +361,15 @@ describe("dashboard action focus", () => {
     });
     mounted = mountApp(<App />, mock);
     await waitFor(() => rowAction("web") !== undefined);
-    const opener = button("Open web");
-    await press(opener, "Open web");
-    await waitFor(() => dialog() !== null);
-    const terminal = button("Open Terminal", dialog()!);
-    await waitFor(() => document.activeElement === terminal);
-
-    await press(terminal, "Open Terminal");
-    expect(document.activeElement).toBe(terminal);
+    expect(button("Terminal", document.querySelector(".inspector")!)).toBeDefined();
+    const opener = button("Open options for web");
+    await press(opener, "Open options for web");
+    await press(button("Terminal", document.querySelector(".open-menu")!), "Terminal");
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    const terminal = rowAction("web");
     expect(terminal?.getAttribute("aria-disabled")).toBe("true");
-    expect(accessibleName(terminal!)).toBe("Opening terminal…");
+    expect(accessibleName(terminal!)).toBe("Open web");
     terminal!.click();
     expect(launchCalls).toBe(1);
 
@@ -375,27 +377,77 @@ describe("dashboard action focus", () => {
       rejectLaunch?.(new Error("no terminal emulator"));
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    await waitFor(() => dialog()?.textContent?.includes("Couldn’t open a terminal") ?? false);
-    expect(document.activeElement).toBe(terminal);
+    await waitFor(
+      () => document.body.textContent?.includes("Couldn’t open a terminal for web") ?? false,
+    );
+    expect(document.activeElement).toBe(opener);
     expect(terminal?.getAttribute("aria-disabled")).toBeNull();
-    expect(dialog()?.contains(document.activeElement)).toBe(true);
-
-    await press(terminal, "Open Terminal");
+    await press(terminal, "Open web");
+    expect(launchCalls).toBe(2);
     await act(async () => {
       resolveLaunch?.();
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    await waitFor(
-      () => dialog()?.textContent?.includes("Opened your computer’s terminal for web.") ?? false,
-    );
+    await waitFor(() => document.body.textContent?.includes("Opened a terminal for web.") ?? false);
     expect(document.activeElement).toBe(terminal);
-    expect(dialog()?.contains(document.activeElement)).toBe(true);
+    expect(dialog()).toBeNull();
+  }, 90_000);
 
-    const done = button("Done", dialog()!);
-    await press(done, "Done");
-    await waitFor(() => dialog() === null);
-    await waitFor(() => document.activeElement !== document.body);
-    expect(document.activeElement).toBe(opener);
+  it("navigates the open options menu by keyboard and restores focus on Escape", async () => {
+    await desktopViewport();
+    const { mock } = setupReady();
+    mounted = mountApp(<App />, mock);
+    await waitFor(() => rowAction("web") !== undefined);
+    const trigger = button("Open options for web")!;
+    await press(trigger, "Open options for web");
+    const menu = document.querySelector<HTMLElement>(".open-menu")!;
+    expect(menu).not.toBeNull();
+    await waitFor(() => accessibleName(document.activeElement as Element) === "Terminal");
+    await pressKey("ArrowDown");
+    await waitFor(() => accessibleName(document.activeElement as Element) === "VS Code");
+    await pressKey("End");
+    await waitFor(() => accessibleName(document.activeElement as Element) === "OpenCode Desktop");
+    await pressKey("Home");
+    await waitFor(() => accessibleName(document.activeElement as Element) === "Terminal");
+    await pressKey("ArrowUp");
+    await waitFor(() => accessibleName(document.activeElement as Element) === "OpenCode Desktop");
+    await escape();
+    await waitFor(() => document.querySelector(".open-menu") === null);
+    expect(document.activeElement).toBe(trigger);
+  }, 90_000);
+
+  it("launches VS Code directly, persists the selected method, and unlocks for retry on failure", async () => {
+    await desktopViewport();
+    const { mock } = setupReady();
+    let calls = 0;
+    let fail = true;
+    mock.handle("open_vscode", () => {
+      calls += 1;
+      if (fail) throw new Error("code launcher missing");
+    });
+    mounted = mountApp(<App />, mock);
+    await waitFor(() => rowAction("web") !== undefined);
+    const opener = button("Open options for web");
+    await press(opener, "Open options for web");
+    await press(button("VS Code", document.querySelector(".open-menu")!), "VS Code");
+    expect(dialog()).toBeNull();
+    expect(calls).toBe(1);
+    expect(localStorage.getItem("sandy.openMethod")).toBe("vscode");
+    expect(button("VS Code", document.querySelector(".inspector")!)).toBeDefined();
+    await waitFor(
+      () =>
+        document.body.textContent?.includes("Couldn’t open VS Code for web: code launcher missing") ??
+        false,
+    );
+    expect(rowAction("web")?.getAttribute("aria-disabled")).toBeNull();
+
+    fail = false;
+    await press(rowAction("web"), "Open web");
+    expect(calls).toBe(2);
+    await waitFor(
+      () => document.body.textContent?.includes("Requested VS Code for web.") ?? false,
+    );
+    expect(dialog()).toBeNull();
   }, 90_000);
 
   it("keeps connection-info retry focus inside the Connect dialog", async () => {
@@ -412,7 +464,11 @@ describe("dashboard action focus", () => {
     });
     mounted = mountApp(<App />, mock);
     await waitFor(() => rowAction("web") !== undefined);
-    await press(button("Open web"), "Open web");
+    await press(button("Open options for web"), "Open options for web");
+    await press(
+      button("OpenCode Desktop", document.querySelector(".open-menu")!),
+      "OpenCode Desktop",
+    );
     await waitFor(
       () => dialog()?.textContent?.includes("Couldn’t read SSH connection information.") ?? false,
     );

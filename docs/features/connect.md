@@ -1,47 +1,46 @@
 # Connect
 
-Connect takes a running sandbox and helps the user work inside it: open a shell in the computer's native terminal, or connect an editor to the sandbox over SSH.
+Connect takes a running sandbox and helps the user work inside it: start a shell in the computer's native terminal, launch VS Code directly over Remote – SSH, or view OpenCode Desktop SSH instructions.
 
-It is opened from the dashboard — the row's **Open** button or **Open sandbox** in the detail pane — and its header names the sandbox. The dialog is only offered for running sandboxes; a stopped sandbox must be started from the dashboard first.
+The dashboard row's **Open** button reuses the last-selected method across sandboxes. The detail pane's primary button shows that method once, with its logo: **Terminal**, **VS Code**, or **OpenCode Desktop**. Both chevrons open all three choices; selecting one uses it immediately. Sandy remembers that choice in local storage, defaulting to **Terminal** if no valid preference is available. Start a stopped sandbox first.
+
+Only **OpenCode Desktop** opens the connection dialog. **Terminal** and **VS Code** launch directly from either entry point.
 
 ## Terminal
 
-- The default method opens the computer's terminal with an interactive Bash session in the sandbox. This uses the `sbx` CLI directly, so it does not require SSH setup.
-- Sandy launches the platform's terminal application (macOS Terminal, Windows Terminal or PowerShell, or a Linux terminal emulator) and reports a failure inline if no supported terminal can be opened. The sandbox stays untouched.
-- The button is unavailable (announced as disabled) while the sandbox is not running or while a terminal is being opened, and stays focusable so keyboard focus remains inside the open dialog through success and failure. Closing the dialog is blocked during that operation; if it does not finish within 30 seconds, the dialog reports a retryable error and unlocks for a retry.
-- Success is announced in the dialog; the new terminal is a separate window that stays open independently of Sandy. Closing the dialog returns focus to the dashboard opener.
+- **Terminal** opens the computer's terminal with an interactive Bash session in the sandbox. This uses the `sbx` CLI directly, so it does not require SSH setup.
+- Sandy launches the platform's terminal application (macOS Terminal, Windows Terminal or PowerShell, or a Linux terminal emulator) and reports success or failure as a dashboard notification. The sandbox stays untouched on failure.
+- The launching action is unavailable (announced as disabled) while the sandbox is not running or while a request is in flight, and stays focusable through success and failure. If opening does not finish within 30 seconds, Sandy reports a retryable error and unlocks the action.
+- The new terminal is a separate window that stays open independently of Sandy.
 
 ## SSH with an editor
 
-The dialog also offers guided setup for **OpenCode Desktop** and **VS Code**. Both use the sandbox's managed SSH alias rather than a network address and port.
+**VS Code** and **OpenCode Desktop** use the sandbox's managed SSH alias rather than a network address and port.
 
 - The SSH host is `<sandbox-name>.sbx` with user `_default_user_`. The user placeholder lets the image choose its own user rather than the host account.
 - The command is `ssh <sandbox-name>.sbx`. SSH is proxied through the Docker Sandboxes daemon's local socket or named pipe, not TCP port 22.
 - The alias depends on SSH client configuration produced by `sbx setup ssh`. Setup runs this automatically after sign-in; if it failed there, the user can run that command later.
-- **SSH connection details** starts collapsed for Terminal and expanded for editors or a read failure. Switch methods to see only the relevant steps. Verify **Open Terminal** stays in the footer for Terminal, and **Copy SSH command** is available when the details are open.
-- Connection information is read when the dialog opens. A read failure shows an error with a retry, and the instructions fall back to the same `<name>.sbx` host. Retrying keeps focus inside the dialog while loading and after recovery.
+- **VS Code** checks that the sandbox is running, reads the guest's workspace path via `sbx exec --no-progress <name> pwd`, and launches the VS Code executable directly (avoiding `code.cmd` on Windows so percent-encoded characters are not shell-expanded) with `--new-window --folder-uri vscode-remote://ssh-remote+<name>.sbx<encoded-path>`. The sandbox stays untouched on failure.
+- **OpenCode Desktop** opens the connection dialog with setup steps (**Settings → Server → Add SSH Server** and the `<name>.sbx` host) and expanded **SSH connection details**.
+- Connection information is read when the OpenCode Desktop dialog opens. A read failure shows an error with a retry, and the instructions fall back to the same `<name>.sbx` host. Retrying keeps focus inside the dialog while loading and after recovery.
 
-Editor instructions are intentionally static and short:
-
-- **OpenCode Desktop**: open Settings → Server → Add SSH Server and enter the host.
-- **VS Code**: install Remote – SSH, use the remote connection button, choose **Connect to Host…**, and enter the host. The workspace folder is then chosen from inside the sandbox.
-
-An SSH connection may resume a stopped sandbox by itself, but the dialog still explains that the sandbox is not running and points back to **Start**; it does not silently start a sandbox the user did not ask to run.
+An SSH connection may resume a stopped sandbox by itself, so **VS Code** confirms the sandbox is running before querying the workspace, and the OpenCode Desktop dialog still shows a non-running banner pointing back to **Start** if the state changes while it is open.
 
 ## Feedback and closing
 
-- Copy actions and terminal-launch outcomes appear in one live region, with errors announced assertively.
-- **Done**, the close button, Escape, and a click outside the dialog close it when no operation is in flight.
-- A failed terminal launch keeps the dialog open so the error can be read and the action retried.
+- Terminal and VS Code launch outcomes appear as dashboard toasts, with errors reporting the failure message so the user can retry.
+- In the OpenCode Desktop dialog, copy actions appear in one live region, with errors announced assertively.
+- **Done**, the close button, Escape, and a click outside the OpenCode Desktop dialog close it.
 
 ## Dependencies
 
-- The sandbox command service for connection information and opening the terminal.
-- The dashboard, which selects the sandbox and owns the dialog.
+- The sandbox command service for connection information, guest workspace discovery, launching the native terminal, and launching VS Code.
+- The dashboard, which selects the sandbox, stores the remembered open method, and owns the OpenCode Desktop dialog.
 - Setup, which configures SSH access automatically after sign-in.
 
 ## Testing notes
 
-- The accessibility suite scans the connect dialog with a running sandbox fixture.
-- Fixture tests should cover: terminal success, terminal launch failure, connection-info loading and failure with retry, copy success and failure, and the non-running banner with an unavailable terminal button. Keep keyboard focus inside the dialog through terminal success/failure, connection-info retry, and close; `dashboard-action-focus.test.tsx` covers those focus journeys.
-- Rust tests cover the managed SSH alias, the image-chosen user, no port, and the terminal launcher's argument handling. Platform terminal discovery and AppleScript/PowerShell escaping need platform-specific smoke tests.
+- The accessibility suite scans the OpenCode Desktop connect dialog with a running sandbox fixture.
+- `dashboard-action-focus.test.tsx` covers direct Terminal launch with failure and retry, keyboard navigation and Escape focus restore on the open options menu, direct VS Code launch with persistence and failure retry, and OpenCode Desktop connection-info retry focus.
+- Choose **VS Code** from either dashboard chevron and check that `open_vscode` is requested once with no dialog; reload and verify the inspector shows **VS Code** and the row's **Open** launches it again. On a packaged build check VS Code opens a new window at the guest workspace, including a host-linked sandbox whose guest path differs from the host path and a mountless sandbox.
+- Rust tests cover the managed SSH alias, guest workspace command arguments, rejecting stopped sandboxes before calling `sbx exec`, VS Code URI escaping, new-window arguments, terminal launcher argument handling, and a fake VS Code executable on Unix. Platform executable discovery, AppleScript/PowerShell escaping, and actual VS Code Remote – SSH connections need platform smoke tests.
