@@ -35,10 +35,10 @@ pub fn sbx_executable() -> Result<PathBuf, Error> {
     // Prefer the native executable over a PATH shim.
     let mut candidates = Vec::new();
     #[cfg(windows)]
-    if let Ok(path) = which::which("sbx.exe") {
+    if let Some(path) = crate::which::which("sbx.exe") {
         candidates.push(path);
     }
-    if let Ok(path) = which::which(SBX_COMMAND) {
+    if let Some(path) = crate::which::which(SBX_COMMAND) {
         #[cfg(windows)]
         let path = if path
             .extension()
@@ -60,7 +60,7 @@ pub fn sbx_executable() -> Result<PathBuf, Error> {
 }
 
 pub fn first_executable(candidates: &[PathBuf]) -> Option<PathBuf> {
-    candidates.iter().find_map(|path| which::which(path).ok())
+    candidates.iter().find_map(crate::which::which)
 }
 
 fn standard_sbx_locations() -> Vec<PathBuf> {

@@ -17,7 +17,7 @@ const SKIPPED_DIRS: &[&str] = &[".git", ".hg", ".svn", "node_modules", "target"]
 
 pub(super) fn discover_local(provider: &Provider) -> Result<Catalog, String> {
     let configured = local_folder(&provider.repository)?;
-    let root = dunce::canonicalize(&configured)
+    let root = crate::paths::canonicalize(&configured)
         .map_err(|e| format!("Local kit folder {configured}: {e}"))?;
     if !root.is_dir() {
         return Err(format!("Local kit folder {configured} is not a directory"));
@@ -223,7 +223,7 @@ fn collect_candidates(
 
 /// Parse a single local kit directory (non-recursive) into a `KitOption` for credential inspection on linked local templates and custom YAML files.
 pub(crate) fn inspect_local_kit_dir(dir: &Path) -> Option<KitOption> {
-    let canonical = dunce::canonicalize(dir).ok()?;
+    let canonical = crate::paths::canonicalize(dir).ok()?;
     if !canonical.is_dir() {
         return None;
     }

@@ -657,7 +657,7 @@ fn local_provider_discovers_single_kit_folder() {
         "# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   displayName: Local Node\n#   description: Local node toolchain\n#   args:\n#     nodeVersion:\n#       default: '22'\nFROM scratch\n",
     )
     .unwrap();
-    let canonical = dunce::canonicalize(&kit_dir).unwrap();
+    let canonical = crate::paths::canonicalize(&kit_dir).unwrap();
     let provider = Provider {
         id: "local-node".into(),
         label: "Local Node".into(),
@@ -710,7 +710,7 @@ fn local_provider_discovers_bom_prefixed_descriptors() {
         "\u{feff}# kit:\n#   schemaVersion: '3'\n#   kind: mixin\n#   name: bom-image\nFROM scratch\n",
     )
     .unwrap();
-    let canonical = dunce::canonicalize(&root).unwrap();
+    let canonical = crate::paths::canonicalize(&root).unwrap();
     let provider = Provider {
         id: "local-bom".into(),
         label: "Local BOM".into(),
@@ -769,7 +769,7 @@ fn local_provider_discovers_parent_folder_with_multiple_kits_and_rescans_edits()
     )
     .unwrap();
 
-    let canonical_root = dunce::canonicalize(&kits_root).unwrap();
+    let canonical_root = crate::paths::canonicalize(&kits_root).unwrap();
     let provider = Provider {
         id: "local-parent".into(),
         label: "Team local kits".into(),
