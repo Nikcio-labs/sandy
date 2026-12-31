@@ -18,13 +18,15 @@ export function DeleteTemplateDialog({
 }: {
   template: SavedTemplate;
   onDeleted: () => void;
-  onClose: () => void;
+  /** `deleted` is true when the dialog closed after the delete or remove succeeded. */
+  onClose: (deleted: boolean) => void;
 }) {
   const id = useId();
   const isLocalFile = template.source === "local_file";
   const dialog = useRef<HTMLDialogElement>(null);
   const mounted = useMountedRef();
   const actionLock = useRef(false);
+  const deleted = useRef(false);
   const [busy, setBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -54,6 +56,7 @@ export function DeleteTemplateDialog({
         () => deleteTemplate(template.id),
       );
       if (!mounted.current) return;
+      deleted.current = true;
       onDeleted();
       dialog.current?.close();
     } catch (failure) {
@@ -76,7 +79,7 @@ export function DeleteTemplateDialog({
       }}
       onClose={() => {
         setDeleteError(null);
-        onClose();
+        onClose(deleted.current);
       }}
     >
       <div aria-busy={busy}>

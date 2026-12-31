@@ -362,5 +362,10 @@ describe("local kit providers and local template files", () => {
     await click(button("Remove from library"), "Remove from library");
     await waitFor(() => deleted.length === 1);
     await waitFor(() => document.body.innerText.includes("A starting point worth keeping"));
+    await waitFor(
+      () =>
+        document.activeElement ===
+        document.querySelector('input[aria-label="Search templates"]'),
+    );
   }, 60_000);
 });

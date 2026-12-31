@@ -53,6 +53,12 @@ export default function TemplatesPage({
   const [addingLocal, setAddingLocal] = useState(false);
   const [addLocalError, setAddLocalError] = useState<string | null>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const [pendingDeleteFocus, setPendingDeleteFocus] = useState<{
+    deletedId: string;
+    nextId: string | null;
+    previousId: string | null;
+  } | null>(null);
   const loadingLock = useRef(false);
   const addLocalLock = useRef(false);
   const generation = useRef(0);
@@ -104,6 +110,22 @@ export default function TemplatesPage({
       .includes(search.trim().toLowerCase()),
   );
   const detail = (templates ?? []).find((template) => template.id === inspected) ?? null;
+
+  useEffect(() => {
+    if (!pendingDeleteFocus || inspected !== null || deleting !== null || loading) return;
+    const row = (id: string | null) =>
+      id && id !== pendingDeleteFocus.deletedId
+        ? pageRef.current?.querySelector<HTMLButtonElement>(
+            `[data-template-row="${CSS.escape(id)}"]`,
+          )
+        : null;
+    const target =
+      row(pendingDeleteFocus.nextId) ??
+      row(pendingDeleteFocus.previousId) ??
+      pageRef.current?.querySelector<HTMLInputElement>('input[aria-label="Search templates"]');
+    setPendingDeleteFocus(null);
+    target?.focus();
+  }, [pendingDeleteFocus, inspected, deleting, loading, templates]);
 
   const copyYaml = async (content: string) => {
     try {
@@ -157,7 +179,7 @@ export default function TemplatesPage({
   };
 
   return (
-    <div className={`templatehome ${detail ? "pane-open" : ""}`}>
+    <div ref={pageRef} className={`templatehome ${detail ? "pane-open" : ""}`}>
       {detail ? (
         <TemplateInspector
           key={detail.id}
@@ -329,7 +351,10 @@ export default function TemplatesPage({
                         type="button"
                         className="linkrow"
                         data-template-row={template.id}
-                        onClick={() => setInspected(template.id)}
+                        onClick={() => {
+                          setPendingDeleteFocus(null);
+                          setInspected(template.id);
+                        }}
                       >
                         <Icon name="template" size={20} />
                         <span>
@@ -379,21 +404,33 @@ export default function TemplatesPage({
           key={`delete-${deleting.id}`}
           template={deleting}
           onDeleted={() => {
+            const visibleIds = visible.map((template) => template.id);
+            const index = visibleIds.indexOf(deleting.id);
+            setPendingDeleteFocus({
+              deletedId: deleting.id,
+              nextId: index >= 0 ? (visibleIds[index + 1] ?? null) : null,
+              previousId: index >= 0 ? (visibleIds[index - 1] ?? null) : null,
+            });
             setInspected(null);
             void refresh();
           }}
-          onClose={() => {
+          onClose={(deleted) => {
+            const trigger = returnFocus.current;
+            const deletedId = deleting.id;
             setDeleting(null);
-            // A delete from the pane unmounts its trigger button together with the pane; focus lands on the template's row instead.
-            if (returnFocus.current?.isConnected) {
-              returnFocus.current.focus();
-            } else {
-              document
-                .querySelector<HTMLButtonElement>(
-                  `[data-template-row="${CSS.escape(deleting.id)}"]`,
+            if (deleted) return;
+            // Close events fire before the browser restores focus to the dialog's opener; wait a frame so the inspector trigger wins.
+            requestAnimationFrame(() => {
+              if (trigger?.isConnected) {
+                trigger.focus();
+                return;
+              }
+              pageRef.current
+                ?.querySelector<HTMLElement>(
+                  `[data-template-row="${CSS.escape(deletedId)}"], input[aria-label="Search templates"]`,
                 )
                 ?.focus();
-            }
+            });
           }}
         />
       )}
