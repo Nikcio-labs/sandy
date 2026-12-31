@@ -42,8 +42,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # PR diffs are cumulative. A push only checks before..sha and cannot replace the previous push's checks or cache writes.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -155,21 +156,22 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Identify the installed Playwright version
+        id: playwright
+        run: node -p "'version=' + require('playwright/package.json').version" >> "$GITHUB_OUTPUT"
+
       - name: Restore the browser test runner's Chromium
         id: playwright-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: playwright-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
 
       - name: Install Chromium for the browser test runner
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps --only-shell chromium
 
-      - name: Run frontend and axe accessibility checks
-        run: pnpm test
-
-      - name: Run Storybook story checks
-        run: pnpm test:storybook
+      - name: Run Node checks and both browser projects
+        run: pnpm test:ci
 
       # PR-scoped caches are never reused after merge.
       - name: Save the browser test runner's Chromium

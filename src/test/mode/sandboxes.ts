@@ -100,6 +100,16 @@ export function sandboxHandlers(mock: TauriMock, preset: string) {
     requireSandbox(name);
   });
 
+  mock.handle("open_vscode", async (args) => {
+    const name = String(args.name);
+    requireInstalled();
+    await pause(ACTION_DELAY_MS);
+    const row = requireSandbox(name);
+    if (row.state.trim().toLowerCase() !== "running") {
+      throw new Error(`Start ${name} on the dashboard before connecting.`);
+    }
+  });
+
   mock.handle("check_setup", () => structuredClone(setup));
 
   mock.handle("open_installer_terminal", () => {

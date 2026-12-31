@@ -218,6 +218,7 @@ if [ "$SBX_MOCK_LS_EMPTY" = 1 ]; then printf '%s\n' '[]'; exit 0; fi
 if [ "$2" = --json ]; then
     if [ "$SBX_MOCK_FAIL_JSON" = 1 ]; then printf '%s\n' 'bad json'; exit 0; fi
     case "$SBX_MOCK_JSON" in
+    editor) printf '%s\n' '[{"name":"linked","status":"running","workspaces":["C:\\Dev\\MyProject"]},{"name":"bare","status":"running","workspaces":[]},{"name":"stopped","status":"stopped","workspaces":["/home/me/stopped"]}]' ;;
     sparse) printf '%s\n' '[{"name":"bare"}]' ;;
     extra) printf '%s\n' '[{"name":"with-unknown","status":"running","future_field":123}]' ;;
     unicode) printf '%s\n' '[{"name":"ünïcødé-サンドボックス","workspaces":["/home/ünïcødé/プロジェクト"]}]' ;;
@@ -230,6 +231,13 @@ else
     printf '%s\n' 'sbx mock: only --json is supported' >&2
     exit 1
 fi
+;;
+exec)
+case "$*" in
+"exec --no-progress linked pwd") printf '%s\n' '/mnt/c/Dev/My Project' ;;
+"exec --no-progress bare pwd") printf '%s\n' '/home/agent/workspace' ;;
+*) exit 1 ;;
+esac
 ;;
 run)
 [ "$SBX_MOCK_RUN_FAIL" = 1 ] && exit 1
@@ -246,6 +254,40 @@ esac
 #[cfg(unix)]
 fn env_lock() -> std::sync::MutexGuard<'static, ()> {
     CLI_TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(unix)]
+#[test]
+fn vscode_opens_new_windows_at_the_guest_workspaces() {
+    use std::os::unix::fs::PermissionsExt;
+    let _guard = env_lock();
+    let mock = MockCli::new();
+    crate::sbx::test_env::set_var("SBX_MOCK_JSON", "editor");
+    let code = mock.root.join("code");
+    std::fs::write(
+        &code,
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$SBX_TEST_ROOT/code-args\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&code, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for (name, folder) in [
+        ("linked", "/mnt/c/Dev/My%20Project"),
+        ("bare", "/home/agent/workspace"),
+    ] {
+        let expected =
+            format!("--new-window\n--folder-uri\nvscode-remote://ssh-remote+{name}.sbx{folder}\n");
+        crate::sbx::open_vscode(name).unwrap();
+        let args = mock.root.join("code-args");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while std::time::Instant::now() < deadline
+            && std::fs::read_to_string(&args).unwrap_or_default() != expected
+        {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(std::fs::read_to_string(&args).unwrap(), expected);
+    }
+    let error = crate::sbx::open_vscode("stopped").unwrap_err();
+    assert_eq!(error, "Start stopped on the dashboard before connecting.");
 }
 
 /// All success-path CLI scenarios, run sequentially so the mock's behavior env vars never race with each other.

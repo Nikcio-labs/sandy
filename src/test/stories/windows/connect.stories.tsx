@@ -2,6 +2,10 @@ import type { Meta } from "@storybook/react-vite";
 import App from "../../../App";
 import { compact, screen } from "./screen";
 
+const resetMethod = () => {
+  localStorage.removeItem("sandy.openMethod");
+};
+
 export default {
   title: "Windows/Connect",
   component: App,
@@ -9,7 +13,7 @@ export default {
     docs: {
       description: {
         component:
-          "Connect dialog for opening a running sandbox in a native terminal or an editor over SSH.",
+          "Open a running sandbox with the remembered method or view OpenCode Desktop SSH instructions.",
       },
     },
   },
@@ -18,19 +22,19 @@ export default {
 export const Terminal = screen(
   "ready",
   ["Open web"],
-  /Open Terminal/,
-  undefined,
-  "Connect dialog for the running web sandbox in Terminal mode, showing the Open Terminal action and collapsible SSH connection details.",
+  /Opened a terminal for web\./,
+  resetMethod,
+  "Terminal is the default method and launches directly from the row's Open action.",
 );
 export const Editor = {
   ...screen(
     "ready",
-    ["Open web", "VS Code"],
-    /Connect with VS Code/,
-    undefined,
-    "Connect dialog switched to VS Code, showing Remote SSH editor steps for the web.sbx host and SSH connection details.",
+    ["Open options for web"],
+    /VS Code/,
+    resetMethod,
+    "Open options menu with the direct VS Code Remote SSH action.",
   ),
-  name: "VS Code",
+  name: "Open options",
 };
 export const CompactEditor = {
   ...Editor,
@@ -38,19 +42,18 @@ export const CompactEditor = {
   parameters: {
     docs: {
       description: {
-        story:
-          "Compact-window VS Code connect dialog for the running web sandbox, showing the editor steps and SSH connection details.",
+        story: "Compact-window open options for a running sandbox.",
       },
     },
   },
-  name: "Compact VS Code",
+  name: "Compact open options",
 };
 export const Server = {
   ...screen(
     "ready",
-    ["Open web", "OpenCode Desktop"],
+    ["Open options for web", "OpenCode Desktop"],
     /web\.sbx/,
-    undefined,
+    resetMethod,
     "Connect dialog switched to OpenCode Desktop, showing SSH server setup steps for the web.sbx host.",
   ),
   name: "OpenCode Desktop",

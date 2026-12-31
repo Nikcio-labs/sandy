@@ -6,6 +6,7 @@ import { StatePill } from "../../../common/components/StatePill";
 import { SearchField } from "../../../common/components/SearchField";
 import { stateKind } from "../../../common/lib/sandboxState";
 import type { PendingAction } from "../sandboxActions";
+import { OpenButton, type Method } from "../../connect";
 import "./SandboxList.css";
 
 export function SandboxList({
@@ -23,6 +24,7 @@ export function SandboxList({
   onRefresh,
   onSelect,
   onOpen,
+  method = "terminal",
   onCreate,
 }: {
   sandboxes: SandboxInfo[] | null;
@@ -40,7 +42,8 @@ export function SandboxList({
   onRefresh: () => void;
   /** Passing null deselects and closes the inspector. */
   onSelect: (name: string | null) => void;
-  onOpen: (sandbox: SandboxInfo) => void;
+  onOpen: (sandbox: SandboxInfo, method?: Method) => void;
+  method?: Method;
   onCreate: () => void;
 }) {
   const loading = sandboxes === null;
@@ -203,26 +206,15 @@ export function SandboxList({
                 <StatePill state={sandbox.state} />
               </button>
               <span className="rowaction">
-                <button
-                  className="btn small"
-                  aria-disabled={busy || !installed || undefined}
-                  aria-label={
-                    starting
-                      ? `Starting ${sandbox.name}`
-                      : `${running ? "Open" : "Start"} ${sandbox.name}`
-                  }
-                  onClick={() => {
-                    if (busy || !installed) return;
-                    onOpen(sandbox);
-                  }}
-                >
-                  {starting ? (
-                    <span className="spinner" aria-hidden="true" />
-                  ) : (
-                    <Icon name={running ? "terminal" : "play"} size={15} />
-                  )}
-                  {running ? "Open" : "Start"}
-                </button>
+                <OpenButton
+                  compact
+                  name={sandbox.name}
+                  method={running ? method : null}
+                  disabled={busy || !installed}
+                  starting={starting}
+                  onStart={() => onOpen(sandbox)}
+                  onOpen={(next) => onOpen(sandbox, next)}
+                />
               </span>
             </div>
           );
