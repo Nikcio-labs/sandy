@@ -33,6 +33,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   const trusted = useTrustedProviders();
   const callbacks = useRef({ onChange, onDirtyChange });
   const lock = useRef(false);
+  const saveBarRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const dirty = providers !== null && JSON.stringify(providers) !== saved;
   const shownError = error ?? (trusted.list.status === "unreadable" ? trusted.list.error : null);
@@ -70,6 +71,16 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   useEffect(() => {
     callbacks.current.onDirtyChange?.(loading || providers === null || dirty || incomplete);
   }, [dirty, loading, providers, incomplete]);
+
+  // At compact heights the save bar is in flow below the cards, so an Enter submission at the top would otherwise leave its validation alert out of view.
+  useEffect(() => {
+    if (!validationVisible || !error) return;
+    const banner = saveBarRef.current?.querySelector(".banner.error");
+    if (!banner) return;
+    const rect = banner.getBoundingClientRect();
+    if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
+    banner.scrollIntoView({ block: "nearest" });
+  }, [error, validationVisible]);
 
   const retry = () => {
     setLoading(true);
@@ -278,7 +289,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
               </p>
             )}
 
-            <div className="actionbar provider-save">
+            <div className="actionbar provider-save" ref={saveBarRef}>
               {errorBanner}
               <span className="help" role="status">
                 {notice ||

@@ -51,6 +51,15 @@
   margin: 0;
 }
 
+/* At compact heights the sticky bar pins from the first paint while the card
+   still extends below the scrollport, covering its lower controls. Letting the
+   bar scroll into view after the cards keeps those controls hittable. */
+@media (max-height: 660px) {
+  .settingshome .provider-save {
+    position: static;
+  }
+}
+
 @media (max-width: 979px), (max-height: 660px) {
   .settingslinks .linkrow {
     padding: 10px 16px;
