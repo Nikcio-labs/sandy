@@ -11,6 +11,7 @@
  */
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { act } from "react";
 import App from "../App";
 import type { SavedTemplateDto } from "../domain/ipc/templates";
@@ -633,4 +634,180 @@ describe("Template Inspector and Advanced YAML sidebar", () => {
     expect(payloads[0].content).toBe(editedLf);
     expect(payloads[0].content).not.toContain("\r");
   }, 60_000);
+
+  it("keeps schema autocomplete inside the editor at small window heights for pointer and keyboard use", async () => {
+    for (const viewport of [
+      { width: 600, height: 480 },
+      { width: 1280, height: 480 },
+    ]) {
+      await page.viewport(viewport.width, viewport.height);
+      mounted?.unmount();
+      mounted = mountApp(<App />, installTauri());
+      await waitFor(() => button("Templates") !== undefined);
+      await click(button("Templates"), "Templates");
+      await waitFor(() => button("Scratch") !== undefined);
+      await click(button("Scratch"), "Scratch");
+      await click(button("Advanced"), "Advanced");
+      const area = document.querySelector<HTMLTextAreaElement>("textarea.yaml-input")!;
+      const prefix = 'schemaVersion: "1"\nname: draft\nagent: ';
+      await setTextareaValue(area, prefix);
+      await waitFor(() => document.querySelector(".yaml-completions") !== null);
+      await settle(80);
+
+      const popup = document.querySelector<HTMLDivElement>(".yaml-completions")!;
+      const drawer = document.querySelector<HTMLElement>(".template-advanced-drawer")!;
+      const stage = document.querySelector<HTMLDivElement>(".yaml-stage-wrap")!;
+      const list = document.querySelector<HTMLUListElement>(".yaml-completions-list")!;
+      const doc = document.querySelector<HTMLDivElement>(".yaml-completions-doc")!;
+      expect(drawer.getAttribute("role")).toBe("dialog");
+      expect(popup.parentElement).toBe(drawer);
+      expect(drawer.contains(popup)).toBe(true);
+      expect(popup.closest('[role="dialog"]')).toBe(drawer);
+      expect(getComputedStyle(popup).position).toBe("fixed");
+      expect(popup.hasAttribute("style")).toBe(false);
+      expect(document.querySelector(".template-advanced-drawer [style]")).toBeNull();
+      expect(area.getAttribute("aria-controls")).toBe(list.id);
+      expect(area.getAttribute("aria-activedescendant")).toBe(
+        document.querySelector(".yaml-completion-item.active")?.id,
+      );
+
+      const assertPopupFits = () => {
+        const popupRect = popup.getBoundingClientRect();
+        const stageRect = stage.getBoundingClientRect();
+        expect(popupRect.top).toBeGreaterThanOrEqual(stageRect.top - 0.5);
+        expect(popupRect.bottom).toBeLessThanOrEqual(stageRect.bottom + 0.5);
+        expect(popupRect.left).toBeGreaterThanOrEqual(stageRect.left - 0.5);
+        expect(popupRect.right).toBeLessThanOrEqual(stageRect.right + 0.5);
+        expect(popupRect.top).toBeGreaterThanOrEqual(0);
+        expect(popupRect.bottom).toBeLessThanOrEqual(window.innerHeight);
+        const docRect = doc.getBoundingClientRect();
+        expect(doc.textContent?.length).toBeGreaterThan(0);
+        expect(docRect.top).toBeGreaterThanOrEqual(stageRect.top - 0.5);
+        expect(docRect.bottom).toBeLessThanOrEqual(stageRect.bottom + 0.5);
+        expect(docRect.height).toBeGreaterThanOrEqual(24);
+        expect(getComputedStyle(doc).overflowY).toBe("auto");
+        expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+        expect(getComputedStyle(list).overflowY).toBe("auto");
+      };
+      assertPopupFits();
+
+      // Pressing non-option popup areas must keep the textarea focused, preserve its selection, and leave the popup open.
+      await act(async () => {
+        area.focus();
+        area.setSelectionRange(2, 5);
+        await settle(20);
+      });
+      for (const target of [doc, list]) {
+        const down = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
+        await act(async () => {
+          target.dispatchEvent(down);
+          await settle(20);
+        });
+        expect(down.defaultPrevented).toBe(true);
+        expect(document.querySelector(".yaml-completions")).not.toBeNull();
+        expect(document.activeElement).toBe(area);
+        expect(area.selectionStart).toBe(2);
+        expect(area.selectionEnd).toBe(5);
+      }
+
+      if (viewport.width === 1280) {
+        await page.viewport(600, 480);
+        await settle(80);
+        const resizedPopup = popup.getBoundingClientRect();
+        const resizedStage = stage.getBoundingClientRect();
+        expect(resizedPopup.top).toBeGreaterThanOrEqual(resizedStage.top - 0.5);
+        expect(resizedPopup.bottom).toBeLessThanOrEqual(resizedStage.bottom + 0.5);
+        expect(resizedPopup.right).toBeLessThanOrEqual(resizedStage.right + 0.5);
+        await page.viewport(1280, 480);
+        await settle(80);
+        assertPopupFits();
+      }
+
+      const options = [...list.querySelectorAll<HTMLLIElement>('[role="option"]')];
+      expect(options.length).toBeGreaterThan(1);
+      await act(async () => {
+        list.scrollTop = list.scrollHeight;
+        await settle(50);
+      });
+      const last = options[options.length - 1];
+      const lastRect = last.getBoundingClientRect();
+      const listRect = list.getBoundingClientRect();
+      const stageRect = stage.getBoundingClientRect();
+      expect(lastRect.top).toBeGreaterThanOrEqual(listRect.top - 0.5);
+      expect(lastRect.bottom).toBeLessThanOrEqual(listRect.bottom + 0.5);
+      expect(lastRect.bottom).toBeLessThanOrEqual(stageRect.bottom + 0.5);
+      const hit = document.elementFromPoint(
+        lastRect.left + lastRect.width / 2,
+        lastRect.top + lastRect.height / 2,
+      );
+      expect(hit?.closest('[role="option"]')).toBe(last);
+      await act(async () => {
+        last.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        await settle(50);
+      });
+      expect(area.value).toBe(`${prefix}shell`);
+
+      await setTextareaValue(area, prefix);
+      await waitFor(() => document.querySelector(".yaml-completions") !== null);
+      await settle(50);
+      const activeList = document.querySelector<HTMLUListElement>(".yaml-completions-list")!;
+      const scroller = document.querySelector<HTMLDivElement>(".yaml-scroll")!;
+      const initialDocScroll = scroller.scrollTop;
+      const press = async (key: string, init: KeyboardEventInit = {}) => {
+        await act(async () => {
+          area.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+          await settle(30);
+        });
+      };
+      const optionCount = document.querySelectorAll('[role="option"]').length;
+      for (let index = 0; index < optionCount; index++) {
+        const active = document.querySelector<HTMLElement>(".yaml-completion-item.active")!;
+        const activeRect = active.getBoundingClientRect();
+        const currentListRect = activeList.getBoundingClientRect();
+        const currentStageRect = stage.getBoundingClientRect();
+        expect(activeRect.top).toBeGreaterThanOrEqual(currentListRect.top - 0.5);
+        expect(activeRect.bottom).toBeLessThanOrEqual(currentListRect.bottom + 0.5);
+        expect(activeRect.bottom).toBeLessThanOrEqual(currentStageRect.bottom + 0.5);
+        const activeHit = document.elementFromPoint(
+          activeRect.left + activeRect.width / 2,
+          activeRect.top + activeRect.height / 2,
+        );
+        expect(activeHit?.closest(".yaml-completion-item")).toBe(active);
+        if (index < optionCount - 1) await press("ArrowDown");
+      }
+      expect(scroller.scrollTop).toBe(initialDocScroll);
+      await press("Enter");
+      expect(area.value).toBe(`${prefix}shell`);
+
+      const bottomYaml =
+        'schemaVersion: "1"\nname: draft\n' +
+        Array.from({ length: 22 }, (_, index) => `# filler line ${index + 1}`).join("\n") +
+        "\nagent: ";
+      await setTextareaValue(area, bottomYaml);
+      await act(async () => {
+        scroller.scrollTop = scroller.scrollHeight;
+        area.focus();
+        area.setSelectionRange(area.value.length, area.value.length);
+        area.dispatchEvent(new Event("select", { bubbles: true }));
+        await settle(80);
+      });
+      await press(" ", { code: "Space", ctrlKey: true });
+      await waitFor(() => document.querySelector(".yaml-completions") !== null);
+      await settle(50);
+      const bottomPopup = document.querySelector<HTMLDivElement>(".yaml-completions")!;
+      const bottomDoc = document.querySelector<HTMLDivElement>(".yaml-completions-doc")!;
+      const caret = document.querySelector<HTMLDivElement>(".yaml-caret-origin")!;
+      expect(bottomPopup.classList.contains("above")).toBe(true);
+      const bottomPopupRect = bottomPopup.getBoundingClientRect();
+      const bottomStageRect = stage.getBoundingClientRect();
+      const bottomDocRect = bottomDoc.getBoundingClientRect();
+      const caretRect = caret.getBoundingClientRect();
+      expect(bottomPopupRect.bottom).toBeLessThanOrEqual(caretRect.top + 0.5);
+      expect(bottomPopupRect.top).toBeGreaterThanOrEqual(bottomStageRect.top - 0.5);
+      expect(bottomPopupRect.bottom).toBeLessThanOrEqual(bottomStageRect.bottom + 0.5);
+      expect(bottomDocRect.top).toBeGreaterThanOrEqual(bottomStageRect.top - 0.5);
+      expect(bottomDocRect.bottom).toBeLessThanOrEqual(bottomStageRect.bottom + 0.5);
+      expect(bottomPopup.hasAttribute("style")).toBe(false);
+    }
+  }, 90_000);
 });
