@@ -651,6 +651,7 @@ export const defaultHandlers: Record<string, (args: Record<string, unknown>) => 
   stop_sandbox: () => "Stopped",
   restart_sandbox: () => "Restarted",
   open_terminal: () => {},
+  open_vscode: () => {},
   connection_info: (args) => connectionInfoResponse(args.name as string),
   list_templates: () => templatesResponse,
   template_warnings: () => [],

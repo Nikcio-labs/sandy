@@ -29,6 +29,7 @@
     "allow-restart-sandbox",
     "allow-remove-sandbox",
     "allow-open-terminal",
+    "allow-open-vscode",
     "allow-connection-info",
     "allow-get-preferences",
     "allow-dismiss-clipboard-tip",

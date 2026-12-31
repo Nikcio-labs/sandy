@@ -29,6 +29,11 @@ pub fn sandbox_start(name: &str) -> CommandLine {
     CommandLine::new(["run", "--detach", "--name", name])
 }
 
+/// `ls` describes host mounts. Only the guest knows its workspace after path translation, cloning or a mountless launch.
+pub fn workspace_directory(name: &str) -> CommandLine {
+    CommandLine::new(["exec", "--no-progress", name, "pwd"])
+}
+
 pub fn sandbox_stop(name: &str) -> CommandLine {
     CommandLine::new(["stop", name])
 }
@@ -516,6 +521,10 @@ mod tests {
         assert_eq!(
             args(interactive_exec("box", "/bin/bash")),
             ["exec", "-it", "box", "/bin/bash"]
+        );
+        assert_eq!(
+            args(workspace_directory("box")),
+            ["exec", "--no-progress", "box", "pwd"]
         );
         assert_eq!(
             args(create_environment("box", "/tmp/sbxenv.yaml")),
