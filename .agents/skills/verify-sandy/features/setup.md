@@ -52,6 +52,7 @@ Preconditions:
 - The clipboard tip appears in the lower-left corner on every main-window page; use the rail to check it does not block the page header's primary action.
 - The return to the dashboard is a fresh mount against the shared bridge, so the setup status now reports signed in and the banner is gone. If the pass left a step undone, the banner can still appear.
 - **Continue** replaces both install actions once the CLI is detected.
+- Double-clicking **Continue** advances once and leaves the user on `Sign in to Docker` without `login`/`setup_ssh` calls, and double-clicking **Install sbx** produces one `open_installer_terminal` call. Wait about 500 ms before the next deliberate click when scripting these checks, because the replaced actionbar ignores a short double-click window; **Reopen install**, **Back**, and **Sign in** still work after that pause.
 - In testing mode **Install sbx** only flips fixture state; it cannot open a real terminal, and **Check install** is what makes the CLI appear installed.
 - `setup_ssh` runs automatically after a successful sign-in. Its visible success line also depends on the setup status prop, which can stay stale inside a pass; assert the `setup_ssh` call instead of relying on the SSH success sentence.
 - The mock setup check keeps the pristine status for the window, so step completion is local to the wizard until it hands off. Reload restores the preset (CLI missing or signed out).

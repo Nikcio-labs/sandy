@@ -17,7 +17,7 @@ The window is borderless, so its header is the drag region the user moves it by.
 
 The numbered **Install sbx** and **Sign in** buttons show the current step and replace the number with a check when complete. After opening the installer, **Check install** becomes the primary action. Once installation is confirmed, **Continue** replaces the install controls and takes you to sign-in.
 
-The wizard starts at the first unfinished step and lets the user move back to review earlier ones.
+The wizard starts at the first unfinished step and lets the user move back to review earlier ones. Actionbar controls briefly ignore activations after a step transition or handoff so the second half of a double-click cannot hit Back, Sign in, or Start using Sandy, and installer launch and step actions are held to one in-flight call. A deliberate later click on Back, Sign in, Reopen install, or Check install still works.
 
 | Step | What happens |
 | ---- | ------------ |
@@ -63,6 +63,7 @@ The setup window stays alive after its first pass. The dashboard's setup banner 
 - Open `?testing=clipboard` to see the one-time tip against a ready dashboard. Dismissing it hides the tip and calls `dismiss_clipboard_tip`; the browser mock keeps the preference for the session only, so a reload shows the tip again by design.
 - Open `?testing=ready&window=splash` to preview the animated boot splash in a browser tab; the root becomes `.splash-window-root` before React renders and its body computes transparent from the first frame.
 - The browser-mode accessibility and entry suites mount the setup window with mocked setup statuses for the install step and a wizard with pending steps, scan both boot splash variants (in-window and transparent) with the main window staying on `--paper`, and scan the clipboard tip in the main window.
+- Double-clicking **Continue** stays on the sign-in step without activating Back or starting login, and double-clicking **Install sbx** calls `open_installer_terminal` once; deliberate later clicks still advance, go back, sign in, and reopen the installer.
 - Cover at least: CLI missing, CLI installed but signed out, the tip with image pasting off, the tip hidden while the setting is on or signed out, a failed check, and a check that returns unknown values after a previously successful one. Verify that unknown is not rendered as signed out.
 - Backend preference tests cover a missing file, a persisted dismissal, the exact IPC key, a corrupt file, an unreadable path, and a failed write. Backend mock-CLI tests cover diagnose parsing, daemon startup and the reuse window, the SSH false-alarm downgrade, missing CLI short-circuiting, and platform executable discovery. Run them from `src-tauri` with `cargo test --all-targets`.
 - Smoke-test the installer and the browser sign-in on each platform; neither can run meaningfully in CI.
