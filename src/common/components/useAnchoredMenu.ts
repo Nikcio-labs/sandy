@@ -1,5 +1,5 @@
-import { useLayoutEffect, useState } from "react";
-import type { RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
+import type { KeyboardEvent, RefObject } from "react";
 
 export type MenuPlacement = {
   left: number;
@@ -10,6 +10,7 @@ export type MenuPlacement = {
 };
 
 type AnchoredMenuOptions = {
+  minWidth?: number;
   /** Keep this much space between the menu and the window edge. */
   margin?: number;
   /** Space between the anchor and the menu. */
@@ -39,6 +40,7 @@ export function useAnchoredMenu(
   anchorRef: RefObject<HTMLElement | null>,
   {
     margin = 8,
+    minWidth = 120,
     gap = 4,
     preferred = 160,
     maxHeight: ceiling = 240,
@@ -60,7 +62,7 @@ export function useAnchoredMenu(
       const above = anchor.top - gap - margin;
       const placeBelow = below >= preferred || below >= above;
       const maxHeight = Math.max(minHeight, Math.min(ceiling, placeBelow ? below : above));
-      const width = Math.min(Math.max(anchor.width, 120), window.innerWidth - margin * 2);
+      const width = Math.min(Math.max(anchor.width, minWidth), window.innerWidth - margin * 2);
       const left = Math.min(
         Math.max(anchor.left, margin),
         Math.max(window.innerWidth - width - margin, margin),
@@ -81,7 +83,7 @@ export function useAnchoredMenu(
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [open, anchorRef, ceiling, gap, margin, minHeight, preferred]);
+  }, [open, anchorRef, ceiling, gap, margin, minHeight, preferred, minWidth]);
 
   return {
     placement: open ? placement : null,
@@ -111,4 +113,64 @@ export function useScrollActiveOption(
       menu.scrollTop += optionRect.bottom - viewBottom;
     }
   }, [activeIndex, listRef, open, placement]);
+}
+
+/** Focuses the first menu button on open and closes the menu when pointerdown or focus moves outside the menu and trigger. */
+export function useMenuDismiss(
+  open: boolean,
+  placement: MenuPlacement | null,
+  menuRef: RefObject<HTMLElement | null>,
+  triggerRef: RefObject<HTMLElement | null>,
+  onDismiss: () => void,
+) {
+  const dismissNow = useEffectEvent(onDismiss);
+  useEffect(() => {
+    if (!open || !placement) return;
+    const dismiss = (event: Event) => {
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) {
+        dismissNow();
+      }
+    };
+    if (!menuRef.current?.contains(document.activeElement)) {
+      menuRef.current?.querySelector("button")?.focus({ preventScroll: true });
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [open, placement, menuRef, triggerRef]);
+}
+
+/** Handles Escape, Home, End, and ArrowUp/ArrowDown focus cycling for a portaled button menu. */
+export function handleMenuKeyDown(event: KeyboardEvent<HTMLElement>, onEscape: () => void) {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    onEscape();
+    return;
+  }
+  if (
+    event.key !== "ArrowUp" &&
+    event.key !== "ArrowDown" &&
+    event.key !== "Home" &&
+    event.key !== "End"
+  ) {
+    return;
+  }
+  event.preventDefault();
+  const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
+  if (!items.length) return;
+  if (event.key === "Home") {
+    items[0].focus();
+    return;
+  }
+  if (event.key === "End") {
+    items[items.length - 1].focus();
+    return;
+  }
+  const index = items.indexOf(document.activeElement as HTMLButtonElement);
+  items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
 }

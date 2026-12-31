@@ -9,6 +9,7 @@
 //! - [`listing`]: parsing `sbx ls` output
 //! - [`secrets`]: listing and storing `sbx secret` credentials
 //! - [`terminal`]: opening an interactive terminal into a sandbox
+//! - [`vscode`]: opening a running sandbox directly in VS Code over Remote – SSH
 //! - [`install`]: installing the CLI per platform
 
 mod cli;
@@ -19,6 +20,7 @@ mod secrets;
 mod settings;
 mod status;
 mod terminal;
+mod vscode;
 
 #[cfg(test)]
 #[allow(unsafe_code)]
@@ -44,3 +46,4 @@ pub use settings::{SettingRecord, list_settings, set_setting, unset_setting};
 pub use status::{CheckExplanation, restart_daemon, run_login};
 pub(crate) use status::{diagnose_setup_checks_until, get_setting_until};
 pub use terminal::open_terminal;
+pub use vscode::open_vscode;

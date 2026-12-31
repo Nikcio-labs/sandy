@@ -94,11 +94,16 @@
 }
 
 .field input:disabled,
+.field input[aria-disabled="true"],
 .field select:disabled,
+.field select[aria-disabled="true"],
 .path-row input:disabled,
-.fieldcontrol:disabled {
+.path-row input[aria-disabled="true"],
+.fieldcontrol:disabled,
+.fieldcontrol[aria-disabled="true"] {
   background: var(--field-disabled);
   color: var(--muted);
+  cursor: not-allowed;
 }
 
 /* Live validation: the border carries the state at a glance, and the message below explains it without requiring a submit. Invalid fields keep the same contrast as a focused control; valid ones stay quiet until the user edits. */
