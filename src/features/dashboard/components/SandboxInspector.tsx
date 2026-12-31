@@ -36,6 +36,7 @@ export function SandboxInspector({
   const busy = !!pending;
   const blocked = busy || !installed;
   const back = useRef<HTMLButtonElement>(null);
+  const inspector = useRef<HTMLElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
   const restart = useRef<HTMLButtonElement>(null);
@@ -46,6 +47,8 @@ export function SandboxInspector({
     element: HTMLButtonElement;
   } | null>(null);
   useLayoutEffect(() => {
+    // The panel reuses one scroll container across selections, so each sandbox starts at the top; polling replaces `detail` for the same sandbox and must keep the reader's place.
+    if (inspector.current) inspector.current.scrollTop = 0;
     if (!compact) return;
     back.current?.focus({ preventScroll: true });
     back.current?.scrollIntoView({ block: "start" });
@@ -85,6 +88,7 @@ export function SandboxInspector({
   const workspaces = detail.workspaces;
   return (
     <aside
+      ref={inspector}
       className="panel inspector"
       aria-label="Sandbox details"
       onKeyDown={(event) => {
