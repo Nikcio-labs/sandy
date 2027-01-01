@@ -1,24 +1,35 @@
 import { always } from "../../test/properties/always.ts";
 
-export const namedIcons = always(
-  "Icon-only buttons must have a name that describes the action.",
-  ["actions--button"],
-  () => {
-    for (const icon of document.querySelectorAll("button.iconbtn")) {
-      if (
-        !icon.getAttribute("aria-label")?.trim() &&
-        !icon.getAttribute("aria-labelledby") &&
-        !icon.textContent?.trim()
+export const namedIcons = always({
+  id: "button-icon-name",
+  title: "Icon button accessible name",
+  rule: "Icon-only buttons must have a name that describes the action.",
+  components: ["actions--button"],
+  selector: "button.iconbtn",
+  check: () => {
+    const icons = [...document.querySelectorAll("button.iconbtn")];
+    const violations = icons
+      .filter(
+        (icon) =>
+          !icon.getAttribute("aria-label")?.trim() &&
+          !icon.getAttribute("aria-labelledby") &&
+          !icon.textContent?.trim(),
       )
-        throw new Error(`Unnamed icon button: ${icon.outerHTML.slice(0, 160)}`);
-    }
+      .map((icon) => ({
+        message: "Icon-only button has no aria-label, aria-labelledby, or visible text.",
+        html: icon.outerHTML.slice(0, 200),
+      }));
+    return { checked: icons.length, violations };
   },
-);
+});
 
-export const buttonPadding = always(
-  "Boxed buttons use 8 × 16 px padding, small buttons 5 × 12, icon buttons 6 and text buttons 6 × 0. Compact toolbar and split controls have their own insets.",
-  ["actions--button"],
-  () => {
+export const buttonPadding = always({
+  id: "button-padding",
+  title: "Button padding tokens",
+  rule: "Boxed buttons use 8 × 16 px padding, small buttons 5 × 12, icon buttons 6 and text buttons 6 × 0. Compact toolbar and split controls have their own insets.",
+  components: ["actions--button"],
+  selector: "button:is(.btn,.iconbtn,.textbtn)",
+  check: () => {
     const variants: [string, number, number][] = [
       [".setupwindow-close,.provider-addon-btn,.mixin-update .textbtn", 0, 0],
       [".provider-browse-btn", 0, 14],
@@ -35,8 +46,11 @@ export const buttonPadding = always(
       [".btn.small", 5, 12],
       [".btn", 8, 16],
     ];
+    const violations: { message: string; html?: string }[] = [];
+    let checked = 0;
     for (const button of document.querySelectorAll("button:is(.btn,.iconbtn,.textbtn)")) {
       if (!button.checkVisibility()) continue;
+      checked += 1;
       const [, y, x] = variants.find(([selector]) => button.matches(selector))!;
       const css = getComputedStyle(button);
       if (
@@ -45,31 +59,48 @@ export const buttonPadding = always(
         css.paddingLeft !== `${x}px` ||
         css.paddingRight !== `${x}px`
       ) {
-        throw new Error(
-          `${button.className} (${button.textContent?.trim()}): padding ${css.padding}, expected ${y}px ${x}px`,
-        );
+        violations.push({
+          message: `Expected ${y}px ${x}px padding, found ${css.padding}.`,
+          html: button.outerHTML.slice(0, 200),
+        });
       }
     }
+    return { checked, violations };
   },
-);
+});
 
-export const buttonSpacing = always(
-  "Standard action rows separate buttons by 8 px. Buttons have no extra margins; the parent owns the spacing.",
-  ["actions--button"],
-  () => {
+export const buttonSpacing = always({
+  id: "button-spacing",
+  title: "Action row button spacing",
+  rule: "Standard action rows separate buttons by 8 px. Buttons have no extra margins; the parent owns the spacing.",
+  components: ["actions--button", "layout--action-bar"],
+  selector: ".actions",
+  check: () => {
+    const violations: { message: string; html?: string }[] = [];
+    let checked = 0;
     for (const row of document.querySelectorAll(".actions")) {
       if (!row.checkVisibility() || !row.querySelector(":scope > button")) continue;
+      checked += 1;
       const style = getComputedStyle(row);
-      if (style.columnGap !== "8px" || style.rowGap !== "8px")
-        throw new Error(`${row.className}: gap ${style.gap}`);
+      if (style.columnGap !== "8px" || style.rowGap !== "8px") {
+        violations.push({
+          message: `Expected 8px gap on action row, found ${style.gap}.`,
+          html: row.outerHTML.slice(0, 200),
+        });
+      }
       for (const button of row.querySelectorAll(":scope > button")) {
         if (!button.computedStyleMap) continue;
         for (const side of ["top", "bottom", "left", "right"]) {
           const margin = button.computedStyleMap().get(`margin-${side}`);
-          if (margin instanceof CSSUnitValue && margin.value !== 0)
-            throw new Error(`${button.className}: ${side} margin ${String(margin)}`);
+          if (margin instanceof CSSUnitValue && margin.value !== 0) {
+            violations.push({
+              message: `Button inside .actions has non-zero ${side} margin (${String(margin)}).`,
+              html: button.outerHTML.slice(0, 200),
+            });
+          }
         }
       }
     }
+    return { checked, violations };
   },
-);
+});

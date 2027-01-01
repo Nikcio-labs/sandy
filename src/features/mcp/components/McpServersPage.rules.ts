@@ -1,5 +1,5 @@
 export const servers = {
+  title: "Saved MCP server filtering",
   story: "windows-mcp-servers--saved",
-  components: ["inputs--search", "identity--badge"],
   rule: "Filtering saved servers by name or status shows only matches. Clearing restores all registrations, including those still needing sign-in.",
 } as const;

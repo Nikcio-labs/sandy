@@ -51,11 +51,9 @@ Each Windows **Docs** page lists **Tested properties**, links to **Live states**
 
 ### Property-based checks
 
-Open **Properties** next to Controls to read the selected story's behavior and related generated checks. In local Storybook, choose **Run property** to check one rule or **Run tests** in the sidebar to run all rules alongside component tests. Look for **UI properties** in the test results. Each rule shows its result and seed in Properties. Try [Combobox](?path=/story/components-selection--combobox) → **Properties** → **Run property**.
+Open **Properties** next to Accessibility to inspect live checks for the active story in the same **Violations** / **Passes** layout, with expandable rule details, element highlighting, jump-to-element, and rerun controls. Component stories show only their own component rules plus global layout rules (such as even spacing); window stories show rules matching rendered elements plus any interactive fast-check journeys or fuzzers whose entry story is that exact story (under **Not run** until executed, then moving into **Passes** or **Violations**).
 
-**Always checked** lists rules that must hold whenever the component appears. For example, only one notification can be visible, disabled dropdowns must keep their value, and focus must stay out of the background while a dialog is open.
-
-Try [Dashboard](?path=/story/windows-dashboard--dashboard) → **Properties** → **fuzzDashboard**. fast-check generates clicks, edits, hovers, keypresses, scrolling and resizing. The fuzzer picks targets from the current screen, checks the rules after each step and shrinks failures to a smaller reproducible example. Focused checks such as **errors** also deliberately trigger failures and verify the resulting message.
+In local Storybook, click **Run** on an interactive check on its entry story (for example [Add Secret](?path=/story/windows-settings--add-secret) or [Dashboard](?path=/story/windows-dashboard--dashboard)), or click **Run tests** in the sidebar to run all interactive checks alongside component tests. fast-check generates clicks, edits, hovers, keypresses, scrolling, and resizing, checks every invariant after each step, and shrinks failures to a smaller reproducible counterexample.
 
 The sidebar runs against the live Storybook preview in isolated Chromium contexts. The CLI runs the same rules against a static Storybook build, the app in browser testing mode, or both:
 
@@ -87,7 +85,7 @@ Open `http://localhost:6006`. Storybook reloads stories and rendered examples as
 | Viewport | Compare the same story at **Main window** (1280 × 820), **Compact window** (600 × 480), **Setup window** (720 × 640), or **Splash window** (300 × 300). Setup selects its native size. Compact Inspector and Create’s launch failure pin Compact. |
 | Backgrounds | Changes the canvas background to check surfaces, borders, and contrast. The app's own warm off-white `--paper` surface comes from the token-only Tailwind CSS v4 theme in `src/styles/theme.css` and `src/styles/tailwind.css`. |
 | Controls | Exposes editable story args, such as avatar names, status copy, and page headings, with color matching and Sandy palette presets configured. Changes are per-story and can be reset from the Controls panel. |
-| Properties | Shows component behavior and related checks with links, results and CLI commands. Live Storybook also supports running a single check. |
+| Properties | Runs live UI checks on the active story and shows Violations, Passes, and (on window entry stories) interactive fast-check checks in the same tabbed layout as Accessibility, with element highlighting and rerun controls. |
 | Actions | Logs calls to `fn()` callbacks supplied as story args; the StatusStrip retry action is wired this way. |
 | Accessibility | Runs axe against the rendered story for WCAG 2.1 AA issues. The Storybook setup uses `parameters.a11y.test = "error"`, so new violations fail the story test run instead of only appearing as warnings. |
 | Interactions | Shows the steps and timing of a story's `play` function, including the Windows flows, and lets you step through or replay them. |

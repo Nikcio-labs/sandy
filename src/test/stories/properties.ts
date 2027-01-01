@@ -32,22 +32,22 @@ const journeys = {
   focus,
 };
 
-function explore(entry: keyof typeof journeys) {
+function explore(entry: keyof typeof journeys, label: string) {
   return {
+    title: `UI fuzzing (${label})`,
     story: journeys[entry].story,
-    components: [] as string[],
     rule: "After each generated click, edit, hover, keypress, scroll or resize, Sandy must remain visible and every UI invariant must still hold.",
   };
 }
 const exploration = {
-  fuzzSetup: explore("setup"),
-  fuzzDashboard: explore("lifecycle"),
-  fuzzCreate: explore("names"),
-  fuzzConnect: explore("connection"),
-  fuzzTemplates: explore("deletion"),
-  fuzzServers: explore("servers"),
-  fuzzSettings: explore("secrets"),
-  fuzzUpdates: explore("updates"),
+  fuzzSetup: explore("setup", "Setup"),
+  fuzzDashboard: explore("lifecycle", "Dashboard"),
+  fuzzCreate: explore("names", "Create"),
+  fuzzConnect: explore("connection", "Connect"),
+  fuzzTemplates: explore("deletion", "Templates"),
+  fuzzServers: explore("servers", "MCP servers"),
+  fuzzSettings: explore("secrets", "Settings"),
+  fuzzUpdates: explore("updates", "Updates"),
 };
 export const properties = { ...journeys, ...exploration };
 
@@ -57,7 +57,7 @@ export const propertyKeys = Object.keys(properties) as Property[];
 export const providerId = "sandy/properties";
 export const statusId = (key: Property) => `${providerId}/${key}`;
 
-// A feature's Docs page and its nested flows share the same checks, including cases starting inside a flow.
+// A feature's Docs page lists all interactive checks for that feature.
 export function windowProperties(id: string) {
   const section = id.split("--")[0];
   const feature = Object.values(exploration)
@@ -69,10 +69,7 @@ export function windowProperties(id: string) {
   });
 }
 
-export function relatedProperties(id: string) {
-  if (id.startsWith("windows-")) return windowProperties(id);
-  return propertyKeys.filter((key) => {
-    const { story, components } = properties[key];
-    return story === id || components.some((slug) => id === `components-${slug}`);
-  });
+// Each story's Properties panel only shows interactive checks whose entry story is that exact story.
+export function storyProperties(id: string) {
+  return propertyKeys.filter((key) => properties[key].story === id);
 }

@@ -40,10 +40,17 @@ export function specimen<T extends Record<string, unknown>>(
   argTypes?: NoInfer<StoryAnnotations<ReactRenderer, T>["argTypes"]>,
   examples?: Record<string, Partial<NoInfer<T>>>,
 ): StoryAnnotations<ReactRenderer, T> {
+  const description =
+    rules.length > 1
+      ? `${rules[0]}\n\n${rules
+          .slice(1)
+          .map((line) => `- ${line}`)
+          .join("\n")}`
+      : rules[0];
   return {
     args: defaults,
     argTypes,
-    parameters: { rules, docs: { description: { story: rules[0] } } },
+    parameters: { docs: { description: { story: description } } },
     render: function Render(args) {
       const [, update, reset] = useArgs<T>();
       const playground = useRef<HTMLDivElement>(null);

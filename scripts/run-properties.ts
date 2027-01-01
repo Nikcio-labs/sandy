@@ -3,7 +3,7 @@ import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { chromium, expect } from "playwright/test";
 import { createServer, preview } from "vite-plus";
-import { properties, propertyKeys, relatedProperties } from "../src/test/stories/properties.ts";
+import { properties, propertyKeys, storyProperties } from "../src/test/stories/properties.ts";
 import { runProperty } from "./run-property.ts";
 import { invariants } from "../src/test/properties/invariants.ts";
 
@@ -57,7 +57,7 @@ async function checkCatalogue(base: string) {
     ({ type, id }) => type === "docs" && id.startsWith("windows-"),
   );
   const windows = stories.filter(({ title }) => title.startsWith("Windows/"));
-  for (const { components } of [...invariants, ...Object.values(properties)]) {
+  for (const { components } of invariants) {
     for (const name of components)
       expect(index.entries[`components-${name}`]?.type, name).toBe("story");
   }
@@ -73,18 +73,45 @@ async function checkCatalogue(base: string) {
   page.setDefaultTimeout(7500);
   try {
     for (const { id } of stories.filter(({ title }) => title.startsWith("Components/"))) {
+      const slug = id.slice("components-".length);
+      const expectedInvariants = invariants.filter(
+        ({ components }) => !components.length || components.includes(slug),
+      );
       await page.goto(`${base}?path=/story/${id}`);
       await page.getByRole("tab", { name: /^Controls/ }).click();
       await expect(page.locator('[id^="control-"]').first(), id).toBeAttached();
-      await page.getByRole("tab", { name: "Properties" }).click();
+      await page.getByRole("tab", { name: /^Properties/ }).click();
       const panel = page.getByRole("region", { name: "Story properties" });
-      await expect(panel.getByRole("listitem").first(), id).toBeVisible();
-      for (const { rule, components } of invariants) {
-        if (!components.length || components.includes(id.slice("components-".length)))
-          await expect(panel, id).toContainText(rule);
+      await expect(panel.getByRole("tab", { name: /^Violations\s*0$/ }), id).toBeVisible();
+      await expect(
+        panel.getByRole("tab", { name: new RegExp(`^Passes\\s*${expectedInvariants.length}$`) }),
+        id,
+      ).toBeVisible();
+      await expect(panel.getByRole("tab", { name: /^Not run/ }), id).toHaveCount(0);
+      for (const { title } of expectedInvariants) {
+        await expect(panel, id).toContainText(title);
       }
-      for (const key of relatedProperties(id))
-        await expect(panel).toContainText(properties[key].rule);
+      // Expanding the first rule reveals its full rule description inside the panel.
+      await panel
+        .getByRole("button", { name: `Expand details for: ${expectedInvariants[0].title}` })
+        .click();
+      await expect(panel, id).toContainText(expectedInvariants[0].rule);
+    }
+    const interactiveStories = [...new Set(propertyKeys.map((key) => properties[key].story))];
+    for (const id of interactiveStories) {
+      const expectedKeys = storyProperties(id);
+      await page.goto(`${base}?path=/story/${id}`);
+      await page.getByRole("tab", { name: /^Properties/ }).click();
+      const panel = page.getByRole("region", { name: "Story properties" });
+      await expect(panel.getByRole("tab", { name: /^Violations\s*0$/ }), id).toBeVisible();
+      const notRunTab = panel.getByRole("tab", {
+        name: new RegExp(`^Not run\\s*${expectedKeys.length}$`),
+      });
+      await expect(notRunTab, id).toBeVisible();
+      await notRunTab.click();
+      for (const key of expectedKeys) {
+        await expect(panel, id).toContainText(properties[key].title);
+      }
     }
     for (const { id, title } of sections) {
       const section = id.split("--")[0];

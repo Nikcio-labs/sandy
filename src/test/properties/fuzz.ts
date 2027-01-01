@@ -111,10 +111,12 @@ export async function assertInvariants(page: Page) {
   if (!(await page.locator(".app:visible,.setupwindow:visible,.loading:visible").count()))
     throw new Error("No Sandy window is visible.");
   for (const { check, rule } of invariants) {
-    try {
-      await page.evaluate(check);
-    } catch (error) {
-      throw new Error(`${rule}\n${String(error)}`);
+    const outcome = await page.evaluate(check);
+    if (outcome.violations.length > 0) {
+      const details = outcome.violations
+        .map((finding) => (finding.html ? `${finding.message} (${finding.html})` : finding.message))
+        .join("\n");
+      throw new Error(`${rule}\n${details}`);
     }
   }
 }
