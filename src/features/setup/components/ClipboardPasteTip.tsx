@@ -49,7 +49,7 @@ export default function ClipboardPasteTip({
 
   return (
     <aside
-      className="clipboard-tip fixed bottom-[18px] left-[calc(var(--rail-width,0px)+18px)] right-[18px] z-20 grid max-w-[340px] grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 rounded-card border border-line-strong bg-surface py-[13px] pl-[14px] pr-2.5 text-body-sm shadow-floating transition-[opacity,transform] duration-[180ms] ease-out starting:translate-y-[7px] starting:opacity-0"
+      className="clipboard-tip fixed bottom-[18px] left-[calc(var(--rail-width,0px)+18px)] right-[18px] z-20 grid max-w-[340px] grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 rounded-card border border-line-strong bg-surface py-[13px] pl-[14px] pr-2.5 text-body-sm shadow-floating transition-[opacity,transform] duration-panel ease-out starting:translate-y-[7px] starting:opacity-0"
       role="status"
       aria-label="Clipboard image pasting tip"
     >

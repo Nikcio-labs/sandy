@@ -15,6 +15,17 @@ export function Spinner({ className, ...props }: ComponentProps<"span">) {
   );
 }
 
+export function Skeleton({ className, ...props }: ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="skeleton"
+      aria-hidden="true"
+      {...props}
+      className={cn("bone block rounded-sm bg-surface-sunken", className)}
+    />
+  );
+}
+
 export function SkeletonRow({ className }: { className?: string }) {
   return (
     <div
@@ -25,10 +36,10 @@ export function SkeletonRow({ className }: { className?: string }) {
       )}
       aria-hidden="true"
     >
-      <div className="bone face size-[35px] rounded-[5px] bg-surface-sunken" />
+      <Skeleton className="face size-[35px]" />
       <div>
-        <div className="bone line my-1.5 h-[10px] w-[150px] rounded-[5px] bg-surface-sunken" />
-        <div className="bone line short my-1.5 h-[10px] w-24 rounded-[5px] bg-surface-sunken" />
+        <Skeleton className="line my-1.5 h-[10px] w-[150px]" />
+        <Skeleton className="line short my-1.5 h-[10px] w-24" />
       </div>
     </div>
   );

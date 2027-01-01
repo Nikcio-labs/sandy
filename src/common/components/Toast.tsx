@@ -21,7 +21,7 @@ export function Toast({ notice, onDismiss }: { notice: ToastNotice; onDismiss: (
       data-slot="toast"
       data-kind={notice.kind}
       className={cn(
-        "toast pointer-events-auto flex min-w-0 max-w-full items-center gap-2.5 rounded-lg border border-line-strong bg-surface px-3 py-[11px] text-body-sm shadow-floating transition-[opacity,transform] duration-[180ms] ease-out starting:translate-y-[7px] starting:opacity-0 [&_>span]:min-w-0 [&_>span]:[overflow-wrap:anywhere] [&_>svg]:w-4 [&_>svg]:shrink-0",
+        "toast pointer-events-auto flex min-w-0 max-w-full items-center gap-2.5 rounded-lg border border-line-strong bg-surface px-3 py-[11px] text-body-sm shadow-floating transition-[opacity,transform] duration-panel ease-out starting:translate-y-[7px] starting:opacity-0 [&_>span]:min-w-0 [&_>span]:[overflow-wrap:anywhere] [&_>svg]:w-4 [&_>svg]:shrink-0",
         notice.kind === "error" ? "error [&_>svg]:text-red" : "[&_>svg]:text-green",
         leaving && "leaving translate-y-[7px] opacity-0 duration-[120ms]",
       )}

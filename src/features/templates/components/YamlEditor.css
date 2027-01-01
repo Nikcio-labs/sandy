@@ -210,7 +210,7 @@
 }
 
 .yaml-input::selection {
-  background: #efbb9266;
+  background: var(--selection-bg);
   color: transparent;
 }
 

@@ -2,11 +2,9 @@ import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { Button } from "./Button";
 import {
-  FieldFeedback,
-  fieldContainerClasses,
+  Field,
   fieldControlClasses,
   fieldControlStateClasses,
-  fieldStateClass,
   useFieldValidation,
 } from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
@@ -62,19 +60,23 @@ export function PathField({
     showValidation,
   );
   const active = providedValidation ?? validation;
-  const stateClass = fieldStateClass(active);
   const describedBy =
     [props["aria-describedby"], helpId, active ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
 
   return (
-    <div data-slot="field" className={cn(fieldContainerClasses, stateClass, containerClassName)}>
-      {label && (
-        <label htmlFor={inputId} className={hideLabel ? "sr-only" : undefined}>
-          {label}
-        </label>
-      )}
+    <Field
+      htmlFor={inputId}
+      label={label}
+      hideLabel={hideLabel}
+      help={help}
+      helpId={helpId}
+      validation={active}
+      feedbackId={feedbackId}
+      className={containerClassName}
+      feedbackClassName={feedbackClassName}
+    >
       <div className={cn("path-row -mt-[7px] flex items-center gap-2", pathRowClassName)}>
         <input
           {...props}
@@ -97,12 +99,6 @@ export function PathField({
           {browseContent ?? browseLabel}
         </Button>
       </div>
-      {help && (
-        <span className="help mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]" id={helpId}>
-          {help}
-        </span>
-      )}
-      <FieldFeedback id={feedbackId} validation={active} className={feedbackClassName} />
-    </div>
+    </Field>
   );
 }

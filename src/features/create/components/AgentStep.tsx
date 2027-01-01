@@ -6,7 +6,7 @@ import { Panel } from "../../../common/components/Panel";
 import type { KitOption } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import InfoTip from "../../../common/components/InfoTip";
-import { OptionCard } from "../../../common/components/OptionCard";
+import { OptionCard, OptionCardBody, OptionCardTitle } from "../../../common/components/OptionCard";
 import { SearchField } from "../../../common/components/SearchField";
 import { isRecommendedAgent } from "../kit";
 import { ActionBar, Fieldset } from "../../../common/components/ActionBar";
@@ -66,19 +66,19 @@ export function AgentStep({
                   ) : undefined
                 }
               >
-                <span className="option-body flex min-w-0 flex-1 flex-col gap-2">
-                  <span className="option-title flex flex-wrap items-center gap-2 text-body-sm font-semibold leading-normal [overflow-wrap:anywhere]">
+                <OptionCardBody>
+                  <OptionCardTitle>
                     <strong>{kit.name}</strong>
                     {isRecommendedAgent(kit) && <Badge variant="green">Recommended</Badge>}
                     <Badge variant="accent">
                       {kit.kind === "workload" ? "Workload" : "Agent"}
                       {kit.reference && ` · ${kit.reference}`}
                     </Badge>
-                  </span>
+                  </OptionCardTitle>
                   <span className="help intro m-0 block text-body-sm font-normal leading-normal text-muted [overflow-wrap:anywhere]">
                     {kit.description || "No description provided."}
                   </span>
-                </span>
+                </OptionCardBody>
               </OptionCard>
             ))}
           </div>

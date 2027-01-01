@@ -27,16 +27,9 @@ import { McpCatalog } from "./McpCatalog";
 import type { Setup } from "../catalog";
 import { McpServerPane } from "./McpServerPane";
 import { RemoveMcpServerDialog } from "./RemoveMcpServerDialog";
-import { serverMeta, statusLabel, statusTone } from "../labels";
+import { serverMeta, statusLabel, statusPillTone } from "../labels";
+import { StatusPill } from "../../../common/components/StatePill";
 import { cn } from "../../../common/lib/cn";
-
-const MCP_STATUS_BASE =
-  "mcp-status inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] bg-surface-sunken px-[7px] py-[3px] text-[12px] font-semibold leading-[1.5] text-muted";
-const MCP_STATUS_TONES: Record<string, string> = {
-  ok: "bg-green-soft text-green",
-  attention: "bg-sand-soft text-sand",
-  error: "bg-red-soft text-red",
-};
 
 export default function McpServersPage() {
   const mounted = useMountedRef();
@@ -264,15 +257,13 @@ export default function McpServersPage() {
                         leading={<Avatar name={server.name} className="shrink-0" />}
                         description={serverMeta(server)}
                         trailing={
-                          <span
-                            className={cn(
-                              MCP_STATUS_BASE,
-                              MCP_STATUS_TONES[statusTone(server.status)],
-                            )}
+                          <StatusPill
+                            shape="tag"
+                            tone={statusPillTone(server.status)}
+                            className="mcp-status"
                           >
-                            <span className="dot" aria-hidden="true" />
                             {statusLabel(server.status)}
-                          </span>
+                          </StatusPill>
                         }
                       >
                         {server.name}

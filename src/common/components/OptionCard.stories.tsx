@@ -1,6 +1,6 @@
 import type { Meta } from "@storybook/react-vite";
 import { Badge } from "./Badge";
-import { OptionCard } from "./OptionCard";
+import { OptionCard, OptionCardBody } from "./OptionCard";
 import InfoTip from "./InfoTip";
 import { frame, select, specimen } from "../../test/stories/specimen";
 
@@ -49,9 +49,9 @@ export const ChoiceCards = specimen(
           onChange={(checked) => update({ first: checked, ...(radio ? { second: false } : {}) })}
         >
           {customBody ? (
-            <span className="option-body flex min-w-0 flex-1 flex-col gap-2">
+            <OptionCardBody>
               <strong>Node.js / PNPM</strong> <Badge variant="accent">Recommended</Badge>
-            </span>
+            </OptionCardBody>
           ) : null}
         </OptionCard>
         <OptionCard

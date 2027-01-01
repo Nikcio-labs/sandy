@@ -2,6 +2,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { Badge } from "../../../common/components/Badge";
 import { Button } from "../../../common/components/Button";
+import {
+  Drawer,
+  DrawerBody,
+  DrawerClose,
+  DrawerHeader,
+  DrawerTitle,
+} from "../../../common/components/Drawer";
 import type { AdditionalWorkspaceDraft, KitOption } from "../kit";
 import {
   kitLabel,
@@ -24,15 +31,6 @@ import { cn } from "../../../common/lib/cn";
 
 const CLONE_MODE_TIP =
   "Clone mode copies your workspace into the sandbox so edits stay isolated from your local folder.";
-
-const FOCUSABLE_SELECTOR = [
-  "a[href]",
-  "button:not([disabled])",
-  "input:not([disabled])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
-].join(",");
 
 export function ReviewStep({
   agent,
@@ -104,44 +102,9 @@ export function ReviewStep({
   const [mainTouched, setMainTouched] = useState(false);
   const [extraTouched, setExtraTouched] = useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
-  const drawerRef = useRef<HTMLElement>(null);
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const advancedErrorRef = useRef<HTMLDivElement>(null);
   const advancedBodyRef = useRef<HTMLDivElement>(null);
-  const lastInsideFocus = useRef<HTMLElement | null>(null);
   const previousAdvancedError = useRef<string | null>(error);
-  const wasAdvancedOpen = useRef(false);
-
-  useEffect(() => {
-    if (advancedOpen) {
-      drawerCloseRef.current?.focus();
-    } else if (wasAdvancedOpen.current) {
-      advancedButtonRef.current?.focus();
-    }
-    wasAdvancedOpen.current = advancedOpen;
-  }, [advancedOpen, advancedButtonRef]);
-
-  useEffect(() => {
-    if (!advancedOpen) return;
-    // Programmatic focus changes must not move focus out of the aria-modal dialog while it is open.
-    const onFocusIn = (event: FocusEvent) => {
-      const drawer = drawerRef.current;
-      if (!drawer) return;
-      const target = event.target;
-      if (target instanceof Node && drawer.contains(target)) {
-        lastInsideFocus.current = target instanceof HTMLElement ? target : null;
-        return;
-      }
-      const previous = lastInsideFocus.current;
-      const fallback =
-        previous && previous.isConnected && !previous.matches(":disabled")
-          ? previous
-          : drawerCloseRef.current;
-      fallback?.focus({ preventScroll: true });
-    };
-    window.addEventListener("focusin", onFocusIn, true);
-    return () => window.removeEventListener("focusin", onFocusIn, true);
-  }, [advancedOpen]);
 
   useEffect(() => {
     if (!advancedOpen) {
@@ -156,38 +119,6 @@ export function ReviewStep({
     }
     previousAdvancedError.current = error;
   }, [advancedOpen, error]);
-
-  useEffect(() => {
-    if (!advancedOpen) return;
-    // The drawer covers the pane, so keyboard focus stays inside it until it closes instead of walking into the form behind the backdrop.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onAdvancedOpenChange(false);
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const drawer = drawerRef.current;
-      if (!drawer) return;
-      const items = [...drawer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
-        (item) => item.offsetParent !== null,
-      );
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      const inside = active instanceof HTMLElement && drawer.contains(active);
-      if (event.shiftKey && (!inside || active === first)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (!inside || active === last)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [advancedOpen, onAdvancedOpenChange]);
 
   const nameError = validateTemplateName(name);
   // Show errors live as soon as the user types anything invalid, or after blur/submit when empty.
@@ -274,7 +205,7 @@ export function ReviewStep({
           <div className="flex items-center gap-2">
             <h2
               id={`${id}-workspaces-title`}
-              className="m-0 text-[15px] font-[650] tracking-[-0.1px]"
+              className="m-0 text-label font-[650] tracking-[-0.1px]"
             >
               Workspaces
             </h2>
@@ -400,7 +331,7 @@ export function ReviewStep({
                     </div>
                     <PathField
                       id={`${id}-extra-path-${mount.id}`}
-                      containerClassName="mb-0 gap-1.5 text-[13px] [&_input]:px-2.5 [&_input]:py-[7px] [&_input]:text-[13px]"
+                      containerClassName="mb-0 gap-1.5 text-meta [&_input]:px-2.5 [&_input]:py-[7px] [&_input]:text-meta"
                       label={
                         <>
                           Host folder <span className="sr-only">(required)</span>
@@ -426,7 +357,7 @@ export function ReviewStep({
                     <div className="flex flex-wrap items-end gap-3">
                       <TextField
                         id={`${id}-extra-target-${mount.id}`}
-                        containerClassName="mb-0 flex-[1_1_240px] gap-1.5 text-[13px] [&_input]:px-2.5 [&_input]:py-[7px] [&_input]:text-[13px]"
+                        containerClassName="mb-0 flex-[1_1_240px] gap-1.5 text-meta [&_input]:px-2.5 [&_input]:py-[7px] [&_input]:text-meta"
                         label={
                           <>
                             Mount path in sandbox{" "}
@@ -517,142 +448,120 @@ export function ReviewStep({
         </ActionBar>
       </Fieldset>
 
-      {advancedOpen && (
-        <div className="pointer-events-auto absolute inset-0 z-20 flex justify-end">
-          <button
-            type="button"
-            className="absolute inset-0 cursor-default border-0 bg-[rgba(31,27,22,0.22)] p-0 animate-[template-fade-in_var(--hover)_var(--out)] motion-reduce:animate-none"
-            aria-label="Close advanced options"
+      <Drawer
+        open={advancedOpen}
+        containFocus
+        onClose={() => onAdvancedOpenChange(false)}
+        returnFocusRef={advancedButtonRef}
+        backdropLabel="Close advanced options"
+        id={advancedDrawerId}
+        className="review-advanced-drawer"
+      >
+        <DrawerHeader className="gap-2.5">
+          <DrawerTitle>Advanced options</DrawerTitle>
+          <DrawerClose label="Close advanced options" />
+        </DrawerHeader>
+        {error && (
+          <div
+            ref={advancedErrorRef}
+            className="shrink-0 bg-paper px-[18px] pb-[var(--wizard-pad-y,16px)] pt-3 focus:outline-none [&_.banner]:mb-0"
             tabIndex={-1}
-            onClick={() => onAdvancedOpenChange(false)}
-          />
-          <aside
-            ref={drawerRef}
-            id={advancedDrawerId}
-            className="review-advanced-drawer relative z-[1] flex h-full w-[min(460px,100%)] flex-col border-l border-line-strong bg-paper shadow-[-12px_0_32px_rgba(24,21,18,0.14)] animate-[review-drawer-in_var(--panel)_var(--enter)] motion-reduce:animate-none max-compact:w-full max-compact:border-l-0"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={`${id}-advanced-title`}
           >
-            <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-line bg-paper py-3 pl-[18px] pr-3.5">
-              <h2
-                id={`${id}-advanced-title`}
-                className="m-0 text-[16px] font-[650] tracking-[-0.15px]"
-              >
-                Advanced options
-              </h2>
-              <Button
-                ref={drawerCloseRef}
-                variant="icon"
-                aria-label="Close advanced options"
-                onClick={() => onAdvancedOpenChange(false)}
-              >
-                <Icon name="close" size={16} />
-              </Button>
-            </div>
-            {error && (
-              <div
-                ref={advancedErrorRef}
-                className="shrink-0 bg-paper px-[18px] pb-[var(--wizard-pad-y,16px)] pt-3 focus:outline-none [&_.banner]:mb-0"
-                tabIndex={-1}
-              >
-                <ErrorBanner title="We couldn’t complete that step.">
-                  <p>{error}</p>
-                </ErrorBanner>
-              </div>
-            )}
-            <div
-              ref={advancedBodyRef}
-              className={cn(
-                "review-advanced-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[18px] pb-5",
-                error ? "pt-0" : "pt-4",
-              )}
+            <ErrorBanner title="We couldn’t complete that step.">
+              <p>{error}</p>
+            </ErrorBanner>
+          </div>
+        )}
+        <DrawerBody
+          ref={advancedBodyRef}
+          className={cn(
+            "review-advanced-body gap-4 overflow-y-auto px-[18px] pb-5",
+            error ? "pt-0" : "pt-4",
+          )}
+        >
+          {!editing && (
+            <section
+              className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
+              aria-labelledby={`${id}-save-title`}
             >
-              {!editing && (
-                <section
-                  className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
-                  aria-labelledby={`${id}-save-title`}
+              <h3 id={`${id}-save-title`} className="m-0 text-body-sm font-[650]">
+                Save location
+              </h3>
+              <PathField
+                id={`${id}-path`}
+                label="Template file path (optional)"
+                hideLabel
+                value={savePath}
+                disabled={busy}
+                placeholder="Sandy’s default location"
+                validate={validateWith(validateTemplateSavePath, { optional: true })}
+                onChange={(event) => onSavePath(event.target.value)}
+                onKeyDown={(event) => {
+                  // The drawer lives inside the review form; Enter here must not trigger Save template behind the backdrop.
+                  if (event.key === "Enter") event.preventDefault();
+                }}
+                onBrowse={() => onBrowse("path")}
+                browseLabel="Choose file…"
+                browseDisabled={busy}
+                help="Leave blank to let Sandy store it in its template library, outside any workspace."
+              />
+              {savePath && (
+                <Button
+                  variant="text"
+                  disabled={busy}
+                  onClick={() => onSavePath("")}
                 >
-                  <h3 id={`${id}-save-title`} className="m-0 text-body-sm font-[650]">
-                    Save location
-                  </h3>
-                  <PathField
-                    id={`${id}-path`}
-                    label="Template file path (optional)"
-                    hideLabel
-                    value={savePath}
-                    disabled={busy}
-                    placeholder="Sandy’s default location"
-                    validate={validateWith(validateTemplateSavePath, { optional: true })}
-                    onChange={(event) => onSavePath(event.target.value)}
-                    onKeyDown={(event) => {
-                      // The drawer lives inside the review form; Enter here must not trigger Save template behind the backdrop.
-                      if (event.key === "Enter") event.preventDefault();
-                    }}
-                    onBrowse={() => onBrowse("path")}
-                    browseLabel="Choose file…"
-                    browseDisabled={busy}
-                    help="Leave blank to let Sandy store it in its template library, outside any workspace."
-                  />
-                  {savePath && (
-                    <Button
-                      variant="text"
-                      disabled={busy}
-                      onClick={() => onSavePath("")}
-                    >
-                      Use Sandy’s storage
-                    </Button>
-                  )}
-                </section>
+                  Use Sandy’s storage
+                </Button>
               )}
+            </section>
+          )}
 
-              <section
-                className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
-                aria-labelledby={`${id}-env-title`}
-              >
-                <h3 id={`${id}-env-title`} className="m-0 text-body-sm font-[650]">
-                  Environment file
-                </h3>
-                <pre
-                  className="m-0 max-h-[260px] whitespace-pre-wrap bg-surface-soft px-3.5 py-3 text-[12.5px] leading-[1.65] [overflow-wrap:anywhere] [tab-size:2]"
-                  aria-label="Environment YAML preview"
-                  tabIndex={0}
-                >
-                  <code>{previewTemplate(request)}</code>
-                </pre>
-                <HelpText>The real file and final path appear after saving.</HelpText>
-              </section>
+          <section
+            className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
+            aria-labelledby={`${id}-env-title`}
+          >
+            <h3 id={`${id}-env-title`} className="m-0 text-body-sm font-[650]">
+              Environment file
+            </h3>
+            <pre
+              className="m-0 max-h-[260px] whitespace-pre-wrap bg-surface-soft px-3.5 py-3 text-[12.5px] leading-[1.65] [overflow-wrap:anywhere] [tab-size:2]"
+              aria-label="Environment YAML preview"
+              tabIndex={0}
+            >
+              <code>{previewTemplate(request)}</code>
+            </pre>
+            <HelpText>The real file and final path appear after saving.</HelpText>
+          </section>
 
-              <section
-                className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
-                aria-labelledby={`${id}-tech-title`}
-              >
-                <h3 id={`${id}-tech-title`} className="m-0 text-body-sm font-[650]">
-                  Technical details
-                </h3>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge>Kit format v{agent.schemaVersion}</Badge>
-                  <Badge>Environment schema v1</Badge>
-                </div>
-                <ul
-                  className="m-0 list-none p-0"
-                  aria-label="Exact kit references"
-                >
-                  {selectedKits.map((kit) => (
-                    <li
-                      key={kit.id}
-                      className="mt-1.5 rounded-lg border border-line bg-surface-soft px-[11px] py-[9px] text-[13px] [overflow-wrap:anywhere] first:mt-0"
-                    >
-                      <strong>{kit.name}</strong>
-                      <code className="mt-1 block text-[12px] text-muted">{kit.source}</code>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+          <section
+            className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
+            aria-labelledby={`${id}-tech-title`}
+          >
+            <h3 id={`${id}-tech-title`} className="m-0 text-body-sm font-[650]">
+              Technical details
+            </h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge>Kit format v{agent.schemaVersion}</Badge>
+              <Badge>Environment schema v1</Badge>
             </div>
-          </aside>
-        </div>
-      )}
+            <ul
+              className="m-0 list-none p-0"
+              aria-label="Exact kit references"
+            >
+              {selectedKits.map((kit) => (
+                <li
+                  key={kit.id}
+                  className="mt-1.5 rounded-lg border border-line bg-surface-soft px-[11px] py-[9px] text-meta [overflow-wrap:anywhere] first:mt-0"
+                >
+                  <strong>{kit.name}</strong>
+                  <code className="mt-1 block text-micro text-muted">{kit.source}</code>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </DrawerBody>
+      </Drawer>
     </form>
   );
 }

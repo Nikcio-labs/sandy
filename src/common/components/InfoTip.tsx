@@ -63,7 +63,7 @@ export default function InfoTip({ label, className }: { label: string; className
     >
       <span
         ref={triggerRef}
-        className="infotip-trigger inline-flex cursor-help items-center justify-center rounded-full text-muted focus-visible:outline-[2px] focus-visible:outline-brand focus-visible:outline-offset-[2px]"
+        className="infotip-trigger inline-flex cursor-help items-center justify-center rounded-full text-muted focus-visible:focus-ring focus-visible:outline-offset-[2px]"
         role="img"
         tabIndex={0}
         aria-label={label}

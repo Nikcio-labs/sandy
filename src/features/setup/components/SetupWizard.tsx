@@ -124,7 +124,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
           <EmptyIcon tone={allDone ? "green" : "brand"}>
             <Icon name={allDone ? "check" : "shield"} size={34} />
           </EmptyIcon>
-          <h3 className="mb-3 mt-1 text-[25px] tracking-[-0.5px]">
+          <h3 className="mb-3 mt-1 text-title-compact tracking-[-0.5px]">
             {allDone
               ? "You’re all set"
               : `${SETUP_STEPS.filter((item) => !isDone(item)).length} step${
@@ -144,7 +144,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
         </Panel>
       ) : (
         <Panel className="step-card p-[25px] max-compact:px-4 max-compact:py-5" aria-busy={busy || checking}>
-          <h3 className="mb-3 text-[25px] tracking-[-0.6px] max-compact:text-[22px]">{step.title}</h3>
+          <h3 className="mb-3 text-title-compact tracking-[-0.6px] max-compact:text-[22px]">{step.title}</h3>
           <p className="step-description mb-[18px] text-label leading-[1.7] text-muted">
             {step.description}
           </p>

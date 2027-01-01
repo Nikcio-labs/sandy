@@ -46,13 +46,13 @@ export function KitInputs({
         );
         const label = (
           <span className="flex flex-wrap items-center gap-1.5">
-            <code className="bg-transparent p-0 font-mono text-[13px] font-semibold text-ink">
+            <code className="bg-transparent p-0 font-mono text-meta font-semibold text-ink">
               {argument.name}
             </code>
             {argument.required ? (
               <Badge variant="danger">Required</Badge>
             ) : (
-              <span className="help m-0 text-[12px] font-medium text-muted">Optional</span>
+              <span className="help m-0 text-micro font-medium text-muted">Optional</span>
             )}
           </span>
         );

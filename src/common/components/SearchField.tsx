@@ -27,8 +27,8 @@ export function SearchField({
     <label
       data-slot="search-field"
       className={cn(
-        "search ml-auto flex items-center gap-2 rounded-md border border-line bg-surface-soft px-2.5 py-[7px] text-muted focus-within:bg-surface focus-within:outline-[2px] focus-within:outline-brand focus-within:outline-offset-[-2px] narrow:w-auto max-narrow:order-3 max-narrow:w-full",
-        wide && "wide m-0 mb-4 w-full",
+        "search ml-auto flex items-center gap-2 rounded-md border border-line bg-surface-soft px-2.5 py-[7px] text-muted focus-within:bg-surface focus-within:focus-ring [.pane_&]:border-line-strong [.pane_&]:bg-surface",
+        wide ? "wide m-0 mb-4 w-full" : "narrow:w-auto max-narrow:order-3 max-narrow:w-full",
         className,
       )}
     >

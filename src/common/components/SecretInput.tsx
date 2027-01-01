@@ -3,11 +3,9 @@ import { cn } from "../lib/cn";
 import { Button } from "./Button";
 import Icon from "./Icon";
 import {
-  FieldFeedback,
-  fieldContainerClasses,
+  Field,
   fieldControlClasses,
   fieldControlStateClasses,
-  fieldStateClass,
   useFieldValidation,
 } from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
@@ -17,9 +15,11 @@ export function SecretInput({
   className,
   autoComplete = "new-password",
   disabled,
+  validation,
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
   inputRef?: Ref<HTMLInputElement>;
+  validation?: FieldValidation;
 }) {
   const [visible, setVisible] = useState(false);
 
@@ -34,7 +34,8 @@ export function SecretInput({
         className={cn(
           fieldControlClasses,
           "pr-10",
-          props["aria-invalid"] && "is-invalid border-red bg-red-soft focus-visible:outline-red",
+          fieldControlStateClasses(validation) ||
+            (props["aria-invalid"] && "is-invalid border-red bg-red-soft focus-visible:outline-red"),
         )}
       />
       <Button
@@ -84,19 +85,26 @@ export function SecretField({
     showValidation,
   );
   const active = providedValidation ?? validation;
-  const stateClass = fieldStateClass(active);
   const describedBy =
     [props["aria-describedby"], helpId, active ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
 
   return (
-    <div data-slot="field" className={cn(fieldContainerClasses, stateClass, containerClassName)}>
-      <label htmlFor={inputId}>{label}</label>
+    <Field
+      htmlFor={inputId}
+      label={label}
+      help={help}
+      helpId={helpId}
+      validation={active}
+      feedbackId={feedbackId}
+      className={containerClassName}
+      feedbackClassName={feedbackClassName}
+    >
       <SecretInput
         {...props}
         id={inputId}
-        className={fieldControlStateClasses(active) ? undefined : undefined}
+        validation={active}
         aria-invalid={active?.state === "invalid" || undefined}
         aria-describedby={describedBy}
         onChange={(event) => {
@@ -108,12 +116,6 @@ export function SecretField({
           props.onBlur?.(event);
         }}
       />
-      {help && (
-        <span className="help mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]" id={helpId}>
-          {help}
-        </span>
-      )}
-      <FieldFeedback id={feedbackId} validation={active} className={feedbackClassName} />
-    </div>
+    </Field>
   );
 }

@@ -130,7 +130,7 @@ export default function SettingsPage({
             <Panel className="settings-stack">
               <Updates />
               <div
-                className="settingslinks border-t border-line [&_.linkrow]:px-5 [&_.linkrow]:py-4 max-[979px]:[&_.linkrow]:px-4 max-[979px]:[&_.linkrow]:py-2.5 max-[979px]:[&_.linkrow_small]:text-body-sm max-[979px]:[&_.linkrow_strong]:mb-0 max-[979px]:[&_.linkrow_strong]:text-[16px] [@media(max-height:660px)]:[&_.linkrow]:px-4 [@media(max-height:660px)]:[&_.linkrow]:py-2.5 [@media(max-height:660px)]:[&_.linkrow_small]:text-body-sm [@media(max-height:660px)]:[&_.linkrow_strong]:mb-0 [@media(max-height:660px)]:[&_.linkrow_strong]:text-[16px]"
+                className="settingslinks border-t border-line [&_.linkrow]:px-5 [&_.linkrow]:py-4 max-[979px]:[&_.linkrow]:px-4 max-[979px]:[&_.linkrow]:py-2.5 max-[979px]:[&_.linkrow_small]:text-body-sm max-[979px]:[&_.linkrow_strong]:mb-0 max-[979px]:[&_.linkrow_strong]:text-body [@media(max-height:660px)]:[&_.linkrow]:px-4 [@media(max-height:660px)]:[&_.linkrow]:py-2.5 [@media(max-height:660px)]:[&_.linkrow_small]:text-body-sm [@media(max-height:660px)]:[&_.linkrow_strong]:mb-0 [@media(max-height:660px)]:[&_.linkrow_strong]:text-body"
                 role="group"
                 aria-label="Settings sections"
               >

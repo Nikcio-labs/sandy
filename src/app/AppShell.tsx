@@ -77,7 +77,7 @@ export function Titlebar() {
       className="titlebar flex h-10 shrink-0 items-center bg-paper max-[979px]:h-9 [@media(max-height:660px)]:h-9"
       data-tauri-drag-region="deep"
     >
-      <div className="titlebrand flex h-full w-[var(--rail-width)] shrink-0 items-center gap-2 border-r border-line bg-rail pl-5 font-display text-[19px] font-bold tracking-[-0.5px] max-[979px]:justify-center max-[979px]:p-0 max-[979px]:[&_span]:hidden">
+      <div className="titlebrand flex h-full w-[var(--rail-width)] shrink-0 items-center gap-2 border-r border-line bg-rail pl-5 font-display text-subhead font-bold tracking-[-0.5px] max-[979px]:justify-center max-[979px]:p-0 max-[979px]:[&_span]:hidden">
         <img src={logo} alt="" className="size-[22px]" />
         <span>Sandy</span>
       </div>
@@ -152,7 +152,7 @@ export function Rail({
           (update ? (
             <button
               type="button"
-              className="railversion railversion-link flex min-h-[var(--railfoot-row)] w-full items-center gap-2 rounded-[5px] border-0 bg-transparent px-2.5 py-2 text-left text-meta font-medium tabular-nums text-brand-dark hover:not-disabled:bg-brand-soft hover:not-disabled:underline max-[979px]:justify-center max-[979px]:px-0 max-[979px]:py-2.5 max-[979px]:[&_span]:hidden"
+              className="railversion railversion-link flex min-h-[var(--railfoot-row)] w-full items-center gap-2 rounded-sm border-0 bg-transparent px-2.5 py-2 text-left text-meta font-medium tabular-nums text-brand-dark hover:not-disabled:bg-brand-soft hover:not-disabled:underline max-[979px]:justify-center max-[979px]:px-0 max-[979px]:py-2.5 max-[979px]:[&_span]:hidden"
               aria-label={`v${version}, update available. Open Settings to update.`}
               title="Open Settings to update Sandy"
               disabled={busy}

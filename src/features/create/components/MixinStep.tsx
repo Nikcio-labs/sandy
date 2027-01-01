@@ -8,7 +8,7 @@ import type { KitOption } from "../kit";
 import { kitLabel, mixinIdentity, sameMixin } from "../kit";
 import type { KitValidation } from "../hooks/useKitValidation";
 import Icon from "../../../common/components/Icon";
-import { OptionCard } from "../../../common/components/OptionCard";
+import { OptionCard, OptionCardBody, OptionCardTitle } from "../../../common/components/OptionCard";
 import { SearchField } from "../../../common/components/SearchField";
 import { SelectField } from "../../../common/components/SelectField";
 import { KitInputs } from "./KitInputs";
@@ -274,8 +274,8 @@ export function MixinStep({
           disabled={duplicateName}
           onChange={(next) => handleToggleMixin(current, next)}
         >
-          <span className="tool-option-body flex min-w-0 flex-1 flex-col gap-1">
-            <span className="tool-option-head flex flex-wrap items-center gap-1.5 [&_strong]:font-display [&_strong]:text-label [&_strong]:font-semibold [&_strong]:[overflow-wrap:anywhere]">
+          <OptionCardBody variant="tool">
+            <OptionCardTitle variant="tool">
               <strong>{label}</strong>
               {argCount > 0 && (
                 <Badge >
@@ -287,7 +287,7 @@ export function MixinStep({
                   {selectedIssue === "missing" ? "Required" : "Invalid"}
                 </Badge>
               )}
-            </span>
+            </OptionCardTitle>
             {current.description && (
               <span className="help tool-option-desc m-0 block line-clamp-2 text-meta font-normal leading-[1.45] text-muted">
                 {current.description}
@@ -298,7 +298,7 @@ export function MixinStep({
                 Another tool with this name is already selected.
               </span>
             )}
-          </span>
+          </OptionCardBody>
         </OptionCard>
       );
     });
@@ -336,7 +336,7 @@ export function MixinStep({
           <div className="flex min-h-[46px] shrink-0 flex-wrap items-center gap-2 border-0 bg-transparent pb-2.5 pl-0.5 pr-1 pt-0.5">
             <h2
               id={`${id}-catalog-title`}
-              className="m-0 whitespace-nowrap text-[15px] font-[650] tracking-[-0.1px]"
+              className="m-0 whitespace-nowrap text-label font-[650] tracking-[-0.1px]"
             >
               Available tools
             </h2>
@@ -431,7 +431,7 @@ export function MixinStep({
           <div className="flex min-h-[46px] shrink-0 items-center gap-2 border-b border-line bg-surface px-3.5 py-2">
             <h2
               id={`${id}-selected-title`}
-              className="m-0 whitespace-nowrap text-[15px] font-[650] tracking-[-0.1px]"
+              className="m-0 whitespace-nowrap text-label font-[650] tracking-[-0.1px]"
             >
               Selected tools
             </h2>
@@ -475,7 +475,7 @@ export function MixinStep({
                     <div className="mixin-card-title-row flex min-w-0 flex-wrap items-center gap-1.5">
                       <button
                         type="button"
-                        className="mixin-card-toggle cursor-pointer rounded-sm border-0 bg-transparent p-0 text-left text-ink focus-visible:outline-[var(--focus-ring)] focus-visible:outline-offset-2 [&_strong]:font-display [&_strong]:text-[15px] [&_strong]:font-semibold [&_strong]:leading-[1.3] [&_strong]:[overflow-wrap:anywhere]"
+                        className="mixin-card-toggle cursor-pointer rounded-sm border-0 bg-transparent p-0 text-left text-ink focus-visible:focus-ring focus-visible:outline-offset-2 [&_strong]:font-display [&_strong]:text-label [&_strong]:font-semibold [&_strong]:leading-[1.3] [&_strong]:[overflow-wrap:anywhere]"
                         aria-expanded={agentExpanded}
                         aria-controls={`${id}-agent-body`}
                         onClick={() => toggleCard(AGENT_CARD_KEY)}
@@ -492,7 +492,7 @@ export function MixinStep({
                     {!agentExpanded && (
                       <span
                         className={cn(
-                          "mixin-card-summary block max-w-full truncate text-[12px]",
+                          "mixin-card-summary block max-w-full truncate text-micro",
                           !agentValid ? "font-medium text-red" : "text-muted",
                         )}
                         title={agentSummaryText}
@@ -517,7 +517,7 @@ export function MixinStep({
                 {agentExpanded && (
                   <div id={`${id}-agent-body`} className="border-t border-line px-3.5 pb-3 pt-0">
                     <div className="mt-2.5">
-                      <h3 className="mb-1.5 mt-0 text-[12px] font-[650] uppercase tracking-[0.04em] text-muted">
+                      <h3 className="mb-1.5 mt-0 text-micro font-[650] uppercase tracking-[0.04em] text-muted">
                         Settings
                       </h3>
                       <KitInputs
@@ -591,7 +591,7 @@ export function MixinStep({
                   <span className="avatar mb-2.5 grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-dark">
                     <Icon name="kit" size={20} />
                   </span>
-                  <h3 className="mb-1 mt-0 text-[15px]">No tools added yet</h3>
+                  <h3 className="mb-1 mt-0 text-label">No tools added yet</h3>
                   <p className="help m-0 max-w-[28ch] text-meta leading-[1.45] text-muted">
                     Select tools from the catalog to include runtimes, CLIs, or network rules. Each
                     tool’s settings and version live inside its own card here.

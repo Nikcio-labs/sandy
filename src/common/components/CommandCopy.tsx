@@ -21,7 +21,7 @@ export function CommandCopy({
       data-slot="command-copy"
       {...props}
       className={cn(
-        "command flex items-center gap-2.5 rounded-[7px] bg-surface-sunken px-3 py-2.5 text-muted",
+        "command flex items-center gap-2.5 rounded-md bg-surface-sunken px-3 py-2.5 text-muted",
         className,
       )}
     >

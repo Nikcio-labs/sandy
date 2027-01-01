@@ -8,7 +8,12 @@ import {
   fieldControlStateClasses,
   useFieldValidation,
 } from "./Field";
-import { useAnchoredMenu, useScrollActiveOption } from "./useAnchoredMenu";
+import {
+  menuItemClasses,
+  menuListClasses,
+  useAnchoredMenu,
+  useScrollActiveOption,
+} from "./useAnchoredMenu";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
 
 /** A typeable dropdown with an app-styled option popup. */
@@ -149,7 +154,8 @@ export function Combobox({
       ref={listRef}
       data-slot="combobox-content"
       className={cn(
-        "comboboxlist z-30 m-0 max-h-[200px] list-none overflow-y-auto rounded-[9px] border border-line-strong bg-surface p-1 shadow-floating",
+        menuListClasses,
+        "comboboxlist max-h-[200px] list-none",
         inline ? "comboboxlist-inline static mt-1" : "comboboxlist-fixed fixed",
       )}
       role="listbox"
@@ -177,7 +183,8 @@ export function Combobox({
           role="option"
           aria-selected={option === value}
           className={cn(
-            "block cursor-pointer rounded-md px-2.5 py-[7px] text-body-sm text-ink [overflow-wrap:anywhere]",
+            "block",
+            menuItemClasses,
             index === activeIndex && "active bg-brand-soft text-brand-dark",
             option === value && "font-bold",
           )}

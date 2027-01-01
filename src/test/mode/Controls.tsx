@@ -70,7 +70,7 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
     <>
       <button
         type="button"
-        className="testing-mode-trigger fixed bottom-2 left-1/2 z-30 -translate-x-1/2 rounded-full border border-line-strong bg-surface px-2.5 py-[3px] text-[11px] font-semibold tracking-[0.2px] text-muted shadow-[0_2px_9px_#141a3d1a] hover:border-brand hover:text-ink focus-visible:border-brand focus-visible:text-ink"
+        className="testing-mode-trigger fixed bottom-2 left-1/2 z-30 -translate-x-1/2 rounded-full border border-line-strong bg-surface px-2.5 py-[3px] text-[11px] font-semibold tracking-[0.2px] text-muted shadow-panel hover:border-brand hover:text-ink focus-visible:border-brand focus-visible:text-ink"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
@@ -78,7 +78,7 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
       </button>
       {open && (
         <Dialog
-          className="testing-dialog w-[min(640px,calc(100vw-36px))] [&_textarea]:min-h-[160px] [&_textarea]:resize-y [&_textarea]:whitespace-pre [&_textarea]:font-mono [&_textarea]:text-[13px] [&_textarea]:leading-[1.55]"
+          className="testing-dialog w-[min(640px,calc(100vw-36px))] [&_textarea]:min-h-[160px] [&_textarea]:resize-y [&_textarea]:whitespace-pre [&_textarea]:font-mono [&_textarea]:text-meta [&_textarea]:leading-[1.55]"
           aria-label="Testing mode"
           onClose={() => setOpen(false)}
         >

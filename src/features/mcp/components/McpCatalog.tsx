@@ -52,7 +52,7 @@ export function McpCatalog({
                 className="shrink-0 object-contain"
               />
               <span>
-                <strong className="text-[16px] font-[630]">{entry.title}</strong>
+                <strong className="text-body font-[630]">{entry.title}</strong>
                 <small className="mt-1 block text-meta text-muted">{entry.description}</small>
               </span>
               <Icon name="chevron-right" size={15} className="ml-auto text-faint" />

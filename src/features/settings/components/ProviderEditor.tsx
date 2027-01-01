@@ -59,7 +59,10 @@ function TrustNotice({
     case "needs-trust":
       if (!enabled) return null;
       return (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-sand-border bg-sand-soft px-3 py-2.5 text-meta text-sand">
+        <Banner
+          variant="notice"
+          className="mb-0 flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2.5 text-meta text-sand"
+        >
           <div className="flex min-w-0 flex-[1_1_240px] items-center gap-2 leading-[1.45] [&_svg]:shrink-0">
             <Icon name="shield" size={15} />
             <span>
@@ -80,7 +83,7 @@ function TrustNotice({
               "Add to trusted providers"
             )}
           </Button>
-        </div>
+        </Banner>
       );
   }
 }
@@ -294,7 +297,7 @@ export function ProviderEditor({
               <>
                 <h3
                   className={cn(
-                    "provider-card-title m-0 min-w-0 truncate text-[15px]",
+                    "provider-card-title m-0 min-w-0 truncate text-label",
                     provider.enabled ? "text-ink" : "text-muted",
                     isPlaceholderTitle ? "font-medium text-muted" : "font-[650]",
                   )}

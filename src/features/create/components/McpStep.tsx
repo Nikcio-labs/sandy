@@ -7,7 +7,7 @@ import type { McpServer } from "../../../domain/mcp";
 import { McpCatalogDialog, serverMeta, statusLabel } from "../../mcp";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
-import { OptionCard } from "../../../common/components/OptionCard";
+import { OptionCard, OptionCardBody } from "../../../common/components/OptionCard";
 import { ActionBar, HelpText } from "../../../common/components/ActionBar";
 
 export function McpStep({
@@ -41,7 +41,7 @@ export function McpStep({
         aria-busy={loading}
       >
         <div className="flex items-center gap-2 [&_.btn]:ml-auto">
-          <h2 id={id} className="m-0 text-[15px] font-[650] tracking-[-0.1px]">
+          <h2 id={id} className="m-0 text-label font-[650] tracking-[-0.1px]">
             MCP servers
           </h2>
           <Badge>{selected.length} selected</Badge>
@@ -87,7 +87,7 @@ export function McpStep({
                 checked={selected.includes(name)}
                 onChange={(checked) => onToggle(name, checked)}
               >
-                <span className="option-body flex min-w-0 flex-1 flex-col gap-xs">
+                <OptionCardBody className="gap-xs">
                   <strong className="option-title text-body-sm font-semibold leading-normal [overflow-wrap:anywhere]">
                     {name}
                   </strong>
@@ -100,7 +100,7 @@ export function McpStep({
                           ? "Checking…"
                           : "Not saved here. Add before launching."}
                   </span>
-                </span>
+                </OptionCardBody>
               </OptionCard>
             );
           })}

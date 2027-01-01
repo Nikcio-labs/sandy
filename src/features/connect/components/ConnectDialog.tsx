@@ -78,7 +78,7 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
           </Banner>
         )}
 
-        <ol className="connection-steps my-4 pl-[19px] text-body-sm leading-[1.7] text-muted [&_code]:rounded-[5px] [&_code]:bg-surface-sunken [&_code]:px-1.5 [&_code]:py-[1px] [&_code]:text-ink [&_li+li]:mt-2">
+        <ol className="connection-steps my-4 pl-[19px] text-body-sm leading-[1.7] text-muted [&_code]:rounded-sm [&_code]:bg-surface-sunken [&_code]:px-1.5 [&_code]:py-[1px] [&_code]:text-ink [&_li+li]:mt-2">
           <li>
             Open <strong>OpenCode Desktop</strong> on your computer.
           </li>

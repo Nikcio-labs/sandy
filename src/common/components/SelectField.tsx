@@ -17,13 +17,16 @@ import { createPortal } from "react-dom";
 import { cn } from "../lib/cn";
 import Icon from "./Icon";
 import {
-  FieldFeedback,
-  fieldContainerClasses,
+  Field,
   fieldControlStateClasses,
-  fieldStateClass,
   useFieldValidation,
 } from "./Field";
-import { useAnchoredMenu, useScrollActiveOption } from "./useAnchoredMenu";
+import {
+  menuItemClasses,
+  menuListClasses,
+  useAnchoredMenu,
+  useScrollActiveOption,
+} from "./useAnchoredMenu";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
 
 type NativeSelectProps = Omit<
@@ -141,7 +144,6 @@ export function SelectField({
     showValidation,
   );
   const activeValidation = providedValidation ?? validation;
-  const stateClass = fieldStateClass(activeValidation);
   const hasFieldWrapper = Boolean(label || help || validate || providedValidation);
   const options = useMemo(() => collectOptions(children), [children]);
   const currentValue = String(value ?? "");
@@ -234,7 +236,8 @@ export function SelectField({
       id={listId}
       data-slot="select-content"
       className={cn(
-        "select-list z-30 m-0 block max-h-[240px] overflow-y-auto rounded-[9px] border border-line-strong bg-surface p-1 shadow-floating",
+        menuListClasses,
+        "block max-h-[240px]",
         inline ? "select-list-inline static mt-1" : "select-list-fixed fixed",
       )}
       role="listbox"
@@ -267,7 +270,8 @@ export function SelectField({
             aria-selected={isSelected}
             aria-disabled={option.disabled || undefined}
             className={cn(
-              "select-option flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-[7px] text-body-sm text-ink [overflow-wrap:anywhere]",
+              "select-option flex items-center gap-1.5",
+              menuItemClasses,
               index === activeIndex && "active bg-brand-soft text-brand-dark",
               isSelected && "font-bold",
               option.disabled && "cursor-not-allowed text-faint",
@@ -367,30 +371,32 @@ export function SelectField({
   if (!label && !help) {
     if (!validate && !providedValidation) return control;
     return (
-      <div
-        data-slot="field"
-        className={cn(fieldContainerClasses, "field-bare mb-0 gap-1", stateClass, containerClassName)}
+      <Field
+        bare
+        validation={activeValidation}
+        feedbackId={feedbackId}
+        className={containerClassName}
+        feedbackClassName={feedbackClassName}
       >
         {control}
-        <FieldFeedback id={feedbackId} validation={activeValidation} className={feedbackClassName} />
-      </div>
+      </Field>
     );
   }
 
   return (
-    <div data-slot="field" className={cn(fieldContainerClasses, stateClass, containerClassName)}>
-      {label && (
-        <label id={labelId} htmlFor={triggerId} className={hideLabel ? "sr-only" : undefined}>
-          {label}
-        </label>
-      )}
+    <Field
+      htmlFor={triggerId}
+      label={label}
+      labelId={labelId}
+      hideLabel={hideLabel}
+      help={help}
+      helpId={helpId}
+      validation={activeValidation}
+      feedbackId={feedbackId}
+      className={containerClassName}
+      feedbackClassName={feedbackClassName}
+    >
       {control}
-      {help && (
-        <span className="help mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]" id={helpId}>
-          {help}
-        </span>
-      )}
-      <FieldFeedback id={feedbackId} validation={activeValidation} className={feedbackClassName} />
-    </div>
+    </Field>
   );
 }

@@ -32,7 +32,7 @@ const twMerge = extendTailwindMerge({
         "rail",
       ],
       radius: ["sm", "md", "lg", "card", "window", "tile", "pill", "full"],
-      shadow: ["panel", "floating", "dialog"],
+      shadow: ["panel", "floating", "dialog", "drawer"],
       ease: ["out", "enter"],
       leading: ["tight", "snug", "normal", "relaxed", "loose"],
       tracking: ["title", "heading", "subhead"],

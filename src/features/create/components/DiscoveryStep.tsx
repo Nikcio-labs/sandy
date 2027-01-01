@@ -45,7 +45,7 @@ function TrustControl({
     case "checking":
       return (
         <span
-          className="provider-trust-state inline-flex max-w-full min-w-0 flex-[0_1_auto] flex-wrap items-center gap-2 text-[13px] leading-[1.4] text-muted"
+          className="provider-trust-state inline-flex max-w-full min-w-0 flex-[0_1_auto] flex-wrap items-center gap-2 text-meta leading-[1.4] text-muted"
           role="status"
         >
           <Spinner /> Checking trusted providers…
@@ -54,7 +54,7 @@ function TrustControl({
     case "unreadable":
       return (
         <span
-          className="provider-trust-state inline-flex max-w-full min-w-0 flex-[0_1_auto] flex-wrap items-center gap-2 text-[13px] leading-[1.4] text-muted"
+          className="provider-trust-state inline-flex max-w-full min-w-0 flex-[0_1_auto] flex-wrap items-center gap-2 text-meta leading-[1.4] text-muted"
           role="alert"
           title={readError ?? undefined}
         >
@@ -164,7 +164,7 @@ export function DiscoveryStep({
                         {label}
                       </strong>
                       {repository && repository !== label && (
-                        <span className="help m-0 block text-[13px] font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
+                        <span className="help m-0 block text-meta font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
                           {isLocal ? repository : `github.com/${repository}`}
                         </span>
                       )}

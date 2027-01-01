@@ -1,6 +1,12 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import type { KeyboardEvent, RefObject } from "react";
 
+export const menuListClasses =
+  "select-list z-30 m-0 overflow-y-auto rounded-card border border-line-strong bg-surface p-1 shadow-floating";
+
+export const menuItemClasses =
+  "cursor-pointer rounded-md px-2.5 py-[7px] text-body-sm text-ink [overflow-wrap:anywhere]";
+
 export type MenuPlacement = {
   left: number;
   width: number;

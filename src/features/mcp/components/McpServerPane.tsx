@@ -30,24 +30,16 @@ import {
   serverKind,
   serverSupportsAuthorization,
   statusLabel,
-  statusTone,
+  statusPillTone,
 } from "../labels";
 import { MCP_AUTHORIZATION_TIMEOUT_MS } from "../timeouts";
-import { cn } from "../../../common/lib/cn";
+import { StatusPill } from "../../../common/components/StatePill";
 import {
   ActionGroup,
   HelpText,
   SectionHeader,
   StatusLine,
 } from "../../../common/components/ActionBar";
-
-const MCP_STATUS_BASE =
-  "mcp-status inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] bg-surface-sunken px-[7px] py-[3px] text-[12px] font-semibold leading-[1.5] text-muted";
-const MCP_STATUS_TONES: Record<string, string> = {
-  ok: "bg-green-soft text-green",
-  attention: "bg-sand-soft text-sand",
-  error: "bg-red-soft text-red",
-};
 
 type BusyAction = "authorize" | "load" | "unload";
 
@@ -251,10 +243,13 @@ export function McpServerPane({
       }
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className={cn(MCP_STATUS_BASE, MCP_STATUS_TONES[statusTone(server.status)])}>
-          <span className="dot" aria-hidden="true" />
+        <StatusPill
+          shape="tag"
+          tone={statusPillTone(server.status)}
+          className="mcp-status"
+        >
           {statusLabel(server.status)}
-        </span>
+        </StatusPill>
         <Badge>{kindLabel(kind)}</Badge>
       </div>
       <HelpText>

@@ -52,6 +52,8 @@
   --color-rose: var(--rose);
   --color-rose-soft: var(--rose-soft);
   --color-backdrop: var(--backdrop);
+  --color-backdrop-soft: var(--backdrop-soft);
+  --color-selection: var(--selection-bg);
 
   --font-display: var(--display);
   --font-body: var(--body);
@@ -107,11 +109,12 @@
   --radius-window: var(--radius-window);
   --radius-tile: var(--radius-tile);
   --radius-pill: var(--radius-pill);
-  --radius-full: 9999px;
+  --radius-full: var(--radius-pill);
 
   --shadow-panel: var(--shadow-panel);
   --shadow-floating: var(--shadow-floating);
   --shadow-dialog: var(--shadow-dialog);
+  --shadow-drawer: var(--shadow-drawer);
 
   --ease-out: var(--out);
   --ease-enter: var(--enter);
@@ -143,6 +146,11 @@
   transition-duration: var(--duration-sunrise);
 }
 
+@utility focus-ring {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -156,7 +164,7 @@
   }
 }
 
-@keyframes template-fade-in {
+@keyframes drawer-backdrop-in {
   from {
     opacity: 0;
   }
@@ -165,16 +173,7 @@
   }
 }
 
-@keyframes template-drawer-in {
-  from {
-    transform: translateX(28px);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-@keyframes review-drawer-in {
+@keyframes drawer-slide-in {
   from {
     opacity: 0;
     transform: translateX(28px);

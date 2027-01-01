@@ -9,11 +9,9 @@ import {
 } from "react";
 import { cn } from "../lib/cn";
 import {
-  FieldFeedback,
-  fieldContainerClasses,
+  Field,
   fieldControlClasses,
   fieldControlStateClasses,
-  fieldStateClass,
   useFieldValidation,
 } from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
@@ -111,7 +109,6 @@ export function TextAreaField({
   );
   useAutoGrow(areaRef, Boolean(autoGrow), rows, maxRows, String(value ?? ""));
   const active = providedValidation ?? validation;
-  const stateClass = fieldStateClass(active);
   const describedBy =
     [props["aria-describedby"], helpId, active ? feedbackId : undefined]
       .filter(Boolean)
@@ -150,30 +147,31 @@ export function TextAreaField({
   if (!label && !help) {
     if (!validate && !providedValidation) return area;
     return (
-      <div
-        data-slot="field"
-        className={cn(fieldContainerClasses, "field-bare mb-0 gap-1", stateClass, containerClassName)}
+      <Field
+        bare
+        validation={active}
+        feedbackId={feedbackId}
+        className={containerClassName}
+        feedbackClassName={feedbackClassName}
       >
         {area}
-        <FieldFeedback id={feedbackId} validation={active} className={feedbackClassName} />
-      </div>
+      </Field>
     );
   }
 
   return (
-    <div data-slot="field" className={cn(fieldContainerClasses, stateClass, containerClassName)}>
-      {label && (
-        <label htmlFor={inputId} className={hideLabel ? "sr-only" : undefined}>
-          {label}
-        </label>
-      )}
+    <Field
+      htmlFor={inputId}
+      label={label}
+      hideLabel={hideLabel}
+      help={help}
+      helpId={helpId}
+      validation={active}
+      feedbackId={feedbackId}
+      className={containerClassName}
+      feedbackClassName={feedbackClassName}
+    >
       {area}
-      {help && (
-        <span className="help mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]" id={helpId}>
-          {help}
-        </span>
-      )}
-      <FieldFeedback id={feedbackId} validation={active} className={feedbackClassName} />
-    </div>
+    </Field>
   );
 }

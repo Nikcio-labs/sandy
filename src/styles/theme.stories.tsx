@@ -61,6 +61,7 @@ const COLOR_GROUPS: Array<{ label: string; names: string[] }> = [
       "--field-border",
       "--field-disabled",
       "--backdrop",
+      "--backdrop-soft",
     ],
   },
   {
@@ -71,6 +72,7 @@ const COLOR_GROUPS: Array<{ label: string; names: string[] }> = [
       "--brand-soft",
       "--brand-border",
       "--brand-faint",
+      "--selection-bg",
       "--sky",
       "--sun",
       "--ridge",
@@ -228,7 +230,7 @@ function renderTokenSpecimen(category: TokenCategory, token: Token): ReactNode {
               : "Your sandboxes";
         return (
           <span
-            className="text-[19px] leading-[1.35] text-ink [overflow-wrap:anywhere]"
+            className="text-subhead leading-[1.35] text-ink [overflow-wrap:anywhere]"
             style={{ fontFamily: `var(${name})` }}
           >
             {sample}
@@ -262,7 +264,7 @@ function renderTokenSpecimen(category: TokenCategory, token: Token): ReactNode {
               style={{ width: `var(${name})` }}
             />
           </span>
-          <span className="whitespace-nowrap font-mono text-[13px] text-muted">{value}</span>
+          <span className="whitespace-nowrap font-mono text-meta text-muted">{value}</span>
         </span>
       );
     case "radii":
@@ -316,11 +318,11 @@ function renderTokenSpecimen(category: TokenCategory, token: Token): ReactNode {
         );
       }
       return (
-        <span className="font-mono text-[13px] text-muted [overflow-wrap:anywhere]">{value}</span>
+        <span className="font-mono text-meta text-muted [overflow-wrap:anywhere]">{value}</span>
       );
     case "other":
       return (
-        <span className="font-mono text-[13px] text-muted [overflow-wrap:anywhere]">{value}</span>
+        <span className="font-mono text-meta text-muted [overflow-wrap:anywhere]">{value}</span>
       );
   }
 }
@@ -350,10 +352,10 @@ function PaletteView() {
                   <div className="size-full" style={{ backgroundColor: token.value }} />
                 </div>
                 <div className="grid min-w-0 gap-xs">
-                  <code className="text-[13px] font-semibold text-ink [overflow-wrap:anywhere]">
+                  <code className="text-meta font-semibold text-ink [overflow-wrap:anywhere]">
                     {token.name}
                   </code>
-                  <code className="text-[13px] text-muted [overflow-wrap:anywhere]">
+                  <code className="text-meta text-muted [overflow-wrap:anywhere]">
                     {token.resolved}
                   </code>
                 </div>
@@ -399,10 +401,10 @@ function DesignTokensView() {
                   {renderTokenSpecimen(group.id, token)}
                 </div>
                 <div className="grid min-w-0 gap-xs">
-                  <code className="text-[13px] font-semibold text-ink [overflow-wrap:anywhere]">
+                  <code className="text-meta font-semibold text-ink [overflow-wrap:anywhere]">
                     {token.name}
                   </code>
-                  <code className="text-[13px] text-muted [overflow-wrap:anywhere]">
+                  <code className="text-meta text-muted [overflow-wrap:anywhere]">
                     {token.resolved}
                   </code>
                 </div>
@@ -519,11 +521,11 @@ function TypographyView() {
             key={specimen.name}
           >
             <div className="grid min-w-0 content-start gap-1">
-              <strong className="text-[15px] font-semibold text-ink">{specimen.name}</strong>
-              <code className="text-[13px] text-brand-dark [overflow-wrap:anywhere]">
+              <strong className="text-label font-semibold text-ink">{specimen.name}</strong>
+              <code className="text-meta text-brand-dark [overflow-wrap:anywhere]">
                 {specimen.selector}
               </code>
-              <span className="text-[13px] leading-[1.45] text-muted [overflow-wrap:anywhere]">
+              <span className="text-meta leading-[1.45] text-muted [overflow-wrap:anywhere]">
                 {specimen.details}
               </span>
             </div>

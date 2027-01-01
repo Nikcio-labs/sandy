@@ -200,7 +200,7 @@ export function DialogTitle({ id, className, ...props }: ComponentProps<"h2">) {
       data-slot="dialog-title"
       id={id ?? titleId}
       {...props}
-      className={cn("mb-2 mr-9 mt-0 text-[25px] tracking-[-0.6px] [overflow-wrap:anywhere]", className)}
+      className={cn("mb-2 mr-9 mt-0 text-title-compact tracking-[-0.6px] [overflow-wrap:anywhere]", className)}
     />
   );
 }

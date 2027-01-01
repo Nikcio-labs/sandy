@@ -35,6 +35,7 @@ export const sheets: Record<string, string[]> = {
     "Steps",
     "Action Bar",
     "Dialog",
+    "Drawer",
     "Splash",
   ],
 };

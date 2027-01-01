@@ -1,6 +1,14 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { Badge } from "../../../common/components/Badge";
+import { Banner } from "../../../common/components/Banner";
 import { Button } from "../../../common/components/Button";
+import {
+  Drawer,
+  DrawerBody,
+  DrawerClose,
+  DrawerHeader,
+  DrawerTitle,
+} from "../../../common/components/Drawer";
 import type { SavedTemplate } from "../../../domain/templates";
 import { actionErrorMessage } from "../../../common/lib/actionTimeout";
 import { Pane } from "../../../common/components/Pane";
@@ -13,9 +21,6 @@ import {
 } from "../yaml/utilities";
 import { YamlEditor, type YamlEditorHandle } from "./YamlEditor";
 import { Panel } from "../../../common/components/Panel";
-
-const FOCUSABLE_SELECTOR =
-  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 function shortKitLabel(source: string): string {
   const dirMatch = /[?&]dir=([^&]+)/.exec(source);
@@ -63,13 +68,11 @@ export function TemplateInspector({
 
   const editorRef = useRef<YamlEditorHandle>(null);
   const advancedButtonRef = useRef<HTMLButtonElement>(null);
-  const drawerRef = useRef<HTMLElement>(null);
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
-  const wasAdvancedOpen = useRef(false);
   const pendingJumpLine = useRef<number | null>(null);
   const savingRef = useRef(false);
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [openedForJump, setOpenedForJump] = useState(false);
   const [draft, setDraft] = useState(() => normalizeLineEndings(template.content));
   const [lastSyncedContent, setLastSyncedContent] = useState(template.content);
   const [saving, setSaving] = useState(false);
@@ -100,50 +103,12 @@ export function TemplateInspector({
   const hasKitMounts = Boolean(live.validSyntax ? live.mountsCount : template.kitMounts?.length);
 
   useEffect(() => {
-    if (advancedOpen) {
-      const targetLine = pendingJumpLine.current;
-      pendingJumpLine.current = null;
-      if (targetLine !== null) {
-        requestAnimationFrame(() => editorRef.current?.jumpToLine(targetLine, 1));
-      } else {
-        drawerCloseRef.current?.focus();
-      }
-    } else if (wasAdvancedOpen.current) {
-      advancedButtonRef.current?.focus();
-    }
-    wasAdvancedOpen.current = advancedOpen;
-  }, [advancedOpen]);
-
-  useEffect(() => {
     if (!advancedOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setAdvancedOpen(false);
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const drawer = drawerRef.current;
-      if (!drawer) return;
-      const items = [...drawer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
-        (item) => item.offsetParent !== null,
-      );
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const activeEl = document.activeElement;
-      const inside = activeEl instanceof HTMLElement && drawer.contains(activeEl);
-      if (event.shiftKey && (!inside || activeEl === first)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (!inside || activeEl === last)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const targetLine = pendingJumpLine.current;
+    pendingJumpLine.current = null;
+    if (targetLine !== null) {
+      requestAnimationFrame(() => editorRef.current?.jumpToLine(targetLine, 1));
+    }
   }, [advancedOpen]);
 
   const handleSave = async (): Promise<boolean> => {
@@ -170,6 +135,7 @@ export function TemplateInspector({
     if (savingRef.current) return;
     if (dirty) {
       setAdvancedOpen(false);
+      setOpenedForJump(false);
       setPendingLeave(() => leave);
       return;
     }
@@ -184,6 +150,7 @@ export function TemplateInspector({
       return;
     }
     pendingJumpLine.current = line;
+    setOpenedForJump(true);
     setAdvancedOpen(true);
   };
 
@@ -277,7 +244,10 @@ export function TemplateInspector({
               className="relative"
               aria-expanded={advancedOpen}
               aria-controls={drawerId}
-              onClick={() => setAdvancedOpen((open) => !open)}
+              onClick={() => {
+                setOpenedForJump(false);
+                setAdvancedOpen((open) => !open);
+              }}
             >
               <Icon name="settings" size={16} />
               <span>Advanced</span>
@@ -306,9 +276,10 @@ export function TemplateInspector({
       >
         <div className="flex max-w-[960px] flex-col gap-[18px] pb-6">
           {pendingLeave && dirty && (
-            <div
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-lg border border-sand-border bg-sand-soft px-4 py-3"
+            <Banner
+              variant="notice"
               role="alert"
+              className="mb-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-3"
             >
               <div className="flex flex-col gap-0.5 text-body-sm text-ink">
                 <strong className="font-semibold">You have unsaved YAML changes.</strong>
@@ -350,7 +321,7 @@ export function TemplateInspector({
                   Save &amp; leave
                 </Button>
               </div>
-            </div>
+            </Banner>
           )}
 
           <Panel as="section" className="template-overview" aria-label="Template overview">
@@ -495,71 +466,51 @@ export function TemplateInspector({
         </div>
       </Pane>
 
-      {advancedOpen && (
-        <div className="pointer-events-auto absolute inset-0 z-20 flex justify-end">
-          <button
-            type="button"
-            className="absolute inset-0 cursor-default border-0 bg-[rgba(31,27,22,0.22)] p-0 animate-[template-fade-in_var(--hover)_var(--out)] motion-reduce:animate-none"
-            aria-hidden="true"
-            tabIndex={-1}
-            onClick={() => setAdvancedOpen(false)}
+      <Drawer
+        open={advancedOpen}
+        onClose={() => {
+          setAdvancedOpen(false);
+          setOpenedForJump(false);
+        }}
+        returnFocusRef={advancedButtonRef}
+        skipInitialFocus={openedForJump}
+        id={drawerId}
+        className="template-advanced-drawer w-[min(960px,calc(100%-48px))] max-narrow:w-full max-narrow:border-l-0"
+      >
+        <DrawerHeader>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <DrawerTitle>Environment YAML</DrawerTitle>
+            <code className="truncate text-micro text-muted">{template.path}</code>
+          </div>
+          <DrawerClose label="Close advanced YAML editor" />
+        </DrawerHeader>
+        <DrawerBody>
+          <YamlEditor
+            ref={editorRef}
+            templateName={template.name}
+            value={draft}
+            savedValue={normalizeLineEndings(template.content)}
+            analysis={analysis}
+            saving={saving}
+            saveError={saveError}
+            onChange={(next) => {
+              setDraft(next);
+              if (saveError) setSaveError(null);
+              if (normalizeLineEndings(next) === normalizeLineEndings(template.content)) {
+                setPendingLeave(null);
+              }
+            }}
+            onSave={() => void handleSave()}
+            onRevert={() => {
+              setDraft(normalizeLineEndings(template.content));
+              setSaveError(null);
+              setPendingLeave(null);
+            }}
+            onCopy={() => onCopyYaml(draft)}
+            onDismissError={() => setSaveError(null)}
           />
-          <aside
-            ref={drawerRef}
-            id={drawerId}
-            className="template-advanced-drawer relative z-[1] flex h-full w-[min(960px,calc(100%-48px))] flex-col border-l border-line-strong bg-paper shadow-[-12px_0_32px_rgba(24,21,18,0.14)] animate-[template-drawer-in_var(--panel)_var(--enter)] motion-reduce:animate-none max-narrow:w-full max-narrow:border-l-0"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={`${id}-advanced-title`}
-          >
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-paper py-3 pl-[18px] pr-3.5">
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <h2
-                  id={`${id}-advanced-title`}
-                  className="m-0 text-[16px] font-[650] tracking-[-0.15px]"
-                >
-                  Environment YAML
-                </h2>
-                <code className="truncate text-[12px] text-muted">{template.path}</code>
-              </div>
-              <Button
-                ref={drawerCloseRef}
-                variant="icon"
-                aria-label="Close advanced YAML editor"
-                onClick={() => setAdvancedOpen(false)}
-              >
-                <Icon name="close" size={16} />
-              </Button>
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col">
-              <YamlEditor
-                ref={editorRef}
-                templateName={template.name}
-                value={draft}
-                savedValue={normalizeLineEndings(template.content)}
-                analysis={analysis}
-                saving={saving}
-                saveError={saveError}
-                onChange={(next) => {
-                  setDraft(next);
-                  if (saveError) setSaveError(null);
-                  if (normalizeLineEndings(next) === normalizeLineEndings(template.content)) {
-                    setPendingLeave(null);
-                  }
-                }}
-                onSave={() => void handleSave()}
-                onRevert={() => {
-                  setDraft(normalizeLineEndings(template.content));
-                  setSaveError(null);
-                  setPendingLeave(null);
-                }}
-                onCopy={() => onCopyYaml(draft)}
-                onDismissError={() => setSaveError(null)}
-              />
-            </div>
-          </aside>
-        </div>
-      )}
+        </DrawerBody>
+      </Drawer>
     </div>
   );
 }

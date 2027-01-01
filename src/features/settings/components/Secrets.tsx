@@ -23,6 +23,7 @@ import {
 import { listSandboxes, type SandboxInfo } from "../../../domain/sandbox";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { Combobox } from "../../../common/components/Combobox";
+import { Field } from "../../../common/components/Field";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
 import { SecretField } from "../../../common/components/SecretInput";
@@ -786,8 +787,12 @@ function AddSecretDialog({
           Choose where to use this credential. Its value won’t be shown again.
         </DialogDescription>
         <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-3">
-          <div className="field mb-3.5 flex min-w-0 flex-col gap-1.5 text-body-sm font-semibold text-ink">
-            <label htmlFor={`${id}-scope`}>Scope</label>
+          <Field
+            htmlFor={`${id}-scope`}
+            label="Scope"
+            helpId={`${id}-scope-help`}
+            help="Use “global” for all sandboxes, or name a sandbox that exists or will exist."
+          >
             <Combobox
               id={`${id}-scope`}
               inputRef={first}
@@ -811,15 +816,13 @@ function AddSecretDialog({
               describedBy={`${id}-scope-help`}
               validate={validateWith((next) => validateScope(normalizeScope(next)))}
             />
-            <span
-              className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]"
-              id={`${id}-scope-help`}
-            >
-              Use “global” for all sandboxes, or name a sandbox that exists or will exist.
-            </span>
-          </div>
-          <div className="field mb-3.5 flex min-w-0 flex-col gap-1.5 text-body-sm font-semibold text-ink">
-            <label htmlFor={`${id}-name`}>Secret name</label>
+          </Field>
+          <Field
+            htmlFor={`${id}-name`}
+            label="Secret name"
+            helpId={`${id}-name-help`}
+            help="Choose a service or type a name. Letters, digits, '.', '_', '-' and ':' only."
+          >
             <Combobox
               id={`${id}-name`}
               value={nameChoice === CUSTOM_OPTION ? customName : nameChoice}
@@ -835,13 +838,7 @@ function AddSecretDialog({
               describedBy={`${id}-name-help`}
               validate={validateWith((next) => validateName(next.trim()))}
             />
-            <span
-              className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]"
-              id={`${id}-name-help`}
-            >
-              Choose a service or type a name. Letters, digits, '.', '_', '-' and ':' only.
-            </span>
-          </div>
+          </Field>
         </div>
         <SecretField
           label="New value"

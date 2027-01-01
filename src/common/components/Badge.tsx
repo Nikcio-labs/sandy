@@ -13,7 +13,7 @@ const badgeVariants = cva(
         accent: "accent rounded-sm bg-brand-soft px-2 py-0.5 text-meta text-brand-dark",
         green: "green rounded-sm bg-green-soft px-2 py-0.5 text-meta text-green",
         danger: "danger rounded-sm bg-red-soft px-2 py-0.5 text-meta text-red",
-        pill: "pill rounded-[20px] border border-line-strong bg-surface px-[9px] py-1 text-body-sm font-medium text-muted",
+        pill: "pill rounded-pill border border-line-strong bg-surface px-[9px] py-1 text-body-sm font-medium text-muted",
       },
     },
     defaultVariants: {

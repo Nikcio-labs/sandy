@@ -65,6 +65,8 @@
   --rose: #962a58;
   --rose-soft: #fdebf2;
   --backdrop: #27221e54;
+  --backdrop-soft: #1f1b1638;
+  --selection-bg: #efbb9266;
 
   --display: "Gabarito", system-ui, sans-serif;
   --body: "Gabarito", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -113,6 +115,7 @@
   --shadow-panel: 0 1px 3px #31281408, 0 3px 8px #31281404;
   --shadow-floating: 0 8px 26px #3128141f;
   --shadow-dialog: 0 20px 70px #31281436;
+  --shadow-drawer: -12px 0 32px #18151224;
 
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --enter: cubic-bezier(0.22, 1, 0.36, 1);

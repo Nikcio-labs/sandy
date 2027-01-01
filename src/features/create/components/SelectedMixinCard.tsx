@@ -143,7 +143,7 @@ export function SelectedMixinCard({
         {total > 1 && (
           <button
             type="button"
-            className="mixin-drag-handle mt-0.5 grid h-[22px] w-[18px] shrink-0 cursor-grab place-items-center rounded-sm border-0 bg-transparent p-0 text-faint hover:bg-surface-sunken hover:text-ink focus-visible:outline-[var(--focus-ring)] focus-visible:outline-offset-[1px]"
+            className="mixin-drag-handle mt-0.5 grid h-[22px] w-[18px] shrink-0 cursor-grab place-items-center rounded-sm border-0 bg-transparent p-0 text-faint hover:bg-surface-sunken hover:text-ink focus-visible:focus-ring focus-visible:outline-offset-[1px]"
             aria-label={`Reorder ${label}. Drag or press up and down arrows.`}
             title="Drag to reorder"
             onKeyDown={handleReorderKeyDown}
@@ -166,7 +166,7 @@ export function SelectedMixinCard({
             {hasSettings ? (
               <button
                 type="button"
-                className="mixin-card-toggle cursor-pointer rounded-sm border-0 bg-transparent p-0 text-left text-ink focus-visible:outline-[var(--focus-ring)] focus-visible:outline-offset-2 [&_strong]:font-display [&_strong]:text-[15px] [&_strong]:font-semibold [&_strong]:leading-[1.3] [&_strong]:[overflow-wrap:anywhere]"
+                className="mixin-card-toggle cursor-pointer rounded-sm border-0 bg-transparent p-0 text-left text-ink focus-visible:focus-ring focus-visible:outline-offset-2 [&_strong]:font-display [&_strong]:text-label [&_strong]:font-semibold [&_strong]:leading-[1.3] [&_strong]:[overflow-wrap:anywhere]"
                 aria-expanded={isExpanded}
                 aria-controls={bodyId}
                 onClick={onToggleExpand}
@@ -175,7 +175,7 @@ export function SelectedMixinCard({
               </button>
             ) : (
               <strong
-                className="font-display text-[15px] font-semibold leading-[1.3] [overflow-wrap:anywhere]"
+                className="font-display text-label font-semibold leading-[1.3] [overflow-wrap:anywhere]"
                 title={kit.description || undefined}
               >
                 {label}
@@ -185,7 +185,7 @@ export function SelectedMixinCard({
             {versionPicker.canChange ? (
               <span className="inline-flex max-w-full items-center gap-1">
                 <SelectField
-                  className="mixin-version-select h-[22px] min-w-0 max-w-[132px] cursor-pointer rounded-sm border border-brand-border bg-brand-soft px-1.5 py-0 text-[12px] font-semibold leading-[1.3] text-brand-dark tabular-nums transition-[background-color,border-color] duration-hover ease-out hover:not-disabled:border-brand hover:not-disabled:bg-sky disabled:cursor-wait disabled:opacity-[0.65]"
+                  className="mixin-version-select h-[22px] min-w-0 max-w-[132px] cursor-pointer rounded-sm border border-brand-border bg-brand-soft px-1.5 py-0 text-micro font-semibold leading-[1.3] text-brand-dark tabular-nums transition-[background-color,border-color] duration-hover ease-out hover:not-disabled:border-brand hover:not-disabled:bg-sky disabled:cursor-wait disabled:opacity-[0.65]"
                   aria-label={`${label} version`}
                   title={kit.source}
                   value={versionPicker.selectedValue}
@@ -221,7 +221,7 @@ export function SelectedMixinCard({
           {!isExpanded && (
             <span
               className={cn(
-                "mixin-card-summary block max-w-full truncate text-[12px]",
+                "mixin-card-summary block max-w-full truncate text-micro",
                 !valid ? "font-medium text-red" : "text-muted",
               )}
               title={summaryText}
@@ -257,7 +257,7 @@ export function SelectedMixinCard({
       </div>
 
       {versionPicker.configuredUpdate && (
-        <div className="mixin-update mx-2 mb-2 mt-0 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[7px] bg-brand-faint px-[11px] py-2 text-meta [&_.help]:m-0 [&_.help]:text-brand-dark [&_.textbtn]:p-0 [&_.textbtn]:font-semibold">
+        <div className="mixin-update mx-2 mb-2 mt-0 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-brand-faint px-[11px] py-2 text-meta [&_.help]:m-0 [&_.help]:text-brand-dark [&_.textbtn]:p-0 [&_.textbtn]:font-semibold">
           <span className="help m-0 block text-meta font-normal leading-relaxed text-brand-dark [overflow-wrap:anywhere]">
             Another release is configured ({mixinVersionLabel(versionPicker.configuredUpdate)}).
           </span>
@@ -294,7 +294,7 @@ export function SelectedMixinCard({
           )}
 
           <div className="mt-2.5">
-            <h3 className="mb-1.5 mt-0 text-[12px] font-[650] uppercase tracking-[0.04em] text-muted">
+            <h3 className="mb-1.5 mt-0 text-micro font-[650] uppercase tracking-[0.04em] text-muted">
               Settings
             </h3>
             <KitInputs

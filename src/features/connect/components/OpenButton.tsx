@@ -5,6 +5,8 @@ import { Button } from "../../../common/components/Button";
 import Icon from "../../../common/components/Icon";
 import {
   handleMenuKeyDown,
+  menuItemClasses,
+  menuListClasses,
   useAnchoredMenu,
   useMenuDismiss,
 } from "../../../common/components/useAnchoredMenu";
@@ -121,7 +123,7 @@ export function OpenButton({
         placement &&
         createPortal(
           <div
-            className="select-list select-list-fixed open-menu fixed z-30 m-0 block max-h-[240px] overflow-y-auto rounded-[9px] border border-line-strong bg-surface p-1 shadow-floating"
+            className={cn(menuListClasses, "select-list-fixed open-menu fixed block max-h-[240px]")}
             ref={menu}
             style={placement}
             role="group"
@@ -131,7 +133,10 @@ export function OpenButton({
             {methods.map((item) => (
               <button
                 key={item.id}
-                className="select-option flex w-full cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-2.5 py-[7px] text-body-sm text-ink hover:bg-brand-soft focus-visible:bg-brand-soft aria-pressed:font-bold"
+                className={cn(
+                  "select-option flex w-full items-center gap-1.5 border-0 bg-transparent hover:bg-brand-soft focus-visible:bg-brand-soft aria-pressed:font-bold",
+                  menuItemClasses,
+                )}
                 aria-pressed={method === item.id}
                 onClick={() => {
                   close();

@@ -2,6 +2,54 @@ import type { ReactNode } from "react";
 import { cn } from "../lib/cn";
 import Icon from "./Icon";
 
+export function OptionCardBody({
+  variant = "option",
+  className,
+  children,
+}: {
+  variant?: "option" | "tool";
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      data-slot="option-card-body"
+      className={cn(
+        variant === "tool"
+          ? "tool-option-body flex min-w-0 flex-1 flex-col gap-1"
+          : "option-body flex min-w-0 flex-1 flex-col gap-2",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function OptionCardTitle({
+  variant = "option",
+  className,
+  children,
+}: {
+  variant?: "option" | "tool";
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      data-slot="option-card-title"
+      className={cn(
+        variant === "tool"
+          ? "tool-option-head flex flex-wrap items-center gap-1.5 [&_strong]:font-display [&_strong]:text-label [&_strong]:font-semibold [&_strong]:[overflow-wrap:anywhere]"
+          : "option-title flex flex-wrap items-center gap-2 text-body-sm font-semibold leading-normal [overflow-wrap:anywhere]",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 export type OptionCardProps = {
   type?: "radio" | "checkbox";
   name?: string;
@@ -40,8 +88,8 @@ export function OptionCard({
       data-selected={checked || undefined}
       className={cn(
         isTool
-          ? "tool-option relative flex cursor-pointer items-start gap-2.5 rounded-lg border border-line-strong bg-surface px-[13px] py-3 text-left shadow-panel transition-[transform,background-color,border-color] duration-hover ease-out focus-within:outline-[2px] focus-within:outline-brand focus-within:outline-offset-[-2px]"
-          : "option relative flex cursor-pointer items-start gap-2 rounded-lg border border-line-strong bg-surface p-[13px] text-left shadow-panel transition-[transform,background-color,border-color] duration-hover ease-out focus-within:outline-[2px] focus-within:outline-brand focus-within:outline-offset-[-2px]",
+          ? "tool-option relative flex cursor-pointer items-start gap-2.5 rounded-lg border border-line-strong bg-surface px-[13px] py-3 text-left shadow-panel transition-[transform,background-color,border-color] duration-hover ease-out focus-within:focus-ring"
+          : "option relative flex cursor-pointer items-start gap-2 rounded-lg border border-line-strong bg-surface p-[13px] text-left shadow-panel transition-[transform,background-color,border-color] duration-hover ease-out focus-within:focus-ring",
         checked
           ? "selected border-brand bg-brand-faint shadow-[inset_0_0_0_1px_var(--brand)]"
           : "hover:not-has-[input:disabled]:border-brand-border",
@@ -75,32 +123,24 @@ export function OptionCard({
           <Icon name={checked ? "check" : "plus"} size={13} />
         </span>
       )}
-      {children ??
-        (isTool ? (
-          <span className="tool-option-body flex min-w-0 flex-1 flex-col gap-1">
-            <span className="tool-option-head flex flex-wrap items-center gap-1.5">
-              <strong className="font-display text-label font-semibold [overflow-wrap:anywhere]">
-                {title}
-              </strong>
+      {children ?? (
+        <OptionCardBody variant={variant}>
+          <OptionCardTitle variant={variant}>
+            {isTool ? <strong>{title}</strong> : title}
+          </OptionCardTitle>
+          {description && (
+            <span
+              className={cn(
+                isTool
+                  ? "help tool-option-desc m-0 line-clamp-2 text-meta leading-[1.45] text-muted"
+                  : "help intro m-0 text-body-sm font-normal leading-normal text-muted",
+              )}
+            >
+              {description}
             </span>
-            {description && (
-              <span className="help tool-option-desc m-0 line-clamp-2 text-meta leading-[1.45] text-muted">
-                {description}
-              </span>
-            )}
-          </span>
-        ) : (
-          <span className="option-body flex min-w-0 flex-1 flex-col gap-2">
-            <span className="option-title flex flex-wrap items-center gap-2 text-body-sm font-semibold leading-normal [overflow-wrap:anywhere]">
-              {title}
-            </span>
-            {description && (
-              <span className="help intro m-0 text-body-sm font-normal leading-normal text-muted">
-                {description}
-              </span>
-            )}
-          </span>
-        ))}
+          )}
+        </OptionCardBody>
+      )}
       {trailing}
       {!isTool && (
         <span

@@ -279,8 +279,8 @@ export function LaunchSecretsStep({
         <div className="flex items-start justify-between gap-3.5 max-[640px]:flex-col max-[640px]:gap-2.5">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-sm">
-              <strong className="text-[15px] font-[650] text-ink">{title}</strong>
-              {showServiceCode && <code className="text-[12px] text-muted">{service}</code>}
+              <strong className="text-label font-[650] text-ink">{title}</strong>
+              {showServiceCode && <code className="text-micro text-muted">{service}</code>}
               {status === "required-missing" && !hasDraftValue && (
                 <Badge variant="danger">Required</Badge>
               )}
@@ -542,7 +542,7 @@ export function LaunchSecretsStep({
               <div className="flex items-center gap-2">
                 <h2
                   id={`${id}-required-head`}
-                  className="m-0 text-[16px] font-[650] tracking-normal text-ink"
+                  className="m-0 text-body font-[650] tracking-normal text-ink"
                 >
                   Required secrets
                 </h2>
@@ -563,7 +563,7 @@ export function LaunchSecretsStep({
               <div className="flex items-center gap-2">
                 <h2
                   id={`${id}-ready-head`}
-                  className="m-0 text-[16px] font-[650] tracking-normal text-ink"
+                  className="m-0 text-body font-[650] tracking-normal text-ink"
                 >
                   Already configured
                 </h2>
@@ -598,7 +598,7 @@ export function LaunchSecretsStep({
                 <div className="flex items-center gap-2">
                   <h2
                     id={`${id}-optional-head`}
-                    className="m-0 text-[16px] font-[650] tracking-normal text-ink"
+                    className="m-0 text-body font-[650] tracking-normal text-ink"
                   >
                     Optional secrets
                   </h2>

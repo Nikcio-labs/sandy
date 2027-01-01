@@ -73,7 +73,7 @@ export default function SetupWindow() {
   return (
     <div className="setupwindow flex h-dvh select-none flex-col bg-paper">
       <header
-        className="setupwindow-bar flex h-10 shrink-0 items-center gap-2 pl-5 font-display text-[19px] font-bold tracking-[-0.5px] [@media(max-height:580px)]:h-9"
+        className="setupwindow-bar flex h-10 shrink-0 items-center gap-2 pl-5 font-display text-subhead font-bold tracking-[-0.5px] [@media(max-height:580px)]:h-9"
         data-tauri-drag-region
       >
         <img src={logo} alt="" className="size-[22px]" />
