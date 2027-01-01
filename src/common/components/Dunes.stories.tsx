@@ -20,7 +20,7 @@ export const Sunrise = specimen(
   ],
   ({ awake }, update) => (
     <div className="mx-auto grid w-full max-w-[420px] gap-3.5">
-      <div className="overflow-hidden rounded-lg border border-line bg-paper [&_.dunes]:block">
+      <div className="overflow-hidden rounded-lg border border-line bg-paper">
         <Dunes awake={awake} />
       </div>
       <ActionGroup className="justify-between">

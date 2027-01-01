@@ -510,6 +510,7 @@ export default function CreatePage({
                     {catalog.warnings.length > 0 && (
                       <Disclosure
                         tone="warning"
+                        className="mb-4"
                         summary={`Some providers need attention (${catalog.warnings.length})`}
                       >
                         <ul>

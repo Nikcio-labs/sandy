@@ -134,10 +134,12 @@ export function Dialog({
         ref={dialogRef}
         open={inline ? true : undefined}
         className={cn(
-          "appdialog [--dialog-pad:24px] relative max-h-[calc(100dvh-50px)] w-[min(570px,calc(100vw-36px))] overflow-y-auto rounded-window border border-line-strong bg-surface p-[var(--dialog-pad)] text-ink shadow-dialog [scroll-padding-block:70px_84px] max-compact:[--dialog-pad:16px] max-compact:max-h-[calc(100dvh-24px)] [@media(max-height:660px)]:[--dialog-pad:16px] [@media(max-height:660px)]:max-h-[calc(100dvh-24px)]",
+          "appdialog [--dialog-pad:24px] relative rounded-window border border-line-strong bg-surface p-[var(--dialog-pad)] text-ink [scroll-padding-block:70px_84px] max-compact:[--dialog-pad:16px] [@media(max-height:660px)]:[--dialog-pad:16px]",
+          !inline &&
+            "max-h-[calc(100dvh-50px)] w-[min(570px,calc(100vw-36px))] overflow-y-auto shadow-dialog max-compact:max-h-[calc(100dvh-24px)] [@media(max-height:660px)]:max-h-[calc(100dvh-24px)]",
           closeOnBackdrop && "cursor-default",
           inline &&
-            "dialog-inline static m-0 max-h-none w-full overflow-visible shadow-panel [&_.actionbar.end]:static [&_.actionbar.end]:mb-0 [&_.actionbar.end]:pb-0",
+            "dialog-inline m-0 max-h-none w-full overflow-visible shadow-panel [&_.actionbar.end]:static [&_.actionbar.end]:mb-0 [&_.actionbar.end]:pb-0",
           className,
         )}
         data-backdrop-close={closeOnBackdrop ? "true" : undefined}
@@ -182,7 +184,7 @@ export function DialogHeader({ className, ...props }: ComponentProps<"div">) {
       data-slot="dialog-header"
       {...props}
       className={cn(
-        "sectionhead flex flex-nowrap items-start justify-between gap-2 [&>div]:min-w-[200px] [&>div]:flex-1 [&_h2]:mr-0 [&_h2]:min-w-0",
+        "sectionhead flex flex-nowrap items-start justify-between gap-2 [&>div]:min-w-0 [&>div]:flex-1 [&_h2]:mr-0 [&_h2]:min-w-0",
         className,
       )}
     />

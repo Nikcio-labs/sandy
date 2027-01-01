@@ -1,6 +1,6 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { cn } from "../lib/cn";
-import { FieldFeedback } from "./Field";
+import { FieldFeedback, hasFieldFeedback } from "./Field";
 import type { FieldValidation } from "../lib/validation";
 
 type NativeChoiceProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "type">;
@@ -35,7 +35,7 @@ function ChoiceField({
   const helpId = help ? `${inputId}-help` : undefined;
   const feedbackId = `${inputId}-feedback`;
   const describedBy =
-    [props["aria-describedby"], helpId, validation ? feedbackId : undefined]
+    [props["aria-describedby"], helpId, hasFieldFeedback(validation) ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
 
@@ -44,7 +44,7 @@ function ChoiceField({
       data-slot={`${type}-field`}
       htmlFor={inputId}
       className={cn(
-        "check inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-body-sm font-medium leading-normal",
+        "check inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-body-sm font-medium leading-normal has-[input:disabled]:cursor-not-allowed has-[input:disabled]:text-muted",
         className,
       )}
     >
@@ -63,11 +63,11 @@ function ChoiceField({
   if (!help && !validation && !containerClassName) return row;
 
   return (
-    <div className={containerClassName}>
+    <div className={cn("inline-flex flex-col gap-1", containerClassName)}>
       {row}
       {help && (
         <span
-          className="help mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]"
+          className="help block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]"
           id={helpId}
         >
           {help}

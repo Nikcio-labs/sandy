@@ -7,7 +7,7 @@ export function Dunes({ awake = true, className }: { awake?: boolean; className?
       data-awake={awake}
       aria-hidden="true"
       className={cn(
-        "dunes group/dunes relative h-[92px] overflow-hidden bg-[linear-gradient(var(--brand-faint),var(--sky)_55%)]",
+        "dunes relative h-[92px] overflow-hidden bg-linear-to-b from-brand-faint to-sky to-55%",
         className,
       )}
     >

@@ -8,7 +8,7 @@ export function EmptyState({ className, ...props }: ComponentProps<"div">) {
       data-slot="empty-state"
       {...props}
       className={cn(
-        "empty px-[22px] py-10 text-center [&_.avatar]:mx-auto [&_.avatar]:mb-4 [&_.avatar]:size-[46px] [&_h3]:mb-2 [&_h3]:text-[21px] [&_p]:mx-auto [&_p]:mb-[18px] [&_p]:max-w-[39ch] [&_p]:text-body-sm [&_p]:text-muted",
+        "empty px-[22px] py-10 text-center [&_.actions]:justify-center [&_.avatar]:mx-auto [&_.avatar]:mb-4 [&_.avatar]:size-[46px] [&_h3]:mb-2 [&_h3]:text-[21px] [&_p]:mx-auto [&_p]:mb-[18px] [&_p]:max-w-[39ch] [&_p]:text-body-sm [&_p]:text-muted [&_p:last-child]:mb-0",
         className,
       )}
     />

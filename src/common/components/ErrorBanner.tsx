@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "../lib/cn";
 import { Banner } from "./Banner";
 import { Button } from "./Button";
 
@@ -10,6 +11,7 @@ export function ErrorBanner({
   disabled,
   role = "alert",
   focusable = false,
+  className,
 }: {
   title: string;
   children: ReactNode;
@@ -20,10 +22,17 @@ export function ErrorBanner({
   role?: "alert" | "status";
   /** Lets keyboard users scroll a banner whose content is constrained by a compact layout. */
   focusable?: boolean;
+  className?: string;
 }) {
   return (
-    <Banner data-slot="error-banner" variant="error" role={role} tabIndex={focusable ? 0 : undefined}>
-      <strong>{title}</strong>
+    <Banner
+      data-slot="error-banner"
+      variant="error"
+      role={role}
+      tabIndex={focusable ? 0 : undefined}
+      className={cn(focusable && "focus-visible:focus-ring", className)}
+    >
+      <strong className="block">{title}</strong>
       {children}
       {actionLabel && onAction && (
         <Button

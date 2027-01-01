@@ -46,7 +46,7 @@ export const Button = specimen(
         aria-label={iconOnly ? label : undefined}
         onClick={state === "enabled" ? onClick : undefined}
       >
-        {state !== "busy" && resolvedIcon && <Icon name={resolvedIcon} size={iconOnly ? 16 : 16} />}
+        {state !== "busy" && resolvedIcon && <Icon name={resolvedIcon} size={16} />}
         {!iconOnly && label}
       </ActionButton>
     );

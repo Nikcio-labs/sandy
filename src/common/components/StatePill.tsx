@@ -1,15 +1,15 @@
 import { cva } from "class-variance-authority";
 import type { ReactNode } from "react";
 import { cn } from "../lib/cn";
-import { stateKind } from "../lib/sandboxState";
+import { stateKind, stateLabel } from "../lib/sandboxState";
 
 export type StatusTone = "neutral" | "green" | "sand" | "red";
 
 const statusPillVariants = cva("inline-flex max-w-full shrink-0 items-center [overflow-wrap:anywhere]", {
   variants: {
     shape: {
-      pill: "gap-2 rounded-pill px-[9px] py-[3px] text-meta font-mid",
-      tag: "gap-1.5 whitespace-nowrap rounded-sm px-[7px] py-[3px] text-micro font-semibold leading-[1.5]",
+      pill: "gap-2 rounded-pill px-2.5 py-0.5 text-meta font-mid",
+      tag: "gap-1.5 whitespace-nowrap rounded-sm px-2 py-0.5 text-micro font-semibold leading-normal",
     },
     tone: {
       neutral: "bg-surface-sunken text-muted",
@@ -59,7 +59,7 @@ const stateTone: Record<ReturnType<typeof stateKind>, StatusTone> = {
 };
 
 export function StatePill({ state, className }: { state: string; className?: string }) {
-  const label = state.replace(/^[•○]\s*/, "").trim() || "Unknown";
+  const label = stateLabel(state) || "Unknown";
   const kind = stateKind(state);
   return (
     <StatusPill

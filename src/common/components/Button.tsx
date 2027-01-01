@@ -5,7 +5,7 @@ import { cn } from "../lib/cn";
 import { Spinner } from "./Progress";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-md font-semibold no-underline transition-[transform,color,border-color,background-color] duration-hover ease-out motion-safe:not-disabled:not-aria-disabled:active:translate-y-[1px] motion-safe:not-disabled:not-aria-disabled:active:scale-[0.985] motion-safe:not-disabled:not-aria-disabled:active:duration-press",
+  "inline-flex items-center justify-center gap-2 rounded-md font-semibold no-underline transition-[transform,color,border-color,background-color] duration-hover ease-out aria-busy:cursor-wait aria-busy:opacity-85 motion-safe:not-disabled:not-aria-disabled:active:translate-y-[1px] motion-safe:not-disabled:not-aria-disabled:active:scale-[0.985] motion-safe:not-disabled:not-aria-disabled:active:duration-press",
   {
     variants: {
       variant: {
@@ -13,11 +13,11 @@ const buttonVariants = cva(
           "btn whitespace-nowrap border border-line-strong bg-surface text-ink hover:not-disabled:not-aria-disabled:bg-surface-sunken motion-safe:hover:not-disabled:not-aria-disabled:-translate-y-[1px]",
         primary:
           "btn primary whitespace-nowrap border border-brand bg-brand text-surface hover:not-disabled:not-aria-disabled:border-brand-dark hover:not-disabled:not-aria-disabled:bg-brand-dark focus-visible:outline-offset-[2px] motion-safe:hover:not-disabled:not-aria-disabled:-translate-y-[1px]",
-        ink: "btn ink whitespace-nowrap border border-ink bg-ink text-surface hover:not-disabled:not-aria-disabled:bg-muted motion-safe:hover:not-disabled:not-aria-disabled:-translate-y-[1px]",
+        ink: "btn ink whitespace-nowrap border border-ink bg-ink text-surface hover:not-disabled:not-aria-disabled:border-muted hover:not-disabled:not-aria-disabled:bg-muted focus-visible:outline-offset-[2px] motion-safe:hover:not-disabled:not-aria-disabled:-translate-y-[1px]",
         danger:
           "btn danger whitespace-nowrap border border-red-border bg-red-soft text-red hover:not-disabled:not-aria-disabled:border-red motion-safe:hover:not-disabled:not-aria-disabled:-translate-y-[1px]",
         icon: "iconbtn size-8 shrink-0 border-0 bg-transparent p-1.5 text-muted hover:not-disabled:not-aria-disabled:bg-surface-sunken",
-        text: "textbtn border-0 bg-transparent px-0 py-1.5 text-body-sm text-brand-dark outline-offset-[3px] hover:not-disabled:not-aria-disabled:underline",
+        text: "textbtn border-0 bg-transparent px-0 py-1.5 text-body-sm text-brand-dark focus-visible:outline-offset-[3px] hover:not-disabled:not-aria-disabled:underline",
       },
       size: {
         default: "",

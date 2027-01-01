@@ -12,6 +12,7 @@ import {
   Field,
   fieldControlClasses,
   fieldControlStateClasses,
+  hasFieldFeedback,
   useFieldValidation,
 } from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
@@ -59,8 +60,12 @@ function useAutoGrow(
   }, [elementRef, enabled, maxRows, rows]);
 
   useLayoutEffect(() => {
+    if (!enabled && elementRef.current) {
+      elementRef.current.style.height = "";
+      return;
+    }
     fit();
-  }, [fit, value]);
+  }, [elementRef, enabled, fit, value]);
 
   useLayoutEffect(() => {
     const node = elementRef.current;
@@ -110,7 +115,7 @@ export function TextAreaField({
   useAutoGrow(areaRef, Boolean(autoGrow), rows, maxRows, String(value ?? ""));
   const active = providedValidation ?? validation;
   const describedBy =
-    [props["aria-describedby"], helpId, active ? feedbackId : undefined]
+    [props["aria-describedby"], helpId, hasFieldFeedback(active) ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
 

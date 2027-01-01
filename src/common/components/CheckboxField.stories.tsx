@@ -42,7 +42,11 @@ export const Radio = specimen(
     "Radios share a group name. Selecting one clears the other, including when moving by arrow keys.",
   ],
   ({ value, disabled, feedback }, update, id) => (
-    <div role="radiogroup" aria-label="Workspace access">
+    <div
+      role="radiogroup"
+      aria-label="Workspace access"
+      className="flex flex-wrap items-start gap-x-4 gap-y-1"
+    >
       {["Shared", "Read-only"].map((label, index) => (
         <RadioField
           key={label}

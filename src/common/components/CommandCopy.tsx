@@ -21,16 +21,16 @@ export function CommandCopy({
       data-slot="command-copy"
       {...props}
       className={cn(
-        "command flex items-center gap-2.5 rounded-md bg-surface-sunken px-3 py-2.5 text-muted",
+        "command flex items-start gap-2.5 rounded-md bg-surface-sunken px-3 py-2 text-ink",
         className,
       )}
     >
-      <code className="min-w-0 flex-1 font-mono text-body-sm leading-[1.6] [overflow-wrap:anywhere]">
+      <code className="min-w-0 flex-1 py-1 font-mono text-body-sm leading-[1.6] text-ink [overflow-wrap:anywhere]">
         {command}
       </code>
       <Button
         variant="icon"
-        className="size-[26px] p-1.5"
+        className="hover:not-disabled:not-aria-disabled:bg-surface hover:not-disabled:not-aria-disabled:text-ink"
         aria-label={label}
         title={label}
         onClick={onCopy}

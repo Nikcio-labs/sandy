@@ -4,6 +4,7 @@ import {
   Field,
   fieldControlClasses,
   fieldControlStateClasses,
+  hasFieldFeedback,
   useFieldValidation,
 } from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
@@ -51,7 +52,7 @@ export function TextField({
   );
   const active = providedValidation ?? validation;
   const describedBy =
-    [props["aria-describedby"], helpId, active ? feedbackId : undefined]
+    [props["aria-describedby"], helpId, hasFieldFeedback(active) ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
 

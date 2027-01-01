@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { cn } from "../lib/cn";
+import { StatusLine } from "./ActionBar";
 import { Spinner } from "./Progress";
 import type { LaunchProgress } from "../../domain/templates";
 
@@ -41,15 +42,12 @@ export function LaunchConsole({
   return (
     <div data-slot="launch-console" className={cn("launch-console mt-4", className)}>
       {status && (
-        <p
-          className="statusline flex items-center gap-2.5 text-body-sm leading-loose text-muted"
-          role="status"
-        >
+        <StatusLine className="mb-0">
           {phase?.kind !== "ready" && <Spinner />} {status}
-        </p>
+        </StatusLine>
       )}
       <pre
-        className="console mb-0 mt-2.5 max-h-[180px] overflow-y-auto whitespace-pre-wrap rounded-lg bg-ink p-[15px] font-mono text-body-sm leading-[1.8] text-surface-soft [overflow-wrap:anywhere] [tab-size:2]"
+        className="console mb-0 mt-2.5 max-h-[180px] overflow-y-auto whitespace-pre-wrap rounded-lg bg-ink p-4 font-mono text-body-sm leading-loose text-surface-soft focus-visible:outline-offset-[2px] [overflow-wrap:anywhere] [tab-size:2]"
         role="log"
         aria-label={label}
         tabIndex={0}

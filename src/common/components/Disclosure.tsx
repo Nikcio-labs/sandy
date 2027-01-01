@@ -27,15 +27,15 @@ export function Disclosure({
           className,
         )}
       >
-        <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-3 text-body-sm font-semibold text-ink group-open:border-b group-open:border-line [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-lg px-4 py-3 text-body-sm font-semibold text-ink focus-visible:focus-ring group-open:rounded-b-none group-open:border-b group-open:border-line [&::-webkit-details-marker]:hidden">
           <Icon
             name="chevron-right"
             size={14}
             className="shrink-0 text-muted transition-transform duration-hover ease-out group-open:rotate-90"
           />
-          <span>{summary}</span>
+          <span className="min-w-0">{summary}</span>
           {meta && (
-            <span className="ml-auto rounded-pill border border-line bg-surface px-2 py-0.5 text-micro font-semibold text-muted">
+            <span className="ml-auto shrink-0 whitespace-nowrap rounded-pill border border-line bg-surface px-2 py-0.5 text-micro font-semibold text-muted">
               {meta}
             </span>
           )}
@@ -50,8 +50,9 @@ export function Disclosure({
       data-tone={tone}
       {...props}
       className={cn(
-        tone === "warning" &&
-          "warnings mx-4 mt-[14px] rounded-card border border-sand-border bg-sand-soft px-[18px] py-[15px] text-body-sm leading-loose text-sand [overflow-wrap:anywhere] [&_li+li]:mt-2 [&_summary]:font-mid [&_ul]:my-2 [&_ul]:pl-[21px]",
+        tone === "warning"
+          ? "group warnings rounded-card border border-sand-border bg-sand-soft px-4 py-3.5 text-body-sm leading-loose text-sand [overflow-wrap:anywhere] group-open:[&_summary]:mb-1.5 [&_li+li]:mt-2 [&_p:last-child]:mb-0 [&_summary]:font-mid [&_summary::marker]:text-sand [&_ul]:my-2 [&_ul]:pl-5"
+          : "text-body-sm [&_p:last-child]:mb-0",
         className,
       )}
     >

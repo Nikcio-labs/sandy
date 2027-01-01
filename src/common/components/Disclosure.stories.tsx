@@ -10,23 +10,47 @@ export default {
 
 export const Disclosure = specimen(
   {
-    tone: "warning" as "default" | "warning",
+    tone: "warning" as "default" | "warning" | "panel",
     summary: "Template file warnings (2)",
+    meta: "2 settings",
     body: "Some saved files could not be read. Readable templates remain available.",
     open: true,
   },
   [
-    "Native disclosure element styled for optional details and sand-tinted warnings.",
+    "Native disclosure element styled for optional details, sand-tinted warnings, and collapsible panel sections.",
   ],
-  ({ tone, summary, body, open }) => (
-    <Collapsible tone={tone} summary={summary} open={open}>
-      <p>{body}</p>
+  ({ tone, summary, meta, body, open }) => (
+    <Collapsible tone={tone} summary={summary} meta={tone === "panel" ? meta : undefined} open={open}>
+      {tone === "panel" ? (
+        <div className="p-4 text-body-sm text-muted">
+          <p className="m-0">{body}</p>
+        </div>
+      ) : (
+        <p>{body}</p>
+      )}
     </Collapsible>
   ),
-  { tone: select("default", "warning") },
+  {
+    tone: select("default", "warning", "panel"),
+    meta: { if: { arg: "tone", eq: "panel" } },
+  },
   {
     Warning: { tone: "warning", open: true },
     Collapsed: { tone: "warning", open: false },
+    Panel: {
+      tone: "panel",
+      summary: "GitHub provider settings",
+      meta: "2 settings",
+      body: "Configure authentication and release lookup behavior for this provider.",
+      open: true,
+    },
+    "Panel (collapsed)": {
+      tone: "panel",
+      summary: "GitHub provider settings",
+      meta: "2 settings",
+      body: "Configure authentication and release lookup behavior for this provider.",
+      open: false,
+    },
     Default: {
       tone: "default",
       summary: "SSH connection details",

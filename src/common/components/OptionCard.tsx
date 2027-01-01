@@ -141,16 +141,20 @@ export function OptionCard({
           )}
         </OptionCardBody>
       )}
-      {trailing}
-      {!isTool && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "ml-auto flex size-4 shrink-0 self-end items-center justify-center text-brand-dark transition-[opacity,transform] duration-hover ease-out",
-            checked ? "scale-100 opacity-100" : "scale-75 opacity-0",
-          )}
-        >
-          <Icon name="check" size={16} />
+      {isTool ? (
+        trailing
+      ) : (
+        <span className="ml-auto flex shrink-0 flex-col items-end justify-between self-stretch gap-2">
+          {trailing}
+          <span
+            aria-hidden="true"
+            className={cn(
+              "mt-auto flex size-4 shrink-0 items-center justify-center text-brand-dark transition-[opacity,transform] duration-hover ease-out",
+              checked ? "scale-100 opacity-100" : "scale-75 opacity-0",
+            )}
+          >
+            <Icon name="check" size={16} />
+          </span>
         </span>
       )}
     </label>

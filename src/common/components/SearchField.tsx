@@ -27,12 +27,13 @@ export function SearchField({
     <label
       data-slot="search-field"
       className={cn(
-        "search ml-auto flex items-center gap-2 rounded-md border border-line bg-surface-soft px-2.5 py-[7px] text-muted focus-within:bg-surface focus-within:focus-ring [.pane_&]:border-line-strong [.pane_&]:bg-surface",
-        wide ? "wide m-0 mb-4 w-full" : "narrow:w-auto max-narrow:order-3 max-narrow:w-full",
+        "search ml-auto flex items-center gap-2 rounded-md border border-field-border bg-surface-soft px-field-x py-1.5 text-muted focus-within:bg-surface focus-within:focus-ring [.pane_&]:bg-surface",
+        disabled && "cursor-not-allowed bg-field-disabled text-muted",
+        wide ? "wide m-0 mb-4 w-full" : "narrow:w-fit max-narrow:order-3 max-narrow:w-full",
         className,
       )}
     >
-      <Icon name="search" size={14} className="size-[14px]" />
+      <Icon name="search" size={14} />
       <input
         id={id}
         type="search"
@@ -42,7 +43,7 @@ export function SearchField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={cn(
-          "min-w-0 border-0 bg-transparent p-0 text-body-sm text-ink focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60",
+          "min-w-0 flex-1 border-0 bg-transparent p-0 text-body-sm text-ink focus-visible:outline-none disabled:cursor-not-allowed disabled:text-muted",
           wide ? "w-full" : "w-[140px] max-narrow:w-full",
         )}
       />

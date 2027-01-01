@@ -23,8 +23,8 @@ export function SegmentedControl<T extends string>({
       data-variant={variant}
       className={cn(
         isFilter
-          ? "state-filters flex flex-wrap gap-0.5"
-          : "segmented my-4 flex gap-1 rounded-lg bg-surface-sunken p-1",
+          ? "state-filters flex flex-wrap gap-x-0.5 gap-y-1"
+          : "segmented flex gap-1 rounded-lg bg-surface-sunken p-1",
         className,
       )}
       role="group"
@@ -42,7 +42,7 @@ export function SegmentedControl<T extends string>({
             className={cn(
               isFilter
                 ? "flex items-center gap-1.5 rounded-md border-0 bg-transparent px-2.5 py-2 text-body-sm font-mid text-muted [&_span]:text-meta [&_span]:tabular-nums hover:not-disabled:bg-surface-soft aria-pressed:bg-brand-soft aria-pressed:text-brand-dark"
-                : "min-w-0 flex-1 rounded-md border-0 bg-transparent p-2 text-body-sm font-semibold text-muted transition-[background-color,color] duration-hover [overflow-wrap:anywhere] hover:not-disabled:text-ink aria-pressed:bg-surface aria-pressed:text-brand-dark aria-pressed:shadow-panel",
+                : "min-w-0 flex-auto whitespace-nowrap rounded-md border-0 bg-transparent p-2 text-body-sm font-semibold text-muted transition-[background-color,color] duration-hover hover:not-disabled:text-ink aria-pressed:bg-surface aria-pressed:text-brand-dark aria-pressed:shadow-panel",
             )}
           >
             {option.label}

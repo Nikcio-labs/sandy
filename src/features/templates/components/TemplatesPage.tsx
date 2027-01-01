@@ -275,6 +275,7 @@ export default function TemplatesPage({
                 <Disclosure
                   tone="warning"
                   open
+                  className="mx-4 mt-3.5"
                   summary={`Template file warnings (${warnings.length})`}
                 >
                   <p>

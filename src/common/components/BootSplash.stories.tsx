@@ -15,7 +15,7 @@ const rules = [
   "Animations only run under prefers-reduced-motion: no-preference; reduced motion renders the completed static graphic.",
 ];
 const splash = specimen({ transparent: false }, rules, (args) => (
-  <div className="m-auto size-[300px] max-w-full overflow-hidden rounded-window border border-line bg-sky shadow-floating [&_.loading]:h-full [&_.loading]:min-h-0 [&_.loading]:p-0 [&_.splash-stage]:max-h-full [&_.splash-stage]:max-w-full">
+  <div className="m-auto aspect-square w-[min(300px,100%)] overflow-hidden rounded-window border border-line bg-sky shadow-floating [&_.loading]:h-full [&_.loading]:min-h-0 [&_.loading]:p-0 [&_.splash-stage]:max-h-full [&_.splash-stage]:max-w-full">
     <BootSplash {...args} />
   </div>
 ));
@@ -25,7 +25,12 @@ export const Splash = {
   parameters: {
     ...splash.parameters,
     docs: {
-      description: { story: rules[0] },
+      description: {
+        story: `${rules[0]}\n\n${rules
+          .slice(1)
+          .map((line) => `- ${line}`)
+          .join("\n")}`,
+      },
       story: { inline: false, height: "440px" },
     },
   },

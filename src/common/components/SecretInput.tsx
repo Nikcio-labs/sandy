@@ -6,6 +6,7 @@ import {
   Field,
   fieldControlClasses,
   fieldControlStateClasses,
+  hasFieldFeedback,
   useFieldValidation,
 } from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
@@ -35,7 +36,8 @@ export function SecretInput({
           fieldControlClasses,
           "pr-10",
           fieldControlStateClasses(validation) ||
-            (props["aria-invalid"] && "is-invalid border-red bg-red-soft focus-visible:outline-red"),
+            ((props["aria-invalid"] === true || props["aria-invalid"] === "true") &&
+              "is-invalid border-red bg-red-soft focus-visible:outline-red"),
         )}
       />
       <Button
@@ -57,6 +59,7 @@ export function SecretInput({
 
 export function SecretField({
   label,
+  hideLabel,
   help,
   id: providedId,
   validation: providedValidation,
@@ -66,7 +69,8 @@ export function SecretField({
   feedbackClassName,
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
-  label: string;
+  label?: ReactNode;
+  hideLabel?: boolean;
   help?: ReactNode;
   inputRef?: Ref<HTMLInputElement>;
   validation?: FieldValidation;
@@ -86,7 +90,7 @@ export function SecretField({
   );
   const active = providedValidation ?? validation;
   const describedBy =
-    [props["aria-describedby"], helpId, active ? feedbackId : undefined]
+    [props["aria-describedby"], helpId, hasFieldFeedback(active) ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
 
@@ -94,6 +98,7 @@ export function SecretField({
     <Field
       htmlFor={inputId}
       label={label}
+      hideLabel={hideLabel}
       help={help}
       helpId={helpId}
       validation={active}

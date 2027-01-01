@@ -6,6 +6,7 @@
   background: transparent;
 }
 
+@layer components {
 .loading {
   display: grid;
   place-items: center;
@@ -170,6 +171,7 @@
       splash-status-in 520ms var(--enter) 360ms backwards,
       splash-status-breathe 2.8s ease-in-out 920ms infinite;
   }
+}
 }
 
 @keyframes splash-bloom {

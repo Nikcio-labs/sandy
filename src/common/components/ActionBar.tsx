@@ -35,7 +35,7 @@ export function SectionHeader({ className, ...props }: ComponentProps<"div">) {
       data-slot="section-header"
       {...props}
       className={cn(
-        "sectionhead flex flex-wrap items-center justify-between gap-[14px] [&>div]:min-w-[200px] [&>div]:flex-1 [&_h2]:mb-1.5 [&_h3]:mb-1.5",
+        "sectionhead flex flex-wrap items-center justify-between gap-[14px] [&>div]:min-w-[min(100%,200px)] [&>div]:flex-1 [&_h2]:mb-1.5 [&_h3]:mb-1.5 [&_p:last-child]:mb-0",
         className,
       )}
     />

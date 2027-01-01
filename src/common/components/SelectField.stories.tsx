@@ -53,7 +53,7 @@ const selectSpecimen = specimen(
   {
     Closed: { open: false },
     Open: { open: true },
-    Empty: { label: "Version", help: "No releases available.", empty: true, open: true },
+    Empty: { label: "Version", value: "", help: "No releases available.", empty: true, open: true },
     Disabled: { disabled: true },
     Valid: { feedback: "valid" },
     Invalid: { feedback: "invalid" },

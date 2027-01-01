@@ -38,7 +38,7 @@ export const Panel = specimen(
           </ErrorBanner>
         </PanelNotice>
       )}
-      <div className="p-[26px]">
+      <div className="p-5 max-narrow:p-3">
         <HelpText className="m-0">Panel body content sits directly on the warm surface card.</HelpText>
       </div>
       {showFooter && <PanelFooter>Showing 2 of 2 items</PanelFooter>}

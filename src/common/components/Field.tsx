@@ -6,7 +6,7 @@ import type { FieldValidation, FieldValidator } from "../lib/validation";
 export type { FieldValidation } from "../lib/validation";
 
 export const fieldControlClasses =
-  "w-full max-w-none min-w-0 h-auto px-field-x py-field-y font-normal border border-field-border rounded-md text-ink bg-surface disabled:bg-field-disabled disabled:text-muted disabled:cursor-not-allowed aria-disabled:bg-field-disabled aria-disabled:text-muted aria-disabled:cursor-not-allowed";
+  "w-full max-w-none min-w-0 h-auto px-field-x py-field-y text-body-sm font-normal border border-field-border rounded-md text-ink bg-surface read-only:bg-surface-soft disabled:bg-field-disabled disabled:text-muted disabled:cursor-not-allowed aria-disabled:bg-field-disabled aria-disabled:text-muted aria-disabled:cursor-not-allowed";
 
 export const fieldContainerClasses =
   "field flex min-w-0 flex-col gap-1.5 mb-[14px] text-body-sm font-semibold text-ink";
@@ -25,6 +25,13 @@ export function useFieldValidation(
   };
 }
 
+/** Whether FieldFeedback will render a live message node for this validation result. */
+export function hasFieldFeedback(validation?: FieldValidation): boolean {
+  if (!validation || validation.state === "neutral") return false;
+  if (validation.state === "valid" && !validation.message) return false;
+  return true;
+}
+
 /** The status line under a field. */
 export function FieldFeedback({
   id,
@@ -35,8 +42,7 @@ export function FieldFeedback({
   validation?: FieldValidation;
   className?: string;
 }) {
-  if (!validation || validation.state === "neutral") return null;
-  if (validation.state === "valid" && !validation.message) return null;
+  if (!hasFieldFeedback(validation) || !validation) return null;
   const message =
     validation.message ?? (validation.state === "valid" ? "Valid" : "Enter a valid value.");
   return (
@@ -44,7 +50,7 @@ export function FieldFeedback({
       data-slot="field-feedback"
       id={id}
       className={cn(
-        "field-feedback mt-0.5 flex items-center gap-1.5 text-meta font-medium leading-[1.4] [&_svg]:shrink-0",
+        "field-feedback mt-0.5 flex items-start gap-1.5 text-meta font-medium leading-[1.4] [&_svg]:mt-0.5 [&_svg]:shrink-0",
         validation.state === "valid" ? "valid text-green" : "invalid text-red",
         className,
       )}
@@ -118,7 +124,7 @@ export function Field({
       {children}
       {help && (
         <span
-          className="help mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]"
+          className="help block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]"
           id={helpId}
         >
           {help}

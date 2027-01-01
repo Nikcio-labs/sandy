@@ -24,7 +24,7 @@ export const TextArea = specimen(
   {
     ...field,
     label: "Kit sources (JSON)",
-    value: '[\n  "github.com/example/tools"\n]',
+    value: '[\n  "example/tools"\n]',
     rows: 2,
     maxRows: 10,
     autoGrow: true,

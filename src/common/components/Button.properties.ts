@@ -42,6 +42,7 @@ export const buttonPadding = always({
       [".inspector-back", 12, 20],
       [".pane-back,.yaml-docs-btn", 2, 0],
       [".yaml-diagnostics-close", 2, 4],
+      [".status-strip .btn.small", 2, 10],
       [".textbtn", 6, 0],
       [".btn.small", 5, 12],
       [".btn", 8, 16],

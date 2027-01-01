@@ -19,6 +19,7 @@ import Icon from "./Icon";
 import {
   Field,
   fieldControlStateClasses,
+  hasFieldFeedback,
   useFieldValidation,
 } from "./Field";
 import {
@@ -155,7 +156,7 @@ export function SelectField({
     ? undefined
     : [nativeProps["aria-label"], selectedText || "Choose a value"].filter(Boolean).join(" ");
   const describedBy =
-    [nativeProps["aria-describedby"], helpId, activeValidation ? feedbackId : undefined]
+    [nativeProps["aria-describedby"], helpId, hasFieldFeedback(activeValidation) ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
   const { placement, portalTarget } = useAnchoredMenu(isOpen && !inline, triggerRef);
@@ -278,7 +279,9 @@ export function SelectField({
             )}
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => choose(option)}
-            onPointerMove={() => setActive(index)}
+            onPointerMove={() => {
+              if (!option.disabled) setActive(index);
+            }}
           >
             <span className="select-check grid w-[13px] shrink-0 place-items-center text-brand-dark" aria-hidden="true">
               {isSelected && <Icon name="check" size={13} />}

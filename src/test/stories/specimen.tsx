@@ -69,7 +69,7 @@ export function specimen<T extends Record<string, unknown>>(
               <div className="mb-3 flex items-center justify-between gap-2 text-label font-semibold text-ink">
                 Examples
               </div>
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,232px),1fr))] gap-3 has-[.status-slot,.options,.panehead,.steps,.pagehead,.launch-console,.appdialog,.panel,.pane-demo,.linkrow,.empty]:grid-cols-[minmax(0,1fr)]">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,232px),1fr))] gap-3 has-[.status-slot,.options,.panehead,.steps,.pagehead,.launch-console,.appdialog,.panel,.pane-demo,.linkrow,.empty,.command,.details,.dunes,.actionbar,[data-slot=drawer]]:grid-cols-[minmax(0,1fr)]">
                 {Object.entries(examples).map(([label, patch]) => (
                   <div
                     className="sample-example min-w-0 rounded-lg border border-line px-4 pb-5 pt-3"

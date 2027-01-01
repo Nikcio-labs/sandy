@@ -31,15 +31,15 @@ export function SkeletonRow({ className }: { className?: string }) {
     <div
       data-slot="skeleton-row"
       className={cn(
-        "skeleton flex items-center gap-3 border-b border-line px-4 py-[22px] last:border-b-0",
+        "skeleton flex items-center gap-3 border-b border-line px-4 py-5 last:border-b-0",
         className,
       )}
       aria-hidden="true"
     >
-      <Skeleton className="face size-[35px]" />
-      <div>
-        <Skeleton className="line my-1.5 h-[10px] w-[150px]" />
-        <Skeleton className="line short my-1.5 h-[10px] w-24" />
+      <Skeleton className="face size-9 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <Skeleton className="line my-1.5 h-2.5 w-[150px] max-w-full" />
+        <Skeleton className="line short my-1.5 h-2.5 w-24 max-w-full" />
       </div>
     </div>
   );
@@ -56,7 +56,7 @@ export function Progress({
       data-slot="progress"
       {...props}
       className={cn(
-        "progress-track my-[14px] block h-[5px] w-full overflow-hidden rounded-card border-0 bg-surface-sunken",
+        "progress-track my-3.5 block h-[5px] w-full overflow-hidden rounded-pill border-0 bg-surface-sunken",
         className,
       )}
       max={max}

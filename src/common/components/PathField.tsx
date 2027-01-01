@@ -5,6 +5,7 @@ import {
   Field,
   fieldControlClasses,
   fieldControlStateClasses,
+  hasFieldFeedback,
   useFieldValidation,
 } from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
@@ -61,7 +62,7 @@ export function PathField({
   );
   const active = providedValidation ?? validation;
   const describedBy =
-    [props["aria-describedby"], helpId, active ? feedbackId : undefined]
+    [props["aria-describedby"], helpId, hasFieldFeedback(active) ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
 
@@ -77,7 +78,7 @@ export function PathField({
       className={containerClassName}
       feedbackClassName={feedbackClassName}
     >
-      <div className={cn("path-row -mt-[7px] flex items-center gap-2", pathRowClassName)}>
+      <div className={cn("path-row flex items-center gap-2", pathRowClassName)}>
         <input
           {...props}
           data-slot="input"

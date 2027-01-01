@@ -55,7 +55,8 @@ export function SwitchField({
     <label
       data-slot="switch-row"
       className={cn(
-        "switch-row inline-flex cursor-pointer select-none items-center gap-2 text-meta font-mid text-muted",
+        "switch-row inline-flex cursor-pointer select-none items-center gap-2 text-meta font-mid text-muted has-[button:disabled]:cursor-not-allowed",
+        disabled && "cursor-not-allowed",
         className,
       )}
       htmlFor={id}

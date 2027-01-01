@@ -31,7 +31,13 @@ function DrawerPreview({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
-    <div className="relative flex min-h-[220px] flex-col gap-4 overflow-hidden">
+    <div
+      className={
+        isExample
+          ? "flex flex-col gap-4"
+          : "relative flex min-h-[220px] flex-col gap-4 overflow-hidden"
+      }
+    >
       {!isExample && (
         <div>
           <Button ref={triggerRef} onClick={() => setOpen(true)}>

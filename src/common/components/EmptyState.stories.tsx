@@ -1,6 +1,6 @@
 import type { Meta } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { HelpText } from "./ActionBar";
+import { StatusLine } from "./ActionBar";
 import { Button } from "./Button";
 import { EmptyIcon, EmptyState as Empty } from "./EmptyState";
 import Icon, { iconNames, type IconName } from "./Icon";
@@ -31,9 +31,9 @@ export const EmptyState = specimen(
     <Panel>
       <Empty role={loading ? "status" : undefined}>
         {loading ? (
-          <HelpText>
+          <StatusLine className="m-0 justify-center">
             <Spinner /> {title}
-          </HelpText>
+          </StatusLine>
         ) : (
           <>
             <EmptyIcon tone={tone}>

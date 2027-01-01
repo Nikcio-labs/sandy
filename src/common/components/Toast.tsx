@@ -21,14 +21,18 @@ export function Toast({ notice, onDismiss }: { notice: ToastNotice; onDismiss: (
       data-slot="toast"
       data-kind={notice.kind}
       className={cn(
-        "toast pointer-events-auto flex min-w-0 max-w-full items-center gap-2.5 rounded-lg border border-line-strong bg-surface px-3 py-[11px] text-body-sm shadow-floating transition-[opacity,transform] duration-panel ease-out starting:translate-y-[7px] starting:opacity-0 [&_>span]:min-w-0 [&_>span]:[overflow-wrap:anywhere] [&_>svg]:w-4 [&_>svg]:shrink-0",
-        notice.kind === "error" ? "error [&_>svg]:text-red" : "[&_>svg]:text-green",
-        leaving && "leaving translate-y-[7px] opacity-0 duration-[120ms]",
+        "toast pointer-events-auto flex w-fit min-w-0 max-w-full items-center gap-2.5 rounded-lg border border-line-strong bg-surface py-2 pl-3 pr-2 text-body-sm shadow-floating transition-[opacity,transform] duration-panel ease-out starting:translate-y-2 starting:opacity-0",
+        notice.kind === "error" && "error",
+        leaving && "leaving translate-y-2 opacity-0 duration-[120ms]",
       )}
       role={notice.kind === "error" ? "alert" : "status"}
     >
-      <Icon name={notice.kind === "success" ? "check" : "info"} size={16} />
-      <span>{notice.text}</span>
+      <Icon
+        name={notice.kind === "success" ? "check" : "info"}
+        size={16}
+        className={cn("w-4 shrink-0", notice.kind === "error" ? "text-red" : "text-green")}
+      />
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{notice.text}</span>
       <Button variant="icon" aria-label="Dismiss notification" onClick={dismiss}>
         <Icon name="close" size={14} />
       </Button>
@@ -50,13 +54,13 @@ export function ToastHost({
     <div
       data-slot="toast-host"
       className={cn(
-        "toasts pointer-events-none fixed bottom-[18px] right-[18px] z-40 flex max-w-[min(380px,calc(100%-36px))] flex-col items-end gap-2",
+        "toasts pointer-events-none fixed bottom-4 right-4 z-40 flex max-w-[min(380px,calc(100%-36px))] flex-col items-end gap-2",
         className,
       )}
       aria-live="polite"
       aria-atomic="true"
     >
-      {notice && <Toast notice={notice} onDismiss={onDismiss} />}
+      {notice && <Toast key={`${notice.kind}:${notice.text}`} notice={notice} onDismiss={onDismiss} />}
     </div>
   );
 }

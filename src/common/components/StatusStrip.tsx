@@ -21,12 +21,17 @@ export function StatusStrip({
   className?: string;
 }) {
   return (
-    <div data-slot="status-slot" className={cn("status-slot mb-2 h-9", className)}>
+    <div
+      data-slot="status-slot"
+      aria-live="polite"
+      aria-atomic="true"
+      className={cn("status-slot mb-2 h-9", className)}
+    >
       {children && (
         <div
           data-slot="status-strip"
           className={cn(
-            "status-strip flex h-full items-center gap-2.5 overflow-hidden rounded-md border border-red-border bg-red-soft pl-3 pr-2.5 text-meta text-red",
+            "status-strip flex h-full items-center gap-2.5 overflow-hidden rounded-md border border-red-border bg-red-soft pl-3 pr-1.5 text-meta text-red",
             tone,
           )}
           role="status"
@@ -47,7 +52,7 @@ export function StatusStrip({
           {actionLabel && onAction && (
             <Button
               size="small"
-              className="shrink-0 border-red-border text-red"
+              className="h-[26px] min-h-0 shrink-0 border-red-border px-2.5 py-[2px] text-meta text-red"
               aria-disabled={disabled || undefined}
               onClick={(event) => onAction(event.currentTarget)}
             >

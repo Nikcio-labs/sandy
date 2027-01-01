@@ -68,7 +68,11 @@ export function avatarStyle(name: string): { glyph: IconName; palette: AvatarPal
 export function Avatar({ name, className }: { name: string; className?: string }) {
   const { glyph, palette } = avatarStyle(name);
   return (
-    <span data-slot="avatar" className={cn(avatarVariants({ palette }), className)}>
+    <span
+      data-slot="avatar"
+      aria-hidden="true"
+      className={cn(avatarVariants({ palette }), className)}
+    >
       <Icon name={glyph} size={18} />
     </span>
   );

@@ -6,6 +6,7 @@ import {
   FieldFeedback,
   fieldControlClasses,
   fieldControlStateClasses,
+  hasFieldFeedback,
   useFieldValidation,
 } from "./Field";
 import {
@@ -64,6 +65,7 @@ export function Combobox({
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
+  const inputWrapRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const isOpen = !disabled && (controlledOpen ?? internalOpen);
@@ -77,7 +79,9 @@ export function Combobox({
   const activeValidation = providedValidation ?? validation;
   const feedbackId = `${id}-feedback`;
   const describedByAll =
-    [describedBy, activeValidation ? feedbackId : undefined].filter(Boolean).join(" ") || undefined;
+    [describedBy, hasFieldFeedback(activeValidation) ? feedbackId : undefined]
+      .filter(Boolean)
+      .join(" ") || undefined;
   const show = renderOption ?? ((option: string) => option);
   const unique = useMemo(() => [...new Set(options)], [options]);
 
@@ -88,7 +92,7 @@ export function Combobox({
   const activeIndex = Math.min(active, Math.max(matches.length - 1, 0));
   if (activeIndex !== active) setActive(activeIndex);
 
-  const { placement, portalTarget } = useAnchoredMenu(isOpen && !inline, root, {
+  const { placement, portalTarget } = useAnchoredMenu(isOpen && !inline, inputWrapRef, {
     preferred: 200,
     maxHeight: 200,
   });
@@ -212,42 +216,47 @@ export function Combobox({
 
   return (
     <>
-      <div data-slot="combobox" className={cn("combobox relative min-w-0", className)} ref={root}>
-        <input
-          id={inputId}
-          ref={inputRef}
-          role="combobox"
-          aria-expanded={isOpen}
-          aria-controls={`${id}-list`}
-          aria-activedescendant={
-            isOpen && matches[activeIndex] !== undefined ? `${id}-option-${activeIndex}` : undefined
-          }
-          aria-autocomplete="list"
-          aria-label={label}
-          aria-describedby={describedByAll}
-          aria-invalid={activeValidation?.state === "invalid" || undefined}
-          className={cn(fieldControlClasses, "pr-8", fieldControlStateClasses(activeValidation))}
-          autoComplete="off"
-          disabled={disabled}
-          placeholder={placeholder}
-          value={value}
-          onChange={(event) => {
-            markTouched();
-            onChange(event.target.value);
-            if (!isOpen) onOpen?.();
-            setOpen(true);
-            setFiltering(true);
-          }}
-          onBlur={() => markTouched()}
-          onFocus={openPopup}
-          onClick={openPopup}
-          onKeyDown={keyDown}
-        />
-        <Icon
-          name="chevron-right"
-          size={14}
-          className="comboboxchevron pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rotate-90 text-faint"
-        />
+      <div data-slot="combobox" className={cn("combobox min-w-0", className)} ref={root}>
+        <div className="relative" ref={inputWrapRef}>
+          <input
+            id={inputId}
+            ref={inputRef}
+            role="combobox"
+            aria-expanded={isOpen}
+            aria-controls={`${id}-list`}
+            aria-activedescendant={
+              isOpen && matches[activeIndex] !== undefined ? `${id}-option-${activeIndex}` : undefined
+            }
+            aria-autocomplete="list"
+            aria-label={label}
+            aria-describedby={describedByAll}
+            aria-invalid={activeValidation?.state === "invalid" || undefined}
+            className={cn(fieldControlClasses, "pr-8", fieldControlStateClasses(activeValidation))}
+            autoComplete="off"
+            disabled={disabled}
+            placeholder={placeholder}
+            value={value}
+            onChange={(event) => {
+              markTouched();
+              onChange(event.target.value);
+              if (!isOpen) onOpen?.();
+              setOpen(true);
+              setFiltering(true);
+            }}
+            onBlur={() => markTouched()}
+            onFocus={openPopup}
+            onClick={openPopup}
+            onKeyDown={keyDown}
+          />
+          <Icon
+            name="chevron-right"
+            size={14}
+            className={cn(
+              "comboboxchevron pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-faint transition-transform duration-hover ease-out",
+              isOpen ? "-rotate-90" : "rotate-90",
+            )}
+          />
+        </div>
         {isOpen && (inline ? listbox : portalTarget && createPortal(listbox, portalTarget))}
       </div>
       <FieldFeedback id={feedbackId} validation={activeValidation} className={feedbackClassName} />

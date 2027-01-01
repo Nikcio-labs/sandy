@@ -54,7 +54,7 @@ export function PaneHeader({
     <header
       data-slot="pane-header"
       className={cn(
-        "panehead shrink-0 border-b bg-paper px-[var(--pane-pad-x)] pb-2.5 pt-1 transition-colors duration-hover ease-out max-medium:pb-2 max-medium:pt-1",
+        "panehead shrink-0 border-b bg-paper px-[var(--pane-pad-x,16px)] pb-2.5 pt-2 transition-colors duration-hover ease-out max-medium:pb-2 max-medium:pt-1",
         scrolled ? "scrolled border-line" : "border-transparent",
         className,
       )}
@@ -83,7 +83,7 @@ export function PaneHeader({
           )}
         </div>
         <div className="panehead-row flex min-w-0 items-center justify-between gap-5 max-medium:gap-3 max-narrow:flex-wrap max-narrow:gap-x-3 max-narrow:gap-y-2">
-          <div className="panehead-title flex min-w-0 flex-1 items-center gap-3">
+          <div className="panehead-title flex min-w-0 flex-1 items-center gap-3 max-narrow:min-w-[min(100%,180px)]">
             {leading}
             <HeadingTag
               id={headingId}

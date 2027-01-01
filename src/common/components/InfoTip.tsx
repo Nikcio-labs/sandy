@@ -42,7 +42,7 @@ export default function InfoTip({ label, className }: { label: string; className
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [open]);
+  }, [open, label]);
 
   const hide = () => {
     setOpen(false);
@@ -74,7 +74,7 @@ export default function InfoTip({ label, className }: { label: string; className
         createPortal(
           <span
             ref={bubbleRef}
-            className="infotip-bubble pointer-events-none fixed z-[60] w-max max-w-[min(280px,calc(100vw-16px))] whitespace-normal rounded-lg border border-line-strong bg-surface px-2.5 py-2 text-left font-body text-meta font-normal leading-[1.45] text-ink shadow-floating"
+            className="infotip-bubble pointer-events-none fixed z-[60] w-max max-w-[min(280px,calc(100vw-16px))] whitespace-normal rounded-lg border border-line-strong bg-surface px-2.5 py-2 text-left font-body text-meta font-normal leading-normal text-ink shadow-floating"
             aria-hidden="true"
             style={placement ?? { top: 0, left: 0, visibility: "hidden" }}
           >

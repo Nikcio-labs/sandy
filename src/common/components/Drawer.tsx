@@ -166,10 +166,10 @@ export function Drawer({
       aria-label={ariaLabel}
       aria-labelledby={labelledBy}
       className={cn(
-        "relative z-[1] flex flex-col border-l border-line-strong bg-paper shadow-drawer",
+        "relative z-[1] flex flex-col border-l border-line-strong bg-paper",
         inline
-          ? "h-auto w-[min(460px,100%)] rounded-lg border"
-          : "h-full w-[min(460px,100%)] animate-[drawer-slide-in_var(--panel)_var(--enter)] motion-reduce:animate-none max-compact:w-full max-compact:border-l-0",
+          ? "h-auto w-[min(460px,100%)] overflow-hidden rounded-lg border shadow-panel"
+          : "h-full w-[min(460px,100%)] shadow-drawer animate-[drawer-slide-in_var(--panel)_var(--enter)] motion-reduce:animate-none max-compact:w-full max-compact:border-l-0",
         className,
       )}
     >
@@ -193,7 +193,7 @@ export function Drawer({
       <div className="pointer-events-auto absolute inset-0 z-20 flex justify-end">
         <button
           type="button"
-          className="absolute inset-0 cursor-default border-0 bg-backdrop-soft p-0 animate-[drawer-backdrop-in_var(--hover)_var(--out)] motion-reduce:animate-none"
+          className="absolute inset-0 cursor-default border-0 bg-backdrop-soft p-0 active:transform-none animate-[drawer-backdrop-in_var(--hover)_var(--out)] motion-reduce:animate-none"
           aria-label={backdropLabel}
           aria-hidden={backdropLabel ? undefined : "true"}
           tabIndex={-1}

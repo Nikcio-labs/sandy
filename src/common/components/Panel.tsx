@@ -30,7 +30,7 @@ export function PanelHeader({ className, ...props }: ComponentProps<"div">) {
       data-slot="panel-header"
       {...props}
       className={cn(
-        "listhead flex flex-wrap items-center gap-2 border-b border-line px-5 py-4 [&_h2]:text-[17px] [&_h2]:tracking-[-0.2px] max-narrow:p-2.5 max-narrow:[&_.iconbtn]:ml-auto max-narrow:[&_h2]:text-body-sm",
+        "listhead flex flex-wrap items-center gap-2 border-b border-line px-5 py-4 [&_h2]:text-[17px] [&_h2]:tracking-[-0.2px] max-narrow:px-3 max-narrow:py-2.5 max-narrow:[&_.iconbtn]:ml-auto max-narrow:[&_h2]:text-body-sm",
         className,
       )}
     />
@@ -44,7 +44,7 @@ export function PanelFooter({ className, role = "status", ...props }: ComponentP
       role={role}
       {...props}
       className={cn(
-        "resultcount m-0 border-t border-line px-[15px] py-[9px] text-body-sm text-muted",
+        "resultcount m-0 max-w-none border-t border-line px-5 py-2.5 text-body-sm text-muted max-narrow:px-3",
         className,
       )}
     />
@@ -56,7 +56,7 @@ export function PanelNotice({ className, ...props }: ComponentProps<"div">) {
     <div
       data-slot="panel-notice"
       {...props}
-      className={cn("panelnotice px-[15px] pt-[14px]", className)}
+      className={cn("panelnotice px-5 pt-3.5 max-narrow:px-3", className)}
     />
   );
 }

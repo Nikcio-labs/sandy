@@ -7,7 +7,7 @@ export function DescriptionList({ className, ...props }: ComponentProps<"dl">) {
       data-slot="description-list"
       {...props}
       className={cn(
-        "details mt-[18px] grid grid-cols-[75px_minmax(0,1fr)] gap-2.5 text-body-sm [&_code]:text-[13.5px] [&_dd]:m-0 [&_dd]:[overflow-wrap:anywhere] [&_dt]:text-muted",
+        "details m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2.5 text-body-sm [&_code]:text-meta [&_dd]:m-0 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere] [&_dt]:text-muted",
         className,
       )}
     />

@@ -56,11 +56,10 @@ export function AgentStep({
                 value={kit.id}
                 checked={agent?.id === kit.id}
                 onChange={() => onSelect(kit)}
-                className="has-[>.option-infotip]:[&_.option-title]:pr-6"
                 trailing={
                   isRecommendedAgent(kit) ? (
                     <InfoTip
-                      className="option-infotip absolute right-[13px] top-[13px]"
+                      className="option-infotip"
                       label={SHELL_RECOMMENDATION}
                     />
                   ) : undefined

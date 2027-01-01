@@ -1,6 +1,6 @@
 import type { Meta } from "@storybook/react-vite";
 import { Badge } from "./Badge";
-import { OptionCard, OptionCardBody } from "./OptionCard";
+import { OptionCard, OptionCardBody, OptionCardTitle } from "./OptionCard";
 import InfoTip from "./InfoTip";
 import { frame, select, specimen } from "../../test/stories/specimen";
 
@@ -50,7 +50,10 @@ export const ChoiceCards = specimen(
         >
           {customBody ? (
             <OptionCardBody>
-              <strong>Node.js / PNPM</strong> <Badge variant="accent">Recommended</Badge>
+              <OptionCardTitle>
+                <strong>Node.js / PNPM</strong>
+                <Badge variant="accent">Recommended</Badge>
+              </OptionCardTitle>
             </OptionCardBody>
           ) : null}
         </OptionCard>

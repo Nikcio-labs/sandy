@@ -48,7 +48,7 @@ export const Avatar = specimen(
     const { glyph, palette } = avatarStyle(name);
     return (
       <div className="grid gap-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-3.5 [&_.avatar_.icon]:size-[22px] [&_.avatar]:size-12 [&_.avatar]:rounded-pill">
+        <div className="flex min-w-0 flex-wrap items-center gap-3.5 [&_.avatar_.icon]:size-[22px] [&_.avatar]:size-12 [&_.avatar]:rounded-window">
           <Tile name={name} />
           <div className="grid min-w-0 gap-0.5 [&_code]:text-micro [&_code]:text-muted [&_code]:[overflow-wrap:anywhere] [&_strong]:text-label [&_strong]:[overflow-wrap:anywhere]">
             <strong>{name || "Empty name"}</strong>

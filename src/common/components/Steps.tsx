@@ -23,6 +23,7 @@ export function Steps({ items, current, onSelect, disabled, className, ...props 
       {...props}
       className={cn(
         "steps mb-6 grid list-none grid-cols-4 gap-2 p-0 max-narrow:grid-cols-2",
+        disabled && "opacity-60",
         className,
       )}
     >
@@ -34,7 +35,7 @@ export function Steps({ items, current, onSelect, disabled, className, ...props 
             <button
               type="button"
               className={cn(
-                "flex w-full items-center gap-2 rounded-none border-0 border-b-2 border-line bg-transparent px-[5px] py-2.5 text-left text-label font-medium text-muted hover:not-disabled:border-brand hover:not-disabled:bg-transparent hover:not-disabled:text-brand-dark disabled:opacity-100",
+                "flex w-full items-center gap-2 rounded-none border-0 border-b-2 border-line bg-transparent px-1.5 py-2.5 text-left text-label font-medium text-muted hover:not-disabled:border-brand hover:not-disabled:bg-transparent hover:not-disabled:text-brand-dark disabled:opacity-100",
                 isCurrent && "current border-brand bg-transparent text-brand-dark",
                 isComplete && !isCurrent && "complete text-green",
               )}
@@ -44,6 +45,7 @@ export function Steps({ items, current, onSelect, disabled, className, ...props 
               onClick={() => onSelect(index)}
             >
               <span
+                aria-hidden="true"
                 className={cn(
                   "step-number grid size-6 shrink-0 place-items-center rounded-full bg-surface-sunken text-meta [&_svg]:animate-confirm",
                   isCurrent && "bg-brand text-surface",
@@ -52,7 +54,7 @@ export function Steps({ items, current, onSelect, disabled, className, ...props 
               >
                 {item.complete ? <Icon name="check" size={14} /> : index + 1}
               </span>{" "}
-              <span>{item.label}</span>
+              <span className="min-w-0 truncate">{item.label}</span>
             </button>
           </li>
         );
