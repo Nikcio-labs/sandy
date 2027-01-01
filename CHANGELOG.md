@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.11.0](https://github.com/Nikcio-labs/sandy/compare/v0.10.0...v0.11.0) (2027-01-01)
+
+
+### Features
+
+* **connect:** add dashboard open menu and direct VS Code launch ([#296](https://github.com/Nikcio-labs/sandy/issues/296)) ([af49ed6](https://github.com/Nikcio-labs/sandy/commit/af49ed6a4c0c33e8297860b084315923d5824d0e))
+
+
+### Bug Fixes
+
+* **create:** keep failed launch console above action bar ([#249](https://github.com/Nikcio-labs/sandy/issues/249)) ([3979e2c](https://github.com/Nikcio-labs/sandy/commit/3979e2c82534969d77e3801773ed6b4b3fe63798))
+* **create:** surface errors inside the Advanced drawer ([#251](https://github.com/Nikcio-labs/sandy/issues/251)) ([2188ebb](https://github.com/Nikcio-labs/sandy/commit/2188ebbd18d367f2b588db24615157d1b5bd373b))
+* **storybook:** render markdown tables in the introduction ([#298](https://github.com/Nikcio-labs/sandy/issues/298)) ([937070d](https://github.com/Nikcio-labs/sandy/commit/937070df7f6a2595d45902f7aecdd0596b5bf407))
+
 ## [0.10.0](https://github.com/Nikcio-labs/sandy/compare/v0.9.0...v0.10.0) (2026-12-25)
 
 
