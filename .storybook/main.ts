@@ -1,6 +1,7 @@
 import type { StorybookConfig } from "@storybook/react-vite";
 import remarkGfm from "remark-gfm";
 import { propertyProvider } from "./propertyProvider.ts";
+import { sheets } from "./order.ts";
 
 export default {
   experimental_serverChannel: propertyProvider,
@@ -22,9 +23,22 @@ export default {
       order: [
         "Introduction",
         "Foundations",
-        ["Docs", "Palette", "Design Tokens", "Typography", "Icons"],
+        sheets.Foundations,
         "Components",
-        ["Actions", "Inputs", "Selection", "Identity", "Feedback", "Layout"],
+        [
+          "Actions",
+          sheets.Actions,
+          "Inputs",
+          sheets.Inputs,
+          "Selection",
+          sheets.Selection,
+          "Identity",
+          sheets.Identity,
+          "Feedback",
+          sheets.Feedback,
+          "Layout",
+          sheets.Layout,
+        ],
         "Windows",
         [
           "Setup",
@@ -54,6 +68,7 @@ export default {
             "Sandbox Launched",
             "Discovery states",
             "Tool options",
+            ["Mixin Version", "Tool Settings", "No Servers", "Servers Failed"],
             "Save and launch",
           ],
           "Connect",

@@ -1,30 +1,26 @@
-import {
-  buttonPadding,
-  buttonSpacing,
-  namedIcons,
-} from "../stories/components/actions.properties.ts";
+import { namedIcons, buttonPadding, buttonSpacing } from "../../styles/buttons.properties.ts";
 import {
   maxNotifications,
   announcedNotifications,
-  visibleErrors,
-  progressRange,
-  launchLog,
-  statusSlot,
-  accessibleTips,
-} from "../stories/components/feedback.properties.ts";
-import { matchingAvatars, stateLabels } from "../stories/components/identity.properties.ts";
-import { namedSearch, secretVisibility } from "../stories/components/inputs.properties.ts";
-import {
-  dialogFocus,
-  evenSpacing,
-  headings,
-  splashStatus,
-} from "../stories/components/layout.properties.ts";
-import {
-  activeOption,
-  disabledDropdown,
-  selectionState,
-} from "../stories/components/selection.properties.ts";
+} from "../../common/components/Toast.properties.ts";
+import { accessibleTips } from "../../common/components/InfoTip.properties.ts";
+import { statusSlot } from "../../common/components/StatusStrip.properties.ts";
+import { launchLog } from "../../common/components/LaunchConsole.properties.ts";
+import { progressRange } from "../../styles/primitives.properties.ts";
+import { visibleErrors } from "../../common/components/ErrorBanner.properties.ts";
+import { matchingAvatars } from "../../common/components/Avatar.properties.ts";
+import { stateLabels } from "../../common/components/StatePill.properties.ts";
+import { namedSearch } from "../../common/components/SearchField.properties.ts";
+import { secretVisibility } from "../../common/components/SecretInput.properties.ts";
+import { dialogFocus } from "../../styles/dialog.properties.ts";
+import { evenSpacing } from "../../styles/layout.properties.ts";
+import { headings } from "../../common/components/PageHead.properties.ts";
+import { splashStatus } from "../../common/components/BootSplash.properties.ts";
+import { disabledDropdown } from "../../common/components/SelectField.properties.ts";
+import { activeOption } from "../../common/components/Combobox.properties.ts";
+import { switchState } from "../../common/components/SwitchField.properties.ts";
+import { paneNavigation } from "../../common/components/Pane.properties.ts";
+import { selectionState } from "../../common/components/OptionCard.properties.ts";
 
 export const invariants = [
   maxNotifications,
@@ -34,6 +30,7 @@ export const invariants = [
   activeOption,
   disabledDropdown,
   selectionState,
+  switchState,
   buttonPadding,
   buttonSpacing,
   evenSpacing,
@@ -47,5 +44,6 @@ export const invariants = [
   statusSlot,
   accessibleTips,
   headings,
+  paneNavigation,
   splashStatus,
 ];

@@ -115,12 +115,12 @@ pnpm storybook
 
 ## Contributing a story
 
-Add named stories under `src/test/stories/`: shared controls in `components/`, tokens and icons in `Foundations.stories.tsx`, and window flows in `windows/`.
+Place stories and executable properties beside their component, for example `Toast.tsx`, `Toast.stories.tsx` and `Toast.properties.ts` in `src/common/components/`. Window flows belong beside their page or dialog in `src/features/<feature>/components/`. CSS primitives and tokens live beside their stylesheets in `src/styles/`.
 
 - **Use real UI.** Render the actual component or feature screen rather than a look-alike. Use shared components from `src/common/components` and shared styles rather than local copies.
 - **Cover distinct states.** Use `specimen` with typed defaults and Controls for variants of the same component. Add stories for distinct interactions or application states and nest related flows under their window.
-- **Keep story IDs stable.** `Components/Actions` + `Button` becomes `components-actions--button`. If you change titles or exports, update links, the registry and `storySorts` together.
-- **Declare behavioral rules once.** Keep executable rules in `*.properties.ts` beside their `*.stories.tsx`. Register component invariants in `src/test/properties/invariants.ts` and window journeys in `src/test/properties/checks.ts`, with their story links in `properties.ts`. Keep descriptive guidance in the specimen, `behavior.ts` or the feature guide.
+- **Keep story IDs stable.** `Components/Actions` + `Button` becomes `components-actions--button`. Use the same family title for related components. Update `.storybook/order.ts` for the order within each sheet.
+- **Declare behavioral rules once.** Keep visual guidance in the specimen and register component invariants in `src/test/properties/invariants.ts`. A window's `*.rules.ts` supplies the browser-safe descriptions for its `*.properties.ts` journeys. Register those in `src/test/stories/properties.ts` and `src/test/properties/checks.ts` respectively.
 - **Drive with `play` and assert.** Use `play` with `userEvent` and `within` from `storybook/test` to reach the intended UI and assert what the user should see. Do not rely on a fixed delay. If a target is in a scrollable dialog or pane, scroll it into view before interacting, and remember dialogs can render in a portal outside the canvas element.
 - **Use synthetic data only.** Never put real credentials, tokens, personal data, private hostnames, or real user paths in stories, fixtures, overrides, or screenshots. Reuse and extend the synthetic fixtures in `src/test/mode` and `src/test/fixtures`.
 - **Account for TypeScript 7 docgen.** Automatic prop extraction is disabled (`typescript.reactDocgen: false` and `features.docgenServer: false`) because TypeScript 7 does not expose the compiler API Storybook's docgen needs. Props tables will not be generated from component types, so document component props through story `args` and `argTypes`, or describe them manually in MDX.

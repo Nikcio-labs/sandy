@@ -1,15 +1,18 @@
 /// <reference types="vite/client" />
 import { useContext, useEffect, useState } from "react";
+import type { StoryObj } from "@storybook/react-vite";
 import type { StoryIndex } from "storybook/internal/types";
 import {
   Description,
   DocsContext,
+  DocsStory,
+  Heading,
   Markdown,
-  Stories,
   Subtitle,
   Title,
 } from "@storybook/addon-docs/blocks";
 import { properties, windowProperties } from "../src/test/stories/properties";
+import { sheets } from "./order";
 
 const guides = import.meta.glob<string>("../docs/features/*.md", {
   eager: true,
@@ -96,17 +99,32 @@ ${behavior}`}</Markdown>
 }
 
 export default function DocsPage() {
-  const { title } = useContext(DocsContext).storyById();
+  const context = useContext(DocsContext);
+  const { title } = context.storyById();
   if (title.startsWith("Windows/")) {
     const section = title.split("/")[1].toLowerCase().split(" ")[0];
     return <WindowGuide key={section} guide={guides[`../docs/features/${section}.md`]} />;
   }
+  const order = sheets[title.split("/").pop()!] ?? [];
+  const rank = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length);
+  const stories = [...context.componentStories()].sort((a, b) => rank(a.name) - rank(b.name));
   return (
     <>
       <Title />
-      <Subtitle />
-      <Description of="meta" />
-      <Stories />
+      {title === "Foundations" && (
+        <>
+          <Subtitle>Design tokens, typography, and icons</Subtitle>
+          <Markdown>
+            {
+              "Sandy’s visual language: color tokens from `src/styles/theme.css` as swatches, non-color tokens grouped with live specimens, the app’s typography styles in context, and every icon in the shared registry."
+            }
+          </Markdown>
+        </>
+      )}
+      <Heading>Stories</Heading>
+      {stories.map((story) => (
+        <DocsStory key={story.id} of={story.moduleExport as StoryObj} expanded __forceInitialArgs />
+      ))}
     </>
   );
 }

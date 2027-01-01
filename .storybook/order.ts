@@ -1,0 +1,31 @@
+// Autodocs collects stories from separate CSF files in file order. Use the same reading order as the sidebar.
+export const sheets: Record<string, string[]> = {
+  Foundations: ["Docs", "Palette", "Design Tokens", "Typography", "Icons"],
+  Actions: ["Docs", "Button", "Icon Button", "Text Button"],
+  Inputs: ["Docs", "Text", "Text Area", "Path", "Secret", "Search"],
+  Selection: [
+    "Docs",
+    "Checkbox",
+    "Radio",
+    "Switch",
+    "Choice Cards",
+    "Select",
+    "Open Select",
+    "Empty Select",
+    "Combobox",
+    "Open Combobox",
+    "No Suggestions",
+  ],
+  Identity: ["Docs", "Avatar", "Badge", "State Pill", "Sunrise"],
+  Feedback: [
+    "Docs",
+    "Information Tip",
+    "Notice",
+    "Error",
+    "Status Strip",
+    "Notification",
+    "Progress",
+    "Console",
+  ],
+  Layout: ["Docs", "Page Heading", "Pane Header", "Detail Pane", "Splash"],
+};

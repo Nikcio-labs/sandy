@@ -2,6 +2,25 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { violation } from "./boundaries.mjs";
 
+await test("colocated stories and properties can use fixtures without exposing them to app code", () => {
+  const component = "src/features/dashboard/components/SandboxList";
+  assert.equal(violation(`${component}.stories.tsx`, "../../../test/stories/screen"), undefined);
+  assert.equal(
+    violation(`${component}.properties.ts`, "../../../test/properties/support.ts"),
+    undefined,
+  );
+  assert.ok(violation(`${component}.stories.tsx`, "../../settings/components/Secrets"));
+  for (const source of [
+    "./SandboxList.stories",
+    "./SandboxList.properties.ts",
+    "./SandboxList.rules",
+    "./SandboxList.story-helpers",
+    "../../../test/fixtures",
+  ]) {
+    assert.ok(violation(`${component}.tsx`, source));
+  }
+});
+
 await test("slices can compose public APIs but cannot reach into a sibling", () => {
   const page = "src/features/dashboard/components/Page.tsx";
   assert.equal(violation(page, "../hooks/refresh"), undefined);
