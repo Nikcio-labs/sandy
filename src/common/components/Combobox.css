@@ -81,8 +81,7 @@
   font-weight: 650;
 }
 
-/* The empty hint is information, not an option. */
-.comboboxempty {
+.comboboxlist .comboboxempty {
   color: var(--muted);
   cursor: default;
   font-size: 13px;

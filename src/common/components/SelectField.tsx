@@ -294,7 +294,7 @@ export function SelectField({
                 );
               })}
               {options.length === 0 && (
-                <span className="select-empty" aria-disabled="true">
+                <span className="select-empty" role="option" aria-disabled="true" aria-selected="false">
                   No options
                 </span>
               )}

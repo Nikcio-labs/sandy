@@ -119,7 +119,7 @@ export function Combobox({
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActive(Math.min(activeIndex + 1, matches.length - 1));
+      if (matches.length) setActive(Math.min(activeIndex + 1, matches.length - 1));
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setActive(Math.max(activeIndex - 1, 0));
@@ -211,7 +211,11 @@ export function Combobox({
                   {show(option)}
                 </li>
               ))}
-              {matches.length === 0 && <li className="comboboxempty">{emptyHint}</li>}
+              {matches.length === 0 && (
+                <li className="comboboxempty" role="option" aria-disabled="true" aria-selected="false">
+                  {emptyHint || "No matches"}
+                </li>
+              )}
             </ul>,
             portalTarget,
           )}
