@@ -22,7 +22,7 @@
 .step-guide li {
   display: flex;
   align-items: baseline;
-  gap: 9px;
+  gap: var(--space-sm);
 }
 
 .step-guide li::before {
@@ -42,7 +42,7 @@
 .step-card h3 {
   font-size: 25px;
   letter-spacing: -0.6px;
-  margin-bottom: 13px;
+  margin-bottom: 12px;
 }
 
 .step-description {
@@ -68,7 +68,7 @@
 .step-note {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--space-sm);
   font-size: 14px;
   line-height: 1.7;
   color: var(--muted);

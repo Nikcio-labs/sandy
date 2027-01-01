@@ -49,11 +49,11 @@
   color: var(--ink);
   font-weight: 600;
   line-height: 1.4;
-  margin-bottom: 3px;
+  margin-bottom: var(--space-xs);
 }
 
 .clipboard-tip-copy p {
-  margin: 0 0 9px;
+  margin: 0 0 var(--space-sm);
   color: var(--muted);
   font-size: 13px;
   line-height: 1.55;

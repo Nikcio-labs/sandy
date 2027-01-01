@@ -60,7 +60,7 @@
 }
 
 .connection-steps li + li {
-  margin-top: 9px;
+  margin-top: var(--space-sm);
 }
 
 /* Inline code chip: keeps hostnames readable against the muted step text,
@@ -83,7 +83,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 9px;
+  gap: var(--space-sm);
   margin-top: 0;
   padding: 12px 24px;
   border-top: 1px solid var(--line);
@@ -98,7 +98,7 @@
 .connect-dialog .connection-loading,
 .connect-dialog .connection-feedback p {
   display: flex;
-  gap: 9px;
+  gap: var(--space-sm);
   align-items: center;
   margin: 12px 0 0;
 }

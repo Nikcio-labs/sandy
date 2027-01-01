@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
-import { useContext } from "react";
+import { useContext, useEffect, useState } from "react";
+import type { StoryIndex } from "storybook/internal/types";
 import {
   Description,
   DocsContext,
@@ -8,7 +9,7 @@ import {
   Subtitle,
   Title,
 } from "@storybook/addon-docs/blocks";
-import { properties } from "../src/test/stories/properties";
+import { properties, windowProperties } from "../src/test/stories/properties";
 
 const guides = import.meta.glob<string>("../docs/features/*.md", {
   eager: true,
@@ -16,16 +17,55 @@ const guides = import.meta.glob<string>("../docs/features/*.md", {
   import: "default",
 });
 
+function storyLink({
+  name,
+  id,
+  parameters,
+}: {
+  name: string;
+  id: string;
+  parameters: { docs?: { description?: { story?: string } } };
+}) {
+  return `- [${name}](?path=/story/${id}) — ${parameters.docs?.description?.story ?? ""}`;
+}
+
 function WindowGuide({ guide }: { guide: string }) {
-  const stories = useContext(DocsContext).componentStories();
-  const rules = Object.entries(properties).filter(([, property]) =>
-    stories.some(({ id }) => id === property.story),
-  );
+  const context = useContext(DocsContext);
+  const stories = context.componentStories();
+  const { title, id } = context.storyById();
+  const [groups, setGroups] = useState<string>();
+  // componentStories only lists this CSF file. Read nested flows from Storybook's own index without mounting their windows.
+  useEffect(() => {
+    const controller = new AbortController();
+    async function readGroups() {
+      const response = await fetch("./index.json", { signal: controller.signal });
+      if (!response.ok) throw new Error(response.statusText);
+      const index = (await response.json()) as StoryIndex;
+      const nested = Object.values(index.entries).filter(
+        (entry) => entry.type === "story" && entry.title.startsWith(`${title}/`),
+      );
+      const groups = new Map<string, string[]>();
+      const flows = await Promise.all(nested.map(({ id }) => context.loadStory(id)));
+      for (const flow of flows) {
+        const group = flow.title.slice(title.length + 1);
+        const links = groups.get(group) ?? [];
+        links.push(storyLink(flow));
+        groups.set(group, links);
+      }
+      if (!controller.signal.aborted)
+        setGroups(
+          [...groups].map(([group, links]) => `### ${group}\n\n${links.join("\n")}`).join("\n\n"),
+        );
+    }
+    void readGroups().catch(() => {
+      if (!controller.signal.aborted)
+        setGroups("Could not load additional examples. Browse the groups in the sidebar.");
+    });
+    return () => controller.abort();
+  }, [context, title]);
+  const rules = windowProperties(id);
   // Each window needs its own document for the desktop bridge, dialogs and keyboard shortcuts.
-  const links = stories.map(({ name, id, parameters }) => {
-    const docs = parameters.docs as { description?: { story?: string } };
-    return `- [${name}](?path=/story/${id}) — ${docs.description?.story ?? ""}`;
-  });
+  const links = stories.map(storyLink);
   const behavior = guide
     .replace(/^# .+\n/, "")
     .split(/^## (?:Testing notes|Verification|Dependencies|Release signing)$/m)[0]
@@ -40,11 +80,13 @@ function WindowGuide({ guide }: { guide: string }) {
       <Description of="meta" />
       <Markdown>{`## Tested properties
 
-${rules.map(([key, { rule, story }]) => `- [${key}](?path=/story/${story}) — ${rule}\n\n  \`pnpm test:properties both ${key}\``).join("\n")}
+${rules.map((key) => `- [${key}](?path=/story/${properties[key].story}) — ${properties[key].rule}\n\n  \`pnpm test:properties both ${key}\``).join("\n")}
 
-## Live states
+${groups === undefined ? "Loading examples…" : "## Live states"}
 
 ${links.join("\n")}
+
+${groups ?? ""}
 
 ## How it works
 
@@ -57,7 +99,7 @@ export default function DocsPage() {
   const { title } = useContext(DocsContext).storyById();
   if (title.startsWith("Windows/")) {
     const section = title.split("/")[1].toLowerCase().split(" ")[0];
-    return <WindowGuide guide={guides[`../docs/features/${section}.md`]} />;
+    return <WindowGuide key={section} guide={guides[`../docs/features/${section}.md`]} />;
   }
   return (
     <>

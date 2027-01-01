@@ -89,6 +89,8 @@ The current step scrolls independently above the pinned action bar, with step pr
 
 ## Testing notes
 
+- Use `pnpm test:properties both fuzzCreate` for generated edits, clicks, keys and resizes starting at Project Details. The `names` and `tools` checks separately exercise name validation and tool selection, including cancelling a version change.
+
 - Add a catalog server from the MCP servers step, select another saved one and verify the Review step's Advanced preview contains two `postCreate` commands and no credentials. Save, edit, remove a choice and verify the updated names. Try a failed server listing and confirm existing choices remain editable.
 
 - Accessibility scans cover the wizard's first step, agent choice, mixin selection, MCP servers step, and review step with fixtures, including the keyboard-focusable Environment file preview in **Advanced**. `src/test/create-review.test.tsx` asserts that both the Environment file preview and the finished panel's saved-template YAML preview are keyboard-focusable, that a failed Save location picker at 600×480 renders one hit-testable error banner inside the open drawer with focus still in the dialog, that closing the drawer after such an error raised while the stage was scrolled leaves the persisted stage banner visible at the top, and that folder-picker errors with the drawer closed still appear in the wizard stage banner with focus on the stage. Save two tools from different releases of one provider, reopen the template, update one, and verify only its pinned source changes in the saved YAML.

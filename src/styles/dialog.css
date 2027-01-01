@@ -61,7 +61,7 @@
 .appdialog h2 {
   font-size: 25px;
   letter-spacing: -0.6px;
-  margin: 0 35px 7px 0;
+  margin: 0 36px var(--space-sm) 0;
   overflow-wrap: anywhere;
 }
 

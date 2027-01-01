@@ -75,7 +75,7 @@
 
 .foundations-token-meta {
   display: grid;
-  gap: 3px;
+  gap: var(--space-xs);
   min-width: 0;
 }
 

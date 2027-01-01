@@ -8,7 +8,7 @@ Sandy Storybook is a live catalogue of the app's visual language, shared control
 
 ## What is in the sidebar
 
-Sidebar groups are ordered Introduction, Foundations, Components, then Windows; stories within Foundations and Components follow the order listed here, and Windows groups follow the flow order below.
+Start with Foundations for the visual language, Components for editable specimens, and Windows to see how they work together.
 
 ### Foundations
 
@@ -23,11 +23,14 @@ Start with [Palette](?path=/story/foundations--palette) when choosing a colour o
 
 ### Components
 
-Use [Components](?path=/docs/components--docs) to compare variants side by side. Try the controls in the canvas or change their arguments in Controls. Compare [locked fields](?path=/story/components--locked-fields) with [validation feedback](?path=/story/components--field-feedback), inspect [launch phases](?path=/story/components--launch-phases), or preview the [transparent splash](?path=/story/components--transparent-splash) at its native size.
+Open a family’s Docs sheet to compare its components, or select a story and use **Controls** to try variants. Presets below a specimen apply a combination of settings. Try **Port** in [Text](?path=/story/components-inputs--text), then type a valid port in the canvas and watch `value` change in Controls.
 
-**How it works in the app** explains the control’s behavior. **Tested in the app and Storybook** links to the real window where each listed property runs.
-
-See [Buttons](?path=/story/components--buttons) for the button and icon-button styles.
+- [Actions](?path=/docs/components-actions--docs) — standard, icon and text buttons.
+- [Inputs](?path=/docs/components-inputs--docs) — single-line and multiline fields, paths, secrets and search.
+- [Selection](?path=/docs/components-selection--docs) — checkboxes, radios, switches, choice cards, selects and comboboxes.
+- [Identity](?path=/docs/components-identity--docs) — sandbox avatars, badges, state pills and sunrise artwork.
+- [Feedback](?path=/docs/components-feedback--docs) — tips, banners, notifications, progress and the launch console.
+- [Layout](?path=/docs/components-layout--docs) — headings, detail panes and the boot splash.
 
 ### Windows
 
@@ -48,10 +51,18 @@ Each Windows **Docs** page lists **Tested properties**, links to **Live states**
 
 ### Property-based checks
 
-The rules under **Tested properties** are checked in Chromium against both the Storybook window and the app in browser testing mode. fast-check generates input values and sequences of actions, then shrinks failures to a smaller reproducible example. The other guidance describes expected behavior for visual review and manual exploration.
+Open **Properties** next to Controls to read the selected story's behavior and related generated checks. In local Storybook, choose **Run property** to check one rule or **Run tests** in the sidebar to run all rules alongside component tests. Look for **UI properties** in the test results. Each rule shows its result and seed in Properties. Try [No Suggestions](?path=/story/components-selection--no-suggestions) → **Properties** → **Run property**.
+
+**Always checked** lists rules that must hold whenever the component appears. For example, only one notification can be visible, disabled dropdowns must keep their value, and focus must stay out of the background while a dialog is open.
+
+Try [Dashboard](?path=/story/windows-dashboard--dashboard) → **Properties** → **fuzzDashboard**. fast-check generates clicks, edits, hovers, keypresses, scrolling and resizing. The fuzzer picks targets from the current screen, checks the rules after each step and shrinks failures to a smaller reproducible example. Focused checks such as **errors** also deliberately trigger failures and verify the resulting message.
+
+The sidebar runs against the live Storybook preview in isolated Chromium contexts. The CLI runs the same rules against a static Storybook build, the app in browser testing mode, or both:
 
 ```sh
 pnpm test:properties
+pnpm test:properties both fuzz
+pnpm test:properties app fuzzDashboard
 pnpm test:properties storybook lifecycle
 pnpm test:properties app lifecycle
 ```
@@ -73,9 +84,10 @@ Open `http://localhost:6006`. Storybook reloads stories and rendered examples as
 
 | Tool | What it does |
 | --- | --- |
-| Viewport | Previews Sandy's real window sizes from `src-tauri/tauri.conf.json`: **Main window** (1280 × 820), **Compact window** (600 × 480 minimum main window), **Setup window** (720 × 640), and **Splash window** (300 × 300). Responsive is the default; Setup stories select the Setup window automatically, compact variants set the Compact window explicitly, and the Splash window remains available in the toolbar while the Splash story renders a bounded 300×300 splash preview. |
+| Viewport | Compare the same story at **Main window** (1280 × 820), **Compact window** (600 × 480), **Setup window** (720 × 640), or **Splash window** (300 × 300). Setup selects its native size. Compact Inspector and Create’s launch failure pin Compact. |
 | Backgrounds | Changes the canvas background to check surfaces, borders, and contrast. The app's own warm off-white `--paper` surface comes from the shared styles. |
 | Controls | Exposes editable story args, such as avatar names, status copy, and page headings, with color matching and Sandy palette presets configured. Changes are per-story and can be reset from the Controls panel. |
+| Properties | Shows component behavior and related checks with links, results and CLI commands. Live Storybook also supports running a single check. |
 | Actions | Logs calls to `fn()` callbacks supplied as story args; the StatusStrip retry action is wired this way. |
 | Accessibility | Runs axe against the rendered story for WCAG 2.1 AA issues. The Storybook setup uses `parameters.a11y.test = "error"`, so new violations fail the story test run instead of only appearing as warnings. |
 | Interactions | Shows the steps and timing of a story's `play` function, including the Windows flows, and lets you step through or replay them. |
@@ -103,12 +115,12 @@ pnpm storybook
 
 ## Contributing a story
 
-Add named stories under `src/test/stories/`, following the existing files: shared controls in `Components.stories.tsx`, tokens and icons in `Foundations.stories.tsx`, and window flows grouped under `src/test/stories/windows/`.
+Add named stories under `src/test/stories/`: shared controls in `components/`, tokens and icons in `Foundations.stories.tsx`, and window flows in `windows/`.
 
 - **Use real UI.** Render the actual component or feature screen rather than a look-alike. Use shared components from `src/common/components` and shared styles rather than local copies.
-- **Cover visible states.** Add a named export for each state worth reviewing, including loading, empty, error, disabled, open dialogs, and compact-window variants for window-level changes. Keep story names descriptive because they become the labels in the sidebar, and give each story a docs description when using `autodocs`.
-- **Keep story IDs stable.** Storybook derives an ID from the title and export name: `Components` + `Buttons` becomes `components--buttons`, and `Windows/Dashboard` + `Dashboard` becomes `windows-dashboard--dashboard`. A story's display `name` keeps its ID, but update the `storySorts` order list in `.storybook/main.ts` when that display name is listed; add new stories there too when they need explicit placement. Renaming a group title or export changes its URL and breaks links, so update any references in the same change.
-- **Declare behavioral rules once.** Keep component guidance in `behavior.tsx` and window behavior in the feature guide. Register a tested rule, entry story and relevant component IDs in `properties.ts`, then supply its generator, app entry steps and shared assertions in `src/test/properties/checks.ts`.
+- **Cover distinct states.** Use `specimen` with typed defaults and Controls for variants of the same component. Add stories for distinct interactions or application states and nest related flows under their window.
+- **Keep story IDs stable.** `Components/Actions` + `Button` becomes `components-actions--button`. If you change titles or exports, update links, the registry and `storySorts` together.
+- **Declare behavioral rules once.** Keep executable rules in `*.properties.ts` beside their `*.stories.tsx`. Register component invariants in `src/test/properties/invariants.ts` and window journeys in `src/test/properties/checks.ts`, with their story links in `properties.ts`. Keep descriptive guidance in the specimen, `behavior.ts` or the feature guide.
 - **Drive with `play` and assert.** Use `play` with `userEvent` and `within` from `storybook/test` to reach the intended UI and assert what the user should see. Do not rely on a fixed delay. If a target is in a scrollable dialog or pane, scroll it into view before interacting, and remember dialogs can render in a portal outside the canvas element.
 - **Use synthetic data only.** Never put real credentials, tokens, personal data, private hostnames, or real user paths in stories, fixtures, overrides, or screenshots. Reuse and extend the synthetic fixtures in `src/test/mode` and `src/test/fixtures`.
 - **Account for TypeScript 7 docgen.** Automatic prop extraction is disabled (`typescript.reactDocgen: false` and `features.docgenServer: false`) because TypeScript 7 does not expose the compiler API Storybook's docgen needs. Props tables will not be generated from component types, so document component props through story `args` and `argTypes`, or describe them manually in MDX.

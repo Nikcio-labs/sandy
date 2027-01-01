@@ -3,7 +3,7 @@
 .state {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-sm);
   font-size: var(--type-meta);
   font-weight: 550;
   padding: 3px 9px;

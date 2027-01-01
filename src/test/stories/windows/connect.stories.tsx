@@ -1,6 +1,6 @@
 import type { Meta } from "@storybook/react-vite";
 import App from "../../../App";
-import { compact, fail, pending, screen } from "./screen";
+import { fail, pending, screen } from "./screen";
 
 const resetMethod = () => {
   localStorage.removeItem("sandy.openMethod");
@@ -38,25 +38,13 @@ export const Editor = {
   ),
   name: "Open options",
 };
-export const CompactEditor = {
-  ...Editor,
-  globals: compact,
-  parameters: {
-    docs: {
-      description: {
-        story: "Compact-window open options for a running sandbox.",
-      },
-    },
-  },
-  name: "Compact open options",
-};
 export const Server = {
   ...screen(
     "ready",
     ["Open options for web", "OpenCode Desktop"],
     /web\.sbx/,
     undefined,
-    "Connect dialog switched to OpenCode Desktop, showing SSH server setup steps for the web.sbx host.",
+    "OpenCode Desktop opens SSH server setup instructions for the web.sbx host.",
   ),
   name: "OpenCode Desktop",
 };

@@ -15,7 +15,7 @@
 }
 .open-split .btn.open-options {
   min-width: 32px;
-  padding-inline: 7px;
+  padding-inline: var(--space-sm);
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   border-left: none;
 }

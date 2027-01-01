@@ -71,6 +71,8 @@ Failed registration rolls back the credential; removal through Sandy deletes it.
 
 ## Verification
 
+- Use `pnpm test:properties both fuzzServers` for generated interactions from the saved server list. The `servers` check verifies filtering by name and status and restoring the full list.
+
 - Browse **Windows → MCP servers** in [Storybook](../storybook.md). Check a provider URL edit, masked custom header, Azure domain filter and a local variable override. From the wizard's MCP servers step, select a server and confirm that only the server name appears in saved YAML.
 - Run `pnpm test` and the [browser journeys](../../.agents/skills/verify-sandy/features/mcp.md) for all three registration types, masked variables, sign-in, use/stop, usage lists, refresh errors and confirmed removal.
 - Also drive the [sandbox inspector](../../.agents/skills/verify-sandy/features/dashboard.md), [Create wizard](../../.agents/skills/verify-sandy/features/create.md), and [Templates](../../.agents/skills/verify-sandy/features/templates.md) journeys. They cover reads for running and stopped sandboxes, adding a server from the inspector, saving a template with selected names, adding them on a new launch, and keeping a resumed sandbox's current servers.

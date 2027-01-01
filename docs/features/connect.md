@@ -40,6 +40,8 @@ An SSH connection may resume a stopped sandbox by itself, so **VS Code** confirm
 
 ## Testing notes
 
+- Use `pnpm test:properties both fuzzConnect` to explore the open options menu and check the split button layout. The `connection` check exercises direct launches, SSH instructions and remembered methods.
+
 - The accessibility suite scans the OpenCode Desktop connect dialog with a running sandbox fixture.
 - `dashboard-action-focus.test.tsx` covers direct Terminal launch with failure and retry, keyboard navigation and Escape focus restore on the open options menu, direct VS Code launch with persistence and failure retry, and OpenCode Desktop connection-info retry focus.
 - Choose **VS Code** from either dashboard chevron and check that `open_vscode` is requested once with no dialog; reload and verify the inspector shows **VS Code** and the row's **Open** launches it again. On a packaged build check VS Code opens a new window at the guest workspace, including a host-linked sandbox whose guest path differs from the host path and a mountless sandbox.

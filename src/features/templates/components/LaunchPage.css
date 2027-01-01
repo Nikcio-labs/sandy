@@ -130,7 +130,7 @@
 }
 
 .launch-mcp .help {
-  margin-top: 3px;
+  margin-top: var(--space-xs);
 }
 
 /* Additional host mounts stay attached to a launch unless the user chooses a mountless launch, so the pane lists exactly what will be shared. Extra-only templates list them as unlaunchable instead of promising an attachment. */

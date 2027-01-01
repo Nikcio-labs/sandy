@@ -15,6 +15,7 @@ export type Action =
   | string
   | RegExp
   | { role: "radio" | "checkbox"; name: RegExp }
+  | { dialogAction: string }
   | { select: { name: RegExp; value: string } }
   | { project: string }
   | { fill: RegExp; value: string }
@@ -79,7 +80,10 @@ export function screen(
       // Catalog dialogs can be portaled outside the template form and canvas.
       const canvas = within(canvasElement.ownerDocument.body);
       for (const action of actions) {
-        if (typeof action === "object" && "project" in action) {
+        if (typeof action === "object" && "dialogAction" in action) {
+          const dialog = within(await canvas.findByRole("dialog"));
+          await userEvent.click(await dialog.findByRole("button", { name: action.dialogAction }));
+        } else if (typeof action === "object" && "project" in action) {
           await userEvent.type(await canvas.findByPlaceholderText("Template name"), action.project);
         } else if (typeof action === "object" && "fill" in action) {
           const field = await canvas.findByLabelText(action.fill, { selector: "input, textarea" });

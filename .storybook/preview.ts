@@ -4,6 +4,7 @@ import { addons } from "storybook/preview-api";
 import DocsPage from "./DocsPage";
 import { sandyPalette, sandyTheme } from "./theme";
 import { windows } from "./viewports";
+import { invariants } from "../src/test/properties/invariants";
 import "../src/styles/index.css";
 // OptionCard's tool variant is styled by the catalog, which isolated component stories don't mount.
 import "../src/features/create/components/MixinStep.css";
@@ -23,6 +24,17 @@ addons.getChannel().on(STORY_FINISHED, ({ status }: { status: string }) => {
 });
 
 export default {
+  async afterEach({ viewMode, title }) {
+    if (viewMode !== "story" || title === "Foundations") return;
+    await new Promise(requestAnimationFrame);
+    for (const { rule, check } of invariants) {
+      try {
+        check();
+      } catch (error) {
+        throw new Error(`${rule}\n${String(error)}`);
+      }
+    }
+  },
   // Responsive stays the default so app windows fill the preview iframe; stories opt into compact/setup/splash through globals.viewport.value.
   initialGlobals: {
     backgrounds: { value: "paper" },

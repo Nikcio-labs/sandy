@@ -1,5 +1,3 @@
-import { useId } from "react";
-
 const anchoredMenuPlacement =
   "The popup portals to the nearest dialog or document.body, prefers below, flips above when space is tight, clamps 8px from viewport edges, and repositions on capture-phase scroll and resize.";
 
@@ -25,15 +23,8 @@ export const storyRules = {
     "The inspector pairs Dunes with a StatePill and labeled Start/Open, Stop, Restart, and Remove actions; this story mirrors that pattern with a Stop/Start toggle, so state never relies on the illustration.",
     "The sun transition is 600ms and the shared reduced-motion rule removes it when prefers-reduced-motion: reduce.",
   ],
-  fields: [
-    "Field labels wire via htmlFor/id (or an explicit aria-label), and controls that expose help or validation connect that text through aria-describedby; SwitchField has no help or validation props, while checkbox and radio accept only a static validation object.",
-    "Secret fields are write-only: values are masked with a reveal toggle, and stored credentials are never displayed.",
-    "Auto-growing textareas grow with content up to maxRows and then scroll; mono switches to monospace and disables spellcheck by default.",
-    "PathField pairs the text input with a caller-supplied Browse action, and SearchField requires an explicit label because its magnifier is decorative.",
-    "Checkbox and radio are labeled native inputs (radios share a name to group); SwitchField is a button with role=switch and aria-checked.",
-  ],
   validationStates: [
-    "Live validation covers text, textarea, select, combobox, path, and secret fields; checkbox, radio, and switch controls do not take the validate/showValidation lifecycle.",
+    "Labels name the field even when visually hidden. Help and validation feedback connect to the control through aria-describedby.",
     "Validators run after the first edit or blur; prefilled fields stay neutral until then unless showValidation is set (for example after a submit attempt).",
     "A caller-provided validation object displays immediately regardless of touched state.",
     "Invalid fields get a red border, aria-invalid, and a role=alert message; valid fields get a green border and only render role=status feedback when the validation supplies a message.",
@@ -49,7 +40,7 @@ export const storyRules = {
   comboboxClosed: [
     "The input is caller-owned: typing accepts custom text, and the caller validates the final value.",
     "Options are deduplicated before display; opening a prefilled field shows all options because filtering starts only after the user types while the popup is open.",
-    "Filtering uses a case-insensitive substring match on the trimmed typed value; no matches shows the optional empty hint.",
+    "Filtering uses a case-insensitive substring match on the trimmed typed value. With no matches the hint is disabled and cannot receive the keyboard highlight.",
     "The input is role=combobox with aria-autocomplete=list linked to the option listbox, and it uses the shared field validation feedback.",
   ],
   comboboxOpen: [
@@ -96,19 +87,3 @@ export const storyRules = {
     "Animations only run under prefers-reduced-motion: no-preference; reduced motion renders the completed static graphic.",
   ],
 } as const;
-
-export function BehaviorRules({ rules }: { rules: readonly string[] }) {
-  const titleId = useId();
-  return (
-    <section className="behavior-rules" aria-labelledby={titleId}>
-      <h3 id={titleId} className="behavior-rules-title">
-        How it works in the app
-      </h3>
-      <ul className="behavior-rules-list">
-        {rules.map((rule, index) => (
-          <li key={`${index}-${rule}`}>{rule}</li>
-        ))}
-      </ul>
-    </section>
-  );
-}

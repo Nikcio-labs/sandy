@@ -74,6 +74,8 @@ For a new name, launch runs in the background, reports its phases (preparing, ch
 
 ## Testing notes
 
+- Use `pnpm test:properties both fuzzTemplates` to explore the library, including control spacing and modal focus. The `deletion` check verifies cancellation, confirmation and preservation of existing sandboxes.
+
 - Save with two registrations and launch under another name. Check both attachments in the dashboard. Detach one, resume that name, and verify the removed server stays detached.
 - At `agent: ` open suggestions, press Up to wrap to the last option and verify Enter inserts the highlighted agent. Put the caret inside an existing value (`agent: cla|ude`), press `Ctrl+Space`, and accept to verify the value becomes `claude` rather than `claudeude`; with the caret inside an existing key, `Ctrl+Space` shows no suggestions. Add `env` and `ports`, navigate to Settings, keep editing, then save and leave. Reopen and verify both sections remain and **Edit** is hidden. Edit a linked file externally while a draft is open and verify a conflicting save leaves the external content untouched.
 - Link a CRLF `sbxenv.yaml`. Confirm the inspector opens clean (no accent dot, **Launch** enabled), then make Enter, Tab, a gutter click, a section chip, and `Ctrl+Space` the first actions and verify each lands at the caret. Save and confirm the file still has CRLF on disk, a second save keeps it, and an external reload while clean updates the open editor. Repeat with a lone-CR file and confirm it saves as LF.

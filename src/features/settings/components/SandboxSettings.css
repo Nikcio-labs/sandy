@@ -60,11 +60,11 @@
 .settinginfo p {
   font-size: 14px;
   color: var(--muted);
-  margin: 5px 0;
+  margin: 6px 0;
 }
 
 .settingbadges {
-  margin-top: 7px;
+  margin-top: var(--space-sm);
 }
 
 .settingcontrols {

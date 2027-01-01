@@ -21,7 +21,7 @@
 }
 
 .catalog-mcp .option-body {
-  gap: 3px;
+  gap: var(--space-xs);
 }
 
 .catalog-mcp .option {

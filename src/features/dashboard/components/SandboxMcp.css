@@ -92,7 +92,7 @@
 .insmcp-row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-sm);
   min-height: 38px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--line);
@@ -156,7 +156,7 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   padding: 11px 13px;
   border: 0;
   border-bottom: 1px solid var(--line);
@@ -200,7 +200,7 @@
 
 .mcp-picker-row small {
   display: block;
-  margin-top: 1px;
+  margin-top: 2px;
   color: var(--muted);
   font-size: 12.5px;
   line-height: 1.4;
@@ -209,7 +209,7 @@
 .mcp-picker-action {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex: none;
   color: var(--brand-dark);
   font-size: 13px;
@@ -234,7 +234,7 @@
 
 .mcp-picker-empty strong {
   display: block;
-  margin-bottom: 3px;
+  margin-bottom: var(--space-xs);
   color: var(--ink);
 }
 

@@ -105,7 +105,7 @@
   padding: 24px 12px 18px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   background: var(--rail);
   overflow-y: auto;
 }
@@ -113,7 +113,7 @@
 .rail .rail-nav-btn {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   width: 100%;
   border: 0;
   background: transparent;
@@ -203,7 +203,7 @@
 .railversion {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-sm);
   width: 100%;
   min-height: var(--railfoot-row);
   padding: 8px 10px;
@@ -218,7 +218,7 @@
   align-items: center;
   width: 100%;
   min-height: var(--railfoot-row);
-  gap: 7px;
+  gap: var(--space-sm);
   padding: 8px 10px;
   border: 0;
   background: transparent;

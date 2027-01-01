@@ -59,6 +59,8 @@ The setup window stays alive after its first pass. The dashboard's setup banner 
 
 ## Testing notes
 
+- Use `pnpm test:properties both fuzzSetup` to explore the installer window with generated interactions and check its controls and spacing. The `setup` check verifies that Sign in stays unavailable until installation.
+
 - In [browser testing mode](../testing-mode.md), start at `?testing=login&window=main`, select **Finish setup**, sign in, and finish the wizard. The same tab returns to the dashboard with the setup banner gone.
 - Open `?testing=clipboard` to see the one-time tip against a ready dashboard. Dismissing it hides the tip and calls `dismiss_clipboard_tip`; the browser mock keeps the preference for the session only, so a reload shows the tip again by design.
 - Open `?testing=ready&window=splash` to preview the animated boot splash in a browser tab; the root becomes `.splash-window-root` before React renders and its body computes transparent from the first frame.

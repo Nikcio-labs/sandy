@@ -84,7 +84,7 @@
   background: var(--brand-soft);
   color: var(--brand-dark);
   border: 1px solid var(--brand-border);
-  margin-bottom: 15px;
+  margin-bottom: var(--space-md);
 }
 
 .empty-icon.green {

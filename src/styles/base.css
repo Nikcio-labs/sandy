@@ -153,6 +153,7 @@ input::placeholder {
 
 input[type="checkbox"],
 input[type="radio"] {
+  margin: 0;
   accent-color: var(--brand);
   width: 15px;
   height: 15px;

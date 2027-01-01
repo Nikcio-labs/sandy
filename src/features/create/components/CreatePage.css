@@ -310,7 +310,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 12px;
-  margin-top: 9px;
+  margin-top: var(--space-sm);
   padding: 8px 11px;
   border-radius: 7px;
   background: var(--brand-faint);
@@ -335,7 +335,7 @@
 
 .catalog-reference-list li {
   padding: 11px 13px;
-  margin-top: 7px;
+  margin-top: var(--space-sm);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -360,7 +360,7 @@ pre.catalog-yaml {
 }
 
 .catalog-yaml-details {
-  margin: 8px 0 15px;
+  margin: var(--space-sm) 0 var(--space-md);
 }
 
 .catalog-yaml-details summary {

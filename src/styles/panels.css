@@ -197,7 +197,7 @@
   }
 
   .panehead .pane-back {
-    padding: 1px 0;
+    padding: 2px 0;
   }
 
   .panehead-subtitle {
@@ -318,7 +318,7 @@
 
 .search {
   display: flex;
-  gap: 7px;
+  gap: var(--space-sm);
   align-items: center;
   margin-left: auto;
   color: var(--muted);
@@ -414,13 +414,13 @@
 }
 
 .empty .avatar {
-  margin: 0 auto 17px;
+  margin: 0 auto var(--space-md);
   width: 46px;
   height: 46px;
 }
 
 .empty h3 {
-  margin-bottom: 9px;
+  margin-bottom: var(--space-sm);
   font-size: 21px;
 }
 

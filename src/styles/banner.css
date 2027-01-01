@@ -6,7 +6,7 @@
   border: 1px solid var(--sand-border);
   border-radius: var(--radius-lg);
   font-size: 14px;
-  margin-bottom: 15px;
+  margin-bottom: var(--space-md);
 }
 
 .banner strong {

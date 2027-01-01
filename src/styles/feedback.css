@@ -91,7 +91,7 @@
 }
 
 .warnings {
-  margin: 14px 15px 0;
+  margin: 14px var(--space-md) 0;
   padding: 15px 18px;
   border: 1px solid var(--sand-border);
   border-radius: 10px;
@@ -112,12 +112,12 @@
 }
 
 .warnings li + li {
-  margin-top: 7px;
+  margin-top: var(--space-sm);
 }
 
 .inline-error {
   padding: 12px 14px;
-  margin-bottom: 13px;
+  margin-bottom: 12px;
   border: 1px solid var(--red-border);
   border-radius: 8px;
   color: var(--red);

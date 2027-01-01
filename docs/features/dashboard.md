@@ -77,9 +77,11 @@ sbx 0.55 and later refuse daemon-backed commands when the running daemon was sta
 
 ## Testing notes
 
+- Run `pnpm test:properties both errors` to exercise a failed stop at different window sizes. The diagnostic must remain visible after retry and resize, with `web` still running. `fuzzDashboard` explores the live controls and checks spacing, notification count and consistency between sandbox avatars.
+
 - Attach a saved server, verify it in the server's **Sandboxes** list, stop and restart the sandbox, then detach it. Check unavailable, empty, stale and failed reads separately.
 
-- Compare the **Dashboard** stories (**Dashboard**, **Stopped**, **Compact Dashboard**, and **Add Server**) under **Windows → Dashboard** in [Storybook](../storybook.md). Start and stop a sandbox and check both state labels with normal and reduced motion.
+- Compare **Dashboard**, **Stopped**, **Compact Inspector**, and **Add Server** under **Windows → Dashboard** in [Storybook](../storybook.md). Switch Dashboard to the Compact window viewport to see the list alone. Start and stop a sandbox and check both state labels with normal and reduced motion.
 
 - The accessibility suite scans the dashboard with fixtures, with a first-load error, with stale rows in the status strip, and at the narrow phone-width layout. `src/test/sandbox-mcp.test.tsx` opens the add-server picker, asserts each row's accessible name includes the server name, metadata, and add action, and scans the open picker with axe.
 - Add or extend fixture tests for: running vs stopped rows, a mountless sandbox, one and multiple workspace paths in the inspector, a long name that stays on one line in the row and the inspector heading, search with no matches, action success and failure toasts, a refresh failure that keeps stale rows, removal cancellation/failure/success, the daemon-restart error and its successful restart, and a pending launch selection.
