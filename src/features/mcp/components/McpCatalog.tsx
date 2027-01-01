@@ -1,3 +1,5 @@
+import { EmptyState } from "../../../common/components/EmptyState";
+import { Button } from "../../../common/components/Button";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
 import { catalog, logo, type Setup } from "../catalog";
@@ -29,9 +31,9 @@ export function McpCatalog({
           placeholder="Search by name or tool…"
           wide
         />
-        <button type="button" className="btn primary" onClick={() => onChoose("custom")}>
+        <Button variant="primary" onClick={() => onChoose("custom")}>
           <Icon name="plus" size={16} /> Custom server
-        </button>
+        </Button>
       </div>
       {matches.length ? (
         <div className="mcp-grid">
@@ -52,13 +54,13 @@ export function McpCatalog({
           ))}
         </div>
       ) : (
-        <div className="empty" role="status">
+        <EmptyState role="status">
           <h3>No matching servers</h3>
           <p>Try a different search or choose Custom server to enter your own settings.</p>
-          <button type="button" className="btn" onClick={() => onSearch("")}>
+          <Button onClick={() => onSearch("")}>
             Clear search
-          </button>
-        </div>
+          </Button>
+        </EmptyState>
       )}
     </section>
   );

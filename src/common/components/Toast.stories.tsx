@@ -1,5 +1,6 @@
 import type { Meta } from "@storybook/react-vite";
 import { fn } from "storybook/test";
+import { Button } from "./Button";
 import { Toast, ToastHost, type ToastNotice } from "./Toast";
 import { frame, select, specimen } from "../../test/stories/specimen";
 
@@ -33,9 +34,9 @@ export const Notification = specimen(
     };
     if (!visible)
       return (
-        <button className="btn small" type="button" onClick={() => update({ visible: true })}>
+        <Button size="small" onClick={() => update({ visible: true })}>
           Show notification
-        </button>
+        </Button>
       );
     return hosted ? (
       <div className="notification-stage">
@@ -46,4 +47,10 @@ export const Notification = specimen(
     );
   },
   { kind: select("success", "error") },
+  {
+    Success: { kind: "success", text: "Stopped web.", hosted: true },
+    Error: { kind: "error", text: "Couldn’t stop web.", hosted: true },
+    Standalone: { kind: "success", text: "Template saved.", hosted: false },
+    Dismissed: { visible: false },
+  },
 );

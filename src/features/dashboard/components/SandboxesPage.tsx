@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
+import { Banner } from "../../../common/components/Banner";
 import type { SandboxInfo, SetupStatus } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
@@ -261,10 +263,10 @@ export default function SandboxesPage({
           subtitle={subtitle}
           action={
             (all.length > 0 || !sandboxes || daemonRestartRequired) && (
-              <button className="btn primary" onClick={onCreate}>
+              <Button variant="primary" onClick={onCreate}>
                 <Icon name="plus" size={18} />
                 <span>Create sandbox</span>
-              </button>
+              </Button>
             )
           }
         />
@@ -288,18 +290,18 @@ export default function SandboxesPage({
         </ErrorBanner>
       )}
       {needsSetup && (
-        <div className="banner">
+        <Banner >
           <strong>Finish setting up Sandy to create sandboxes.</strong>
           <p>Your existing sandboxes are still listed below.</p>
-          <button
-            className="btn small"
+          <Button
+            size="small"
             onClick={() => {
               void openSetupWindow().catch(() => {});
             }}
           >
             Finish setup
-          </button>
-        </div>
+          </Button>
+        </Banner>
       )}
       <StatusStrip
         detail={statusNotice?.detail}

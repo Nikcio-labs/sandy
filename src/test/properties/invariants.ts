@@ -1,4 +1,4 @@
-import { namedIcons, buttonPadding, buttonSpacing } from "../../styles/buttons.properties.ts";
+import { namedIcons, buttonPadding, buttonSpacing } from "../../common/components/Button.properties.ts";
 import {
   maxNotifications,
   announcedNotifications,
@@ -6,13 +6,13 @@ import {
 import { accessibleTips } from "../../common/components/InfoTip.properties.ts";
 import { statusSlot } from "../../common/components/StatusStrip.properties.ts";
 import { launchLog } from "../../common/components/LaunchConsole.properties.ts";
-import { progressRange } from "../../styles/primitives.properties.ts";
+import { progressRange } from "../../common/components/Progress.properties.ts";
 import { visibleErrors } from "../../common/components/ErrorBanner.properties.ts";
 import { matchingAvatars } from "../../common/components/Avatar.properties.ts";
 import { stateLabels } from "../../common/components/StatePill.properties.ts";
 import { namedSearch } from "../../common/components/SearchField.properties.ts";
 import { secretVisibility } from "../../common/components/SecretInput.properties.ts";
-import { dialogFocus } from "../../styles/dialog.properties.ts";
+import { dialogFocus } from "../../common/components/Dialog.properties.ts";
 import { evenSpacing } from "../../styles/layout.properties.ts";
 import { headings } from "../../common/components/PageHead.properties.ts";
 import { splashStatus } from "../../common/components/BootSplash.properties.ts";

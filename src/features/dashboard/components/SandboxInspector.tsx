@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { Button } from "../../../common/components/Button";
 import type { SandboxInfo } from "../../../domain/sandbox";
 import type { ToastNotice } from "../../../common/components/Toast";
 import Icon from "../../../common/components/Icon";
@@ -81,7 +82,6 @@ export function SandboxInspector({
     target?.focus({ preventScroll: true });
     focusIntent.current = null;
   }, [busy, detail, running]);
-  // The spinner lives only in the button the user pressed; in-flight buttons use aria-disabled and guarded clicks so the pressed control keeps focus instead of blurring to <body> when Chromium disables it.
   const starting = pending?.action === "start" && pending.source === "inspector";
   const stopping = pending?.action === "stop";
   const restarting = pending?.action === "restart";
@@ -95,21 +95,21 @@ export function SandboxInspector({
       }}
     >
       {compact && (
-        <button ref={back} className="textbtn inspector-back" onClick={onClose}>
+        <Button ref={back} variant="text" className="inspector-back" onClick={onClose}>
           <Icon name="back" size={16} /> All sandboxes
-        </button>
+        </Button>
       )}
       <Dunes awake={running} />
       <div className="inshead">
         {!compact && (
-          <button
-            className="iconbtn insclose"
+          <Button
+            variant="icon" className="insclose"
             aria-label="Close sandbox details"
             title="Close sandbox details"
             onClick={onClose}
           >
             <Icon name="close" size={16} />
-          </button>
+          </Button>
         )}
         <Avatar key={detail.name} name={detail.name} />
         <h2 title={detail.name}>{detail.name}</h2>
@@ -137,12 +137,11 @@ export function SandboxInspector({
         <div className="actions">
           {running ? (
             <>
-              <button
+              <Button
                 ref={stop}
-                className="btn"
+                busy={stopping}
                 aria-disabled={blocked || undefined}
                 onClick={(event) => {
-                  if (blocked) return;
                   focusIntent.current =
                     document.activeElement === event.currentTarget
                       ? { name: detail.name, action: "stop", element: event.currentTarget }
@@ -150,19 +149,14 @@ export function SandboxInspector({
                   onAction("stop");
                 }}
               >
-                {stopping ? (
-                  <span className="spinner" aria-hidden="true" />
-                ) : (
-                  <Icon name="stop" size={14} />
-                )}
+                {!stopping && <Icon name="stop" size={14} />}
                 {stopping ? SandboxActionLabels.stop : "Stop"}
-              </button>
-              <button
+              </Button>
+              <Button
                 ref={restart}
-                className="btn"
+                busy={restarting}
                 aria-disabled={blocked || undefined}
                 onClick={(event) => {
-                  if (blocked) return;
                   focusIntent.current =
                     document.activeElement === event.currentTarget
                       ? { name: detail.name, action: "restart", element: event.currentTarget }
@@ -170,26 +164,19 @@ export function SandboxInspector({
                   onAction("restart");
                 }}
               >
-                {restarting ? (
-                  <span className="spinner" aria-hidden="true" />
-                ) : (
-                  <Icon name="refresh" size={14} />
-                )}
+                {!restarting && <Icon name="refresh" size={14} />}
                 {restarting ? SandboxActionLabels.restart : "Restart"}
-              </button>
+              </Button>
             </>
           ) : (
-            <button
-              className="btn danger"
+            <Button
+              variant="danger"
               aria-disabled={blocked || undefined}
-              onClick={() => {
-                if (blocked) return;
-                onRemove();
-              }}
+              onClick={onRemove}
             >
               <Icon name="trash" size={14} />
               Remove
-            </button>
+            </Button>
           )}
         </div>
         <dl className="details inspector-details">

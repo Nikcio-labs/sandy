@@ -1,4 +1,9 @@
 import { useLayoutEffect, useRef } from "react";
+import { SegmentedControl } from "../../../common/components/SegmentedControl";
+import { EmptyState } from "../../../common/components/EmptyState";
+import { Panel, PanelFooter, PanelHeader } from "../../../common/components/Panel";
+import { Button } from "../../../common/components/Button";
+import { SkeletonRow } from "../../../common/components/Progress";
 import type { SandboxInfo } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { Avatar } from "../../../common/components/Avatar";
@@ -92,9 +97,9 @@ export function SandboxList({
     previousRows.current = names;
   }, [visible]);
   return (
-    <section
+    <Panel
+      as="section"
       ref={section}
-      className="panel"
       aria-label="Local sandboxes"
       aria-busy={refreshing || (loading && installed && !blocked)}
       onFocus={(event) => {
@@ -102,25 +107,27 @@ export function SandboxList({
         focusedRow.current = row?.dataset.sandbox ?? null;
       }}
     >
-      <div className="listhead">
-        <div className="state-filters" role="group" aria-label="Filter by state">
-          {(["all", "running", "stopped", "inactive"] as const).map((kind) =>
-            kind === "inactive" && !counts.inactive && filter !== kind ? null : (
-              <button key={kind} aria-pressed={kind === filter} onClick={() => onFilter(kind)}>
-                {kind[0].toUpperCase() + kind.slice(1)}
-                {!loading && <span>{counts[kind]}</span>}
-              </button>
-            ),
-          )}
-        </div>
+      <PanelHeader>
+        <SegmentedControl
+          label="Filter by state"
+          variant="filter"
+          value={filter}
+          options={(["all", "running", "stopped", "inactive"] as const)
+            .filter((kind) => kind !== "inactive" || counts.inactive || filter === kind)
+            .map((kind) => ({
+              value: kind,
+              label: <>{kind[0].toUpperCase() + kind.slice(1)}{!loading && <span>{counts[kind]}</span>}</>,
+            }))}
+          onChange={onFilter}
+        />
         <SearchField
           value={search}
           onChange={onSearch}
           placeholder="Search sandboxes…"
           label="Search sandboxes"
         />
-        <button
-          className="iconbtn"
+        <Button
+          variant="icon"
           aria-label="Refresh sandboxes"
           title="Refresh sandboxes"
           aria-disabled={refreshDisabled || undefined}
@@ -130,23 +137,17 @@ export function SandboxList({
           }}
         >
           <Icon name="refresh" size={16} />
-        </button>
-      </div>
+        </Button>
+      </PanelHeader>
       {loading && installed && !blocked && (
         <div role="status">
           {Array.from({ length: 3 }, (_, index) => (
-            <div className="skeleton" key={index} aria-hidden="true">
-              <div className="bone face" />
-              <div>
-                <div className="bone line" />
-                <div className="bone line short" />
-              </div>
-            </div>
+            <SkeletonRow key={index} />
           ))}
         </div>
       )}
       {!loading && visible.length === 0 && !blocked && (
-        <div className="empty">
+        <EmptyState>
           <span className={`avatar ${filtered ? "sand" : ""}`}>
             <Icon name={filtered ? "search" : "dune"} size={22} />
           </span>
@@ -157,21 +158,20 @@ export function SandboxList({
               : "Choose an agent and a project folder, or start without a host folder."}
           </p>
           {filtered ? (
-            <button
-              className="btn"
+            <Button
               onClick={() => {
                 onSearch("");
                 onFilter("all");
               }}
             >
               {filter === "all" ? "Clear search" : "Clear filters"}
-            </button>
+            </Button>
           ) : (
-            <button className="btn primary" onClick={onCreate}>
+            <Button variant="primary" onClick={onCreate}>
               Create sandbox
-            </button>
+            </Button>
           )}
-        </div>
+        </EmptyState>
       )}
       <div className="rows">
         {visible.map((sandbox) => {
@@ -221,10 +221,10 @@ export function SandboxList({
         })}
       </div>
       {filtered && sandboxes !== null && (
-        <p className="resultcount" role="status">
+        <PanelFooter>
           Showing {visible.length} of {sandboxes.length} sandboxes
-        </p>
+        </PanelFooter>
       )}
-    </section>
+    </Panel>
   );
 }

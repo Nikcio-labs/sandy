@@ -1,4 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
+import { Badge } from "./Badge";
 import { OptionCard } from "./OptionCard";
 import InfoTip from "./InfoTip";
 import { frame, select, specimen } from "../../test/stories/specimen";
@@ -26,7 +27,7 @@ export const ChoiceCards = specimen(
     "Radio cards in the same group share a name so choosing one deselects the rest; checkbox cards toggle independently.",
     "Checked cards add .selected (with the brand border and check mark), and disabled inputs block changes.",
   ],
-  ({ variant, type, first, second, disabled, description, customBody, trailing }, update) => {
+  ({ variant, type, first, second, disabled, description, customBody, trailing }, update, id) => {
     const radio = type === "radio";
     return (
       <div
@@ -37,7 +38,7 @@ export const ChoiceCards = specimen(
         <OptionCard
           variant={variant}
           type={type}
-          name="tools"
+          name={id}
           title="Node.js / PNPM"
           description={description}
           trailing={
@@ -49,14 +50,14 @@ export const ChoiceCards = specimen(
         >
           {customBody ? (
             <span className="option-body">
-              <strong>Node.js / PNPM</strong> <span className="badge accent">Recommended</span>
+              <strong>Node.js / PNPM</strong> <Badge variant="accent">Recommended</Badge>
             </span>
           ) : null}
         </OptionCard>
         <OptionCard
           variant={variant}
           type={type}
-          name="tools"
+          name={id}
           title="Rust / cargo"
           checked={radio ? !first : second}
           disabled={disabled}
@@ -72,6 +73,7 @@ export const ChoiceCards = specimen(
     description: { if: { arg: "customBody", truthy: false } },
   },
   {
+    Checkbox: { type: "checkbox", first: true, second: true },
     "Tool cards": { variant: "tool", type: "checkbox" },
     "Custom content": { customBody: true, trailing: true },
     Disabled: { disabled: true },

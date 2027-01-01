@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactElement } from "react";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
+import { Badge } from "../../../common/components/Badge";
 import type { Provider } from "../../../domain/catalog";
 import { pickKitFolder, providerVersions } from "../../../domain/catalog";
 import { Combobox } from "../../../common/components/Combobox";
@@ -62,20 +66,19 @@ function TrustNotice({
               its kits.
             </span>
           </div>
-          <button
-            type="button"
-            className="btn small"
+          <Button
+            size="small"
             disabled={disabled || trusting}
             onClick={onTrust}
           >
             {trusting ? (
               <>
-                <span className="spinner" /> Adding…
+                <Spinner /> Adding…
               </>
             ) : (
               "Add to trusted providers"
             )}
-          </button>
+          </Button>
         </div>
       );
   }
@@ -288,19 +291,18 @@ export function ProviderEditor({
                 >
                   {displayTitle}
                 </h3>
-                <button
-                  type="button"
-                  className="iconbtn provider-rename-btn"
+                <Button
+                  variant="icon" className="provider-rename-btn"
                   disabled={disabled}
                   aria-label={`Rename ${displayTitle}`}
                   title="Rename display name"
                   onClick={startRename}
                 >
                   <Icon name="edit" size={14} />
-                </button>
+                </Button>
               </>
             )}
-            <span className="badge">{isLocal ? "Local folder" : "GitHub"}</span>
+            <Badge >{isLocal ? "Local folder" : "GitHub"}</Badge>
           </div>
         </div>
         <div className="provider-card-controls">
@@ -313,16 +315,15 @@ export function ProviderEditor({
             aria-label={`Enable ${displayTitle} for discovery`}
             onChange={(enabled) => onUpdate({ ...provider, enabled })}
           />
-          <button
-            type="button"
-            className="iconbtn provider-remove-btn"
+          <Button
+            variant="icon" className="provider-remove-btn"
             disabled={disabled}
             onClick={onRemove}
             aria-label={`Remove ${displayTitle}`}
             title="Remove provider"
           >
             <Icon name="trash" size={16} />
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -352,7 +353,7 @@ export function ProviderEditor({
             browseContent={
               pickingFolder ? (
                 <>
-                  <span className="spinner" /> Choosing…
+                  <Spinner /> Choosing…
                 </>
               ) : (
                 <>
@@ -363,9 +364,9 @@ export function ProviderEditor({
             onBrowse={() => void browseFolder()}
           />
           {folderError && (
-            <div className="inline-error" role="alert">
+            <Banner variant="inline-error">
               <strong>Couldn&rsquo;t choose a folder.</strong> {folderError}
-            </div>
+            </Banner>
           )}
         </>
       ) : (
@@ -417,9 +418,8 @@ export function ProviderEditor({
                         : "Type any tag, branch, or commit, or refresh to load releases."
                   }
                 />
-                <button
-                  type="button"
-                  className="btn provider-addon-btn"
+                <Button
+                  className="provider-addon-btn"
                   disabled={disabled || versions.loading || !repositoryIsValid(provider.repository)}
                   onClick={() => void loadVersions(true)}
                   aria-label={versions.loading ? "Refreshing versions…" : "Refresh versions"}
@@ -430,19 +430,19 @@ export function ProviderEditor({
                   }
                 >
                   {versions.loading ? (
-                    <span className="spinner" />
+                    <Spinner />
                   ) : (
                     <Icon name="refresh" size={15} />
                   )}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
           {versions.error && (
-            <div className="inline-error" role="alert">
+            <Banner variant="inline-error">
               <strong>Couldn&rsquo;t load remote versions.</strong> {versions.error}{" "}
               <span>Your reference is kept — type one directly or refresh to retry.</span>
-            </div>
+            </Banner>
           )}
         </>
       )}

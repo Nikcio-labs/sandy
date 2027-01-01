@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
+import { Spinner, Progress } from "../../../common/components/Progress";
 import { useAppVersion } from "../../../common/hooks/useAppVersion";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Icon from "../../../common/components/Icon";
@@ -44,10 +46,10 @@ export default function Updates() {
           )}
         </div>
         {state.step === "idle" && !error && (
-          <button type="button" className="btn small" onClick={check} disabled={busy}>
+          <Button size="small" onClick={check} disabled={busy}>
             <Icon name="refresh" size={16} />
             Check for updates
-          </button>
+          </Button>
         )}
       </div>
 
@@ -66,7 +68,7 @@ export default function Updates() {
 
       {state.step === "checking" && (
         <p className="statusline" role="status">
-          <span className="spinner" /> Checking for updates…
+          <Spinner /> Checking for updates…
         </p>
       )}
 
@@ -76,17 +78,15 @@ export default function Updates() {
             <strong>Sandy {state.version}</strong> is available.
           </p>
           <div className="actionbar">
-            <button type="button" className="btn primary" onClick={() => void state.download()}>
+            <Button variant="primary" onClick={() => void state.download()}>
               Download update
-            </button>
+            </Button>
             {state.notes && (
-              <button type="button" className="btn" onClick={() => setChangelogOpen(true)}>
+              <Button onClick={() => setChangelogOpen(true)}>
                 See changes
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
-              className="btn"
+            <Button
               onClick={() => {
                 // A stale open flag would pop the dialog over the next offer without a click, since the offer (and the dialog) unmount while the flag survives in this card.
                 setChangelogOpen(false);
@@ -94,7 +94,7 @@ export default function Updates() {
               }}
             >
               Not now
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -112,9 +112,7 @@ export default function Updates() {
           <p className="setup-progress-label">
             {progress !== null ? `Downloading… ${progress}%` : "Downloading…"}
           </p>
-          {/* A native progress element carries the value as an attribute: the app's CSP (`style-src 'self'`) blocks inline style attributes, so a style-driven fill would never paint. */}
-          <progress
-            className="progress-track"
+          <Progress
             role="progressbar"
             aria-label="Update download progress"
             max={100}
@@ -128,7 +126,7 @@ export default function Updates() {
 
       {state.step === "installing" && (
         <p className="statusline" role="status">
-          <span className="spinner" /> Installing update…
+          <Spinner /> Installing update…
         </p>
       )}
 
@@ -138,9 +136,9 @@ export default function Updates() {
             <strong>Sandy {state.version}</strong> is installed. Restart to start using it.
           </p>
           <div className="actionbar">
-            <button type="button" className="btn primary" onClick={() => void state.restart()}>
+            <Button variant="primary" onClick={() => void state.restart()}>
               Restart now
-            </button>
+            </Button>
           </div>
         </div>
       )}

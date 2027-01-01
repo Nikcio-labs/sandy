@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button } from "./Button";
 import Icon from "./Icon";
 import "./Toast.css";
 
@@ -20,9 +21,9 @@ export function Toast({ notice, onDismiss }: { notice: ToastNotice; onDismiss: (
     <div className={`toast ${notice.kind} ${leaving ? "leaving" : ""}`.trim()} role={notice.kind === "error" ? "alert" : "status"}>
       <Icon name={notice.kind === "success" ? "check" : "info"} size={16} />
       <span>{notice.text}</span>
-      <button className="iconbtn" aria-label="Dismiss notification" onClick={dismiss}>
+      <Button variant="icon" aria-label="Dismiss notification" onClick={dismiss}>
         <Icon name="close" size={14} />
-      </button>
+      </Button>
     </div>
   );
 }

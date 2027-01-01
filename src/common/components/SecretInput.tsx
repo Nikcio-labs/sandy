@@ -1,4 +1,5 @@
 import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
+import { Button } from "./Button";
 import Icon from "./Icon";
 import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
@@ -23,9 +24,8 @@ export function SecretInput({
         autoComplete={autoComplete}
         disabled={disabled}
       />
-      <button
-        type="button"
-        className="iconbtn secret-toggle"
+      <Button
+        variant="icon" className="secret-toggle"
         disabled={disabled}
         aria-label={visible ? "Hide value" : "Show value"}
         aria-pressed={visible}
@@ -35,7 +35,7 @@ export function SecretInput({
         onClick={() => setVisible((current) => !current)}
       >
         <Icon name={visible ? "eye-off" : "eye"} size={16} />
-      </button>
+      </Button>
     </span>
   );
 }

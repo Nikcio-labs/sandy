@@ -101,6 +101,11 @@
   left: auto;
 }
 
+.select-list-inline {
+  position: static;
+  margin-top: 4px;
+}
+
 .select-option {
   display: flex;
   align-items: center;

@@ -1,4 +1,8 @@
 import { useId } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
+import { Panel } from "../../../common/components/Panel";
 import type { KitOption } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import InfoTip from "../../../common/components/InfoTip";
@@ -30,7 +34,7 @@ export function AgentStep({
 }) {
   const id = useId();
   return (
-    <div className="panel catalog-panel">
+    <Panel className="catalog-panel">
       <SearchField
         id={`${id}-agent-search`}
         value={search}
@@ -60,11 +64,11 @@ export function AgentStep({
                 <span className="option-body">
                   <span className="option-title">
                     <strong>{kit.name}</strong>
-                    {isRecommendedAgent(kit) && <span className="badge green">Recommended</span>}
-                    <span className="badge accent">
+                    {isRecommendedAgent(kit) && <Badge variant="green">Recommended</Badge>}
+                    <Badge variant="accent">
                       {kit.kind === "workload" ? "Workload" : "Agent"}
                       {kit.reference && ` · ${kit.reference}`}
-                    </span>
+                    </Badge>
                   </span>
                   <span className="help intro">
                     {kit.description || "No description provided."}
@@ -76,7 +80,7 @@ export function AgentStep({
         </fieldset>
       )}
       {!agents.length && (
-        <div className="note">
+        <Banner variant="note">
           <h2>
             {search ? "No matching agents or workloads" : "No agents or workloads were found"}
           </h2>
@@ -85,23 +89,21 @@ export function AgentStep({
               ? "Try a different search."
               : "Check your providers, then choose Next again to look for tools."}
           </p>
-          <button
-            type="button"
-            className="btn"
+          <Button
             onClick={() => (search ? onSearch("") : onReviewSources())}
           >
             {search ? "Clear search" : "Review providers"}
-          </button>
-        </div>
+          </Button>
+        </Banner>
       )}
       <div className="actionbar">
-        <button type="button" className="btn wizard-back" onClick={onBack}>
+        <Button className="wizard-back" onClick={onBack}>
           Back
-        </button>
-        <button type="button" className="btn primary" disabled={!agent} onClick={onContinue}>
+        </Button>
+        <Button variant="primary" disabled={!agent} onClick={onContinue}>
           Choose tools <Icon name="arrow" size={16} />
-        </button>
+        </Button>
       </div>
-    </div>
+    </Panel>
   );
 }

@@ -1,4 +1,6 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Button } from "../../../common/components/Button";
 import type { SavedTemplate } from "../../../domain/templates";
 import { actionErrorMessage } from "../../../common/lib/actionTimeout";
 import { Pane } from "../../../common/components/Pane";
@@ -254,26 +256,25 @@ export function TemplateInspector({
         onBack={() => requestLeave(onBack)}
         subtitle={
           <span className="template-subtitle-badges">
-            <span className="badge">{displayAgent}</span>
+            <Badge >{displayAgent}</Badge>
             {isLocalFile ? (
-              <span className="badge accent">Local file</span>
+              <Badge variant="accent">Local file</Badge>
             ) : wizardEditable ? (
-              <span className="badge accent">Kit v{template.kitVersion}</span>
+              <Badge variant="accent">Kit v{template.kitVersion}</Badge>
             ) : (
-              <span className="badge accent">Custom YAML</span>
+              <Badge variant="accent">Custom YAML</Badge>
             )}
             {!displayWorkspace && displayExtraWorkspaces.length === 0 && !hasKitMounts && (
-              <span className="badge">Mountless</span>
+              <Badge >Mountless</Badge>
             )}
-            {displayWorkspaceClone && <span className="badge">Clone mode</span>}
+            {displayWorkspaceClone && <Badge >Clone mode</Badge>}
           </span>
         }
         actions={
           <>
-            <button
+            <Button
               ref={advancedButtonRef}
-              type="button"
-              className="btn template-advanced-btn"
+              className="template-advanced-btn"
               aria-expanded={advancedOpen}
               aria-controls={drawerId}
               onClick={() => setAdvancedOpen((open) => !open)}
@@ -287,20 +288,19 @@ export function TemplateInspector({
                   aria-label="Unsaved YAML changes"
                 />
               )}
-            </button>
+            </Button>
             {onEdit && wizardEditable && (
-              <button type="button" className="btn" disabled={dirty || saving} onClick={() => onEdit(template.id)}>
+              <Button disabled={dirty || saving} onClick={() => onEdit(template.id)}>
                 <Icon name="edit" size={16} /> Edit
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
-              className="btn primary"
+            <Button
+              variant="primary"
               disabled={dirty || saving}
               onClick={() => onLaunch(template)}
             >
               <Icon name="play" size={16} /> Launch
-            </button>
+            </Button>
           </>
         }
       >
@@ -312,9 +312,8 @@ export function TemplateInspector({
                 <span>Save your edits before leaving, or discard them.</span>
               </div>
               <div className="template-unsaved-actions">
-                <button
-                  type="button"
-                  className="btn small"
+                <Button
+                  size="small"
                   disabled={saving}
                   onClick={() => {
                     setPendingLeave(null);
@@ -322,10 +321,9 @@ export function TemplateInspector({
                   }}
                 >
                   Keep editing
-                </button>
-                <button
-                  type="button"
-                  className="btn small danger"
+                </Button>
+                <Button
+                  size="small" variant="danger"
                   disabled={saving}
                   onClick={() => {
                     setDraft(normalizeLineEndings(template.content));
@@ -334,10 +332,9 @@ export function TemplateInspector({
                   }}
                 >
                   Discard &amp; leave
-                </button>
-                <button
-                  type="button"
-                  className="btn small primary"
+                </Button>
+                <Button
+                  size="small" variant="primary"
                   disabled={saving || analysis.errorCount > 0}
                   onClick={() => {
                     void handleSave().then((saved) => {
@@ -346,7 +343,7 @@ export function TemplateInspector({
                   }}
                 >
                   Save &amp; leave
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -359,7 +356,7 @@ export function TemplateInspector({
                   {displayWorkspace ? (
                     <>
                       <code>{displayWorkspace}</code>
-                      {displayWorkspaceClone && <span className="badge">Clone mode</span>}
+                      {displayWorkspaceClone && <Badge >Clone mode</Badge>}
                     </>
                   ) : displayExtraWorkspaces.length || hasKitMounts ? (
                     <span className="template-overview-muted">None</span>
@@ -378,7 +375,7 @@ export function TemplateInspector({
                             <code>{mount.target}</code>
                           </span>
                         )}
-                        {mount.readOnly && <span className="badge">Read-only</span>}
+                        {mount.readOnly && <Badge >Read-only</Badge>}
                       </li>
                     ))}
                   </ul>
@@ -390,9 +387,9 @@ export function TemplateInspector({
                 <div className="template-overview-value">
                   {displayMcp.length > 0 ? (
                     displayMcp.map((server) => (
-                      <span className="badge" key={server}>
+                      <Badge key={server}>
                         {server}
-                      </span>
+                      </Badge>
                     ))
                   ) : (
                     <span className="template-overview-muted">None</span>
@@ -405,15 +402,14 @@ export function TemplateInspector({
                 <div className="template-overview-value">
                   {displayKits.length > 0 ? (
                     displayKits.map((kit, index) => (
-                      <button
-                        type="button"
+                      <Badge
                         key={`${kit}-${index}`}
-                        className="badge template-chip-btn"
+                        as="button" className="template-chip-btn"
                         title={kit}
                         onClick={() => openYamlAtSection("kits")}
                       >
                         {shortKitLabel(kit)}
-                      </button>
+                      </Badge>
                     ))
                   ) : (
                     <span className="template-overview-muted">Built-in defaults</span>
@@ -426,15 +422,14 @@ export function TemplateInspector({
                 <div className="template-overview-value template-file-row">
                   <code className="template-file-path">{template.path}</code>
                   {onCopyPath && (
-                    <button
-                      type="button"
-                      className="iconbtn template-copy-path"
+                    <Button
+                      variant="icon" className="template-copy-path"
                       aria-label="Copy template file path"
                       title="Copy template file path"
                       onClick={() => onCopyPath(template.path)}
                     >
                       <Icon name="clipboard" size={14} />
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -443,14 +438,13 @@ export function TemplateInspector({
             {sectionChips.length > 0 && (
               <div className="template-section-chips" aria-label="Configured environment sections">
                 {sectionChips.map((chip) => (
-                  <button
-                    type="button"
+                  <Badge
                     key={chip.section}
-                    className="badge pill template-chip-btn"
+                    as="button" variant="pill" className="template-chip-btn"
                     onClick={() => openYamlAtSection(chip.section)}
                   >
                     {chip.label}
-                  </button>
+                  </Badge>
                 ))}
               </div>
             )}
@@ -465,14 +459,13 @@ export function TemplateInspector({
                   : "Permanently deletes this saved template file. Existing sandboxes keep running."}
               </span>
             </div>
-            <button
-              type="button"
-              className="btn small danger"
+            <Button
+              size="small" variant="danger"
               disabled={saving}
               onClick={(event) => onDelete(template, event.currentTarget)}
             >
               <Icon name="trash" size={14} /> {isLocalFile ? "Remove" : "Delete"}
-            </button>
+            </Button>
           </div>
         </div>
       </Pane>
@@ -499,15 +492,14 @@ export function TemplateInspector({
                 <h2 id={`${id}-advanced-title`}>Environment YAML</h2>
                 <code className="template-advanced-file">{template.path}</code>
               </div>
-              <button
+              <Button
                 ref={drawerCloseRef}
-                type="button"
-                className="iconbtn"
+                variant="icon"
                 aria-label="Close advanced YAML editor"
                 onClick={() => setAdvancedOpen(false)}
               >
                 <Icon name="close" size={16} />
-              </button>
+              </Button>
             </div>
             <div className="template-advanced-body">
               <YamlEditor

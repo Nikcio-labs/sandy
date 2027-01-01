@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useId, useMemo } from "react";
+import { Dialog, DialogClose, DialogTitle } from "../../../common/components/Dialog";
 import { openUrl } from "../../../common/platform";
-import Icon from "../../../common/components/Icon";
 import { renderReleaseNotes } from "../releaseNotes";
 import "./ChangelogDialog.css";
 
@@ -15,14 +15,6 @@ export function ChangelogDialog({
   onClose: () => void;
 }) {
   const id = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    if (!dialog.current?.open) {
-      dialog.current?.showModal();
-      dialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    }
-  }, []);
 
   const rendered = useMemo(() => renderReleaseNotes(notes), [notes]);
 
@@ -45,22 +37,15 @@ export function ChangelogDialog({
   };
 
   return (
-    <dialog
-      ref={dialog}
-      className="appdialog changelog-dialog"
+    <Dialog
+      className="changelog-dialog"
+      initialFocus="button"
       aria-labelledby={`${id}-changelog-title`}
       onClose={onClose}
     >
-      <button
-        type="button"
-        className="iconbtn dialogclose"
-        aria-label="Close changelog"
-        onClick={() => dialog.current?.close()}
-      >
-        <Icon name="close" size={20} />
-      </button>
+      <DialogClose floating label="Close changelog" />
       <div className="changelog-head">
-        <h2 id={`${id}-changelog-title`}>Changes in Sandy {version}</h2>
+        <DialogTitle id={`${id}-changelog-title`}>Changes in Sandy {version}</DialogTitle>
       </div>
       {rendered.kind === "html" ? (
         <div
@@ -71,6 +56,6 @@ export function ChangelogDialog({
       ) : (
         <div className="changelog-body changelog-body-plain">{rendered.text}</div>
       )}
-    </dialog>
+    </Dialog>
   );
 }

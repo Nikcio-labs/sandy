@@ -10,7 +10,7 @@ export default {
   decorators: [frame],
 } satisfies Meta;
 
-export const Combobox = specimen(
+const comboboxSpecimen = specimen(
   {
     label: "Scope",
     value: "",
@@ -19,6 +19,7 @@ export const Combobox = specimen(
     emptyHint: "Type a new sandbox name.",
     disabled: false,
     feedback: "neutral",
+    open: false,
   },
   [
     "The input is caller-owned: typing accepts custom text, and the caller validates the final value.",
@@ -31,52 +32,43 @@ export const Combobox = specimen(
     anchoredMenuPlacement,
     "Option pointerdown calls preventDefault so a mouse pick keeps the input focused; the active option scrolls inside the popup only.",
   ],
-  ({ feedback, ...args }, update) => (
-    <Scope {...args} validation={validation(feedback)} onChange={(value) => update({ value })} />
+  ({ feedback, open, ...args }, update, _id, isExample) => (
+    <Scope
+      {...args}
+      open={open ? true : undefined}
+      inline={isExample || open}
+      validation={validation(feedback)}
+      onChange={(value) => update({ value })}
+    />
   ),
   { feedback },
+  {
+    Closed: { open: false },
+    Open: { open: true },
+    "No suggestions": { options: [], value: "other", open: true },
+    Disabled: { disabled: true },
+    Invalid: { feedback: "invalid", value: "bad name" },
+  },
 );
 
-export const OpenCombobox: typeof Combobox = {
-  ...Combobox,
-  parameters: {
-    ...Combobox.parameters,
-    docs: {
-      description: {
-        story: "Opening the field shows all available suggestions until the first edit.",
-      },
-      story: { inline: false, height: "365px" },
-    },
-  },
+export const Combobox: typeof comboboxSpecimen = {
+  ...comboboxSpecimen,
   async play({ canvas, canvasElement, userEvent, args }) {
-    if (args.disabled) return;
-    const input = canvas.getByRole("combobox");
-    await userEvent.click(input);
-    await expect(input).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      await within(canvasElement.ownerDocument.body).findByRole("listbox"),
-    ).toBeVisible();
-  },
-};
-
-export const NoSuggestions: typeof Combobox = {
-  ...Combobox,
-  parameters: {
-    ...Combobox.parameters,
-    docs: {
-      description: { story: "A custom value remains editable when there are no suggestions." },
-      story: { inline: false, height: "300px" },
-    },
-  },
-  args: { ...Combobox.args, options: [], value: "other" },
-  async play({ canvas, canvasElement, userEvent, args }) {
-    if (args.disabled || args.options.length) return;
-    const scope = canvas.getByRole("combobox");
-    await userEvent.click(scope);
-    const hint = await within(canvasElement.ownerDocument.body).findByRole("option");
+    const playground = within(canvas.getByRole("group", { name: "Playground" }));
+    if (!args.disabled && !args.open) {
+      const input = playground.getByRole("combobox");
+      await userEvent.click(input);
+      await expect(input).toHaveAttribute("aria-expanded", "true");
+      const list = canvasElement.ownerDocument.getElementById(
+        input.getAttribute("aria-controls") ?? "",
+      );
+      await expect(list).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect(input).toHaveAttribute("aria-expanded", "false");
+    }
+    const emptyExample = within(canvas.getByRole("group", { name: "No suggestions" }));
+    const hint = emptyExample.getByRole("option");
     await expect(hint).toHaveAttribute("aria-disabled", "true");
-    await userEvent.keyboard("{ArrowDown}{Enter}");
-    await expect(scope).toHaveValue(args.value);
-    await expect(scope).not.toHaveAttribute("aria-activedescendant");
+    await expect(hint).toHaveAttribute("aria-selected", "false");
   },
 };

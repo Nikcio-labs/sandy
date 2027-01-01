@@ -16,75 +16,82 @@ const rules = [
   anchoredMenuPlacement,
   "An outside pointerdown closes the menu; ArrowUp/ArrowDown open it when closed and move the highlight when open; Enter/Space open or choose; Escape closes an open menu and stops propagation; Tab closes.",
   "Disabled options cannot be chosen, the highlighted option scrolls within the popup only, and validation uses the shared field styling and feedback.",
+  "An empty list shows a disabled placeholder instead of a selectable value.",
 ];
 
-export const Select = specimen(
+const selectSpecimen = specimen(
   {
     label: "Agent",
     value: "shell",
     help: "Choose which agent runs inside the sandbox.",
     disabled: false,
     feedback: "neutral",
+    open: false,
+    empty: false,
   },
   rules,
-  ({ feedback, ...args }, update) => (
+  ({ feedback, open, empty, ...args }, update, _id, isExample) => (
     <SelectField
       {...args}
+      open={open ? true : undefined}
+      inline={isExample || open}
       validation={validation(feedback)}
       onChange={(event) => update({ value: event.target.value })}
     >
-      <option value="shell">Shell</option>
-      <option value="claude-code" disabled>
-        Claude Code
-      </option>
-      <option value="codex">Codex</option>
+      {!empty && (
+        <>
+          <option value="shell">Shell</option>
+          <option value="claude-code" disabled>
+            Claude Code
+          </option>
+          <option value="codex">Codex</option>
+        </>
+      )}
     </SelectField>
   ),
   { value: select("shell", "codex"), feedback },
+  {
+    Closed: { open: false },
+    Open: { open: true },
+    Empty: { label: "Version", help: "No releases available.", empty: true, open: true },
+    Disabled: { disabled: true },
+    Valid: { feedback: "valid" },
+    Invalid: { feedback: "invalid" },
+  },
 );
 
-export const OpenSelect: typeof Select = {
-  ...Select,
-  parameters: {
-    ...Select.parameters,
-    docs: {
-      description: { story: "An open select shows the current selection and disabled options." },
-      story: { inline: false, height: "365px" },
-    },
-  },
+export const Select: typeof selectSpecimen = {
+  ...selectSpecimen,
   async play({ canvas, canvasElement, userEvent, args }) {
-    if (args.disabled) return;
-    await userEvent.click(canvas.getByRole("combobox"));
-    const list = await within(canvasElement.ownerDocument.body).findByRole("listbox");
-    await expect(within(list).getByRole("option", { name: "Claude Code" })).toHaveAttribute(
+    const playground = within(canvas.getByRole("group", { name: "Playground" }));
+    if (!args.disabled && !args.open) {
+      const trigger = playground.getByRole("combobox");
+      await userEvent.click(trigger);
+      await expect(trigger).toHaveAttribute("aria-expanded", "true");
+      const list = canvasElement.ownerDocument.getElementById(
+        trigger.getAttribute("aria-controls") ?? "",
+      );
+      await expect(list).toBeVisible();
+      await expect(within(list!).getByRole("option", { name: "Claude Code" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      await expect(within(list!).getByRole("option", { selected: true })).toHaveTextContent(
+        args.value === "shell" ? "Shell" : "Codex",
+      );
+      await userEvent.keyboard("{Escape}");
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    }
+    const openExample = within(canvas.getByRole("group", { name: "Open" }));
+    const openList = openExample.getByRole("listbox");
+    await expect(within(openList).getByRole("option", { name: "Claude Code" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
-    await expect(within(list).getByRole("option", { selected: true })).toHaveTextContent(
-      args.value === "shell" ? "Shell" : "Codex",
+    const emptyExample = within(canvas.getByRole("group", { name: "Empty" }));
+    await expect(emptyExample.getByRole("option", { name: "No options" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
     );
-  },
-};
-
-const empty = specimen(
-  { label: "Version", help: "No releases available.", disabled: false },
-  ["An empty list shows a disabled placeholder instead of a selectable value.", ...rules],
-  (args) => <SelectField {...args} />,
-);
-export const EmptySelect: typeof empty = {
-  ...empty,
-  parameters: {
-    ...empty.parameters,
-    docs: {
-      description: { story: "The empty placeholder cannot be selected." },
-      story: { inline: false, height: "300px" },
-    },
-  },
-  async play({ canvas, canvasElement, userEvent, args }) {
-    if (args.disabled) return;
-    await userEvent.click(canvas.getByRole("combobox"));
-    await expect(
-      await within(canvasElement.ownerDocument.body).findByRole("option", { name: "No options" }),
-    ).toHaveAttribute("aria-disabled", "true");
   },
 };

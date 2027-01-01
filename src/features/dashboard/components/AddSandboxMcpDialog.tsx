@@ -1,4 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
+import {
+  Dialog,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../../common/components/Dialog";
+import { Spinner } from "../../../common/components/Progress";
 import type { McpServer } from "../../../domain/mcp";
 import { listMcpServers, loadMcpServer } from "../../../domain/mcp";
 import { Avatar } from "../../../common/components/Avatar";
@@ -66,7 +75,6 @@ export function AddSandboxMcpDialog({
   }, [mounted]);
 
   useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
     void read();
     return () => {
       request.current += 1;
@@ -116,14 +124,11 @@ export function AddSandboxMcpDialog({
   );
 
   return (
-    <dialog
+    <Dialog
       ref={dialog}
-      className="appdialog mcp-picker-dialog"
+      className="mcp-picker-dialog"
+      busy={busy !== null}
       aria-labelledby={`${id}-title`}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
       onClose={() => {
         if (closed.current) return;
         closed.current = true;
@@ -131,18 +136,10 @@ export function AddSandboxMcpDialog({
       }}
     >
       <div aria-busy={busy !== null || loading}>
-        <div className="sectionhead">
-          <h2 id={`${id}-title`}>Add server to {sandbox}</h2>
-          <button
-            type="button"
-            className="iconbtn"
-            aria-label="Close add server dialog"
-            disabled={busy !== null}
-            onClick={close}
-          >
-            <Icon name="close" size={20} />
-          </button>
-        </div>
+        <DialogHeader>
+          <DialogTitle id={`${id}-title`}>Add server to {sandbox}</DialogTitle>
+          <DialogClose label="Close add server dialog" />
+        </DialogHeader>
         {error && (
           <ErrorBanner
             title="Couldn’t load servers."
@@ -160,7 +157,7 @@ export function AddSandboxMcpDialog({
         )}
         {loading && servers === null && (
           <p className="statusline" role="status">
-            <span className="spinner" aria-hidden="true" /> Loading servers…
+            <Spinner /> Loading servers…
           </p>
         )}
         {servers !== null && servers.length > 0 && (
@@ -185,9 +182,9 @@ export function AddSandboxMcpDialog({
             ) : visible.length === 0 ? (
               <div className="mcp-picker-empty">
                 <strong>No matches.</strong>
-                <button type="button" className="textbtn" onClick={() => setSearch("")}>
+                <Button variant="text" onClick={() => setSearch("")}>
                   Clear search
-                </button>
+                </Button>
               </div>
             ) : (
               <div className="mcp-picker" role="group" aria-label="Saved MCP servers">
@@ -210,7 +207,7 @@ export function AddSandboxMcpDialog({
                     <span className="mcp-picker-action">
                       {busy === server.name ? (
                         <>
-                          <span className="spinner" aria-hidden="true" /> Adding…
+                          <Spinner /> Adding…
                         </>
                       ) : (
                         <>
@@ -230,15 +227,15 @@ export function AddSandboxMcpDialog({
             <p>Add one on the MCP servers page.</p>
           </div>
         )}
-        <div className="actionbar end">
-          <button type="button" className="btn" onClick={close} disabled={busy !== null}>
+        <DialogFooter>
+          <Button onClick={close} disabled={busy !== null}>
             Cancel
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
         <p className="sr-only" role="status">
           {busy ? `Adding ${busy} to ${sandbox}…` : ""}
         </p>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

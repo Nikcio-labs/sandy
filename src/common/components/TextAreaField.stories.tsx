@@ -54,6 +54,8 @@ export const TextArea = specimen(
       label: "Notes",
       value: "Shared development environment",
     },
+    Valid: { showValidation: true },
     "Invalid JSON": { value: '{"sandboxes": }', showValidation: true },
+    Disabled: { disabled: true },
   },
 );

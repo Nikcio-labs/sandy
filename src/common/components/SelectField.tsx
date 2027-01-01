@@ -45,6 +45,11 @@ export type SelectFieldProps = NativeSelectProps & {
   containerClassName?: string;
   feedbackClassName?: string;
   value?: string;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Renders the listbox in document flow instead of a portaled overlay. */
+  inline?: boolean;
   onChange?: (event: ChangeEvent<HTMLSelectElement>) => void;
   onFocus?: FocusEventHandler<HTMLButtonElement>;
   onBlur?: FocusEventHandler<HTMLButtonElement>;
@@ -95,6 +100,10 @@ export function SelectField({
   feedbackClassName,
   className,
   value,
+  open: controlledOpen,
+  defaultOpen = false,
+  onOpenChange,
+  inline = false,
   onChange,
   onFocus,
   onBlur,
@@ -116,8 +125,13 @@ export function SelectField({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLSpanElement>(null);
   const native = useRef<HTMLSelectElement>(null);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const isOpen = !disabled && (controlledOpen ?? internalOpen);
   const [active, setActive] = useState(0);
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const { validation, markTouched } = useFieldValidation(
     String(value ?? ""),
     validate,
@@ -140,22 +154,23 @@ export function SelectField({
     [nativeProps["aria-describedby"], helpId, activeValidation ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
-  const { placement, portalTarget } = useAnchoredMenu(open, triggerRef);
+  const { placement, portalTarget } = useAnchoredMenu(isOpen && !inline, triggerRef);
 
   useEffect(() => {
-    if (!open) return;
+    if (!isOpen || (inline && controlledOpen === true)) return;
     const close = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!root.current?.contains(target) && !list.current?.contains(target)) {
-        setOpen(false);
+        if (controlledOpen === undefined) setInternalOpen(false);
+        onOpenChange?.(false);
       }
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+  }, [isOpen, inline, controlledOpen, onOpenChange]);
 
   // Focus stays on the trigger. Scroll only the popup, not the page behind it.
-  useScrollActiveOption(open, list, activeIndex, placement);
+  useScrollActiveOption(isOpen && !inline, list, activeIndex, placement);
 
   const openMenu = () => {
     if (disabled) return;
@@ -181,7 +196,7 @@ export function SelectField({
   const keyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
     if (event.key === "Escape") {
-      if (open) {
+      if (isOpen) {
         event.preventDefault();
         event.stopPropagation();
         closeMenu();
@@ -194,7 +209,7 @@ export function SelectField({
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (!open) {
+      if (!isOpen) {
         openMenu();
         return;
       }
@@ -205,13 +220,66 @@ export function SelectField({
     if (event.key === "Enter" || event.key === " ") {
       // Keep the button's native activation from double-triggering a choose.
       event.preventDefault();
-      if (!open) {
+      if (!isOpen) {
         openMenu();
       } else if (options[activeIndex]) {
         choose(options[activeIndex]);
       }
     }
   };
+
+  const listbox = (
+    <span
+      ref={list}
+      id={listId}
+      className={inline ? "select-list select-list-inline" : "select-list select-list-fixed"}
+      role="listbox"
+      aria-labelledby={label ? labelId : undefined}
+      aria-label={label ? undefined : (nativeProps["aria-label"] ?? "Options")}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      style={
+        inline
+          ? undefined
+          : placement
+            ? {
+                left: placement.left,
+                top: placement.top,
+                bottom: placement.bottom,
+                width: placement.width,
+                maxHeight: placement.maxHeight,
+              }
+            : { top: 0, left: 0, visibility: "hidden" }
+      }
+    >
+      {options.map((option, index) => {
+        const isSelected = option.value === currentValue;
+        return (
+          <span
+            key={`${option.value}-${index}`}
+            id={`${listId}-${index}`}
+            role="option"
+            aria-selected={isSelected}
+            aria-disabled={option.disabled || undefined}
+            className={`select-option${index === activeIndex ? " active" : ""}`}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => choose(option)}
+            onPointerMove={() => setActive(index)}
+          >
+            <span className="select-check" aria-hidden="true">
+              {isSelected && <Icon name="check" size={13} />}
+            </span>
+            <span className="select-option-label">{option.label}</span>
+          </span>
+        );
+      })}
+      {options.length === 0 && (
+        <span className="select-empty" role="option" aria-disabled="true" aria-selected="false">
+          No options
+        </span>
+      )}
+    </span>
+  );
 
   const control = (
     <>
@@ -225,15 +293,15 @@ export function SelectField({
           disabled={disabled}
           title={title}
           aria-haspopup="listbox"
-          aria-expanded={open}
+          aria-expanded={isOpen}
           aria-controls={listId}
-          aria-activedescendant={open && options[activeIndex] ? `${listId}-${activeIndex}` : undefined}
+          aria-activedescendant={isOpen && options[activeIndex] ? `${listId}-${activeIndex}` : undefined}
           aria-labelledby={label ? `${labelId} ${valueId}` : undefined}
           aria-label={accessibleLabel}
           aria-describedby={describedBy}
           aria-invalid={activeValidation?.state === "invalid" || undefined}
           aria-required={nativeProps.required || undefined}
-          onClick={() => (open ? closeMenu() : openMenu())}
+          onClick={() => (isOpen ? closeMenu() : openMenu())}
           onKeyDown={keyDown}
           onFocus={onFocus}
           onBlur={(event) => {
@@ -247,60 +315,11 @@ export function SelectField({
           </span>
           <Icon name="chevron-right" size={14} className="select-chevron" />
         </button>
-        {open &&
-          portalTarget &&
-          // Portal events still bubble to the enclosing React card and its drag handler.
-          createPortal(
-            <span
-              ref={list}
-              id={listId}
-              className="select-list select-list-fixed"
-              role="listbox"
-              aria-labelledby={label ? labelId : undefined}
-              aria-label={label ? undefined : (nativeProps["aria-label"] ?? "Options")}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => event.stopPropagation()}
-              style={
-                placement
-                  ? {
-                      left: placement.left,
-                      top: placement.top,
-                      bottom: placement.bottom,
-                      width: placement.width,
-                      maxHeight: placement.maxHeight,
-                    }
-                  : { top: 0, left: 0, visibility: "hidden" }
-              }
-            >
-              {options.map((option, index) => {
-                const isSelected = option.value === currentValue;
-                return (
-                  <span
-                    key={`${option.value}-${index}`}
-                    id={`${listId}-${index}`}
-                    role="option"
-                    aria-selected={isSelected}
-                    aria-disabled={option.disabled || undefined}
-                    className={`select-option${index === activeIndex ? " active" : ""}`}
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={() => choose(option)}
-                    onPointerMove={() => setActive(index)}
-                  >
-                    <span className="select-check" aria-hidden="true">
-                      {isSelected && <Icon name="check" size={13} />}
-                    </span>
-                    <span className="select-option-label">{option.label}</span>
-                  </span>
-                );
-              })}
-              {options.length === 0 && (
-                <span className="select-empty" role="option" aria-disabled="true" aria-selected="false">
-                  No options
-                </span>
-              )}
-            </span>,
-            portalTarget,
-          )}
+        {isOpen &&
+          (inline
+            ? listbox
+            : // Portal events still bubble to the enclosing React card and its drag handler.
+              portalTarget && createPortal(listbox, portalTarget))}
       </span>
       <select
         {...nativeProps}

@@ -1,5 +1,6 @@
 import type { Meta } from "@storybook/react-vite";
-import { frame, select, specimen } from "../test/stories/specimen";
+import { Progress as Bar, SkeletonRow, Spinner } from "./Progress";
+import { frame, select, specimen } from "../../test/stories/specimen";
 
 export default {
   title: "Components/Feedback",
@@ -13,24 +14,15 @@ export const Progress = specimen(
     "Use a labeled progress bar for a known total. Without a total show a spinner and text; skeleton rows reserve space on first load.",
   ],
   ({ variant, label, value }) => {
-    if (variant === "skeleton")
-      return (
-        <div className="skeleton" aria-hidden="true">
-          <div className="bone face" />
-          <div>
-            <div className="bone line" />
-            <div className="bone line short" />
-          </div>
-        </div>
-      );
+    if (variant === "skeleton") return <SkeletonRow />;
     if (variant === "spinner")
       return (
         <div className="statusline" role="status">
-          <span className="spinner" aria-hidden="true" />
+          <Spinner />
           {label}
         </div>
       );
-    return <progress className="progress-track" value={value} max={100} aria-label={label} />;
+    return <Bar value={value} max={100} aria-label={label} />;
   },
   {
     variant: select("determinate", "spinner", "skeleton"),
@@ -39,5 +31,11 @@ export const Progress = specimen(
       if: { arg: "variant", eq: "determinate" },
     },
     label: { if: { arg: "variant", neq: "skeleton" } },
+  },
+  {
+    Determinate: { variant: "determinate", value: 65, label: "Downloading update…" },
+    Complete: { variant: "determinate", value: 100, label: "Download complete" },
+    Spinner: { variant: "spinner", label: "Checking for updates…" },
+    Skeleton: { variant: "skeleton" },
   },
 );

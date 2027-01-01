@@ -28,6 +28,12 @@ export const Checkbox = specimen(
     />
   ),
   { feedback },
+  {
+    Unchecked: { checked: false },
+    Disabled: { disabled: true },
+    Valid: { feedback: "valid" },
+    Invalid: { feedback: "invalid" },
+  },
 );
 
 export const Radio = specimen(
@@ -35,12 +41,12 @@ export const Radio = specimen(
   [
     "Radios share a group name. Selecting one clears the other, including when moving by arrow keys.",
   ],
-  ({ value, disabled, feedback }, update) => (
+  ({ value, disabled, feedback }, update, id) => (
     <div role="radiogroup" aria-label="Workspace access">
       {["Shared", "Read-only"].map((label, index) => (
         <RadioField
           key={label}
-          name="access"
+          name={id}
           label={label}
           disabled={disabled}
           checked={value === label}
@@ -51,4 +57,9 @@ export const Radio = specimen(
     </div>
   ),
   { value: select("Shared", "Read-only"), feedback },
+  {
+    "Second selected": { value: "Read-only" },
+    Disabled: { disabled: true },
+    Invalid: { feedback: "invalid" },
+  },
 );

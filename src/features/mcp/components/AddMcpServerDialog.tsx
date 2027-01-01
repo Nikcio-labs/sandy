@@ -1,5 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
+import {
+  Dialog,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../../common/components/Dialog";
+import { Spinner } from "../../../common/components/Progress";
 import type { McpInput, McpServer, McpServerKind } from "../../../domain/mcp";
 import { addMcpServer } from "../../../domain/mcp";
 import Icon from "../../../common/components/Icon";
@@ -174,11 +184,8 @@ export function AddMcpServerDialog({
   );
 
   useEffect(() => {
-    if (!dialog.current?.open) {
-      dialog.current?.showModal();
-      // showModal() moves focus to the first tabbable control (the Close button), not React's mount-time autoFocus target.
-      nameInput.current?.focus();
-    }
+    // showModal() moves focus to the first tabbable control (the Close button), not React's mount-time autoFocus target.
+    nameInput.current?.focus();
   }, []);
 
   useEffect(() => {
@@ -475,14 +482,11 @@ export function AddMcpServerDialog({
   const variableCount = env.length;
 
   return (
-    <dialog
+    <Dialog
       ref={dialog}
-      className="appdialog mcp-setup"
+      className="mcp-setup"
+      busy={busy}
       aria-labelledby={`${id}-add-title`}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
       onClose={() => {
         if (closed.current) return;
         closed.current = true;
@@ -497,28 +501,20 @@ export function AddMcpServerDialog({
         noValidate
       >
         <div className="mcp-setup-head">
-          <div className="sectionhead">
+          <DialogHeader>
             <div className="mcp-setup-heading">
-              <h2 className="mcp-setup-title" id={`${id}-add-title`}>
+              <DialogTitle className="mcp-setup-title" id={`${id}-add-title`}>
                 {preset && <img src={logo(preset.id)} width={28} height={28} alt="" />}
                 {preset ? `Add ${preset.title}` : "Custom server"}
-              </h2>
+              </DialogTitle>
               {preset && (
                 <p className="help mcp-setup-subtitle">
                   {kindLabel(kind)} · {preset.description}
                 </p>
               )}
             </div>
-            <button
-              type="button"
-              className="iconbtn"
-              aria-label="Close add server dialog"
-              disabled={busy}
-              onClick={close}
-            >
-              <Icon name="close" size={20} />
-            </button>
-          </div>
+            <DialogClose label="Close add server dialog" />
+          </DialogHeader>
         </div>
         <div className="mcp-setup-body" ref={body}>
           {error?.kind === "failure" && (
@@ -527,9 +523,9 @@ export function AddMcpServerDialog({
             </ErrorBanner>
           )}
           {error?.kind === "validation" && (
-            <p className="inline-error" role="alert">
+            <Banner as="p" variant="inline-error">
               {error.message}
-            </p>
+            </Banner>
           )}
           <fieldset className="catalog-unframed" disabled={busy}>
             <legend className="sr-only">Server details</legend>
@@ -738,28 +734,28 @@ export function AddMcpServerDialog({
             )}
           </fieldset>
         </div>
-        <div className="actionbar end mcp-setup-foot">
+        <DialogFooter className="mcp-setup-foot">
           {onBack && (
-            <button type="button" className="textbtn" onClick={onBack} disabled={busy}>
+            <Button variant="text" onClick={onBack} disabled={busy}>
               <Icon name="back" size={14} /> Catalog
-            </button>
+            </Button>
           )}
-          <button type="button" className="btn" onClick={close} disabled={busy}>
+          <Button onClick={close} disabled={busy}>
             Cancel
-          </button>
-          <button type="submit" className="btn primary" disabled={busy}>
+          </Button>
+          <Button type="submit" variant="primary" disabled={busy}>
             {busy ? (
               <>
-                <span className="spinner" /> Adding…
+                <Spinner /> Adding…
               </>
             ) : onBack ? (
               "Add & select"
             ) : (
               "Add server"
             )}
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
       </form>
-    </dialog>
+    </Dialog>
   );
 }

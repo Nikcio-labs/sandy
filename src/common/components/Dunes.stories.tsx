@@ -1,4 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
+import { Button } from "./Button";
 import { Dunes } from "./Dunes";
 import { StatePill as Pill } from "./StatePill";
 import { frame, specimen } from "../../test/stories/specimen";
@@ -23,10 +24,15 @@ export const Sunrise = specimen(
       </div>
       <div className="actions sunrise-actions">
         <Pill state={awake ? "running" : "stopped"} />
-        <button type="button" className="btn small" onClick={() => update({ awake: !awake })}>
+        <Button size="small" onClick={() => update({ awake: !awake })}>
           {awake ? "Stop" : "Start"}
-        </button>
+        </Button>
       </div>
     </div>
   ),
+  undefined,
+  {
+    Awake: { awake: true },
+    Resting: { awake: false },
+  },
 );

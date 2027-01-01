@@ -4,11 +4,7 @@ export const disabledDropdown = always(
   "Disabled dropdowns cannot open or change value.",
   [
     "selection--select",
-    "selection--open-select",
-    "selection--empty-select",
     "selection--combobox",
-    "selection--open-combobox",
-    "selection--no-suggestions",
   ],
   () => {
     const state = window as Window & { disabledValues?: WeakMap<Element, string> };

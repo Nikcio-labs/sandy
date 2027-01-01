@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { EmptyIcon } from "../../../common/components/EmptyState";
+import { Panel } from "../../../common/components/Panel";
+import { Steps } from "../../../common/components/Steps";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
 import type { SetupStatus } from "../../../domain/sandbox";
 import { setupSsh } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
@@ -106,32 +111,22 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
   return (
     <section className="setup-flow" aria-labelledby="setup-title">
       <h2 id="setup-title">Setup</h2>
-      <ol className="steps" aria-label="Setup steps">
-        {SETUP_STEPS.map((item, index) => (
-          <li key={item.id}>
-            <button
-              className={
-                `${current === index && !finished ? "current" : ""} ${isDone(item) ? "complete" : ""}`.trim() ||
-                undefined
-              }
-              aria-current={current === index && !finished ? "step" : undefined}
-              aria-label={`Step ${index + 1}: ${item.label}`}
-              disabled={busy || checking}
-              onClick={() => jumpTo(index)}
-            >
-              <span className="step-number">
-                {isDone(item) ? <Icon name="check" size={16} /> : index + 1}
-              </span>{" "}
-              {item.label}
-            </button>
-          </li>
-        ))}
-      </ol>
+      <Steps
+        aria-label="Setup steps"
+        items={SETUP_STEPS.map((item, index) => ({
+          label: item.label,
+          accessibleLabel: `Step ${index + 1}: ${item.label}`,
+          complete: isDone(item),
+        }))}
+        current={finished ? null : current}
+        disabled={busy || checking}
+        onSelect={jumpTo}
+      />
       {finished ? (
-        <div className="panel setup-finish">
-          <span className={`empty-icon ${allDone ? "green" : ""}`}>
+        <Panel className="setup-finish">
+          <EmptyIcon tone={allDone ? "green" : "brand"}>
             <Icon name={allDone ? "check" : "shield"} size={34} />
-          </span>
+          </EmptyIcon>
           <h3>
             {allDone
               ? "You’re all set"
@@ -145,13 +140,13 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
               : "You can use Sandy now; the remaining steps can wait."}
           </p>
           <div className="actionbar">
-            <button className="btn primary" onClick={onDone}>
+            <Button variant="primary" onClick={onDone}>
               Start using Sandy <Icon name="arrow" size={18} />
-            </button>
+            </Button>
           </div>
-        </div>
+        </Panel>
       ) : (
-        <div className="panel step-card" aria-busy={busy || checking}>
+        <Panel className="step-card" aria-busy={busy || checking}>
           <h3>{step.title}</h3>
           <p className="step-description">{step.description}</p>
           {!done && step.guide && (
@@ -181,7 +176,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
             <p className="step-note" role="status">
               {sshBusy ? (
                 <>
-                  <span className="spinner" /> Setting up SSH access…
+                  <Spinner /> Setting up SSH access…
                 </>
               ) : sshFailed ? (
                 <>
@@ -203,8 +198,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
           )}
           <div className="actionbar">
             {current > 0 && (
-              <button
-                className="btn"
+              <Button
                 disabled={busy || checking}
                 onClick={() => {
                   setCurrent((value) => value - 1);
@@ -212,66 +206,66 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
                 }}
               >
                 Back
-              </button>
+              </Button>
             )}
             {runsInTerminal && !done ? (
               <>
-                <button
-                  className={`btn ${terminalOpened ? "" : "primary"}`}
+                <Button
+                  variant={terminalOpened ? "standard" : "primary"}
                   onClick={() => void run()}
                 >
                   {terminalOpened ? "Reopen install" : step.action}
                   <Icon name="terminal" size={16} />
-                </button>
-                <button
-                  className={`btn ${terminalOpened ? "primary" : ""}`}
+                </Button>
+                <Button
+                  variant={terminalOpened ? "primary" : "standard"}
                   disabled={checking}
                   onClick={() => void checkNow()}
                 >
-                  {checking ? <span className="spinner" /> : <Icon name="refresh" size={16} />}
+                  {checking ? <Spinner /> : <Icon name="refresh" size={16} />}
                   {checking ? "Checking…" : "Check install"}
-                </button>
+                </Button>
               </>
             ) : done && !failed ? (
               <>
-                <button className="btn primary" disabled={busy || checking} onClick={next}>
+                <Button variant="primary" disabled={busy || checking} onClick={next}>
                   {current === SETUP_STEPS.length - 1 ? "Finish setup" : "Continue"}
                   <Icon name="arrow" size={17} />
-                </button>
+                </Button>
                 {!runsInTerminal && (
-                  <button
-                    className="textbtn"
+                  <Button
+                    variant="text"
                     disabled={busy || checking}
                     onClick={() => void run()}
                   >
                     Run again
-                  </button>
+                  </Button>
                 )}
               </>
             ) : (
               <>
-                <button
-                  className="btn primary"
+                <Button
+                  variant="primary"
                   disabled={busy || checking || needsCli}
                   onClick={() => void run()}
                 >
-                  {busy ? <span className="spinner" /> : null}
+                  {busy ? <Spinner /> : null}
                   {failed ? "Try again" : step.action}
                   {!busy && <Icon name="arrow" size={17} />}
-                </button>
-                <button className="textbtn" disabled={busy || checking} onClick={next}>
+                </Button>
+                <Button variant="text" disabled={busy || checking} onClick={next}>
                   Decide later
-                </button>
+                </Button>
               </>
             )}
           </div>
-        </div>
+        </Panel>
       )}
       {!finished && (
         <div className="setup-footer">
-          <button className="textbtn" disabled={busy || checking} onClick={onDone}>
+          <Button variant="text" disabled={busy || checking} onClick={onDone}>
             Set up later
-          </button>
+          </Button>
         </div>
       )}
     </section>

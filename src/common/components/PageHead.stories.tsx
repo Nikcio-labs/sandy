@@ -1,5 +1,6 @@
 import type { Meta } from "@storybook/react-vite";
 import { fn } from "storybook/test";
+import { Button } from "./Button";
 import { PageHead } from "./PageHead";
 import { frame, specimen } from "../../test/stories/specimen";
 
@@ -24,11 +25,21 @@ export const PageHeading = specimen(
       {...args}
       action={
         actionLabel && (
-          <button className="btn primary" type="button" onClick={onAction}>
+          <Button variant="primary" onClick={onAction}>
             {actionLabel}
-          </button>
+          </Button>
         )
       }
     />
   ),
+  undefined,
+  {
+    "Title only": { title: "Settings", subtitle: "", actionLabel: "" },
+    "With subtitle": { title: "Sandboxes", subtitle: "3 running", actionLabel: "" },
+    "With action": {
+      title: "Templates",
+      subtitle: "Saved environments",
+      actionLabel: "Create template",
+    },
+  },
 );

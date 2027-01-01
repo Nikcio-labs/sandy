@@ -23,14 +23,14 @@ Start with [Palette](?path=/story/foundations--palette) when choosing a colour o
 
 ### Components
 
-Open a family’s Docs sheet to compare its components, or select a story and use **Controls** to try variants. Presets below a specimen apply a combination of settings. Try **Port** in [Text](?path=/story/components-inputs--text), then type a valid port in the canvas and watch `value` change in Controls.
+Open a family’s Docs sheet to compare its components, or select a story to edit the **Playground** at the top via **Controls** and browse all variants and states in the **Examples** section below. Choose **Try** on any example to load it into the playground. Try **Port** in [Text](?path=/story/components-inputs--text), then type a valid port in the canvas and watch `value` change in Controls.
 
-- [Actions](?path=/docs/components-actions--docs) — standard, icon and text buttons.
+- [Actions](?path=/docs/components-actions--docs) — buttons (primary, standard, ink, danger, small, icon, text) and navigation link rows.
 - [Inputs](?path=/docs/components-inputs--docs) — single-line and multiline fields, paths, secrets and search.
-- [Selection](?path=/docs/components-selection--docs) — checkboxes, radios, switches, choice cards, selects and comboboxes.
+- [Selection](?path=/docs/components-selection--docs) — checkboxes, radios, switches, segmented controls, choice cards, selects and comboboxes.
 - [Identity](?path=/docs/components-identity--docs) — sandbox avatars, badges, state pills and sunrise artwork.
-- [Feedback](?path=/docs/components-feedback--docs) — tips, banners, notifications, progress and the launch console.
-- [Layout](?path=/docs/components-layout--docs) — headings, detail panes and the boot splash.
+- [Feedback](?path=/docs/components-feedback--docs) — tips, banners, error banners, status strips, notifications, progress and the launch console.
+- [Layout](?path=/docs/components-layout--docs) — page headings, pane headers, detail panes, panels, empty states, steps, dialogs and the boot splash.
 
 ### Windows
 
@@ -51,7 +51,7 @@ Each Windows **Docs** page lists **Tested properties**, links to **Live states**
 
 ### Property-based checks
 
-Open **Properties** next to Controls to read the selected story's behavior and related generated checks. In local Storybook, choose **Run property** to check one rule or **Run tests** in the sidebar to run all rules alongside component tests. Look for **UI properties** in the test results. Each rule shows its result and seed in Properties. Try [No Suggestions](?path=/story/components-selection--no-suggestions) → **Properties** → **Run property**.
+Open **Properties** next to Controls to read the selected story's behavior and related generated checks. In local Storybook, choose **Run property** to check one rule or **Run tests** in the sidebar to run all rules alongside component tests. Look for **UI properties** in the test results. Each rule shows its result and seed in Properties. Try [Combobox](?path=/story/components-selection--combobox) → **Properties** → **Run property**.
 
 **Always checked** lists rules that must hold whenever the component appears. For example, only one notification can be visible, disabled dropdowns must keep their value, and focus must stay out of the background while a dialog is open.
 

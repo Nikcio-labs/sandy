@@ -62,6 +62,11 @@
   left: auto;
 }
 
+.comboboxlist-inline {
+  position: static;
+  margin-top: 4px;
+}
+
 .comboboxlist li {
   display: block;
   padding: 7px 10px;

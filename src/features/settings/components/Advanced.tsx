@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Spinner } from "../../../common/components/Progress";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
 import { openPath } from "../../../common/platform";
 import { clearDebugLog, readDebugLog, debugLogDir, parseLog } from "../../../domain/diagnostics";
 import { copyText } from "../../../common/lib/clipboard";
@@ -128,16 +132,16 @@ export default function Advanced() {
           <h3 id="advanced-title">Diagnostic log</h3>
         </div>
         {entries.length > 0 && (
-          <span className="badge pill">
+          <Badge variant="pill">
             {errorCount > 0
               ? `${errorCount} error${errorCount === 1 ? "" : "s"}`
               : `${entries.length} entries`}
-          </span>
+          </Badge>
         )}
       </div>
       {loading && (
         <p className="statusline" role="status">
-          <span className="spinner" /> Loading diagnostic log…
+          <Spinner /> Loading diagnostic log…
         </p>
       )}
       {error && (
@@ -152,9 +156,9 @@ export default function Advanced() {
       {!loading && !error && (
         <>
           {entries.length === 0 ? (
-            <p className="note">
+            <Banner as="p" variant="note">
               Nothing logged yet. Entries appear as you use sandboxes, providers, and templates.
-            </p>
+            </Banner>
           ) : (
             <>
               <div className="debug-log-toolbar">
@@ -177,9 +181,9 @@ export default function Advanced() {
                 {rendered.map((entry, index) => (
                   <details key={`${entry.timestamp}-${index}`} className="debug-log-entry">
                     <summary>
-                      <span className={`badge accent debug-log-kind debug-log-kind-${entry.kind}`}>
+                      <Badge variant="accent" className={`debug-log-kind debug-log-kind-${entry.kind}`}>
                         {KIND_LABELS[entry.kind] ?? entry.kind}
-                      </span>
+                      </Badge>
                       <span className={entry.outcome === "error" ? "debug-log-failed" : undefined}>
                         {entry.summary}
                       </span>
@@ -188,12 +192,12 @@ export default function Advanced() {
                     {entry.detail && <pre tabIndex={0}>{entry.detail}</pre>}
                   </details>
                 ))}
-                {visible.length === 0 && <p className="note">No matching entries.</p>}
+                {visible.length === 0 && <Banner as="p" variant="note">No matching entries.</Banner>}
                 {rendered.length < visible.length && (
                   <div className="debug-log-older">
-                    <button type="button" className="btn" onClick={() => setShowAll(true)}>
+                    <Button onClick={() => setShowAll(true)}>
                       Show older entries ({visible.length - rendered.length} hidden)
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
@@ -205,48 +209,40 @@ export default function Advanced() {
             </p>
           )}
           <div className="actionbar log-actions">
-            <button type="button" className="btn" onClick={() => void refresh()} disabled={loading}>
+            <Button onClick={() => void refresh()} disabled={loading}>
               <Icon name="refresh" size={16} />
               Refresh
-            </button>
-            <button
-              type="button"
-              className="btn"
+            </Button>
+            <Button
               onClick={() => void copyLog()}
               disabled={loading || !entries.length}
             >
               {copied ? "Copied" : "Copy log"}
-            </button>
+            </Button>
             <details>
               <summary>More actions</summary>
               <div className="actions">
-                <button
-                  type="button"
-                  className="btn"
+                <Button
                   onClick={() => void copyLogDir()}
                   disabled={loading}
                 >
                   <Icon name="clipboard" size={16} />
                   {copiedDir ? "Copied" : "Copy log folder"}
-                </button>
-                <button
-                  type="button"
-                  className="btn"
+                </Button>
+                <Button
                   onClick={() => void openLogDir()}
                   disabled={loading}
                 >
                   <Icon name="folder" size={16} />
                   Open log folder
-                </button>
-                <button
-                  type="button"
-                  className="btn"
+                </Button>
+                <Button
                   onClick={() => void clear()}
                   disabled={loading || !entries.length}
                 >
                   <Icon name="trash" size={16} />
                   Clear log
-                </button>
+                </Button>
               </div>
             </details>
           </div>

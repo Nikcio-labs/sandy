@@ -1,6 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { EmptyIcon } from "../../../common/components/EmptyState";
+import { Panel } from "../../../common/components/Panel";
+import { Steps } from "../../../common/components/Steps";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Spinner } from "../../../common/components/Progress";
+import { Badge } from "../../../common/components/Badge";
+import { Button } from "../../../common/components/Button";
 import type { SavedTemplate } from "../../../domain/templates";
 import { Dunes } from "../../../common/components/Dunes";
 import Icon from "../../../common/components/Icon";
@@ -183,13 +189,13 @@ export default function CreatePage({
   } else if (saved && launchSecretsOpen) {
     headerContext = flowLabel;
     headerLeading = (
-      <span className="empty-icon launch-status-icon" aria-hidden="true">
+      <EmptyIcon className="launch-status-icon">
         {busy === "secrets" ? (
-          <span className="spinner launch-status-spinner" />
+          <Spinner className="launch-status-spinner" />
         ) : (
           <Icon name="key" size={22} />
         )}
-      </span>
+      </EmptyIcon>
     );
     headerTitle = "Configure secrets";
     headerSubtitle =
@@ -200,16 +206,16 @@ export default function CreatePage({
   } else if (saved) {
     const attempted = launched || busy !== null || error !== null || launchLines.length > 0;
     const failed = attempted && busy === null && !launched && error !== null;
-    const iconTone = launched ? "green" : failed ? "red" : "";
+    const iconTone = launched ? "green" : failed ? "red" : "brand";
     headerContext = flowLabel;
     headerLeading = (
-      <span className={`empty-icon launch-status-icon ${iconTone}`.trim()} aria-hidden="true">
+      <EmptyIcon tone={iconTone} className="launch-status-icon">
         {busy !== null ? (
-          <span className="spinner launch-status-spinner" />
+          <Spinner className="launch-status-spinner" />
         ) : (
           <Icon name={launched ? "check" : failed ? "close" : "template"} size={22} />
         )}
-      </span>
+      </EmptyIcon>
     );
     headerTitle =
       busy !== null
@@ -251,11 +257,11 @@ export default function CreatePage({
       headerSubtitle = `Add tools for ${agent.name} and configure each mixin in place, or continue without extras.`;
       headerActions = (
         <div className="wizard-summary" aria-label="Environment summary">
-          <span className="badge">{agent.name}</span>
+          <Badge >{agent.name}</Badge>
           {mixins.length > 0 && (
-            <span className="badge accent">
+            <Badge variant="accent">
               {mixins.length} {mixins.length === 1 ? "tool" : "tools"}
-            </span>
+            </Badge>
           )}
         </div>
       );
@@ -271,10 +277,9 @@ export default function CreatePage({
         ? "Review your changes before updating the saved file."
         : "Name your template and optionally add workspaces.";
       headerActions = (
-        <button
+        <Button
           ref={advancedButtonRef}
-          type="button"
-          className="btn review-advanced-btn"
+          className="review-advanced-btn"
           aria-expanded={advancedOpen}
           aria-controls={advancedDrawerId}
           disabled={busy !== null}
@@ -289,7 +294,7 @@ export default function CreatePage({
               aria-label="Custom save location set"
             />
           )}
-        </button>
+        </Button>
       );
     }
   }
@@ -298,27 +303,12 @@ export default function CreatePage({
   const stepsInRail = wideRail && railSlot !== null;
   const showSteps = !saved && (!editing || flow.loaded);
   const stepsList = (
-    <ol className="steps">
-      {STEPS.map((label, index) => (
-        <li key={label}>
-          <button
-            type="button"
-            className={
-              `${step === index ? "current" : ""} ${step > index ? "complete" : ""}`.trim() ||
-              undefined
-            }
-            aria-current={step === index ? "step" : undefined}
-            disabled={busy !== null || index > step}
-            onClick={() => moveTo(index)}
-          >
-            <span className="step-number">
-              {step > index ? <Icon name="check" size={14} /> : index + 1}
-            </span>
-            <span>{label}</span>
-          </button>
-        </li>
-      ))}
-    </ol>
+    <Steps
+      items={STEPS.map((label, index) => ({ label, complete: index < step, disabled: index > step }))}
+      current={step}
+      disabled={busy !== null}
+      onSelect={moveTo}
+    />
   );
   const railContent =
     showSteps && stepsInRail ? (
@@ -370,7 +360,7 @@ export default function CreatePage({
             </ErrorBanner>
           ) : (
             <p className="statusline" role="status">
-              <span className="spinner" /> Opening your template…
+              <Spinner /> Opening your template…
             </p>
           )}
         </div>
@@ -426,30 +416,29 @@ export default function CreatePage({
                     onDraftClear={clearSecretDraft}
                   />
                   <div className="actionbar">
-                    <button
-                      type="button"
-                      className="btn wizard-back"
+                    <Button
+                      className="wizard-back"
                       disabled={busy !== null}
                       onClick={closeLaunchSecrets}
                     >
                       Back
-                    </button>
-                    <button type="button" className="btn" disabled={busy !== null} onClick={onClose}>
+                    </Button>
+                    <Button disabled={busy !== null} onClick={onClose}>
                       Done
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="submit"
-                      className="btn primary"
+                      variant="primary"
                       disabled={busy !== null || launchSecretDraftError(secretDrafts) !== null}
                     >
                       {busy === "secrets" ? (
                         <>
-                          <span className="spinner" /> Saving secrets…
+                          <Spinner /> Saving secrets…
                         </>
                       ) : (
                         "Launch sandbox"
                       )}
-                    </button>
+                    </Button>
                   </div>
                 </form>
               ) : (
@@ -473,7 +462,7 @@ export default function CreatePage({
             ) : (
               <>
                 {step === 0 && (
-                  <div className="panel catalog-panel catalog-measure">
+                  <Panel className="catalog-panel catalog-measure">
                     <DiscoveryStep
                       providers={providers}
                       selection={providerSelection}
@@ -489,22 +478,21 @@ export default function CreatePage({
                       onFetchFresh={(provider) => void fetchFreshKits(provider)}
                       onNext={() => void discover()}
                     />
-                  </div>
+                  </Panel>
                 )}
                 {step > 0 && !catalog && (
-                  <div className="panel catalog-panel catalog-measure">
+                  <Panel className="catalog-panel catalog-measure">
                     <p className="help intro">
                       No discovery results. Go back to Providers and choose Next again.
                     </p>
-                    <button
-                      type="button"
-                      className="btn primary"
+                    <Button
+                      variant="primary"
                       disabled={busy !== null}
                       onClick={() => moveTo(0)}
                     >
                       Back to providers
-                    </button>
-                  </div>
+                    </Button>
+                  </Panel>
                 )}
                 {step > 0 && catalog && (
                   <>
@@ -516,14 +504,13 @@ export default function CreatePage({
                             <li key={index}>{warning}</li>
                           ))}
                         </ul>
-                        <button
-                          type="button"
-                          className="textbtn"
+                        <Button
+                          variant="text"
                           disabled={busy !== null}
                           onClick={() => moveTo(0)}
                         >
                           Review providers and retry
-                        </button>
+                        </Button>
                       </details>
                     )}
                     {step === 1 && (

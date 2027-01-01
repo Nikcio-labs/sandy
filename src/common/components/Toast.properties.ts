@@ -4,9 +4,20 @@ export const maxNotifications = always(
   "At most one notification is visible. A new message replaces the previous one.",
   ["feedback--notification"],
   () => {
-    const visible = [...document.querySelectorAll(".toast")].filter((toast) =>
-      toast.checkVisibility({ visibilityProperty: true }),
-    );
+    const visibleToasts = (root: ParentNode) =>
+      [...root.querySelectorAll(".toast")].filter((toast) =>
+        toast.checkVisibility({ visibilityProperty: true }),
+      );
+    // Component galleries render one independent notification per Playground/Example card.
+    const gallery = document.querySelector(".sample");
+    if (gallery) {
+      for (const scope of gallery.querySelectorAll(".sample-playground, .sample-example, .toasts")) {
+        const visible = visibleToasts(scope);
+        if (visible.length > 1) throw new Error(`Found ${visible.length} notifications.`);
+      }
+      return;
+    }
+    const visible = visibleToasts(document);
     if (visible.length > 1) throw new Error(`Found ${visible.length} notifications.`);
   },
 );

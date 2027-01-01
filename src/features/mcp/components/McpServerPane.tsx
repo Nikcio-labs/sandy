@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
+import { Badge } from "../../../common/components/Badge";
 import type { McpServer, McpServerDetails } from "../../../domain/mcp";
 import {
   authorizeMcpServer,
@@ -201,26 +204,25 @@ export function McpServerPane({
       actions={
         <>
           {needsSignIn && (
-            <button
-              type="button"
-              className="btn primary"
+            <Button
+              variant="primary"
               disabled={busy !== null}
               onClick={() => void authorize()}
             >
               {busy === "authorize" ? (
                 <>
-                  <span className="spinner" /> Signing in…
+                  <Spinner /> Signing in…
                 </>
               ) : (
                 <>
                   <Icon name="shield" size={16} /> Sign in
                 </>
               )}
-            </button>
+            </Button>
           )}
-          <button type="button" className="btn danger" disabled={busy !== null} onClick={onRemove}>
+          <Button variant="danger" disabled={busy !== null} onClick={onRemove}>
             <Icon name="trash" size={16} /> Remove server
-          </button>
+          </Button>
         </>
       }
     >
@@ -229,7 +231,7 @@ export function McpServerPane({
           <span className="dot" aria-hidden="true" />
           {statusLabel(server.status)}
         </span>
-        <span className="badge">{kindLabel(kind)}</span>
+        <Badge >{kindLabel(kind)}</Badge>
       </div>
       <p className="help">
         {needsSignIn
@@ -261,9 +263,8 @@ export function McpServerPane({
       >
         <div className="sectionhead">
           <h3 id="mcp-used-title">Sandboxes</h3>
-          <button
-            type="button"
-            className="iconbtn"
+          <Button
+            variant="icon"
             aria-label="Refresh sandboxes"
             title="Refresh sandboxes"
             disabled={attachments.loading || busy !== null}
@@ -273,7 +274,7 @@ export function McpServerPane({
             }}
           >
             <Icon name="refresh" size={15} />
-          </button>
+          </Button>
         </div>
         {attachments.error && (
           <ErrorBanner
@@ -288,7 +289,7 @@ export function McpServerPane({
         )}
         {attachments.loading && !attachments.value && !attachments.error && (
           <p className="statusline" role="status">
-            <span className="spinner" /> Checking sandboxes…
+            <Spinner /> Checking sandboxes…
           </p>
         )}
         {attachments.value && (
@@ -309,11 +310,10 @@ export function McpServerPane({
                     <span className="mcp-attached-name" title={sandbox.name}>
                       {sandbox.name}
                     </span>
-                    <span className="badge">{attachmentState(sandbox.state)}</span>
+                    <Badge >{attachmentState(sandbox.state)}</Badge>
                     {stateKind(sandbox.state) === "running" && (
-                      <button
-                        type="button"
-                        className="btn small mcp-attached-remove"
+                      <Button
+                        size="small" className="mcp-attached-remove"
                         aria-label={`Stop using in ${sandbox.name}`}
                         title={`Stop using ${server.name} in ${sandbox.name}`}
                         disabled={busy !== null || attachments.loading}
@@ -321,14 +321,14 @@ export function McpServerPane({
                       >
                         {unloadingSandbox === sandbox.name ? (
                           <>
-                            <span className="spinner" aria-hidden="true" /> Removing…
+                            <Spinner /> Removing…
                           </>
                         ) : (
                           <>
                             <Icon name="trash" size={14} /> Stop using
                           </>
                         )}
-                      </button>
+                      </Button>
                     )}
                   </li>
                 ))}
@@ -351,7 +351,7 @@ export function McpServerPane({
 
         {sandboxesLoading && (
           <p className="statusline" role="status">
-            <span className="spinner" /> Checking sandboxes…
+            <Spinner /> Checking sandboxes…
           </p>
         )}
         {sandboxesError && (
@@ -386,9 +386,8 @@ export function McpServerPane({
               ))}
             </SelectField>
             <div className="actions">
-              <button
-                type="button"
-                className="btn primary"
+              <Button
+                variant="primary"
                 disabled={
                   busy !== null ||
                   !sandboxName ||
@@ -400,14 +399,14 @@ export function McpServerPane({
               >
                 {busy === "load" ? (
                   <>
-                    <span className="spinner" /> Adding…
+                    <Spinner /> Adding…
                   </>
                 ) : (
                   <>
                     <Icon name="plus" size={16} /> Add to sandbox
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </div>
         )}

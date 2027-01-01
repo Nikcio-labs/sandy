@@ -30,6 +30,7 @@ export const Error = specimen(
   ),
   { role: select("alert", "status") },
   {
+    "No action": { actionLabel: "" },
     Polite: { role: "status", focusable: true, actionLabel: "" },
     Retrying: { disabled: true, actionLabel: "Retrying…" },
   },

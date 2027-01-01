@@ -6,8 +6,6 @@ import { sandyPalette, sandyTheme } from "./theme";
 import { windows } from "./viewports";
 import { invariants } from "../src/test/properties/invariants";
 import "../src/styles/index.css";
-// OptionCard's tool variant is styled by the catalog, which isolated component stories don't mount.
-import "../src/features/create/components/MixinStep.css";
 import "./preview.css";
 
 function viewport(name: string, { width, height }: { width: number; height: number }) {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type Ref, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "../../../common/components/Button";
 import Icon from "../../../common/components/Icon";
 import {
   handleMenuKeyDown,
@@ -56,7 +57,7 @@ export function OpenButton({
   const { placement, portalTarget } = useAnchoredMenu(expanded, anchor, { minWidth: 202 });
   const label = methods.find((item) => item.id === method)?.label;
   const action = starting ? "Starting" : "Start";
-  const style = compact ? "btn small" : "btn ink";
+  const appearance = compact ? { size: "small" as const } : { variant: "ink" as const };
   useMenuDismiss(expanded, placement, menu, trigger, () => setExpanded(false));
   useEffect(() => {
     setExpanded(false);
@@ -67,22 +68,19 @@ export function OpenButton({
   };
   return (
     <span ref={anchor} className="open-split">
-      <button
+      <Button
         ref={ref}
-        className={style}
+        {...appearance}
+        busy={starting}
         aria-disabled={disabled || undefined}
         title={method ? `Open ${name} with ${label}` : undefined}
         aria-label={compact ? `${method ? "Open" : action} ${name}` : undefined}
         onClick={(event) => {
-          if (!disabled) {
-            if (method) onOpen(method);
-            else onStart(event);
-          }
+          if (method) onOpen(method);
+          else onStart(event);
         }}
       >
-        {starting ? (
-          <span className="spinner" aria-hidden="true" />
-        ) : method ? (
+        {starting ? null : method ? (
           <MethodIcon method={method} />
         ) : (
           <Icon name="play" size={16} />
@@ -92,17 +90,15 @@ export function OpenButton({
             ? "Open"
             : action
           : (label ?? (starting ? "Starting…" : "Start sandbox"))}
-      </button>
+      </Button>
       {method && (
-        <button
-          className={`${style} open-options`}
+        <Button
+          {...appearance} className="open-options"
           ref={trigger}
           aria-label={compact ? `Open options for ${name}` : "Open sandbox options"}
           aria-expanded={expanded}
           aria-disabled={disabled || undefined}
-          onClick={() => {
-            if (!disabled) setExpanded(!expanded);
-          }}
+          onClick={() => setExpanded(!expanded)}
           onKeyDown={(event) => {
             if (!disabled && event.key === "ArrowDown") {
               event.preventDefault();
@@ -111,7 +107,7 @@ export function OpenButton({
           }}
         >
           <Icon name="chevron-right" size={15} />
-        </button>
+        </Button>
       )}
       {method &&
         portalTarget &&

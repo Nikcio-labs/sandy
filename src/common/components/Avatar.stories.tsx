@@ -35,6 +35,7 @@ const samples = [
   "box",
   "web-25",
 ];
+
 export const Avatar = specimen(
   { name: "web", showGrid: true },
   [
@@ -68,5 +69,12 @@ export const Avatar = specimen(
         )}
       </div>
     );
+  },
+  undefined,
+  {
+    api: { name: "api", showGrid: false },
+    docs: { name: "docs", showGrid: false },
+    build: { name: "build", showGrid: false },
+    Empty: { name: "", showGrid: false },
   },
 );

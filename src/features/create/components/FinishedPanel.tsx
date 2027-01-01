@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
 import type { SavedTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { LaunchConsole } from "../../../common/components/LaunchConsole";
@@ -83,9 +85,9 @@ export function FinishedPanel({
             <summary>Show saved YAML</summary>
             <div className="sectionhead">
               <h2>Kit format v{saved.kitVersion}</h2>
-              <button type="button" className="btn" disabled={busy} onClick={onCopy}>
+              <Button disabled={busy} onClick={onCopy}>
                 <Icon name="clipboard" size={16} /> Copy YAML
-              </button>
+              </Button>
             </div>
             <pre className="catalog-yaml" aria-label="Saved template YAML" tabIndex={0}>
               <code>{saved.content}</code>
@@ -95,51 +97,48 @@ export function FinishedPanel({
       )}
       <div className="actionbar">
         {!launched && error && onConfigureSecrets && (
-          <button type="button" className="btn" disabled={busy} onClick={onConfigureSecrets}>
+          <Button disabled={busy} onClick={onConfigureSecrets}>
             <Icon name="key" size={15} /> Configure secrets
-          </button>
+          </Button>
         )}
         {!launched && (
-          <button
-            type="button"
-            className="btn primary"
+          <Button
+            variant="primary"
             disabled={busy}
             onClick={attempted ? onRetryLaunch : onBeginLaunch}
           >
             {busy ? (
               <>
-                <span className="spinner" /> Launching…
+                <Spinner /> Launching…
               </>
             ) : error ? (
               "Retry launch"
             ) : (
               "Launch sandbox"
             )}
-          </button>
+          </Button>
         )}
         {onTemplates && (
-          <button
-            type="button"
-            className={launched && !onLaunched ? "btn primary" : "btn"}
+          <Button
+            variant={launched && !onLaunched ? "primary" : "standard"}
             disabled={busy}
             onClick={onTemplates}
           >
             View saved templates
-          </button>
+          </Button>
         )}
         {launched && onLaunched && (
-          <button
-            type="button"
-            className="btn primary"
+          <Button
+            variant="primary"
             disabled={busy}
             onClick={() => onLaunched(saved.name)}
           >
             View sandbox
-          </button>
+          </Button>
         )}
-        <button type="button" className="btn" disabled={busy} onClick={onClose}>
+        <Button disabled={busy} onClick={onClose}>
           Done
-        </button>
+        </Button>
       </div>
     </div>
   );

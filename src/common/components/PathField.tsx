@@ -1,5 +1,6 @@
 import { useId } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
+import { Button } from "./Button";
 import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
 
@@ -89,9 +90,9 @@ export function PathField({
             onBlur?.(event);
           }}
         />
-        <button type="button" className="btn" disabled={browseDisabled} onClick={onBrowse}>
+        <Button disabled={browseDisabled} onClick={onBrowse}>
           {browseContent ?? browseLabel}
-        </button>
+        </Button>
       </div>
       {help && (
         <span className="help" id={helpId}>

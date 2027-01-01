@@ -8,6 +8,7 @@ export function SearchField({
   label,
   id,
   wide,
+  disabled,
   className,
 }: {
   value: string;
@@ -17,6 +18,7 @@ export function SearchField({
   label: string;
   id?: string;
   wide?: boolean;
+  disabled?: boolean;
   /** Extra layout hook (e.g. a toolbar flex rule) beyond the search chrome. */
   className?: string;
 }) {
@@ -29,6 +31,7 @@ export function SearchField({
         type="search"
         placeholder={placeholder}
         aria-label={label}
+        disabled={disabled}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />

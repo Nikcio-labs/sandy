@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
 import type { TemplateCredential } from "../../../domain/templates";
 import {
   SERVICE_SECRET_TYPE,
@@ -274,28 +277,28 @@ export function LaunchSecretsStep({
               <strong className="launch-secret-title">{title}</strong>
               {showServiceCode && <code className="launch-secret-code">{service}</code>}
               {status === "required-missing" && !hasDraftValue && (
-                <span className="badge danger">Required</span>
+                <Badge variant="danger">Required</Badge>
               )}
               {status === "required-missing" && hasDraftValue && (
-                <span className="badge green">Will save on launch</span>
+                <Badge variant="green">Will save on launch</Badge>
               )}
               {status === "optional-missing" && !hasDraftValue && (
-                <span className="badge">Optional</span>
+                <Badge >Optional</Badge>
               )}
               {status === "optional-missing" && hasDraftValue && (
-                <span className="badge green">Will save on launch</span>
+                <Badge variant="green">Will save on launch</Badge>
               )}
               {status === "sandbox" && (
-                <span className="badge green">
+                <Badge variant="green">
                   <Icon name="box" size={12} /> This sandbox
-                </span>
+                </Badge>
               )}
               {status === "global" && (
-                <span className="badge green">
+                <Badge variant="green">
                   <Icon name="globe" size={12} /> Global
-                </span>
+                </Badge>
               )}
-              {status === "template-yaml" && <span className="badge accent">Template YAML</span>}
+              {status === "template-yaml" && <Badge variant="accent">Template YAML</Badge>}
             </div>
             {credential.description && (
               <p className="help launch-secret-desc">{credential.description}</p>
@@ -338,34 +341,31 @@ export function LaunchSecretsStep({
           {!isEditorOpen && status !== "template-yaml" && (
             <div className="launch-secret-actions">
               {status === "optional-missing" && (
-                <button
-                  type="button"
-                  className="btn small"
+                <Button
+                  size="small"
                   disabled={disabled}
                   onClick={() => openEditor(service, "sandbox")}
                 >
                   <Icon name="key" size={14} /> Set value
-                </button>
+                </Button>
               )}
               {status === "global" && (
-                <button
-                  type="button"
-                  className="btn small"
+                <Button
+                  size="small"
                   disabled={disabled}
                   onClick={() => openEditor(service, "sandbox")}
                 >
                   Set for this sandbox
-                </button>
+                </Button>
               )}
               {status === "sandbox" && (
-                <button
-                  type="button"
-                  className="btn small"
+                <Button
+                  size="small"
                   disabled={disabled}
                   onClick={() => openEditor(service, "sandbox")}
                 >
                   Rotate
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -467,14 +467,13 @@ export function LaunchSecretsStep({
               )}
 
               {!isRequiredMissing && (
-                <button
-                  type="button"
-                  className="btn small"
+                <Button
+                  size="small"
                   disabled={disabled}
                   onClick={() => closeEditor(service)}
                 >
                   Cancel
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -490,19 +489,18 @@ export function LaunchSecretsStep({
           Stored secrets stay write-only on this computer and are injected by the proxy — never
           saved in your template.
         </p>
-        <button
-          type="button"
-          className="btn small"
+        <Button
+          size="small"
           disabled={disabled || loadState.status === "loading"}
           onClick={() => setReloadAttempt((attempt) => attempt + 1)}
         >
           <Icon name="refresh" size={14} /> Refresh
-        </button>
+        </Button>
       </div>
 
       {loadState.status === "loading" && (
         <p className="statusline" role="status">
-          <span className="spinner" /> Checking stored secrets for {sandboxName}…
+          <Spinner /> Checking stored secrets for {sandboxName}…
         </p>
       )}
 
@@ -524,7 +522,7 @@ export function LaunchSecretsStep({
             <section className="launch-secrets-group" aria-labelledby={`${id}-required-head`}>
               <div className="launch-secrets-group-head">
                 <h2 id={`${id}-required-head`}>Required secrets</h2>
-                <span className="badge danger">{requiredMissing.length}</span>
+                <Badge variant="danger">{requiredMissing.length}</Badge>
               </div>
               <div className="launch-secrets-list">{requiredMissing.map(renderCard)}</div>
               {hasUnfilledRequired && (
@@ -540,7 +538,7 @@ export function LaunchSecretsStep({
             <section className="launch-secrets-group" aria-labelledby={`${id}-ready-head`}>
               <div className="launch-secrets-group-head">
                 <h2 id={`${id}-ready-head`}>Already configured</h2>
-                <span className="badge green">{readyItems.length}</span>
+                <Badge variant="green">{readyItems.length}</Badge>
               </div>
               <p className="help launch-secrets-group-note">
                 These secrets are already available for <code>{sandboxName}</code>. You don’t need
@@ -555,7 +553,7 @@ export function LaunchSecretsStep({
               <details className="launch-secrets-more">
                 <summary>
                   {readyItems.length > 0 ? "Other optional secrets" : "Optional secrets"}{" "}
-                  <span className="badge">{optionalMissing.length}</span>
+                  <Badge >{optionalMissing.length}</Badge>
                 </summary>
                 <div className="launch-secrets-list">{optionalMissing.map(renderCard)}</div>
               </details>
@@ -563,7 +561,7 @@ export function LaunchSecretsStep({
               <section className="launch-secrets-group" aria-labelledby={`${id}-optional-head`}>
                 <div className="launch-secrets-group-head">
                   <h2 id={`${id}-optional-head`}>Optional secrets</h2>
-                  <span className="badge">{optionalMissing.length}</span>
+                  <Badge >{optionalMissing.length}</Badge>
                 </div>
                 <div className="launch-secrets-list">{optionalMissing.map(renderCard)}</div>
               </section>

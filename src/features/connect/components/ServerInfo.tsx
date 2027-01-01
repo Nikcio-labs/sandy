@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
+import { Spinner } from "../../../common/components/Progress";
+import { Button } from "../../../common/components/Button";
 import type { ConnectionInfo } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
@@ -51,7 +53,7 @@ export function ServerInfo({
       </h3>
       {loading && (
         <p className="connection-loading" role="status">
-          <span className="spinner" /> Reading connection information…
+          <Spinner /> Reading connection information…
         </p>
       )}
       {error && (
@@ -70,14 +72,14 @@ export function ServerInfo({
       {info && (
         <div className="command">
           <code>{info.command}</code>
-          <button
-            className="iconbtn"
+          <Button
+            variant="icon"
             aria-label="Copy SSH command"
             title="Copy SSH command"
             onClick={() => onCopy(info.command, "SSH command")}
           >
             <Icon name="clipboard" size={19} />
-          </button>
+          </Button>
         </div>
       )}
     </section>

@@ -1,8 +1,8 @@
-import { always } from "../test/properties/always.ts";
+import { always } from "../../test/properties/always.ts";
 
 export const namedIcons = always(
   "Icon-only buttons must have a name that describes the action.",
-  ["actions--icon-button"],
+  ["actions--button"],
   () => {
     for (const icon of document.querySelectorAll("button.iconbtn")) {
       if (
@@ -17,7 +17,7 @@ export const namedIcons = always(
 
 export const buttonPadding = always(
   "Boxed buttons use 8 × 16 px padding, small buttons 5 × 12, icon buttons 6 and text buttons 6 × 0. Compact toolbar and split controls have their own insets.",
-  ["actions--button", "actions--icon-button", "actions--text-button"],
+  ["actions--button"],
   () => {
     const variants: [string, number, number][] = [
       [".setupwindow-close,.provider-addon-btn,.mixin-update .textbtn", 0, 0],
@@ -55,9 +55,9 @@ export const buttonPadding = always(
 
 export const buttonSpacing = always(
   "Standard action rows separate buttons by 8 px. Buttons have no extra margins; the parent owns the spacing.",
-  ["actions--button", "actions--icon-button", "actions--text-button"],
+  ["actions--button"],
   () => {
-    for (const row of document.querySelectorAll(".actions,.sample-presets")) {
+    for (const row of document.querySelectorAll(".actions")) {
       if (!row.checkVisibility() || !row.querySelector(":scope > button")) continue;
       const style = getComputedStyle(row);
       if (style.columnGap !== "8px" || style.rowGap !== "8px")

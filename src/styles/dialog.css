@@ -108,3 +108,19 @@
   top: 14px;
   right: 12px;
 }
+
+/* Inline preview used in Storybook galleries; keeps native dialog layout without top-layer modality. */
+.appdialog.dialog-inline {
+  position: static;
+  margin: 0;
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+  box-shadow: var(--shadow-panel);
+}
+
+.appdialog.dialog-inline .actionbar.end {
+  position: static;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}

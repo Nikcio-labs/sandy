@@ -1,6 +1,7 @@
+import { Banner } from "./Banner";
+import { Button } from "./Button";
 import type { ReactNode } from "react";
 
-/** The repeating error banner: a bold heading, body content, and an optional retry action, styled by the shared `.banner.error` component class. */
 export function ErrorBanner({
   title,
   children,
@@ -21,22 +22,18 @@ export function ErrorBanner({
   focusable?: boolean;
 }) {
   return (
-    <div className="banner error" role={role} tabIndex={focusable ? 0 : undefined}>
+    <Banner variant="error" role={role} tabIndex={focusable ? 0 : undefined}>
       <strong>{title}</strong>
       {children}
       {actionLabel && onAction && (
-        <button
-          type="button"
-          className="btn small"
+        <Button
+          size="small"
           aria-disabled={disabled || undefined}
-          onClick={(event) => {
-            if (disabled) return;
-            onAction(event.currentTarget);
-          }}
+          onClick={(event) => onAction(event.currentTarget)}
         >
           {actionLabel}
-        </button>
+        </Button>
       )}
-    </div>
+    </Banner>
   );
 }

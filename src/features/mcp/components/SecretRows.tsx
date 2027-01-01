@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Button } from "../../../common/components/Button";
 import type { McpEnvVar } from "../../../domain/mcp";
 import Icon from "../../../common/components/Icon";
 import { FieldFeedback, fieldStateClass } from "../../../common/components/Field";
@@ -121,24 +122,22 @@ export function SecretRows({
                 onChange={(event) => update(row.id, { value: event.target.value })}
               />
             )}
-            <button
-              type="button"
-              className="iconbtn mcp-envremove"
+            <Button
+              variant="icon" className="mcp-envremove"
               aria-label={`Remove ${headers ? "HTTP header" : "environment variable"} ${rowTitle}`}
               onClick={() => onChange(rows.filter((item) => item.id !== row.id))}
             >
               <Icon name="trash" size={16} />
-            </button>
+            </Button>
           </div>
         );
       })}
-      <button
-        type="button"
-        className="btn small"
+      <Button
+        size="small"
         onClick={() => onChange([...rows, { id: nextRowId(rows), key: "", value: "" }])}
       >
         <Icon name="plus" size={14} /> Add {headers ? "header" : "variable"}
-      </button>
+      </Button>
     </fieldset>
   );
 }

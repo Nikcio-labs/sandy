@@ -1,5 +1,9 @@
 import { useId } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
+import { Spinner } from "../../../common/components/Progress";
+import { Badge } from "../../../common/components/Badge";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
 import type { Provider } from "../../../domain/catalog";
 import type { KitInputState, KitOption } from "../kit";
 import { kitLabel, mixinIdentity } from "../kit";
@@ -177,22 +181,22 @@ export function SelectedMixinCard({
                   ))}
                 </SelectField>
                 {versionPicker.applying && (
-                  <span className="spinner mixin-version-spinner" aria-hidden="true" />
+                  <Spinner className="mixin-version-spinner"  />
                 )}
               </span>
             ) : (
-              <span className="badge accent" title={kit.source}>
+              <Badge variant="accent" title={kit.source}>
                 {version}
-              </span>
+              </Badge>
             )}
 
             {issue && (
-              <span className="badge danger">
+              <Badge variant="danger">
                 {issue === "missing" ? "Required input" : "Invalid input"}
-              </span>
+              </Badge>
             )}
             {valid && !isExpanded && customizedCount > 0 && (
-              <span className="badge green">Customized</span>
+              <Badge variant="green">Customized</Badge>
             )}
           </div>
 
@@ -209,15 +213,14 @@ export function SelectedMixinCard({
               <Icon name="chevron-right" size={16} className="mixin-chevron" />
             </span>
           )}
-          <button
-            type="button"
-            className="iconbtn mixin-remove"
+          <Button
+            variant="icon" className="mixin-remove"
             aria-label={`Remove ${label}`}
             title={`Remove ${label}`}
             onClick={onRemove}
           >
             <Icon name="trash" size={16} />
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -226,31 +229,30 @@ export function SelectedMixinCard({
           <span className="help">
             Another release is configured ({mixinVersionLabel(versionPicker.configuredUpdate)}).
           </span>
-          <button
-            type="button"
-            className="textbtn"
+          <Button
+            variant="text"
             disabled={versionPicker.applying}
             onClick={() => onReplace(versionPicker.configuredUpdate!)}
           >
             Update to {mixinVersionLabel(versionPicker.configuredUpdate)}
-          </button>
+          </Button>
         </div>
       )}
 
       {versionPicker.switchError && (
-        <div className="inline-error mixin-version-alert" role="alert">
+        <Banner variant="inline-error" className="mixin-version-alert">
           <strong>Couldn’t change version.</strong> {versionPicker.switchError}
           <span> Keeping {version}.</span>
-        </div>
+        </Banner>
       )}
 
       {versionPicker.loadError && (
-        <div className="inline-error mixin-version-alert" role="alert">
+        <Banner variant="inline-error" className="mixin-version-alert">
           <strong>Couldn’t load releases.</strong> {versionPicker.loadError}{" "}
-          <button type="button" className="textbtn" onClick={versionPicker.retryLoad}>
+          <Button variant="text" onClick={versionPicker.retryLoad}>
             Try again
-          </button>
-        </div>
+          </Button>
+        </Banner>
       )}
 
       {isExpanded && (

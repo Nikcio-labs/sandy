@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Panel } from "../../../common/components/Panel";
+import { LinkRow } from "../../../common/components/LinkRow";
 import type { SetupStatus } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { Pane } from "../../../common/components/Pane";
@@ -120,27 +122,22 @@ export default function SettingsPage({
             </ErrorBanner>
           )}
           {active && (
-            <div className="panel settings-stack">
+            <Panel className="settings-stack">
               <Updates />
               <div className="settingslinks" role="group" aria-label="Settings sections">
                 {PANES.map((item) => (
-                  <button
+                  <LinkRow
                     key={item.id}
                     id={`settings-${item.id}`}
-                    type="button"
-                    className="linkrow"
                     onClick={() => setPane(item.id)}
+                    leading={<Icon name={item.icon} size={20} />}
+                    description={item.description}
                   >
-                    <Icon name={item.icon} size={20} />
-                    <span>
-                      <strong>{item.label}</strong>
-                      <small>{item.description}</small>
-                    </span>
-                    <Icon name="chevron-right" size={16} />
-                  </button>
+                    {item.label}
+                  </LinkRow>
                 ))}
               </div>
-            </div>
+            </Panel>
           )}
         </>
       )}

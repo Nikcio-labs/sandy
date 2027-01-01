@@ -1,5 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { Spinner } from "../../../common/components/Progress";
+import { Badge } from "../../../common/components/Badge";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
 import type { Provider } from "../../../domain/catalog";
 import { getProviders, saveProviders } from "../../../domain/catalog";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
@@ -168,7 +172,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
       </p>
       {loading && (
         <p className="statusline" role="status">
-          <span className="spinner" /> Loading saved providers…
+          <Spinner /> Loading saved providers…
         </p>
       )}
       {errorBanner && (providers === null || loading)}
@@ -177,11 +181,10 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
           <fieldset className="catalog-unframed" disabled={disabled || saving}>
             <legend className="sr-only">Provider configuration</legend>
             <div className="providers-toolbar">
-              <span className="badge pill">{enabledCount} enabled</span>
+              <Badge variant="pill">{enabledCount} enabled</Badge>
               <div className="actions">
-                <button
-                  type="button"
-                  className="btn small"
+                <Button
+                  size="small"
                   onClick={() =>
                     update([
                       ...providers,
@@ -197,10 +200,9 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                   }
                 >
                   <Icon name="plus" size={14} /> Add GitHub repo
-                </button>
-                <button
-                  type="button"
-                  className="btn small"
+                </Button>
+                <Button
+                  size="small"
                   onClick={() =>
                     update([
                       ...providers,
@@ -216,15 +218,14 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                   }
                 >
                   <Icon name="folder" size={14} /> Add local folder
-                </button>
+                </Button>
                 {!providers.some(
                   (provider) =>
                     provider.kind === "github" &&
                     normalizeRepository(provider.repository) === "nikcio/docker-sandboxing",
                 ) && (
-                  <button
-                    type="button"
-                    className="textbtn"
+                  <Button
+                    variant="text"
                     onClick={() =>
                       update([
                         ...providers,
@@ -240,7 +241,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                     }
                   >
                     Add docker-sandboxing
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -272,10 +273,10 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                 ))}
               </div>
             ) : (
-              <p className="note">
+              <Banner as="p" variant="note">
                 No providers configured. Add a GitHub repository or a local kit folder to get
                 started.
-              </p>
+              </Banner>
             )}
 
             <div className="actionbar provider-save">
@@ -288,9 +289,9 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                       ? "Unsaved provider changes"
                       : "Using the saved provider configuration")}
               </span>
-              <button type="submit" className="btn primary" disabled={!dirty || saving}>
+              <Button type="submit" variant="primary" disabled={!dirty || saving}>
                 {saving ? "Saving providers…" : "Save providers"}
-              </button>
+              </Button>
             </div>
           </fieldset>
         </form>

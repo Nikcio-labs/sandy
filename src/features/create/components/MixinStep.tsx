@@ -1,5 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { PointerEvent } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
 import type { Provider } from "../../../domain/catalog";
 import type { KitOption } from "../kit";
 import { kitLabel, mixinIdentity, sameMixin } from "../kit";
@@ -268,24 +271,20 @@ export function MixinStep({
           key={kit.id}
           checked={Boolean(selected)}
           disabled={duplicateName}
-          className={`${duplicateName ? "disabled" : ""}`}
           onChange={(next) => handleToggleMixin(current, next)}
         >
-          <span className="tool-check" aria-hidden="true">
-            <Icon name={selected ? "check" : "plus"} size={13} />
-          </span>
           <span className="tool-option-body">
             <span className="tool-option-head">
               <strong>{label}</strong>
               {argCount > 0 && (
-                <span className="badge">
+                <Badge >
                   {argCount} {argCount === 1 ? "setting" : "settings"}
-                </span>
+                </Badge>
               )}
               {selectedIssue && (
-                <span className="badge danger">
+                <Badge variant="danger">
                   {selectedIssue === "missing" ? "Required" : "Invalid"}
-                </span>
+                </Badge>
               )}
             </span>
             {current.description && (
@@ -321,11 +320,11 @@ export function MixinStep({
         <section className="tools-pane tools-catalog-pane" aria-labelledby={`${id}-catalog-title`}>
           <div className="tools-pane-head tools-catalog-head">
             <h2 id={`${id}-catalog-title`}>Available tools</h2>
-            <span className="badge">
+            <Badge >
               {groups.length === allTools.length
                 ? allTools.length
                 : `${groups.length} / ${allTools.length}`}
-            </span>
+            </Badge>
             <div className="tools-catalog-controls">
               {showProviderFilter && (
                 <SelectField
@@ -372,25 +371,24 @@ export function MixinStep({
                 })
               )
             ) : (
-              <div className="note tools-catalog-empty">
+              <Banner variant="note" className="tools-catalog-empty">
                 <p>
                   {compatible.length
                     ? "No tools match these filters."
                     : `No optional tools are available for ${agent.name}. You can continue without them.`}
                 </p>
                 {(search || (showProviderFilter && providerFilter)) && (
-                  <button
-                    type="button"
-                    className="btn small"
+                  <Button
+                    size="small"
                     onClick={() => {
                       onSearch("");
                       onProviderFilter("");
                     }}
                   >
                     Clear filters
-                  </button>
+                  </Button>
                 )}
-              </div>
+              </Banner>
             )}
           </div>
         </section>
@@ -401,7 +399,7 @@ export function MixinStep({
         >
           <div className="tools-pane-head">
             <h2 id={`${id}-selected-title`}>Selected tools</h2>
-            <span className="badge accent">{mixins.length}</span>
+            <Badge variant="accent">{mixins.length}</Badge>
             {mixins.length > 1 && <span className="tools-pane-hint">Drag to reorder</span>}
           </div>
 
@@ -435,11 +433,11 @@ export function MixinStep({
                       >
                         <strong>{agent.name}</strong>
                       </button>
-                      <span className="badge">Agent</span>
+                      <Badge >Agent</Badge>
                       {agentIssue && (
-                        <span className="badge danger">
+                        <Badge variant="danger">
                           {agentIssue === "missing" ? "Required input" : "Invalid input"}
-                        </span>
+                        </Badge>
                       )}
                     </div>
                     {!agentExpanded && (
@@ -538,9 +536,9 @@ export function MixinStep({
       </div>
 
       <div className="actionbar">
-        <button type="button" className="btn wizard-back" onClick={onBack}>
+        <Button className="wizard-back" onClick={onBack}>
           Back
-        </button>
+        </Button>
         {failed && (
           <span className="tools-action-hint" role="alert">
             Couldn’t check tool settings.
@@ -553,9 +551,9 @@ export function MixinStep({
               : "Fix the highlighted tool settings to continue."}
           </span>
         )}
-        <button type="submit" className="btn primary" disabled={checking}>
+        <Button type="submit" variant="primary" disabled={checking}>
           {actionLabel} <Icon name="arrow" size={16} />
-        </button>
+        </Button>
       </div>
     </form>
   );

@@ -23,4 +23,9 @@ export const Secret = specimen(
       onChange={(event) => update({ value: event.target.value })}
     />
   ),
+  undefined,
+  {
+    "Empty invalid": { value: "", showValidation: true },
+    Disabled: { disabled: true },
+  },
 );

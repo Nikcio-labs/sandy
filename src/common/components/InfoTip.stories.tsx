@@ -23,11 +23,22 @@ const tip = specimen(
       <InfoTip label={label} />
     </div>
   ),
+  undefined,
+  {
+    "Short hint": { text: "Clone mode", label: "Keeps the source folder read-only." },
+    "Detailed explanation": {
+      text: "Kit trust",
+      label:
+        "Discovery enablement and launch trust are separate. Disabling a provider never revokes trust for sandboxes that already allow its kits.",
+    },
+  },
 );
+
 export const InformationTip: typeof tip = {
   ...tip,
   async play({ canvas, canvasElement, args }) {
-    const trigger = canvas.getByRole("img", { name: args.label });
+    const playground = within(canvas.getByRole("group", { name: "Playground" }));
+    const trigger = playground.getByRole("img", { name: args.label });
     trigger.focus();
     await expect(trigger).toHaveFocus();
     await expect(

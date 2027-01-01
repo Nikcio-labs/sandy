@@ -1,5 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
-import Icon from "../../../common/components/Icon";
+import { useId, useState } from "react";
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../../../common/components/Dialog";
 import type { McpServer } from "../../../domain/mcp";
 import type { Setup } from "../catalog";
 import { AddMcpServerDialog } from "./AddMcpServerDialog";
@@ -15,16 +21,8 @@ export function McpCatalogDialog({
   onClose: () => void;
 }) {
   const id = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [search, setSearch] = useState("");
-
-  useEffect(() => {
-    if (!setup) {
-      dialog.current?.showModal();
-      dialog.current?.querySelector("input")?.focus();
-    }
-  }, [setup]);
 
   if (setup) {
     return (
@@ -38,20 +36,20 @@ export function McpCatalogDialog({
     );
   }
   return (
-    <dialog ref={dialog} className="appdialog mcp-browse" aria-labelledby={id} onClose={onClose}>
-      <div className="sectionhead">
-        <h2 id={id}>MCP catalog</h2>
-        <button
-          type="button"
-          className="iconbtn"
-          aria-label="Close catalog"
-          onClick={() => dialog.current?.close()}
-        >
-          <Icon name="close" size={18} />
-        </button>
-      </div>
-      <p className="help intro">Add a server to this computer and select it for your template.</p>
+    <Dialog
+      className="mcp-browse"
+      initialFocus="input"
+      aria-labelledby={id}
+      onClose={onClose}
+    >
+      <DialogHeader>
+        <DialogTitle id={id}>MCP catalog</DialogTitle>
+        <DialogClose label="Close catalog" iconSize={18} />
+      </DialogHeader>
+      <DialogDescription>
+        Add a server to this computer and select it for your template.
+      </DialogDescription>
       <McpCatalog search={search} onSearch={setSearch} onChoose={setSetup} />
-    </dialog>
+    </Dialog>
   );
 }

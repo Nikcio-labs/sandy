@@ -1,3 +1,4 @@
+import { Badge } from "../common/components/Badge";
 import { getCurrentWindow } from "../common/platform";
 import type { IconName } from "../common/components/Icon";
 import Icon from "../common/components/Icon";
@@ -122,7 +123,7 @@ export function Rail({
           // Without the separating space the rendered text is "Sandboxes2", one token the accessible name cannot match.
           <>
             {" "}
-            <span className="badge railcount">{count}</span>
+            <Badge className="railcount">{count}</Badge>
           </>
         )}
       </button>

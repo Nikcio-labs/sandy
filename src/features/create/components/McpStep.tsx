@@ -1,5 +1,8 @@
 import { useId, useState } from "react";
 import { createPortal } from "react-dom";
+import { Badge } from "../../../common/components/Badge";
+import { Button } from "../../../common/components/Button";
+import { Panel } from "../../../common/components/Panel";
 import type { McpServer } from "../../../domain/mcp";
 import { McpCatalogDialog, serverMeta, statusLabel } from "../../mcp";
 import Icon from "../../../common/components/Icon";
@@ -31,23 +34,22 @@ export function McpStep({
   const saved = new Map(servers?.map((server) => [server.name, server]));
   const names = [...new Set([...saved.keys(), ...selected])];
   return (
-    <div className="panel catalog-panel mcp-step">
+    <Panel className="catalog-panel mcp-step">
       <section className="catalog-mcp" aria-labelledby={id} aria-busy={loading}>
         <div className="review-section-head">
           <h2 id={id}>MCP servers</h2>
-          <span className="badge">{selected.length} selected</span>
-          <button type="button" className="btn small" onClick={() => setAdding(true)}>
+          <Badge >{selected.length} selected</Badge>
+          <Button size="small" onClick={() => setAdding(true)}>
             <Icon name="plus" size={14} /> Browse catalog
-          </button>
-          <button
-            type="button"
-            className="iconbtn"
+          </Button>
+          <Button
+            variant="icon"
             aria-label="Refresh servers"
             disabled={loading}
             onClick={onRefresh}
           >
             <Icon name="refresh" size={15} />
-          </button>
+          </Button>
         </div>
         <p className="help">
           Choose tools to load in new sandboxes. Resuming a sandbox keeps its current servers.
@@ -110,13 +112,13 @@ export function McpStep({
           )}
       </section>
       <div className="actionbar">
-        <button type="button" className="btn wizard-back" onClick={onBack}>
+        <Button className="wizard-back" onClick={onBack}>
           Back
-        </button>
-        <button type="button" className="btn primary" onClick={onContinue}>
+        </Button>
+        <Button variant="primary" onClick={onContinue}>
           Review template <Icon name="arrow" size={16} />
-        </button>
+        </Button>
       </div>
-    </div>
+    </Panel>
   );
 }

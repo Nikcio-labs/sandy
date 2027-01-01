@@ -21,6 +21,10 @@ export function Combobox({
   describedBy,
   inputRef,
   onOpen,
+  open: controlledOpen,
+  defaultOpen = false,
+  onOpenChange,
+  inline = false,
   className,
   validation: providedValidation,
   validate,
@@ -46,6 +50,11 @@ export function Combobox({
   inputRef?: Ref<HTMLInputElement>;
   /** Called whenever the popup transitions from closed to open. */
   onOpen?: () => void;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Renders the listbox in document flow instead of a portaled overlay. */
+  inline?: boolean;
   className?: string;
   validation?: FieldValidation;
   validate?: FieldValidator;
@@ -55,7 +64,12 @@ export function Combobox({
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const isOpen = !disabled && (controlledOpen ?? internalOpen);
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   // Only filter after the user types while the popup is open, so opening a prefilled combobox (e.g. a saved version or "global") still shows all options.
   const [filtering, setFiltering] = useState(false);
   const [active, setActive] = useState(0);
@@ -77,14 +91,15 @@ export function Combobox({
   if (activeIndex !== active) setActive(activeIndex);
 
   // The input is the anchor: `.combobox` wraps it exactly, so measuring the root keeps the popup flush with the field.
-  const { placement, portalTarget } = useAnchoredMenu(open, root, {
+  const { placement, portalTarget } = useAnchoredMenu(isOpen && !inline, root, {
     preferred: 200,
     maxHeight: 200,
   });
-  useScrollActiveOption(open, listRef, activeIndex, placement);
+  useScrollActiveOption(isOpen && !inline, listRef, activeIndex, placement);
 
   const openPopup = () => {
-    if (!open) {
+    if (disabled) return;
+    if (!isOpen) {
       setOpen(true);
       setFiltering(false);
       onOpen?.();
@@ -93,17 +108,18 @@ export function Combobox({
 
   // A pointerdown anywhere else closes the popup; outside clicks must not race the option's own pointerdown selection. The list is portaled, so it has to be checked separately from the field.
   useEffect(() => {
-    if (!open) return;
+    if (!isOpen || (inline && controlledOpen === true)) return;
     const close = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!root.current?.contains(target) && !listRef.current?.contains(target)) {
-        setOpen(false);
+        if (controlledOpen === undefined) setInternalOpen(false);
+        onOpenChange?.(false);
         setFiltering(false);
       }
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+  }, [isOpen, inline, controlledOpen, onOpenChange]);
 
   const pick = (option: string) => {
     markTouched();
@@ -113,7 +129,7 @@ export function Combobox({
   };
 
   const keyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!open) {
+    if (!isOpen) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") openPopup();
       return;
     }
@@ -139,6 +155,52 @@ export function Combobox({
     }
   };
 
+  const listbox = (
+    <ul
+      ref={listRef}
+      className={inline ? "comboboxlist comboboxlist-inline" : "comboboxlist comboboxlist-fixed"}
+      role="listbox"
+      id={`${id}-list`}
+      aria-label={label}
+      style={
+        inline
+          ? undefined
+          : placement
+            ? {
+                left: placement.left,
+                top: placement.top,
+                bottom: placement.bottom,
+                width: placement.width,
+                maxHeight: placement.maxHeight,
+              }
+            : { top: 0, left: 0, visibility: "hidden" }
+      }
+    >
+      {matches.map((option, index) => (
+        <li
+          key={option}
+          id={`${id}-option-${index}`}
+          role="option"
+          aria-selected={option === value}
+          className={index === activeIndex ? "active" : undefined}
+          // preventDefault keeps the input focused so the popup's keyboard model survives a mouse pick.
+          onPointerDown={(event) => {
+            event.preventDefault();
+            pick(option);
+          }}
+          onPointerEnter={() => setActive(index)}
+        >
+          {show(option)}
+        </li>
+      ))}
+      {matches.length === 0 && (
+        <li className="comboboxempty" role="option" aria-disabled="true" aria-selected="false">
+          {emptyHint || "No matches"}
+        </li>
+      )}
+    </ul>
+  );
+
   return (
     <>
       <div className={className ? `combobox ${className}` : "combobox"} ref={root}>
@@ -146,10 +208,10 @@ export function Combobox({
           id={inputId}
           ref={inputRef}
           role="combobox"
-          aria-expanded={open}
+          aria-expanded={isOpen}
           aria-controls={`${id}-list`}
           aria-activedescendant={
-            open && matches[activeIndex] !== undefined ? `${id}-option-${activeIndex}` : undefined
+            isOpen && matches[activeIndex] !== undefined ? `${id}-option-${activeIndex}` : undefined
           }
           aria-autocomplete="list"
           aria-label={label}
@@ -163,7 +225,7 @@ export function Combobox({
           onChange={(event) => {
             markTouched();
             onChange(event.target.value);
-            if (!open) onOpen?.();
+            if (!isOpen) onOpen?.();
             setOpen(true);
             setFiltering(true);
           }}
@@ -173,52 +235,7 @@ export function Combobox({
           onKeyDown={keyDown}
         />
         <Icon name="chevron-right" size={14} className="comboboxchevron" />
-        {open &&
-          portalTarget &&
-          createPortal(
-            <ul
-              ref={listRef}
-              className="comboboxlist comboboxlist-fixed"
-              role="listbox"
-              id={`${id}-list`}
-              aria-label={label}
-              style={
-                placement
-                  ? {
-                      left: placement.left,
-                      top: placement.top,
-                      bottom: placement.bottom,
-                      width: placement.width,
-                      maxHeight: placement.maxHeight,
-                    }
-                  : { top: 0, left: 0, visibility: "hidden" }
-              }
-            >
-              {matches.map((option, index) => (
-                <li
-                  key={option}
-                  id={`${id}-option-${index}`}
-                  role="option"
-                  aria-selected={option === value}
-                  className={index === activeIndex ? "active" : undefined}
-                  // preventDefault keeps the input focused so the popup's keyboard model survives a mouse pick.
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    pick(option);
-                  }}
-                  onPointerEnter={() => setActive(index)}
-                >
-                  {show(option)}
-                </li>
-              ))}
-              {matches.length === 0 && (
-                <li className="comboboxempty" role="option" aria-disabled="true" aria-selected="false">
-                  {emptyHint || "No matches"}
-                </li>
-              )}
-            </ul>,
-            portalTarget,
-          )}
+        {isOpen && (inline ? listbox : portalTarget && createPortal(listbox, portalTarget))}
       </div>
       <FieldFeedback
         id={feedbackId}

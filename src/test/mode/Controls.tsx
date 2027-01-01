@@ -1,6 +1,13 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { Button } from "../../common/components/Button";
+import {
+  Dialog,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../common/components/Dialog";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
-import Icon from "../../common/components/Icon";
 import { SelectField } from "../../common/components/SelectField";
 import { TextAreaField } from "../../common/components/TextAreaField";
 import { validateWith } from "../../common/lib/validation";
@@ -27,7 +34,7 @@ function navigate(url: URL) {
 }
 
 export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
   const [preset, setPreset] = useState(scenario);
   const [windowChoice, setWindowChoice] = useState(windowLabel);
   const [text, setText] = useState(overrides);
@@ -65,28 +72,26 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
         type="button"
         className="testing-mode-trigger"
         aria-haspopup="dialog"
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => setOpen(true)}
       >
         Testing mode
       </button>
-      <dialog ref={dialog} className="appdialog testing-dialog" aria-label="Testing mode">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            apply();
-          }}
+      {open && (
+        <Dialog
+          className="testing-dialog"
+          aria-label="Testing mode"
+          onClose={() => setOpen(false)}
         >
-          <div className="sectionhead">
-            <h2>Testing mode</h2>
-            <button
-              type="button"
-              className="iconbtn dialogclose"
-              aria-label="Close testing mode"
-              onClick={() => dialog.current?.close()}
-            >
-              <Icon name="close" size={20} />
-            </button>
-          </div>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              apply();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Testing mode</DialogTitle>
+              <DialogClose floating label="Close testing mode" />
+            </DialogHeader>
 
           <div className="fields">
             <SelectField
@@ -137,16 +142,17 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
             </ErrorBanner>
           )}
 
-          <div className="actionbar end">
-            <button type="button" className="btn" onClick={reset}>
-              Reset
-            </button>
-            <button type="submit" className="btn primary">
-              Apply and reload
-            </button>
-          </div>
-        </form>
-      </dialog>
+            <DialogFooter>
+              <Button onClick={reset}>
+                Reset
+              </Button>
+              <Button type="submit" variant="primary">
+                Apply and reload
+              </Button>
+            </DialogFooter>
+          </form>
+        </Dialog>
+      )}
     </>
   );
 }

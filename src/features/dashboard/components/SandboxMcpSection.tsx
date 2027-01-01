@@ -1,4 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
 import { unloadMcpServer } from "../../../domain/mcp";
 import type { ToastNotice } from "../../../common/components/Toast";
 import { Avatar } from "../../../common/components/Avatar";
@@ -111,14 +114,13 @@ export function SandboxMcpSection({
         <h3 id={headingId}>
           <span>MCP servers</span>
           {attached !== null && attached.length > 0 && (
-            <span className="badge">{attached.length}</span>
+            <Badge >{attached.length}</Badge>
           )}
         </h3>
         <div className="insmcp-actions">
-          <button
+          <Button
             ref={refreshButton}
-            type="button"
-            className="iconbtn insmcp-refresh"
+            variant="icon" className="insmcp-refresh"
             aria-label="Refresh servers"
             title="Refresh servers"
             aria-disabled={loading || busy || !installed || undefined}
@@ -128,12 +130,11 @@ export function SandboxMcpSection({
             }}
           >
             <Icon name="refresh" size={15} />
-          </button>
+          </Button>
           {running && (
-            <button
+            <Button
               ref={addButton}
-              type="button"
-              className="btn small"
+              size="small"
               aria-disabled={busy || !installed || undefined}
               onClick={() => {
                 if (busy || !installed) return;
@@ -141,7 +142,7 @@ export function SandboxMcpSection({
               }}
             >
               <Icon name="plus" size={14} /> Add server
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -150,7 +151,7 @@ export function SandboxMcpSection({
 
       {loading && snapshot === null && !error && (
         <p className="statusline insmcp-status" role="status">
-          <span className="spinner" aria-hidden="true" /> Loading servers…
+          <Spinner /> Loading servers…
         </p>
       )}
 
@@ -190,9 +191,8 @@ export function SandboxMcpSection({
                   <Avatar name={name} />
                   <span className="insmcp-name">{name}</span>
                   {running && (
-                    <button
-                      type="button"
-                      className="btn small insmcp-unload"
+                    <Button
+                      size="small" className="insmcp-unload"
                       aria-label={`Stop using ${name}`}
                       title={`Stop using ${name} in ${sandbox}`}
                       aria-disabled={busy || !installed || undefined}
@@ -207,14 +207,14 @@ export function SandboxMcpSection({
                     >
                       {unloading === name ? (
                         <>
-                          <span className="spinner" aria-hidden="true" /> Removing…
+                          <Spinner /> Removing…
                         </>
                       ) : (
                         <>
                           <Icon name="trash" size={13} /> Stop using
                         </>
                       )}
-                    </button>
+                    </Button>
                   )}
                 </li>
               ))}

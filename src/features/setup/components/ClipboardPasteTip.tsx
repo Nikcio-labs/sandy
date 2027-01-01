@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
 import Icon from "../../../common/components/Icon";
 import { dismissClipboardTip, getPreferences } from "../../../domain/preferences";
 import "./ClipboardPasteTip.css";
@@ -67,25 +68,23 @@ export default function ClipboardPasteTip({
           Turn on image pasting under <b>Settings → Sandbox settings</b> to paste straight from
           your clipboard.
         </p>
-        <button
-          type="button"
-          className="btn small"
+        <Button
+          size="small"
           onClick={() => {
             close();
             onOpenSettings();
           }}
         >
           Open Settings
-        </button>
+        </Button>
       </div>
-      <button
-        type="button"
-        className="iconbtn clipboard-tip-close"
+      <Button
+        variant="icon" className="clipboard-tip-close"
         aria-label="Dismiss clipboard tip"
         onClick={close}
       >
         <Icon name="close" size={14} />
-      </button>
+      </Button>
     </aside>
   );
 }

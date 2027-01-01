@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
 import { getCurrentWindow } from "../../../common/platform";
 import type { SetupStatus } from "../../../domain/sandbox";
 import { checkSetup, closeSplash, quitApp, revealMain } from "../../../domain/sandbox";
@@ -84,14 +85,13 @@ export default function SetupWindow() {
         <span>Sandy</span>
         {/* Closing the window alone would reveal the main window (the
         destroyed-window fallback); quitting is the user's intent here. */}
-        <button
-          type="button"
-          className="iconbtn setupwindow-close"
+        <Button
+          variant="icon" className="setupwindow-close"
           aria-label="Quit Sandy"
           onClick={() => void quitApp().catch(() => {})}
         >
           <Icon name="close" size={12} />
-        </button>
+        </Button>
       </header>
       <div className="setupwindow-body">
         <SetupWizard

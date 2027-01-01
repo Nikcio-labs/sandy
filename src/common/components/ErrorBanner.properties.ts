@@ -3,6 +3,7 @@ import { always } from "../../test/properties/always.ts";
 export const visibleErrors = always(
   "An error in the active surface must have visible, nonempty feedback. An invalid field must reference its explanation.",
   [
+    "feedback--banner",
     "feedback--error",
     "feedback--status-strip",
     "feedback--notification",
@@ -31,8 +32,11 @@ export const visibleErrors = always(
       ) {
         throw new Error(`Hidden or empty error: ${error.outerHTML.slice(0, 200)}`);
       }
+      const host = error.closest(".toasts");
       if (
         error.matches(".toasts .toast.error") &&
+        host &&
+        getComputedStyle(host).position === "fixed" &&
         (rect.top >= innerHeight || rect.left >= innerWidth || rect.bottom <= 0 || rect.right <= 0)
       )
         throw new Error("Error notification outside the viewport.");

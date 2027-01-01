@@ -1,5 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { EmptyIcon } from "../../../common/components/EmptyState";
+import { Steps } from "../../../common/components/Steps";
 import type { FormEvent, ReactNode } from "react";
+import { Spinner } from "../../../common/components/Progress";
+import { Badge } from "../../../common/components/Badge";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
 import type { SavedTemplate } from "../../../domain/templates";
 import { launchTemplate } from "../../../domain/templates";
 import { listSandboxes } from "../../../domain/sandbox";
@@ -305,9 +311,9 @@ export function LaunchPage({
     headerSubtitle = launchPhaseLabel(launchProgress.phase) ?? "Launching your sandbox…";
     headerSubtitleRole = "status";
     headerLeading = (
-      <span className="empty-icon launch-status-icon" aria-hidden="true">
-        <span className="spinner launch-status-spinner" />
-      </span>
+      <EmptyIcon className="launch-status-icon">
+        <Spinner className="launch-status-spinner" />
+      </EmptyIcon>
     );
   } else if (busy === "secrets") {
     headerTitle = template.name;
@@ -320,18 +326,18 @@ export function LaunchPage({
       : `${sandboxName} is ready in your sandboxes.`;
     headerSubtitleRole = "status";
     headerLeading = (
-      <span className="empty-icon launch-status-icon green" aria-hidden="true">
+      <EmptyIcon tone="green" className="launch-status-icon">
         <Icon name="check" size={22} />
-      </span>
+      </EmptyIcon>
     );
   } else if (failed) {
     headerTitle = "Launch failed";
     headerSubtitle = "Review the console output, then edit the details or retry.";
     headerSubtitleRole = "status";
     headerLeading = (
-      <span className="empty-icon launch-status-icon red" aria-hidden="true">
+      <EmptyIcon tone="red" className="launch-status-icon">
         <Icon name="close" size={22} />
-      </span>
+      </EmptyIcon>
     );
   }
 
@@ -351,7 +357,7 @@ export function LaunchPage({
               <code>{mount.target}</code>
             </span>
           )}
-          {mount.readOnly && <span className="badge">Read-only</span>}
+          {mount.readOnly && <Badge >Read-only</Badge>}
         </li>
       ))}
     </ul>
@@ -380,40 +386,15 @@ export function LaunchPage({
 
       {hasSecretsStep && !fillConsole && !launched && (
         <nav className="launch-steps-bar" aria-label="Launch steps">
-          <ol className="steps">
-            <li>
-              <button
-                type="button"
-                className={activeStep === "details" ? "current" : "complete"}
-                aria-current={activeStep === "details" ? "step" : undefined}
-                disabled={busy !== null}
-                onClick={() => {
-                  setLaunchError(null);
-                  setStep("details");
-                }}
-              >
-                <span className="step-number">
-                  {activeStep === "secrets" ? <Icon name="check" size={14} /> : 1}
-                </span>
-                <span>Details</span>
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={activeStep === "secrets" ? "current" : undefined}
-                aria-current={activeStep === "secrets" ? "step" : undefined}
-                disabled={busy !== null || !ready}
-                onClick={() => {
-                  setLaunchError(null);
-                  setStep("secrets");
-                }}
-              >
-                <span className="step-number">2</span>
-                <span>Secrets</span>
-              </button>
-            </li>
-          </ol>
+          <Steps
+            items={[{ label: "Details", complete: activeStep === "secrets" }, { label: "Secrets", disabled: !ready }]}
+            current={activeStep === "details" ? 0 : 1}
+            disabled={busy !== null}
+            onSelect={(index) => {
+              setLaunchError(null);
+              setStep(index === 0 ? "details" : "secrets");
+            }}
+          />
         </nav>
       )}
 
@@ -465,7 +446,7 @@ export function LaunchPage({
               />
               {listState.status === "checking" && (
                 <p className="statusline" role="status">
-                  <span className="spinner" /> Checking existing sandboxes…
+                  <Spinner /> Checking existing sandboxes…
                 </p>
               )}
               {listState.status === "failed" && (
@@ -489,13 +470,13 @@ export function LaunchPage({
                 </dl>
               )}
               {resume ? (
-                <div className="banner" role="status">
+                <Banner role="status">
                   <strong>Resume {sandboxName}</strong>
                   <p>
                     This sandbox keeps its agent, kits, workspace and MCP servers. Choose another
                     name to create a new sandbox.
                   </p>
-                </div>
+                </Banner>
               ) : hasPrimaryWorkspace ? (
                 <>
                   <CheckboxField
@@ -543,14 +524,14 @@ export function LaunchPage({
               ) : hasOtherMounts ? (
                 <>
                   {extraOnly && (
-                    <div className="banner" role="status">
+                    <Banner role="status">
                       <strong>Main workspace required</strong>
                       <p>
                         Docker Sandboxes requires a main workspace for additional workspaces,
                         so this template can’t attach the {additionalLabel}. Add one by editing
                         the template, or run this launch mountless to drop them.
                       </p>
-                    </div>
+                    </Banner>
                   )}
                   {!mountless && hasAdditionalWorkspaces && (
                     <>
@@ -594,24 +575,23 @@ export function LaunchPage({
           )}
           {busy === "workspace" && (
             <p className="statusline" role="status">
-              <span className="spinner" /> Choose a workspace in the folder picker…
+              <Spinner /> Choose a workspace in the folder picker…
             </p>
           )}
           {launched ? (
             <div className="actionbar launch-actions">
-              <button type="button" className="btn" onClick={close}>
+              <Button onClick={close}>
                 Close
-              </button>
-              <button type="button" className="btn primary" onClick={() => onLaunched(sandboxName)}>
+              </Button>
+              <Button variant="primary" onClick={() => onLaunched(sandboxName)}>
                 View sandbox
-              </button>
+              </Button>
             </div>
           ) : (
             <div className="actionbar launch-actions">
               {activeStep === "secrets" && (
-                <button
-                  type="button"
-                  className="btn launch-back"
+                <Button
+                  className="launch-back"
                   disabled={busy !== null}
                   onClick={() => {
                     setLaunchError(null);
@@ -619,23 +599,23 @@ export function LaunchPage({
                   }}
                 >
                   Back
-                </button>
+                </Button>
               )}
-              <button type="button" className="btn" disabled={busy !== null} onClick={close}>
+              <Button disabled={busy !== null} onClick={close}>
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                className="btn primary"
+                variant="primary"
                 disabled={busy !== null || !ready || (activeStep === "secrets" && secretDraftError !== null)}
               >
                 {busy === "secrets" ? (
                   <>
-                    <span className="spinner" /> Saving secrets…
+                    <Spinner /> Saving secrets…
                   </>
                 ) : busy === "launch" ? (
                   <>
-                    <span className="spinner" /> Launching…
+                    <Spinner /> Launching…
                   </>
                 ) : activeStep === "details" && hasSecretsStep ? (
                   <>
@@ -648,7 +628,7 @@ export function LaunchPage({
                 ) : (
                   "Launch sandbox"
                 )}
-              </button>
+              </Button>
             </div>
           )}
         </form>

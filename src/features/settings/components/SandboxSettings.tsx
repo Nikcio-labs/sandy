@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
+import { Badge } from "../../../common/components/Badge";
 import type { SettingRecord } from "../../../domain/settings";
 import { listSettings, readSettings, setSetting, unsetSetting } from "../../../domain/settings";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
@@ -122,14 +126,13 @@ export default function SandboxSettings() {
           wide
           className="pane-search"
         />
-        <button
-          type="button"
-          className="btn small"
+        <Button
+          size="small"
           onClick={() => void refresh()}
           disabled={loading}
         >
           <Icon name="refresh" size={14} /> Refresh
-        </button>
+        </Button>
       </div>
       {error && (
         <ErrorBanner
@@ -142,14 +145,14 @@ export default function SandboxSettings() {
       )}
       {loading && settings === null && (
         <p className="statusline" role="status">
-          <span className="spinner" /> Reading sandbox settings…
+          <Spinner /> Reading sandbox settings…
         </p>
       )}
       {settings !== null && settings.length === 0 && (
-        <p className="note">
+        <Banner as="p" variant="note">
           The CLI reported no settings. Check that <code>sbx</code> is installed and its daemon is
           reachable, then refresh.
-        </p>
+        </Banner>
       )}
       <div className="settinglist">
         {visible.map((setting) => (
@@ -165,7 +168,7 @@ export default function SandboxSettings() {
           />
         ))}
         {settings !== null && filter && visible.length === 0 && (
-          <p className="note">No settings match “{filter}”.</p>
+          <Banner as="p" variant="note">No settings match “{filter}”.</Banner>
         )}
       </div>
     </section>
@@ -254,11 +257,11 @@ function SettingRow({
         <strong>{setting.key}</strong>
         <p>{setting.description}</p>
         <div className="actions settingbadges">
-          <span className="badge">{setting.type}</span>
-          <span className="badge">{setting.source}</span>
-          {setting.requiresRestart && <span className="badge">daemon restart</span>}
+          <Badge >{setting.type}</Badge>
+          <Badge >{setting.source}</Badge>
+          {setting.requiresRestart && <Badge >daemon restart</Badge>}
           {setting.environmentVariable && (
-            <span className="badge">{setting.environmentVariable}</span>
+            <Badge >{setting.environmentVariable}</Badge>
           )}
         </div>
       </div>
@@ -319,24 +322,22 @@ function SettingRow({
         {!setting.error && (dirty || overridden) && (
           <div className="actions settingapply">
             {overridden && (
-              <button
-                type="button"
-                className="btn small"
+              <Button
+                size="small"
                 disabled={busy}
                 onClick={() => onApply(true)}
               >
                 Reset
-              </button>
+              </Button>
             )}
             {dirty && (
-              <button
-                type="button"
-                className="btn small primary"
+              <Button
+                size="small" variant="primary"
                 disabled={busy}
                 onClick={() => onApply(false)}
               >
                 Apply
-              </button>
+              </Button>
             )}
           </div>
         )}

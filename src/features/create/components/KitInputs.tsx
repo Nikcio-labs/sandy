@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Badge } from "../../../common/components/Badge";
 import type { KitInputState, KitOption } from "../kit";
 import { kitLabel } from "../kit";
 import { SelectField } from "../../../common/components/SelectField";
@@ -46,7 +47,7 @@ export function KitInputs({
           <span className="kit-input-label">
             <code className="kit-input-name">{argument.name}</code>
             {argument.required ? (
-              <span className="badge danger">Required</span>
+              <Badge variant="danger">Required</Badge>
             ) : (
               <span className="help kit-input-optional">Optional</span>
             )}

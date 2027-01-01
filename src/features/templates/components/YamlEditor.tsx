@@ -9,6 +9,9 @@ import {
   type KeyboardEvent,
   type Ref,
 } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Icon from "../../../common/components/Icon";
 import { openUrl } from "../../../common/platform";
@@ -379,20 +382,13 @@ export function YamlEditor({
       <div className="yaml-toolbar">
         <div className="yaml-toolbar-title">
           {analysis.diagnostics.length === 0 ? (
-            <span className="badge green">
+            <Badge variant="green">
               <Icon name="check" size={12} /> Valid schema
-            </span>
+            </Badge>
           ) : (
-            <button
+            <Badge
               ref={statusBtnRef}
-              type="button"
-              className={
-                analysis.errorCount > 0
-                  ? "badge danger yaml-status-btn"
-                  : analysis.warningCount > 0
-                    ? "badge accent yaml-status-btn"
-                    : "badge yaml-status-btn"
-              }
+              as="button" variant={analysis.errorCount > 0 ? "danger" : analysis.warningCount > 0 ? "accent" : "neutral"} className="yaml-status-btn"
               aria-expanded={showDiagnostics}
               aria-controls={`${id}-diagnostics`}
               onClick={() => setDiagnosticsOpen((open) => !open)}
@@ -405,29 +401,27 @@ export function YamlEditor({
               {analysis.errorCount > 0 && analysis.warningCount > 0
                 ? ` · ${analysis.warningCount} ${analysis.warningCount === 1 ? "warning" : "warnings"}`
                 : ""}
-            </button>
+            </Badge>
           )}
-          {dirty && <span className="badge accent">Unsaved changes</span>}
+          {dirty && <Badge variant="accent">Unsaved changes</Badge>}
         </div>
 
         <div className="yaml-toolbar-actions">
-          <button
-            type="button"
-            className="btn small"
+          <Button
+            size="small"
             title="Normalize indentation and canonical sbxenv.yaml key order"
             onClick={handleFormat}
           >
             <Icon name="code" size={14} /> Format
-          </button>
+          </Button>
 
-          <button type="button" className="btn small" onClick={onCopy}>
+          <Button size="small" onClick={onCopy}>
             <Icon name="clipboard" size={14} /> Copy YAML
-          </button>
+          </Button>
 
           {dirty && (
-            <button
-              type="button"
-              className="btn small"
+            <Button
+              size="small"
               disabled={saving}
               onClick={() => {
                 setCompletion(null);
@@ -436,12 +430,11 @@ export function YamlEditor({
               }}
             >
               Revert
-            </button>
+            </Button>
           )}
 
-          <button
-            type="button"
-            className="btn small primary"
+          <Button
+            size="small" variant="primary"
             disabled={!canSave}
             title={
               analysis.errorCount > 0
@@ -452,9 +445,9 @@ export function YamlEditor({
             }
             onClick={onSave}
           >
-            {saving ? <span className="spinner" aria-hidden="true" /> : <Icon name="check" size={14} />}
+            {saving ? <Spinner /> : <Icon name="check" size={14} />}
             {saving ? "Saving…" : "Save YAML"}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -495,13 +488,12 @@ export function YamlEditor({
               <span>
                 Problems ({analysis.diagnostics.length})
               </span>
-              <button
-                type="button"
-                className="textbtn yaml-diagnostics-close"
+              <Button
+                variant="text" className="yaml-diagnostics-close"
                 onClick={() => setDiagnosticsOpen(false)}
               >
                 Close
-              </button>
+              </Button>
             </div>
             <ul className="yaml-diagnostics-list">
               {analysis.diagnostics.map((diag) => (
@@ -523,13 +515,12 @@ export function YamlEditor({
                     <span className="yaml-diag-msg">{diag.message}</span>
                   </button>
                   {diag.fix && (
-                    <button
-                      type="button"
-                      className="btn small yaml-diag-fix"
+                    <Button
+                      size="small" className="yaml-diag-fix"
                       onClick={() => handleApplyFix(diag)}
                     >
                       {diag.fix.label}
-                    </button>
+                    </Button>
                   )}
                 </li>
               ))}
@@ -654,7 +645,7 @@ export function YamlEditor({
                           >
                             <span className={`yaml-kind yaml-kind-${item.kind}`}>{item.kind}</span>
                             <code className="yaml-completion-label">{item.label}</code>
-                            {item.required && <span className="badge accent">required</span>}
+                            {item.required && <Badge variant="accent">required</Badge>}
                             {item.detail && (
                               <span className="yaml-completion-detail">{item.detail}</span>
                             )}
@@ -675,13 +666,12 @@ export function YamlEditor({
 
       <div className="yaml-inspector-bar">
         <div className="yaml-inspector-meta">
-          <button
-            type="button"
-            className="textbtn yaml-docs-btn"
+          <Button
+            variant="text" className="yaml-docs-btn"
             onClick={() => void openUrl(SBXENV_DOCS_URL)}
           >
             Schema docs
-          </button>
+          </Button>
           <span className="yaml-inspector-sep" aria-hidden="true">
             ·
           </span>

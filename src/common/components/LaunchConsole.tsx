@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import { Spinner } from "./Progress";
 import type { LaunchProgress } from "../../domain/templates";
 import "./LaunchConsole.css";
 
@@ -40,7 +41,7 @@ export function LaunchConsole({
     <div className="launch-console">
       {status && (
         <p className="statusline" role="status">
-          {phase?.kind !== "ready" && <span className="spinner" />} {status}
+          {phase?.kind !== "ready" && <Spinner />} {status}
         </p>
       )}
       <pre className="console" role="log" aria-label={label} tabIndex={0}>

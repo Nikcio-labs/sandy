@@ -33,13 +33,47 @@
   color: var(--brand-dark);
 }
 
-.sample-presets {
+.sample-caption {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
   gap: 8px;
+  margin-bottom: 12px;
+  font-size: var(--type-label);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sample-caption .textbtn .icon {
+  transform: rotate(-90deg);
+}
+
+.sample-examples {
   margin-top: 24px;
-  padding-top: 16px;
+  padding-top: 20px;
   border-top: 1px solid var(--line);
+}
+
+.sample-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 232px), 1fr));
+  gap: 12px;
+}
+
+.sample-example {
+  min-width: 0;
+  padding: 12px 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.sample-example > .sample-caption {
+  color: var(--muted);
+  font-size: var(--type-meta);
+}
+
+.sample-grid:has(.status-slot, .options, .panehead, .steps, .pagehead, .launch-console, .appdialog, .panel, .pane-demo, .linkrow, .empty) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .strip-empty-demo .status-slot {

@@ -1,4 +1,4 @@
-import { always } from "../test/properties/always.ts";
+import { always } from "../../test/properties/always.ts";
 
 export const progressRange = always(
   "Progress is named and its value is between zero and the declared maximum.",

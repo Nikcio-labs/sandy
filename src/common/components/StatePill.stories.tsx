@@ -17,4 +17,11 @@ export const StatePill = specimen(
   ],
   ({ state }) => <Pill state={state} />,
   { state: select("running", "stopped", "starting", "stopping", "error", "") },
+  {
+    Running: { state: "running" },
+    Stopped: { state: "stopped" },
+    Starting: { state: "starting" },
+    Error: { state: "error" },
+    Unknown: { state: "" },
+  },
 );

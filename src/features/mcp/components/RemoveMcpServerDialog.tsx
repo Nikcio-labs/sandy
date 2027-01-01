@@ -1,4 +1,14 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../../common/components/Dialog";
+import { Spinner } from "../../../common/components/Progress";
 import type { McpServer } from "../../../domain/mcp";
 import { removeMcpServer } from "../../../domain/mcp";
 import Icon from "../../../common/components/Icon";
@@ -28,13 +38,6 @@ export function RemoveMcpServerDialog({
   const closed = useRef(false);
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!dialog.current?.open) {
-      dialog.current?.showModal();
-      dialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    }
-  }, []);
 
   const close = () => {
     if (actionLock.current || closed.current) return;
@@ -69,15 +72,12 @@ export function RemoveMcpServerDialog({
   };
 
   return (
-    <dialog
+    <Dialog
       ref={dialog}
-      className="appdialog"
+      busy={busy}
+      initialFocus="button"
       aria-labelledby={`${id}-remove-title`}
       aria-describedby={`${id}-remove-description`}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
       onClose={() => {
         setRemoveError(null);
         if (closed.current) return;
@@ -86,48 +86,39 @@ export function RemoveMcpServerDialog({
       }}
     >
       <div aria-busy={busy}>
-        <div className="sectionhead">
-          <h2 id={`${id}-remove-title`}>Remove {server.name}?</h2>
-          <button
-            type="button"
-            className="iconbtn"
-            aria-label="Close remove server dialog"
-            disabled={busy}
-            onClick={close}
-          >
-            <Icon name="close" size={20} />
-          </button>
-        </div>
-        <p className="help intro" id={`${id}-remove-description`}>
+        <DialogHeader>
+          <DialogTitle id={`${id}-remove-title`}>Remove {server.name}?</DialogTitle>
+          <DialogClose label="Close remove server dialog" />
+        </DialogHeader>
+        <DialogDescription id={`${id}-remove-description`}>
           {cleanupCopy(serverKind(server))} Sandboxes already using it keep it.
-        </p>
+        </DialogDescription>
         {removeError && (
           <ErrorBanner title="Couldn’t remove this server.">
             <p>{removeError}</p>
           </ErrorBanner>
         )}
-        <div className="actionbar end">
-          <button type="button" className="btn" onClick={close} disabled={busy}>
+        <DialogFooter>
+          <Button onClick={close} disabled={busy}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="btn danger"
+          </Button>
+          <Button
+            variant="danger"
             onClick={() => void remove()}
             disabled={busy}
           >
             {busy ? (
               <>
-                <span className="spinner" /> Removing…
+                <Spinner /> Removing…
               </>
             ) : (
               <>
                 <Icon name="trash" size={16} /> Remove server
               </>
             )}
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

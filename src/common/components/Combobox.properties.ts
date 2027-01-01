@@ -4,11 +4,7 @@ export const activeOption = always(
   "An expanded dropdown owns a visible listbox. The keyboard highlight must refer to an option in that list.",
   [
     "selection--combobox",
-    "selection--open-combobox",
-    "selection--no-suggestions",
     "selection--select",
-    "selection--open-select",
-    "selection--empty-select",
   ],
   () => {
     for (const field of document.querySelectorAll('[role="combobox"][aria-expanded="true"]')) {

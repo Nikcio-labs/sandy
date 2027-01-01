@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { Button } from "./Button";
 import Icon from "./Icon";
 
 /** Shared pane header: back navigation (with optional breadcrumb context) tucked above a PageHead-scale title row, optional trailing actions, and optional subtitle, pinned above the pane's scrollable body. */
@@ -59,16 +60,15 @@ export function PaneHeader({
     <header className={classes}>
       <div className="panehead-inner">
         <div className="panehead-nav">
-          <button
-            type="button"
-            className="textbtn pane-back"
+          <Button
+            variant="text" className="pane-back"
             aria-label={`Back to ${backLabel}`}
             disabled={backDisabled}
             onClick={onBack}
           >
             <Icon name="back" size={14} />
             <span>{backLabel}</span>
-          </button>
+          </Button>
           {context && (
             <>
               <span className="panehead-sep" aria-hidden="true">

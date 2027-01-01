@@ -1,8 +1,8 @@
-import { always } from "../test/properties/always.ts";
+import { always } from "../../test/properties/always.ts";
 
 export const dialogFocus = always(
   "While a modal is open, focus cannot move to another control outside the top dialog.",
-  ["layout--detail-pane", "selection--combobox", "selection--open-combobox", "inputs--secret"],
+  ["layout--dialog", "selection--combobox", "inputs--secret"],
   () => {
     const modals = [
       ...document.querySelectorAll('dialog:modal,[role="dialog"][aria-modal="true"]'),

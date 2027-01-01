@@ -31,4 +31,11 @@ export const Path = specimen(
       onChange={(event) => update({ value: event.target.value })}
     />
   ),
+  undefined,
+  {
+    Valid: { showValidation: true },
+    Invalid: { value: "relative/path", showValidation: true },
+    "Browse disabled": { browseDisabled: true },
+    Disabled: { disabled: true, browseDisabled: true },
+  },
 );

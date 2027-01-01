@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
+import { Banner } from "../../../common/components/Banner";
+import { Dialog, DialogClose, DialogTitle } from "../../../common/components/Dialog";
 import type { ConnectionInfo, SandboxInfo } from "../../../domain/sandbox";
 import { connectionInfo } from "../../../domain/sandbox";
 import { stateKind } from "../../../common/lib/sandboxState";
@@ -21,12 +24,6 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
   const [loadingInfo, setLoadingInfo] = useState(true);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const running = stateKind(sandbox.state) === "running";
-
-  useEffect(() => {
-    const node = dialog.current;
-    node?.showModal();
-    return () => node?.close();
-  }, []);
 
   const loadInfo = useCallback(async () => {
     const request = ++infoRequest.current;
@@ -61,41 +58,22 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
   };
 
   return (
-    <dialog
+    <Dialog
       ref={dialog}
-      className="appdialog connect-dialog"
+      className="connect-dialog"
+      closeOnBackdrop
       aria-labelledby="connect-title"
-      onClose={(event) => {
-        // StrictMode can reopen the dialog before an earlier close event arrives.
-        if (!event.currentTarget.open) onClose();
-      }}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-      onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        if (
-          event.clientX < bounds.left ||
-          event.clientX > bounds.right ||
-          event.clientY < bounds.top ||
-          event.clientY > bounds.bottom
-        )
-          close();
-      }}
+      onClose={onClose}
     >
-      <button className="iconbtn dialogclose" aria-label="Close connection dialog" onClick={close}>
-        <Icon name="close" />
-      </button>
+      <DialogClose floating label="Close connection dialog" iconSize={22} />
       <div className="connect-body">
-        <h2 id="connect-title">Connect to {sandbox.name} with OpenCode Desktop</h2>
+        <DialogTitle id="connect-title">Connect to {sandbox.name} with OpenCode Desktop</DialogTitle>
 
         {!running && (
-          <p className="banner">
+          <Banner>
             This sandbox is not running. Close this dialog and use <strong>Start</strong> in its
             details before connecting.
-          </p>
+          </Banner>
         )}
 
         <ol className="connection-steps">
@@ -133,10 +111,10 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
       </div>
 
       <div className="dialogfoot">
-        <button type="button" className="btn primary" onClick={close}>
+        <Button variant="primary" onClick={close}>
           Done
-        </button>
+        </Button>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

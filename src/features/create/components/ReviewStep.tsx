@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Button } from "../../../common/components/Button";
 import type { AdditionalWorkspaceDraft, KitOption } from "../kit";
 import {
   kitLabel,
@@ -226,12 +228,12 @@ export function ReviewStep({
 
         <div className="review-env-strip" aria-label="Selected environment">
           <span className="review-env-label">Environment</span>
-          <span className="badge accent">{agent.name}</span>
+          <Badge variant="accent">{agent.name}</Badge>
           {mixins.map((kit) => (
-            <span className="badge" key={kit.id}>
+            <Badge key={kit.id}>
               {kitLabel(kit)}
               {kit.reference ? ` ${kit.reference}` : ""}
-            </span>
+            </Badge>
           ))}
         </div>
 
@@ -264,11 +266,11 @@ export function ReviewStep({
         <section className="review-workspaces" aria-labelledby={`${id}-workspaces-title`}>
           <div className="review-section-head">
             <h2 id={`${id}-workspaces-title`}>Workspaces</h2>
-            <span className={`badge ${workspaceCount > 0 ? "accent" : ""}`}>
+            <Badge variant={workspaceCount > 0 ? "accent" : "neutral"}>
               {workspaceCount === 0
                 ? "None"
                 : `${workspaceCount} ${workspaceCount === 1 ? "workspace" : "workspaces"}`}
-            </span>
+            </Badge>
           </div>
 
           {!hasWorkspace && additionalWorkspaces.length === 0 ? (
@@ -283,19 +285,18 @@ export function ReviewStep({
                 </div>
               </div>
               <div className="workspace-empty-actions">
-                <button
-                  type="button"
-                  className="btn small"
+                <Button
+                  size="small"
                   onClick={() => {
                     setMainTouched(false);
                     onAddMainWorkspace();
                   }}
                 >
                   <Icon name="plus" size={14} /> Add main workspace
-                </button>
-                <button type="button" className="btn small" onClick={onAddAdditionalWorkspace}>
+                </Button>
+                <Button size="small" onClick={onAddAdditionalWorkspace}>
                   <Icon name="plus" size={14} /> Add additional workspace
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
@@ -305,15 +306,14 @@ export function ReviewStep({
                   <div className="workspace-card-head">
                     <Icon name="folder" size={16} />
                     <strong>Main workspace</strong>
-                    <span className="badge accent">Primary</span>
-                    <button
-                      type="button"
-                      className="iconbtn workspace-remove"
+                    <Badge variant="accent">Primary</Badge>
+                    <Button
+                      variant="icon" className="workspace-remove"
                       aria-label="Remove main workspace"
                       onClick={onRemoveMainWorkspace}
                     >
                       <Icon name="trash" size={15} />
-                    </button>
+                    </Button>
                   </div>
                   <PathField
                     id={`${id}-workspace`}
@@ -365,15 +365,14 @@ export function ReviewStep({
                     <div className="workspace-card-head">
                       <Icon name="folder" size={15} />
                       <strong>Additional workspace {index + 1}</strong>
-                      {mount.readOnly && <span className="badge">Read-only</span>}
-                      <button
-                        type="button"
-                        className="iconbtn workspace-remove"
+                      {mount.readOnly && <Badge >Read-only</Badge>}
+                      <Button
+                        variant="icon" className="workspace-remove"
                         aria-label={`Remove additional workspace ${index + 1}`}
                         onClick={() => onRemoveAdditionalWorkspace(mount.id)}
                       >
                         <Icon name="trash" size={15} />
-                      </button>
+                      </Button>
                     </div>
                     <PathField
                       id={`${id}-extra-path-${mount.id}`}
@@ -439,20 +438,19 @@ export function ReviewStep({
 
               <div className="workspace-actions">
                 {!hasWorkspace && (
-                  <button
-                    type="button"
-                    className="btn small"
+                  <Button
+                    size="small"
                     onClick={() => {
                       setMainTouched(false);
                       onAddMainWorkspace();
                     }}
                   >
                     <Icon name="plus" size={14} /> Add main workspace
-                  </button>
+                  </Button>
                 )}
-                <button type="button" className="btn small" onClick={onAddAdditionalWorkspace}>
+                <Button size="small" onClick={onAddAdditionalWorkspace}>
                   <Icon name="plus" size={14} /> Add additional workspace
-                </button>
+                </Button>
               </div>
               {extraOnly && (
                 <p className="review-field-error" role="alert">
@@ -465,17 +463,17 @@ export function ReviewStep({
         </section>
 
         <div className="actionbar">
-          <button type="button" className="btn wizard-back" onClick={onBack}>
+          <Button className="wizard-back" onClick={onBack}>
             Back
-          </button>
-          <button type="submit" name="action" value="save" className="btn" disabled={!canSubmit}>
+          </Button>
+          <Button type="submit" name="action" value="save"  disabled={!canSubmit}>
             {editing ? "Update template" : "Save template"}
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
             name="action"
             value="launch"
-            className="btn primary"
+            variant="primary"
             disabled={!canSubmit}
           >
             {busy
@@ -486,7 +484,7 @@ export function ReviewStep({
                 ? "Update & launch"
                 : "Save & launch"}{" "}
             <Icon name="arrow" size={16} />
-          </button>
+          </Button>
         </div>
       </fieldset>
 
@@ -509,15 +507,14 @@ export function ReviewStep({
           >
             <div className="review-advanced-head">
               <h2 id={`${id}-advanced-title`}>Advanced options</h2>
-              <button
+              <Button
                 ref={drawerCloseRef}
-                type="button"
-                className="iconbtn"
+                variant="icon"
                 aria-label="Close advanced options"
                 onClick={() => onAdvancedOpenChange(false)}
               >
                 <Icon name="close" size={16} />
-              </button>
+              </Button>
             </div>
             {error && (
               <div ref={advancedErrorRef} className="review-advanced-error" tabIndex={-1}>
@@ -549,14 +546,13 @@ export function ReviewStep({
                     help="Leave blank to let Sandy store it in its template library, outside any workspace."
                   />
                   {savePath && (
-                    <button
-                      type="button"
-                      className="textbtn"
+                    <Button
+                      variant="text"
                       disabled={busy}
                       onClick={() => onSavePath("")}
                     >
                       Use Sandy’s storage
-                    </button>
+                    </Button>
                   )}
                 </section>
               )}
@@ -572,8 +568,8 @@ export function ReviewStep({
               <section className="review-advanced-section" aria-labelledby={`${id}-tech-title`}>
                 <h3 id={`${id}-tech-title`}>Technical details</h3>
                 <div className="review-advanced-meta">
-                  <span className="badge">Kit format v{agent.schemaVersion}</span>
-                  <span className="badge">Environment schema v1</span>
+                  <Badge >Kit format v{agent.schemaVersion}</Badge>
+                  <Badge >Environment schema v1</Badge>
                 </div>
                 <ul className="catalog-reference-list" aria-label="Exact kit references">
                   {selectedKits.map((kit) => (

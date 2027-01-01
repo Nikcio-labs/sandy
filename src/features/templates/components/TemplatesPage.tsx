@@ -1,4 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { EmptyState } from "../../../common/components/EmptyState";
+import {
+  Panel,
+  PanelFooter,
+  PanelHeader,
+  PanelNotice,
+} from "../../../common/components/Panel";
+import { LinkRow } from "../../../common/components/LinkRow";
+import { Button } from "../../../common/components/Button";
+import { Badge } from "../../../common/components/Badge";
+import { Spinner } from "../../../common/components/Progress";
 import type { SavedTemplate } from "../../../domain/templates";
 import {
   addLocalTemplate,
@@ -190,45 +201,42 @@ export default function TemplatesPage({
             action={
               templates?.length !== 0 && (
                 <div className="actions">
-                  <button
-                    type="button"
-                    className="btn"
+                  <Button
                     disabled={addingLocal}
                     onClick={() => void addLocalFile()}
                   >
                     <Icon name="folder" size={16} />{" "}
                     <span>{addingLocal ? "Adding…" : "Add local file"}</span>
-                  </button>
-                  <button type="button" className="btn primary" onClick={onCreate}>
+                  </Button>
+                  <Button variant="primary" onClick={onCreate}>
                     <Icon name="plus" size={18} /> <span>Create template</span>
-                  </button>
+                  </Button>
                 </div>
               )
             }
           />
-          <section className="panel" aria-busy={loading}>
-            <div className="listhead">
+          <Panel as="section" aria-busy={loading}>
+            <PanelHeader>
               <h2>Saved on this computer</h2>
-              {templates !== null && <span className="badge">{templates.length}</span>}
+              {templates !== null && <Badge>{templates.length}</Badge>}
               <SearchField
                 value={search}
                 onChange={setSearch}
                 placeholder="Search templates…"
                 label="Search templates"
               />
-              <button
-                type="button"
-                className="iconbtn"
+              <Button
+                variant="icon"
                 aria-label="Refresh templates"
                 disabled={loading}
                 onClick={() => void refresh()}
               >
                 <Icon name="refresh" size={16} />
-              </button>
-            </div>
+              </Button>
+            </PanelHeader>
             <div className="templatelinks">
               {addLocalError && (
-                <div className="panelnotice">
+                <PanelNotice>
                   <ErrorBanner
                     title="Couldn’t add the local environment file."
                     actionLabel="Dismiss"
@@ -236,10 +244,10 @@ export default function TemplatesPage({
                   >
                     <p>{addLocalError}</p>
                   </ErrorBanner>
-                </div>
+                </PanelNotice>
               )}
               {error && (
-                <div className="panelnotice">
+                <PanelNotice>
                   <ErrorBanner
                     title="Couldn’t load saved templates."
                     actionLabel="Try again"
@@ -248,10 +256,10 @@ export default function TemplatesPage({
                   >
                     <p>{error}</p>
                   </ErrorBanner>
-                </div>
+                </PanelNotice>
               )}
               {warningsError && (
-                <div className="panelnotice">
+                <PanelNotice>
                   <ErrorBanner
                     title="Couldn’t check template file warnings."
                     actionLabel="Retry file check"
@@ -260,7 +268,7 @@ export default function TemplatesPage({
                   >
                     <p>{warningsError}</p>
                   </ErrorBanner>
-                </div>
+                </PanelNotice>
               )}
               {warnings.length > 0 && (
                 <details className="warnings" open>
@@ -277,14 +285,14 @@ export default function TemplatesPage({
                 </details>
               )}
               {loading && templates === null && (
-                <div className="empty" role="status">
+                <EmptyState role="status">
                   <p className="help">
-                    <span className="spinner" /> Loading saved templates…
+                    <Spinner /> Loading saved templates…
                   </p>
-                </div>
+                </EmptyState>
               )}
               {templates !== null && templates.length === 0 && (
-                <div className="empty">
+                <EmptyState>
                   <span className="avatar">
                     <Icon name="kit" size={22} />
                   </span>
@@ -294,47 +302,41 @@ export default function TemplatesPage({
                     local environment file to reuse it here.
                   </p>
                   <div className="actions">
-                    <button
-                      type="button"
-                      className="btn"
+                    <Button
                       disabled={addingLocal}
                       onClick={() => void addLocalFile()}
                     >
                       <Icon name="folder" size={16} />{" "}
                       <span>{addingLocal ? "Adding…" : "Add local file"}</span>
-                    </button>
-                    <button type="button" className="btn primary" onClick={onCreate}>
+                    </Button>
+                    <Button variant="primary" onClick={onCreate}>
                       Create template
-                    </button>
+                    </Button>
                   </div>
-                </div>
+                </EmptyState>
               )}
               {!!templates?.length && (
                 <>
                   {!visible.length && (
-                    <div className="empty">
+                    <EmptyState>
                       <span className="avatar sand">
                         <Icon name="search" size={22} />
                       </span>
                       <h3>No matching templates</h3>
                       <p>Try a name, agent, workspace, or file path.</p>
-                      <button type="button" className="btn" onClick={() => setSearch("")}>
+                      <Button onClick={() => setSearch("")}>
                         Clear search
-                      </button>
-                    </div>
+                      </Button>
+                    </EmptyState>
                   )}
                   {visible.map((template) => (
                     <div className="template-row" key={template.id}>
-                      <button
-                        type="button"
-                        className="linkrow"
+                      <LinkRow
+                        
+                        
                         data-template-row={template.id}
                         onClick={() => setInspected(template.id)}
-                      >
-                        <Icon name="template" size={20} />
-                        <span>
-                          <strong>{template.name}</strong>
-                          <small>
+                       leading={<Icon name="template" size={20} />} description={<>
                             {template.agent} ·{" "}
                             {template.source === "local_file"
                               ? "Local file"
@@ -350,28 +352,25 @@ export default function TemplatesPage({
                                       : "workspaces"
                                   }`
                                 : template.kitMounts?.length ? "Kit mounts" : "mountless")}
-                          </small>
-                        </span>
-                        <Icon name="chevron-right" size={16} />
-                      </button>
-                      <button
-                        className="btn small"
+                          </>} >{template.name}</LinkRow>
+                      <Button
+                        size="small"
                         aria-label={`Launch ${template.name}`}
                         onClick={() => onLaunch(template)}
                       >
                         <Icon name="play" size={15} /> Launch
-                      </button>
+                      </Button>
                     </div>
                   ))}
                   {search && (
-                    <p className="resultcount" role="status">
+                    <PanelFooter>
                       Showing {visible.length} of {templates.length} templates
-                    </p>
+                    </PanelFooter>
                   )}
                 </>
               )}
             </div>
-          </section>
+          </Panel>
         </>
       )}
       {deleting && (

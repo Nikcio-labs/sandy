@@ -1,5 +1,6 @@
 import type { Meta } from "@storybook/react-vite";
 import { fn } from "storybook/test";
+import { Button } from "./Button";
 import { Avatar } from "./Avatar";
 import { Pane, PaneHeader as Header } from "./Pane";
 import { frame, select, specimen } from "../../test/stories/specimen";
@@ -38,6 +39,11 @@ export const PaneHeader = specimen(
     />
   ),
   { headingLevel: select(1, 2) },
+  {
+    Minimal: { context: "", subtitle: "", leading: false, backDisabled: false, scrolled: false },
+    "With breadcrumb": { context: "Create a sandbox", subtitle: "", leading: false, backDisabled: false },
+    "Back disabled": { backDisabled: true, subtitle: "Launching…" },
+  },
 );
 
 export const DetailPane = specimen(
@@ -55,11 +61,12 @@ export const DetailPane = specimen(
     <div className="pane-demo">
       <Pane
         {...args}
+        active={false}
         actions={
           actionLabel && (
-            <button className="btn" type="button" onClick={onEdit}>
+            <Button onClick={onEdit}>
               {actionLabel}
-            </button>
+            </Button>
           )
         }
       >
@@ -76,4 +83,13 @@ export const DetailPane = specimen(
       </Pane>
     </div>
   ),
+  undefined,
+  {
+    "With action": { actionLabel: "Edit" },
+    "With context & subtitle": {
+      context: "Saved template",
+      subtitle: "Kit v2 · Updated recently",
+      actionLabel: "Launch",
+    },
+  },
 );

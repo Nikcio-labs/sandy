@@ -1,5 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import { StatusStrip as Strip } from "./StatusStrip";
 import { frame, specimen } from "../../test/stories/specimen";
 
@@ -34,12 +34,14 @@ const strip = specimen(
     Empty: { message: "" },
   },
 );
+
 export const StatusStrip: typeof strip = {
   ...strip,
   async play({ args, canvas, userEvent }) {
     if (!args.message || !args.actionLabel) return;
+    const playground = within(canvas.getByRole("group", { name: "Playground" }));
     args.onAction.mockClear();
-    await userEvent.click(canvas.getByRole("button", { name: args.actionLabel }));
+    await userEvent.click(playground.getByRole("button", { name: args.actionLabel }));
     await expect(args.onAction).toHaveBeenCalledTimes(args.disabled ? 0 : 1);
   },
 };
