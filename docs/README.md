@@ -43,6 +43,8 @@ To preview the app and reproduce states in a browser against synthetic fixtures,
 
 Use [Storybook](storybook.md) to browse the live design tokens, components, and window states.
 
+Run `pnpm test:properties` for [generated UI checks](storybook.md#property-based-checks) against both testing mode and Storybook. Each Windows Docs page lists the relevant rules, commands and live examples.
+
 Both browser test commands use Playwright's Chromium binary. Install it once on each machine, and again after upgrading Playwright (`--with-deps` on Linux if system libraries are missing):
 
 ```bash

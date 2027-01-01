@@ -1,9 +1,10 @@
 import type { Meta } from "@storybook/react-vite";
 import App from "../../../App";
-import { compact, screen, type Action } from "./screen";
+import { compact, fail, pending, screen, type Action } from "./screen";
 
 export default {
   title: "Windows/Create",
+  tags: ["autodocs"],
   component: App,
   parameters: {
     docs: {
@@ -155,4 +156,130 @@ export const CompactLaunched = {
       },
     },
   },
+};
+
+export const NoProviders = screen(
+  "ready",
+  create,
+  /No providers are set up yet/,
+  (mock) => {
+    mock.handle("get_providers", () => []);
+  },
+  "With no discovery sources, the wizard points to Settings and blocks Next.",
+);
+export const NeedsTrust = screen(
+  "ready",
+  create,
+  /Trust provider/,
+  (mock) => {
+    mock.handle("trusted_sources", () => []);
+  },
+  "An enabled repository can be discovered before the user grants launch trust.",
+);
+export const Discovering = screen(
+  "ready",
+  [...create, "Next"],
+  /Loading kits/,
+  pending("discover_kits"),
+  "Provider controls are locked during discovery.",
+);
+export const DiscoveryFailed = screen(
+  "ready",
+  [...create, "Next"],
+  /Retry discovery/,
+  fail("discover_kits", "Provider unavailable."),
+  "A discovery failure preserves provider choices and offers Retry discovery.",
+);
+export const NoAgentsMatch = screen(
+  "ready",
+  [...create, "Next", { fill: /Search agents and workloads/, value: "unlisted" }],
+  /No matching agents/,
+  undefined,
+  "Clearing a failed search restores the agent grid.",
+);
+export const NoServers = screen(
+  "ready",
+  mcp,
+  /No servers on this computer/,
+  (mock) => {
+    mock.handle("mcp_servers", () => []);
+  },
+  "With no saved registrations, browse the catalog or proceed directly to review.",
+);
+export const ServersFailed = screen(
+  "ready",
+  mcp,
+  /Couldn’t load saved servers/,
+  fail("mcp_servers", "Gateway unavailable."),
+  "The registration list has its own retry when the gateway cannot be read.",
+);
+export const InvalidName = screen(
+  "ready",
+  [...mcp, "Review template", { project: "web tools" }],
+  /Spaces aren’t allowed/,
+  undefined,
+  "A template name containing spaces shows inline feedback and blocks both save actions.",
+);
+export const Workspaces = screen(
+  "ready",
+  [
+    ...review,
+    "Add main workspace",
+    { fill: /Main workspace folder/, value: "/home/user/web" },
+    { role: "checkbox", name: /Clone mode/ },
+    "Add additional workspace",
+    { fill: /Host folder/, value: "/home/user/docs" },
+    { fill: /Mount path in sandbox/, value: "/workspace/docs" },
+    { role: "checkbox", name: /Read-only/ },
+  ],
+  /2 workspaces/,
+  undefined,
+  "A cloned main workspace and an additional read-only folder mounted at a custom path.",
+);
+export const InvalidSaveLocation = screen(
+  "ready",
+  [...review, "Advanced", { fill: /Template file path/, value: "relative.yaml" }],
+  /Enter an absolute template file path/,
+  undefined,
+  "A relative save location stays editable in Advanced and prevents submission.",
+);
+export const SavedYaml = screen(
+  "ready",
+  [...review, "Save template", { reveal: "Show saved YAML" }],
+  /schemaVersion/,
+  undefined,
+  "The finished panel exposes the saved environment file on request.",
+);
+export const ConfigureSecrets = screen(
+  "ready",
+  [
+    ...create,
+    "Next",
+    { role: "radio", name: /^claude\b/ },
+    "Choose tools",
+    "Choose MCP servers",
+    "Review template",
+    { project: "agent-tools" },
+    "Save & launch",
+  ],
+  /Anthropic access/,
+  undefined,
+  "A workload declaring credentials pauses for secret configuration before launch.",
+);
+export const SaveFailed = screen(
+  "ready",
+  [...review, "Save template"],
+  /Folder unavailable/,
+  fail("save_template", "Folder unavailable."),
+  "A failed save keeps the project details available for correction.",
+);
+export const LaunchFailed = {
+  ...screen(
+    "ready",
+    [...review, "Save & launch"],
+    /Launch failed/,
+    fail("launch_template", "Image unavailable."),
+    "After saving, a failed launch keeps the console and retry actions visible at minimum window size.",
+  ),
+  globals: compact,
 };

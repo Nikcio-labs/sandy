@@ -31,6 +31,8 @@ The `testing` query parameter selects a preset and is required; without it the n
 
 The setup and login presets open the setup window by default. Every other preset opens the main window. The presets can be walked forward: installing from the setup window makes the fixture CLI appear, restarting the service clears the daemon mismatch, signing in makes it signed in, lifecycle buttons change the in-memory sandbox states, and downloading the fake update moves it through progress to ready. The templates library, settings, secrets, provider configuration, and one-time tip dismissal are stateful too, so their dialogs and flows can be exercised.
 
+`pnpm test:properties app` starts an isolated testing-mode server and drives the real controls with generated examples in Chromium. See [Property-based checks](storybook.md#property-based-checks) to compare a run with Storybook or reproduce a failing sequence.
+
 ## Choose a window
 
 Add `window` to render a specific window instead of the preset's default:

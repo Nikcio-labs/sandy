@@ -1,4 +1,5 @@
 import type { StoryObj } from "@storybook/react-vite";
+import { useEffect, useState } from "react";
 import { userEvent, within } from "storybook/test";
 import App from "../../../App";
 import { SetupWindow } from "../../../features/setup";
@@ -20,22 +21,49 @@ export type Action =
   | { reveal: string }
   | { scrollTo: string };
 
+export function fail(command: string, message: string) {
+  return (mock: TauriMock) => {
+    mock.handle(command, () => {
+      throw new Error(message);
+    });
+  };
+}
+
+export function pending(command: string) {
+  return (mock: TauriMock) => {
+    // Domain reads share in-flight promises across mounts. Release the read before another story starts.
+    const pending = new Set<(error: Error) => void>();
+    mock.handle(command, () => new Promise<never>((_, reject) => pending.add(reject)));
+    return () => {
+      for (const reject of pending) reject(new Error("Story unmounted"));
+    };
+  };
+}
+
+function StoryWindow({ mock, initial }: { mock: TauriMock; initial: "main" | "setup" }) {
+  const [label, setLabel] = useState(initial);
+  useEffect(() => {
+    mock.handle("open_setup_window", () => setLabel("setup"));
+    mock.handle("reveal_main", () => setLabel("main"));
+  }, [mock]);
+  return label === "setup" ? <SetupWindow /> : <App />;
+}
+
 // Use the same stateful desktop bridge as testing mode. Each story starts fresh, even when switching between two stories on the same canvas.
 export function screen(
   preset: Preset,
   actions: Action[],
   ready: RegExp,
-  configure?: (mock: TauriMock) => void,
+  configure?: (mock: TauriMock) => void | (() => void),
   description?: string,
+  label: "main" | "setup" = defaultWindow(preset),
 ): StoryObj<typeof App> {
-  const label = defaultWindow(preset);
+  let mock: TauriMock;
   return {
     globals: label === "setup" ? { viewport: { value: "setup" } } : {},
-    ...(description
-      ? { parameters: { docs: { description: { story: description } } } }
-      : {}),
+    ...(description ? { parameters: { docs: { description: { story: description } } } } : {}),
     beforeEach() {
-      const mock = installTauriMock(label);
+      mock = installTauriMock(label);
       for (const [command, handler] of Object.entries(defaultHandlers))
         mock.handle(command, handler);
       workflowHandlers(mock, sandboxHandlers(mock, preset));
@@ -44,9 +72,9 @@ export function screen(
           throw new Error("Could not reach the sandbox daemon.");
         });
       }
-      configure?.(mock);
+      return configure?.(mock);
     },
-    render: () => (label === "setup" ? <SetupWindow /> : <App />),
+    render: () => <StoryWindow mock={mock} initial={label} />,
     async play({ canvasElement }) {
       // Catalog dialogs can be portaled outside the template form and canvas.
       const canvas = within(canvasElement.ownerDocument.body);
@@ -54,9 +82,9 @@ export function screen(
         if (typeof action === "object" && "project" in action) {
           await userEvent.type(await canvas.findByPlaceholderText("Template name"), action.project);
         } else if (typeof action === "object" && "fill" in action) {
-          const field = await canvas.findByLabelText(action.fill);
+          const field = await canvas.findByLabelText(action.fill, { selector: "input, textarea" });
           await userEvent.clear(field);
-          await userEvent.type(field, action.value);
+          await userEvent.type(field, action.value.replace(/[[{]/g, "$&$&"));
         } else if (typeof action === "object" && "select" in action) {
           const combobox = await canvas.findByRole("combobox", { name: action.select.name });
           await userEvent.click(combobox);

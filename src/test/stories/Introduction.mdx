@@ -23,7 +23,9 @@ Start with [Palette](?path=/story/foundations--palette) when choosing a colour o
 
 ### Components
 
-Components shows shared controls from `src/common/components` in isolation, ordered as **Buttons**, **Avatars**, **Badges**, **State Pills**, **Sandbox Sunrise**, **Status Strip**, **Banners**, **Notifications**, **Progress**, **Fields**, **Validation States**, **Open Select**, **Search**, **Combobox**, **Open Combobox**, **Choice Cards**, **Info Tip**, **Page Heading**, **Detail Pane**, **Launch Console**, and **Splash**. Every story uses labeled demo cards or demo sections that name the variant, CSS class, state, and intended use, and each story has a Docs description. Stories with editable args expose them in the Controls panel, and stateful samples keep their state in the canvas so you can type, open, select, dismiss, or toggle them. Logic-focused stories—**Avatars**, **State Pills**, **Status Strip**, **Sandbox Sunrise**, **Fields**, **Validation States**, **Open Select**, **Combobox**, **Open Combobox**, **Choice Cards**, **Info Tip**, **Launch Console**, **Notifications**, **Detail Pane**, and **Splash**—include a visible “How it works in the app” panel whose rules are declared once in the shared story behavior module and shared across the Storybook docs; use those panels as the authoritative description of the behavior. Use this section for visual review and for trying interaction states without walking through a full flow. The Components and Foundations sections each have an auto-generated Docs page.
+Use [Components](?path=/docs/components--docs) to compare variants side by side. Try the controls in the canvas or change their arguments in Controls. Compare [locked fields](?path=/story/components--locked-fields) with [validation feedback](?path=/story/components--field-feedback), inspect [launch phases](?path=/story/components--launch-phases), or preview the [transparent splash](?path=/story/components--transparent-splash) at its native size.
+
+**How it works in the app** explains the control’s behavior. **Tested in the app and Storybook** links to the real window where each listed property runs.
 
 See [Buttons](?path=/story/components--buttons) for the button and icon-button styles.
 
@@ -33,16 +35,28 @@ Windows renders real Sandy feature UI end to end against the same in-memory test
 
 | Group | What it covers |
 | --- | --- |
-| Setup | Installing the `sbx` CLI, signing in, and finishing setup in the setup window. |
-| Dashboard | Sandbox list, selection, filtering, lifecycle actions, removal, empty/error/restart states, the Add Server picker, and the clipboard tip; includes compact-window variants. |
-| Create | Template creation from discovery through agents, tools and mixins, MCP servers, project details, review, saving, and launch. |
-| Connect | Opening a sandbox in a terminal, an editor over SSH, or OpenCode Desktop, including compact layouts. |
-| Templates | Template library, inspector, advanced YAML sidebar, launch, edit, and delete flows. |
-| MCP servers | Catalog, custom servers, remote authentication, saved registrations, sign-in, the saved server **Add to Sandbox** flow (`windows-mcp-servers--sandbox-picker`, display name **Add to Sandbox**, distinct from the Dashboard **Add Server** picker), and template selection. |
-| Settings | Kit providers, secrets, sandbox settings, and diagnostics. |
-| Updates | Available update, download progress, and the changelog dialog. |
+| [Setup](?path=/docs/windows-setup--docs) | Install the `sbx` CLI, sign in, defer steps, and enter the dashboard. |
+| [Dashboard](?path=/docs/windows-dashboard--docs) | Filter and manage sandboxes, attach servers, and recover from failed refreshes. |
+| [Create](?path=/docs/windows-create--docs) | Choose providers, agents, tools, MCP servers and workspaces, then review, save and launch. |
+| [Connect](?path=/docs/windows-connect--docs) | Open Terminal or VS Code, or read OpenCode Desktop SSH instructions. |
+| [Templates](?path=/docs/windows-templates--docs) | Link local files, inspect and edit YAML, launch, resume and delete. |
+| [MCP servers](?path=/docs/windows-mcp-servers--docs) | Browse providers, add custom servers, sign in, manage access and select servers for templates. |
+| [Settings](?path=/docs/windows-settings--docs) | Configure kit providers, secrets, sandbox settings and diagnostics. |
+| [Updates](?path=/docs/windows-updates--docs) | Check for updates, review changes, download, install and restart. |
 
-Window stories use `play` functions to click through the UI to the state named by the story. Their display names use consistent acronym casing (for example **MCP Servers**, **Azure DevOps**, **GitHub**, **GitHub OAuth**, **MongoDB**, **PostHog**, **Context7**, **Compact VS Code**, and **Compact Add Secret**) while story IDs stay unchanged, and they carry component and story descriptions for future docs even though Windows has no auto-generated Docs pages. Jump to [Dashboard](?path=/story/windows-dashboard--dashboard) to see the main window populated with fixtures.
+Each Windows **Docs** page lists **Tested properties**, links to **Live states**, and explains **How it works** using the feature guide. Open a state to watch the story reach it through the real controls, then keep interacting. For example, open [Dashboard](?path=/story/windows-dashboard--dashboard), stop `web`, and compare the inspector with the list.
+
+### Property-based checks
+
+The rules under **Tested properties** are checked in Chromium against both the Storybook window and the app in browser testing mode. fast-check generates input values and sequences of actions, then shrinks failures to a smaller reproducible example. The other guidance describes expected behavior for visual review and manual exploration.
+
+```sh
+pnpm test:properties
+pnpm test:properties storybook lifecycle
+pnpm test:properties app lifecycle
+```
+
+The first command runs all rules on both targets. Set `FC_SEED` to compare identical cases across runs and `FC_RUNS` to change the number of cases per rule (default 5). On failure, copy the printed replay command, including `FC_PATH`, to try the minimized example again.
 
 ## Run locally
 
@@ -65,7 +79,7 @@ Open `http://localhost:6006`. Storybook reloads stories and rendered examples as
 | Actions | Logs calls to `fn()` callbacks supplied as story args; the StatusStrip retry action is wired this way. |
 | Accessibility | Runs axe against the rendered story for WCAG 2.1 AA issues. The Storybook setup uses `parameters.a11y.test = "error"`, so new violations fail the story test run instead of only appearing as warnings. |
 | Interactions | Shows the steps and timing of a story's `play` function, including the Windows flows, and lets you step through or replay them. |
-| Docs | Opens the documentation view for a story or MDX page. Autodocs pages show the title, subtitle, component description, and each story once with its description and canvas; this Introduction page is a standalone MDX docs page. |
+| Docs | Compare live specimens in Foundations and Components. In Windows, review the rules and open each state in its own canvas. |
 
 ## Checks
 
@@ -94,7 +108,7 @@ Add named stories under `src/test/stories/`, following the existing files: share
 - **Use real UI.** Render the actual component or feature screen rather than a look-alike. Use shared components from `src/common/components` and shared styles rather than local copies.
 - **Cover visible states.** Add a named export for each state worth reviewing, including loading, empty, error, disabled, open dialogs, and compact-window variants for window-level changes. Keep story names descriptive because they become the labels in the sidebar, and give each story a docs description when using `autodocs`.
 - **Keep story IDs stable.** Storybook derives an ID from the title and export name: `Components` + `Buttons` becomes `components--buttons`, and `Windows/Dashboard` + `Dashboard` becomes `windows-dashboard--dashboard`. A story's display `name` keeps its ID, but update the `storySorts` order list in `.storybook/main.ts` when that display name is listed; add new stories there too when they need explicit placement. Renaming a group title or export changes its URL and breaks links, so update any references in the same change.
-- **Declare behavioral rules once.** Logic-focused Components stories show a visible “How it works in the app” panel sourced from the shared story behavior module. Update that module instead of restating rules in story descriptions or docs.
+- **Declare behavioral rules once.** Keep component guidance in `behavior.tsx` and window behavior in the feature guide. Register a tested rule, entry story and relevant component IDs in `properties.ts`, then supply its generator, app entry steps and shared assertions in `src/test/properties/checks.ts`.
 - **Drive with `play` and assert.** Use `play` with `userEvent` and `within` from `storybook/test` to reach the intended UI and assert what the user should see. Do not rely on a fixed delay. If a target is in a scrollable dialog or pane, scroll it into view before interacting, and remember dialogs can render in a portal outside the canvas element.
 - **Use synthetic data only.** Never put real credentials, tokens, personal data, private hostnames, or real user paths in stories, fixtures, overrides, or screenshots. Reuse and extend the synthetic fixtures in `src/test/mode` and `src/test/fixtures`.
 - **Account for TypeScript 7 docgen.** Automatic prop extraction is disabled (`typescript.reactDocgen: false` and `features.docgenServer: false`) because TypeScript 7 does not expose the compiler API Storybook's docgen needs. Props tables will not be generated from component types, so document component props through story `args` and `argTypes`, or describe them manually in MDX.

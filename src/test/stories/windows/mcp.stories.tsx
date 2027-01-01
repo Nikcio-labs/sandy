@@ -1,9 +1,11 @@
 import type { Meta } from "@storybook/react-vite";
 import App from "../../../App";
-import { compact, screen, type Action } from "./screen";
+import { mcpServersResponse } from "../../fixtures";
+import { compact, fail, pending, screen, type Action } from "./screen";
 
 export default {
   title: "Windows/MCP servers",
+  tags: ["autodocs"],
   component: App,
   parameters: {
     docs: {
@@ -344,4 +346,125 @@ export const TemplateSelection = screen(
   /1 selected/,
   undefined,
   "Create wizard's MCP servers step after adding Sentry from the catalog, showing one selected server and the new sentry registration card.",
+);
+
+function hosted(provider: string) {
+  return screen(
+    "ready",
+    [...catalog, new RegExp(`^${provider}\\b`)],
+    /Server URL/,
+    undefined,
+    `${provider} preset with the hosted endpoint and optional advanced web settings.`,
+  );
+}
+
+export const Notion = hosted("Notion");
+export const Figma = hosted("Figma");
+export const Vercel = hosted("Vercel");
+export const GitLab = { ...hosted("GitLab"), name: "GitLab" };
+export const ClickUp = { ...hosted("ClickUp"), name: "ClickUp" };
+export const Grafana = hosted("Grafana");
+export const CloudflareDocs = hosted("Cloudflare Docs");
+export const Airtable = hosted("Airtable");
+export const Canva = hosted("Canva");
+export const Miro = hosted("Miro");
+export const Zapier = hosted("Zapier");
+export const DockerReleases = screen(
+  "ready",
+  [...catalog, /^Docker Releases/],
+  /Package URL/,
+  undefined,
+  "Bundled Docker Releases manifest with its package URL.",
+);
+export const Empty = screen(
+  "ready",
+  [...catalog, /^Saved/],
+  /No servers yet/,
+  (mock) => {
+    mock.handle("mcp_servers", () => []);
+  },
+  "An empty saved list points back to the catalog.",
+);
+export const Unavailable = screen(
+  "ready",
+  catalog,
+  /Couldn’t load saved servers/,
+  fail("mcp_servers", "Gateway offline."),
+  "The catalog remains available when registrations cannot be read.",
+);
+export const SavedNoMatches = screen(
+  "ready",
+  [...saved, { fill: /Search servers/, value: "absent" }],
+  /No matches/,
+  undefined,
+  "An unmatched saved-server query can be cleared without changing registrations.",
+);
+export const CheckingUsage = screen(
+  "ready",
+  [...saved, /^notion/],
+  /Checking sandboxes/,
+  pending("mcp_server_sandboxes"),
+  "Usage remains pending until attached sandboxes are known.",
+);
+export const UsageFailed = screen(
+  "ready",
+  [...saved, /^notion/],
+  /Usage unavailable/,
+  fail("mcp_server_sandboxes", "Usage unavailable."),
+  "An unavailable usage check must not imply the server is unused.",
+);
+export const SignedIn = screen(
+  "ready",
+  [...saved, /^linear/, "Sign in"],
+  /Signed in to linear/,
+  undefined,
+  "A successful sign-in enables adding Linear to a running sandbox.",
+);
+export const Attached = screen(
+  "ready",
+  [...saved, /^filesystem/, "Add to sandbox"],
+  /Stop using/,
+  undefined,
+  "The attached sandbox appears in the usage list after adding the saved server.",
+);
+export const Detached = screen(
+  "ready",
+  [...saved, /^notion/, /Stop using/],
+  /Not used in any sandbox/,
+  undefined,
+  "Stopping use keeps the saved registration and clears its attachment.",
+);
+export const StatusTones = screen(
+  "ready",
+  saved,
+  /Expired/,
+  (mock) => {
+    mock.handle("mcp_servers", () => [
+      ...mcpServersResponse,
+      { name: "archived", transport: "remote http", status: "expired" },
+      { name: "preview", transport: "local stdio", status: "unknown" },
+    ]);
+  },
+  "Ready, attention, error and neutral status tones always include text.",
+);
+export const InvalidServer = screen(
+  "ready",
+  [...custom, { fill: /^Name$/, value: "notion" }],
+  /That name is already saved/,
+  undefined,
+  "A duplicate registration name is marked invalid before submission.",
+);
+export const SignInFailed = screen(
+  "ready",
+  [...saved, /^linear/, "Sign in"],
+  /Couldn’t sign in/,
+  fail("authorize_mcp_server", "Sign-in cancelled."),
+  "After a sign-in failure the server still requires consent.",
+);
+export const NoRunningSandbox = screen(
+  "ready",
+  ["Stop", { scrollTo: "Stopped web." }, ...saved, /^filesystem/],
+  /Start a sandbox to use this server/,
+  undefined,
+  "If all sandboxes are stopped, access is unavailable until one starts.",
 );

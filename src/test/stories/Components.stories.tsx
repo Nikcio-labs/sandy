@@ -13,7 +13,7 @@ import InfoTip from "../../common/components/InfoTip";
 import { LaunchConsole } from "../../common/components/LaunchConsole";
 import { OptionCard } from "../../common/components/OptionCard";
 import { PageHead } from "../../common/components/PageHead";
-import { Pane } from "../../common/components/Pane";
+import { Pane, PaneHeader } from "../../common/components/Pane";
 import { PathField } from "../../common/components/PathField";
 import { SearchField } from "../../common/components/SearchField";
 import { SecretField } from "../../common/components/SecretInput";
@@ -24,6 +24,7 @@ import { SwitchField } from "../../common/components/SwitchField";
 import { TextAreaField } from "../../common/components/TextAreaField";
 import { TextField } from "../../common/components/TextField";
 import { Toast, ToastHost } from "../../common/components/Toast";
+import type { LaunchProgress } from "../../domain/templates";
 import {
   cliNameCheck,
   portCheck,
@@ -32,6 +33,7 @@ import {
   validateWith,
 } from "../../common/lib/validation";
 import { BehaviorRules, storyRules } from "./behavior";
+import { properties } from "./properties";
 import "./gallery.css";
 
 function DemoCard({
@@ -76,11 +78,32 @@ export default {
     },
   },
   decorators: [
-    (Story) => (
-      <div className="sample">
-        <Story />
-      </div>
-    ),
+    (Story, { id }) => {
+      if (id === "components--transparent-splash") return <Story />;
+      const rules = Object.entries(properties).filter(([, { components }]) =>
+        components.some((name) => id === `components--${name}`),
+      );
+      return (
+        <div className="sample demo-stack">
+          <Story />
+          {rules.length > 0 && (
+            <section className="behavior-rules">
+              <h3 className="behavior-rules-title">Tested in the app and Storybook</h3>
+              <ul className="behavior-rules-list">
+                {rules.map(([key, { rule, story }]) => (
+                  <li key={key}>
+                    <a target="_top" href={`./?path=/story/${story}`}>
+                      {key}
+                    </a>{" "}
+                    — {rule} <code>pnpm test:properties both {key}</code>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      );
+    },
   ],
 } satisfies Meta;
 
@@ -142,6 +165,15 @@ function ButtonsSample() {
         </button>
       </DemoCard>
       <DemoCard
+        title="In progress"
+        code='aria-disabled="true"'
+        caption="A pending action keeps keyboard focus and announces its busy state."
+      >
+        <button type="button" className="btn" aria-disabled="true" aria-busy="true">
+          <span className="spinner" aria-hidden="true" /> Starting…
+        </button>
+      </DemoCard>
+      <DemoCard
         title="Icon-only"
         code=".iconbtn"
         caption="Square icon button for toolbars and fields. Always supply an aria-label."
@@ -200,7 +232,7 @@ const avatarSamples = [
   "media",
   "blog",
   "box",
-  "bucket",
+  "web-25",
 ];
 
 export const Avatars: StoryObj<typeof Avatar> = {
@@ -237,13 +269,16 @@ export const Avatars: StoryObj<typeof Avatar> = {
           title="Deterministic name grid"
           code="25 sample names"
           stack
-          caption="25 sample names, each labeled with the exact name used for its tile."
+          caption="All 25 glyphs and eight tints. Each name produces the same tile in every view."
         >
           <div className="avatar-specimen-grid">
             {avatarSamples.map((sample) => (
               <div className="avatar-specimen" key={sample}>
                 <Avatar name={sample} />
                 <code>{sample}</code>
+                <span className="help">
+                  {avatarStyle(sample).glyph} · {avatarStyle(sample).palette || "brand"}
+                </span>
               </div>
             ))}
           </div>
@@ -656,6 +691,107 @@ export const Fields: StoryObj = {
   },
 };
 
+export const LockedFields: StoryObj = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Read-only values remain selectable. Disabled inputs, reveal buttons and pickers cannot change a pending form.",
+      },
+    },
+  },
+  render: () => (
+    <div className="demo-grid">
+      <DemoCard title="Read only" code="readOnly" stack>
+        <TextField label="Sandbox" defaultValue="web" readOnly />
+        <TextAreaField label="Environment" defaultValue="agent: shell" readOnly mono />
+      </DemoCard>
+      <DemoCard title="Disabled inputs" code="disabled" stack>
+        <TextField label="Repository" disabled defaultValue="example/tools" />
+        <TextAreaField label="Arguments" disabled defaultValue="--silent" />
+        <PathField
+          label="Workspace"
+          defaultValue="/home/user/web"
+          disabled
+          browseDisabled
+          onBrowse={fn()}
+        />
+        <SecretField label="New value" disabled defaultValue="synthetic" />
+      </DemoCard>
+      <DemoCard title="Disabled menus" code="disabled" stack>
+        <SelectField label="Version" disabled>
+          <option>Latest</option>
+        </SelectField>
+        <Combobox
+          label="Scope"
+          placeholder="Scope"
+          disabled
+          value="global"
+          options={["global"]}
+          onChange={fn()}
+        />
+      </DemoCard>
+      <DemoCard title="Disabled choices" code="disabled" stack>
+        <CheckboxField label="Clone mode" disabled defaultChecked />
+        <RadioField label="Main workspace" disabled />
+        <SwitchField label="Enabled" disabled checked={false} onChange={fn()} />
+      </DemoCard>
+    </div>
+  ),
+};
+
+export const FieldFeedback: StoryObj = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Immediate feedback from a caller, including messages on checkbox and radio controls, invalid paths, masked values and custom text.",
+      },
+    },
+  },
+  render: () => (
+    <div className="demo-grid">
+      <DemoCard title="Accepted choice" code="validation · valid" stack>
+        <CheckboxField
+          label="Enable discovery"
+          defaultChecked
+          validation={{ state: "valid", message: "Provider enabled." }}
+        />
+      </DemoCard>
+      <DemoCard title="Missing choice" code="validation · invalid" stack>
+        <RadioField
+          label="Main workspace"
+          validation={{ state: "invalid", message: "Choose a workspace." }}
+        />
+      </DemoCard>
+      <DemoCard title="Invalid path" code="PathField" stack>
+        <PathField
+          label="Host folder"
+          defaultValue="relative"
+          validation={{ state: "invalid", message: "Enter an absolute path." }}
+          onBrowse={fn()}
+        />
+      </DemoCard>
+      <DemoCard title="Missing secret" code="SecretField" stack>
+        <SecretField
+          label="New value"
+          validation={{ state: "invalid", message: "Enter a new value." }}
+        />
+      </DemoCard>
+      <DemoCard title="Unknown scope" code="Combobox" stack>
+        <Combobox
+          label="Scope"
+          placeholder="Scope"
+          value="bad scope"
+          onChange={fn()}
+          options={["global"]}
+          validation={{ state: "invalid", message: "Spaces are not allowed." }}
+        />
+      </DemoCard>
+    </div>
+  ),
+};
+
 function ValidationStatesSample() {
   const [validName, setValidName] = useState("web-app");
   const [port, setPort] = useState("70000");
@@ -698,12 +834,7 @@ function ValidationStatesSample() {
             onChange={(event) => setPort(event.target.value)}
           />
         </DemoCard>
-        <DemoCard
-          title="Required"
-          code="invalid"
-          stack
-          caption="Empty required field specimen."
-        >
+        <DemoCard title="Required" code="invalid" stack caption="Empty required field specimen.">
           <TextField
             label="Required value"
             value={required}
@@ -833,7 +964,9 @@ function OpenSelectSample() {
           help="Choose which agent runs inside the sandbox."
         >
           <option value="shell">Shell</option>
-          <option value="claude-code">Claude Code</option>
+          <option value="claude-code" disabled>
+            Claude Code
+          </option>
           <option value="codex">Codex</option>
         </SelectField>
       </DemoCard>
@@ -860,10 +993,36 @@ export const OpenSelect: StoryObj = {
     });
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await expect(within(listbox).getAllByRole("option")).toHaveLength(3);
+    await expect(within(listbox).getByRole("option", { name: "Claude Code" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await expect(within(listbox).getByRole("option", { name: "Shell" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
+  },
+};
+
+export const EmptySelect: StoryObj = {
+  parameters: {
+    docs: {
+      description: {
+        story: "An empty list shows a disabled placeholder rather than a selectable value.",
+      },
+    },
+  },
+  render: () => (
+    <DemoCard title="No options" code="SelectField" stack>
+      <SelectField label="Version" />
+    </DemoCard>
+  ),
+  async play({ canvas, canvasElement, userEvent }) {
+    await userEvent.click(canvas.getByRole("combobox", { name: /^Version/ }));
+    const empty = await within(canvasElement.ownerDocument.body).findByRole("option", {
+      name: "No options",
+    });
+    await expect(empty).toHaveAttribute("aria-disabled", "true");
   },
 };
 
@@ -912,11 +1071,7 @@ function ChoiceCardsSample() {
           </h3>
           <p className="demo-caption">Checkbox card for toggling an additional tool.</p>
         </div>
-        <div
-          className="options choice-tool-options"
-          role="group"
-          aria-label="Additional tools"
-        >
+        <div className="options choice-tool-options" role="group" aria-label="Additional tools">
           <OptionCard
             type="checkbox"
             checked={tools.includes("playwright")}
@@ -924,6 +1079,26 @@ function ChoiceCardsSample() {
             title={<strong>Playwright</strong>}
             description="Browser automation for UI checks."
           />
+          <OptionCard
+            type="checkbox"
+            checked={false}
+            disabled
+            onChange={fn()}
+            title="Unavailable tool"
+          />
+          <OptionCard
+            variant="tool"
+            checked={tools.includes("node")}
+            onChange={() => toggle("node")}
+          >
+            <span className="tool-check" aria-hidden="true">
+              {tools.includes("node") && <Icon name="check" />}
+            </span>
+            <span className="tool-option-body">
+              <strong>Node.js / PNPM</strong>
+              <span className="help">Compact tool card</span>
+            </span>
+          </OptionCard>
         </div>
       </section>
     </div>
@@ -990,13 +1165,7 @@ export const Search: StoryObj = {
   },
 };
 
-function ScopeComboboxSample({
-  rules,
-  caption,
-}: {
-  rules: readonly string[];
-  caption?: string;
-}) {
+function ScopeComboboxSample({ rules, caption }: { rules: readonly string[]; caption?: string }) {
   const [value, setValue] = useState("");
   return (
     <div className="demo-stack">
@@ -1013,6 +1182,7 @@ function ScopeComboboxSample({
           label="Scope"
           placeholder="Choose scope"
           options={["global", "web", "experiments"]}
+          emptyHint="Type a new sandbox name."
         />
       </DemoCard>
     </div>
@@ -1096,6 +1266,31 @@ export const InformationTip: StoryObj = {
   },
 };
 
+export const NoSuggestions: StoryObj = {
+  render: () => (
+    <ScopeComboboxSample
+      rules={storyRules.comboboxClosed}
+      caption="Custom text remains editable when nothing matches."
+    />
+  ),
+  parameters: {
+    docs: {
+      description: { story: "The optional empty hint appears in place of unmatched options." },
+    },
+  },
+  async play({ canvas, canvasElement, userEvent }) {
+    const scope = canvas.getByRole("combobox", { name: "Scope" });
+    await userEvent.type(scope, "other");
+    const hint = await within(canvasElement.ownerDocument.body).findByRole("option", {
+      name: "Type a new sandbox name.",
+    });
+    await expect(hint).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(scope).toHaveValue("other");
+    await expect(scope).not.toHaveAttribute("aria-activedescendant");
+  },
+};
+
 export const Banners: StoryObj = {
   parameters: {
     docs: {
@@ -1129,6 +1324,21 @@ export const Banners: StoryObj = {
           <p>Could not reach the sandbox daemon.</p>
         </ErrorBanner>
       </DemoCard>
+      <DemoCard title="Polite status" code='role="status" · focusable' stack>
+        <ErrorBanner role="status" focusable title="Some checks are unavailable.">
+          <p>Saved information is still available.</p>
+        </ErrorBanner>
+      </DemoCard>
+      <DemoCard title="Retry pending" code="disabled" stack>
+        <ErrorBanner
+          title="Couldn’t load the list."
+          disabled
+          actionLabel="Retrying…"
+          onAction={fn()}
+        >
+          <p>Waiting for the service.</p>
+        </ErrorBanner>
+      </DemoCard>
     </div>
   ),
 };
@@ -1154,6 +1364,42 @@ export const Console: StoryObj<typeof LaunchConsole> = {
         caption="Phase header and sample streamed log; change phase or lines in Controls."
       >
         <LaunchConsole {...args} />
+      </DemoCard>
+    </div>
+  ),
+};
+
+const phases = {
+  preparing: { kind: "preparing" },
+  authorizing: { kind: "authorizing" },
+  creating: { kind: "creating" },
+  starting: { kind: "starting" },
+  output: { kind: "output", text: "Starting web…" },
+  ready: { kind: "ready" },
+} satisfies Record<LaunchProgress["kind"], LaunchProgress>;
+
+export const LaunchPhases: StoryObj = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Every launch phase, including waiting for output, output without a status line, completion and retained diagnostics after failure.",
+      },
+    },
+  },
+  render: () => (
+    <div className="demo-grid">
+      {Object.values(phases).map((phase) => (
+        <DemoCard title={phase.kind} key={phase.kind} code={`kind="${phase.kind}"`} stack>
+          <LaunchConsole
+            phase={phase}
+            label={`${phase.kind} output`}
+            lines={phase.kind === "output" ? [phase.text] : []}
+          />
+        </DemoCard>
+      ))}
+      <DemoCard title="Retained log" code="phase={null}" stack>
+        <LaunchConsole lines={["Image unavailable.", "", "Retrying…"]} />
       </DemoCard>
     </div>
   ),
@@ -1305,6 +1551,48 @@ export const PageHeading: StoryObj<typeof PageHead> = {
   ),
 };
 
+export const HeaderVariants: StoryObj = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Minimal and contextual pane headers, including the scrolled divider, disabled navigation and live subtitle.",
+      },
+    },
+  },
+  render: () => (
+    <div className="demo-stack">
+      <DemoCard title="Title only" code="PageHead" stack>
+        <PageHead title="Templates" />
+      </DemoCard>
+      <DemoCard title="Secondary heading" code="PaneHeader · h2" stack>
+        <PaneHeader
+          label="Secrets"
+          backLabel="Settings"
+          onBack={fn()}
+          active={false}
+          headingLevel={2}
+        />
+      </DemoCard>
+      <DemoCard title="Scrolled and busy" code="PaneHeader · h1" stack>
+        <PaneHeader
+          label="Creating web"
+          backLabel="Templates"
+          context="Launch template"
+          onBack={fn()}
+          active={false}
+          headingLevel={1}
+          scrolled
+          backDisabled
+          subtitle="Preparing the sandbox…"
+          subtitleRole="status"
+          leading={<Avatar name="web" />}
+        />
+      </DemoCard>
+    </div>
+  ),
+};
+
 export const DetailPane: StoryObj = {
   parameters: {
     docs: {
@@ -1328,7 +1616,11 @@ export const DetailPane: StoryObj = {
             label="Web app"
             backLabel="Templates"
             onBack={() => {}}
-            actions={<button type="button" className="btn">Edit</button>}
+            actions={
+              <button type="button" className="btn">
+                Edit
+              </button>
+            }
           >
             <dl className="details">
               <dt>Agent</dt>
@@ -1371,4 +1663,18 @@ export const Splash: StoryObj = {
       </DemoCard>
     </div>
   ),
+};
+
+export const TransparentSplash: StoryObj = {
+  globals: { viewport: { value: "splash" } },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "The frameless splash window at its native 300 × 300 size. Root transparency is isolated in its own iframe.",
+      },
+      story: { inline: false, height: "300px" },
+    },
+  },
+  render: () => <BootSplash transparent />,
 };

@@ -2,10 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import App from "../../../App";
 import type { TauriMock } from "../../tauri-mock";
-import { screen } from "./screen";
+import { fail, pending, screen } from "./screen";
 
 export default {
   title: "Windows/Updates",
+  tags: ["autodocs"],
   component: App,
   parameters: {
     docs: {
@@ -127,3 +128,79 @@ export const DownloadProgress: StoryObj<typeof App> = {
     await expect(bar).toHaveAttribute("aria-valuenow", "50");
   },
 };
+
+function checkState(configure: (mock: TauriMock) => void, ready: RegExp, description: string) {
+  const base = screen("ready", ["Settings"], /You’re running Sandy/, configure, description);
+  return {
+    ...base,
+    async play(context: PlayContext) {
+      await base.play?.(context);
+      const { canvas, userEvent } = context;
+      const check = canvas.queryByRole("button", { name: "Check for updates" });
+      if (check) await userEvent.click(check);
+      await canvas.findByText(ready);
+    },
+  };
+}
+
+export const Checking = checkState(
+  pending("plugin:updater|check"),
+  /Checking for updates/,
+  "While checking, Sandy announces progress and prevents concurrent checks.",
+);
+export const CheckFailed = checkState(
+  fail("plugin:updater|check", "Network unavailable."),
+  /Try again/,
+  "A temporary network failure offers retry.",
+);
+export const Unavailable = checkState(
+  fail("plugin:updater|check", "Update endpoint is not allowed."),
+  /Updating is not available/,
+  "Disallowed update configuration has no retry action.",
+);
+
+function downloadState(ready: RegExp, description: string, configure?: (mock: TauriMock) => void) {
+  const base = screen(
+    "update",
+    ["Settings"],
+    /Download update|Check for updates/,
+    configure,
+    description,
+  );
+  return {
+    ...base,
+    async play(context: PlayContext) {
+      await base.play?.(context);
+      await ensureUpdateOffer(context);
+      await context.userEvent.click(
+        context.canvas.getByRole("button", { name: "Download update" }),
+      );
+      await context.canvas.findByText(ready, {}, { timeout: 5000 });
+    },
+  };
+}
+
+export const UnknownSize = downloadState(
+  /^Downloading…$/,
+  "Without a content length the download omits the percentage.",
+  pending("plugin:updater|download_and_install"),
+);
+export const Installing = downloadState(
+  /Installing update/,
+  "Installation replaces download progress until the installer finishes.",
+  (mock) => {
+    mock.handle("plugin:updater|download_and_install", ({ onEvent }) => {
+      (onEvent as UpdateChannel).onmessage?.({ event: "Finished" });
+      return new Promise<never>(() => {});
+    });
+  },
+);
+export const Restart = downloadState(
+  /Restart now/,
+  "Once installation completes, Sandy waits for an explicit restart.",
+);
+export const DownloadFailed = downloadState(
+  /Download interrupted/,
+  "An interrupted download returns to a retryable error.",
+  fail("plugin:updater|download_and_install", "Download interrupted."),
+);

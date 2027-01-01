@@ -1,9 +1,10 @@
 import type { Meta } from "@storybook/react-vite";
 import App from "../../../App";
-import { compact, screen } from "./screen";
+import { compact, fail, pending, screen } from "./screen";
 
 export default {
   title: "Windows/Templates",
+  tags: ["autodocs"],
   component: App,
   parameters: {
     docs: {
@@ -89,4 +90,112 @@ export const EditTemplate = screen(
   /Update to v4\.0\.0/,
   undefined,
   "Create wizard editing the Web app template, opening on Choose tools with the saved agent and mixins prefilled and version pickers offering Update to v4.0.0.",
+);
+
+export const Loading = screen(
+  "ready",
+  ["Templates"],
+  /Loading saved templates/,
+  pending("list_templates"),
+  "The library waits for the template list before reporting an empty result.",
+);
+export const Empty = screen(
+  "ready",
+  ["Templates"],
+  /A starting point worth keeping/,
+  (mock) => {
+    mock.handle("list_templates", () => []);
+  },
+  "An empty library offers creating a template or linking an existing file.",
+);
+export const NoMatches = screen(
+  "ready",
+  ["Templates", { fill: /Search templates/, value: "missing" }],
+  /No matching templates/,
+  undefined,
+  "A no-match search keeps the query visible and offers Clear search.",
+);
+export const Unavailable = screen(
+  "ready",
+  ["Templates"],
+  /Couldn’t load saved templates/,
+  fail("list_templates", "Permission denied."),
+  "A list failure offers retry without reporting an empty library.",
+);
+export const FileWarnings = screen(
+  "ready",
+  ["Templates"],
+  /invalid YAML/,
+  (mock) => {
+    mock.handle("template_warnings", () => ["/home/user/broken.yaml: invalid YAML"]);
+  },
+  "Unreadable files appear in a disclosure beside readable templates.",
+);
+export const WarningCheckFailed = screen(
+  "ready",
+  ["Templates"],
+  /Retry file check/,
+  fail("template_warnings", "Directory unavailable."),
+  "The warning check can be retried independently of the library.",
+);
+export const LocalFile = screen(
+  "ready",
+  ["Templates", "Add local file", /^local-app/],
+  /Remove from library/,
+  undefined,
+  "Linked files keep relative paths and are edited externally.",
+);
+export const Unlink = screen(
+  "ready",
+  ["Templates", "Add local file", /^local-app/, "Remove"],
+  /Remove local-app/,
+  undefined,
+  "Unlinking leaves the original environment file on disk.",
+);
+export const InvalidYaml = screen(
+  "ready",
+  [...templates, "Advanced", { fill: /Saved YAML for Web app/, value: "invalid: [" }],
+  /Unsaved changes/,
+  undefined,
+  "Invalid YAML exposes schema diagnostics and blocks saving the draft.",
+);
+export const UnsavedChanges = screen(
+  "ready",
+  [
+    ...templates,
+    "Advanced",
+    { fill: /Saved YAML for Web app/, value: "name: edited" },
+    "Back to Templates",
+  ],
+  /You have unsaved YAML changes/,
+  undefined,
+  "Back navigation protects unsaved editor changes with a choice to stay or discard.",
+);
+export const Resume = screen(
+  "ready",
+  ["Templates", "Launch Web app", { fill: /Sandbox name/, value: "web" }],
+  /Resume web/,
+  undefined,
+  "A matching sandbox name locks workspace choices and skips secret setup.",
+);
+export const MountlessLaunch = screen(
+  "ready",
+  ["Templates", "Launch Scratch"],
+  /^Launch sandbox$/,
+  undefined,
+  "A mountless template has no workspace override or credential step.",
+);
+export const Launched = screen(
+  "ready",
+  ["Templates", "Launch Scratch", "Launch sandbox"],
+  /View sandbox/,
+  undefined,
+  "A completed launch keeps the console open until the user chooses the dashboard handoff.",
+);
+export const LaunchFailed = screen(
+  "ready",
+  ["Templates", "Launch Scratch", "Launch sandbox"],
+  /Retry launch/,
+  fail("launch_template", "Image unavailable."),
+  "Launch failure keeps the last attempt visible and offers retry.",
 );
