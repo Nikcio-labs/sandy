@@ -12,6 +12,7 @@ import type { SandboxInfo } from "../../../domain/sandbox";
 import { removeSandbox } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { StatusLine } from "../../../common/components/ActionBar";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import {
   ACTION_TIMEOUT_MS,
@@ -114,9 +115,9 @@ export function RemoveSandboxDialog({
           </Button>
         </DialogFooter>
         {busy && (
-          <p className="statusline" role="status">
+          <StatusLine>
             Removing the sandbox…
-          </p>
+          </StatusLine>
         )}
       </div>
     </Dialog>

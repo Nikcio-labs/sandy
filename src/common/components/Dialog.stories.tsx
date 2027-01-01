@@ -1,6 +1,7 @@
 import type { Meta } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, waitFor, within } from "storybook/test";
+import { ActionGroup } from "./ActionBar";
 import { Button } from "./Button";
 import {
   Dialog as ModalDialog,
@@ -106,13 +107,13 @@ function DialogPreview({
 }) {
   const [modalOpen, setModalOpen] = useState(false);
   return (
-    <div className="demo-stack">
+    <div className="grid gap-4">
       {!isExample && (
-        <div className="actions">
+        <ActionGroup>
           <Button variant="primary" onClick={() => setModalOpen(true)}>
             Open modal dialog
           </Button>
-        </div>
+        </ActionGroup>
       )}
       <ModalDialog inline busy={busy} closeOnBackdrop={closeOnBackdrop}>
         <DialogContent

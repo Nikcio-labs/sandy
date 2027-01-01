@@ -1,6 +1,6 @@
+import type { ReactNode } from "react";
 import { Banner } from "./Banner";
 import { Button } from "./Button";
-import type { ReactNode } from "react";
 
 export function ErrorBanner({
   title,
@@ -22,7 +22,7 @@ export function ErrorBanner({
   focusable?: boolean;
 }) {
   return (
-    <Banner variant="error" role={role} tabIndex={focusable ? 0 : undefined}>
+    <Banner data-slot="error-banner" variant="error" role={role} tabIndex={focusable ? 0 : undefined}>
       <strong>{title}</strong>
       {children}
       {actionLabel && onAction && (

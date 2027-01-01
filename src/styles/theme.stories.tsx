@@ -2,7 +2,9 @@ import type { CSSProperties, ReactNode } from "react";
 import type { Meta } from "@storybook/react-vite";
 import theme from "./theme.css?raw";
 import { PageHead } from "../common/components/PageHead";
-import "../test/stories/foundations.css";
+import { Badge } from "../common/components/Badge";
+import { Button } from "../common/components/Button";
+import { cn } from "../common/lib/cn";
 
 export default {
   title: "Foundations",
@@ -159,10 +161,17 @@ const TOKEN_CATEGORIES: Array<{ id: TokenCategory; label: string; description: s
 ];
 
 function categorizeToken(name: string): TokenCategory {
-  if (["--display", "--body", "--mono"].includes(name) || name.startsWith("--type-")) {
+  if (
+    ["--display", "--body", "--mono"].includes(name) ||
+    name.startsWith("--type-") ||
+    name.startsWith("--leading-") ||
+    name.startsWith("--tracking-")
+  ) {
     return "typography";
   }
-  if (name.startsWith("--space")) return "spacing";
+  if (name.startsWith("--space") || name === "--rail-width" || name.startsWith("--breakpoint-")) {
+    return "spacing";
+  }
   if (name.startsWith("--radius")) return "radii";
   if (name.startsWith("--shadow")) return "shadows";
   if (
@@ -192,9 +201,14 @@ function groupTokens(tokens: Token[]) {
 const TYPE_SIZE_SAMPLES: Record<string, { text: string; fontFamily: string; fontWeight: number }> =
   {
     "--type-title": { text: "Your sandboxes", fontFamily: "var(--display)", fontWeight: 620 },
+    "--type-title-compact": { text: "Your sandboxes", fontFamily: "var(--display)", fontWeight: 620 },
     "--type-heading": { text: "Bring your project", fontFamily: "var(--display)", fontWeight: 600 },
+    "--type-subhead": { text: "Choose an agent", fontFamily: "var(--display)", fontWeight: 600 },
+    "--type-body": { text: "Save an environment.", fontFamily: "var(--body)", fontWeight: 400 },
     "--type-label": { text: "Create sandbox", fontFamily: "var(--body)", fontWeight: 600 },
+    "--type-body-sm": { text: "Workspace folder", fontFamily: "var(--body)", fontWeight: 400 },
     "--type-meta": { text: "Workspace path", fontFamily: "var(--body)", fontWeight: 400 },
+    "--type-micro": { text: "Hint text", fontFamily: "var(--body)", fontWeight: 400 },
   };
 
 function isEasingValue(value: string) {
@@ -213,7 +227,10 @@ function renderTokenSpecimen(category: TokenCategory, token: Token): ReactNode {
               ? "Save an environment and reuse it."
               : "Your sandboxes";
         return (
-          <span className="foundations-font-sample" style={{ fontFamily: `var(${name})` }}>
+          <span
+            className="text-[19px] leading-[1.35] text-ink [overflow-wrap:anywhere]"
+            style={{ fontFamily: `var(${name})` }}
+          >
             {sample}
           </span>
         );
@@ -225,7 +242,7 @@ function renderTokenSpecimen(category: TokenCategory, token: Token): ReactNode {
       };
       return (
         <span
-          className="foundations-size-sample"
+          className="leading-[1.16] text-ink [overflow-wrap:anywhere]"
           style={{
             fontSize: `var(${name})`,
             fontFamily: sample.fontFamily,
@@ -238,19 +255,30 @@ function renderTokenSpecimen(category: TokenCategory, token: Token): ReactNode {
     }
     case "spacing":
       return (
-        <span className="foundations-spacing-sample">
-          <span className="foundations-spacing-track">
-            <span className="foundations-spacing-bar" style={{ width: `var(${name})` }} />
+        <span className="flex w-full min-w-0 items-center gap-2.5">
+          <span className="flex h-5 min-w-0 flex-1 items-center rounded-sm border border-line bg-paper px-0.5">
+            <span
+              className="block h-3 max-w-full rounded-[3px] bg-brand"
+              style={{ width: `var(${name})` }}
+            />
           </span>
-          <span className="foundations-spacing-value">{value}</span>
+          <span className="whitespace-nowrap font-mono text-[13px] text-muted">{value}</span>
         </span>
       );
     case "radii":
-      return <span className="foundations-radius-box" style={{ borderRadius: `var(${name})` }} />;
+      return (
+        <span
+          className="block h-12 w-[84px] border border-line-strong bg-surface-sunken"
+          style={{ borderRadius: `var(${name})` }}
+        />
+      );
     case "shadows":
       return (
-        <span className="foundations-shadow-field">
-          <span className="foundations-shadow-box" style={{ boxShadow: `var(${name})` }} />
+        <span className="flex min-h-16 w-full items-center justify-center rounded-md bg-paper p-3">
+          <span
+            className="block h-11 w-[88px] rounded-md bg-surface"
+            style={{ boxShadow: `var(${name})` }}
+          />
         </span>
       );
     case "motion": {
@@ -258,8 +286,11 @@ function renderTokenSpecimen(category: TokenCategory, token: Token): ReactNode {
         ? { transitionTimingFunction: `var(${name})`, transitionDuration: "450ms" }
         : { transitionDuration: `var(${name})` };
       return (
-        <span className="foundations-motion-track">
-          <span className="foundations-motion-thumb" style={style} />
+        <span className="relative block h-7 w-full max-w-[180px] overflow-hidden rounded-full bg-surface-sunken">
+          <span
+            className="absolute left-1 top-1 size-5 rounded-full bg-brand transition-transform duration-hover ease-out group-hover:translate-x-[140px] motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+            style={style}
+          />
         </span>
       );
     }
@@ -267,7 +298,7 @@ function renderTokenSpecimen(category: TokenCategory, token: Token): ReactNode {
       if (name === "--focus-ring") {
         return (
           <span
-            className="foundations-focus-sample"
+            className="inline-flex items-center rounded-md border border-field-border bg-surface px-3.5 py-2 text-label font-semibold text-ink"
             style={{ outline: `var(${name})`, outlineOffset: "var(--focus-ring-offset)" }}
           >
             Focus ring
@@ -277,16 +308,20 @@ function renderTokenSpecimen(category: TokenCategory, token: Token): ReactNode {
       if (name === "--focus-ring-offset") {
         return (
           <span
-            className="foundations-focus-sample"
+            className="inline-flex items-center rounded-md border border-field-border bg-surface px-3.5 py-2 text-label font-semibold text-ink"
             style={{ outline: "var(--focus-ring)", outlineOffset: `var(${name})` }}
           >
             Focus ring
           </span>
         );
       }
-      return <span className="foundations-generic-sample">{value}</span>;
+      return (
+        <span className="font-mono text-[13px] text-muted [overflow-wrap:anywhere]">{value}</span>
+      );
     case "other":
-      return <span className="foundations-generic-sample">{value}</span>;
+      return (
+        <span className="font-mono text-[13px] text-muted [overflow-wrap:anywhere]">{value}</span>
+      );
   }
 }
 
@@ -294,26 +329,33 @@ function PaletteView() {
   const colors = readTokens().filter(isColorToken);
   const groups = groupColors(colors);
   return (
-    <section className="foundations">
-      <p className="foundations-caption">
+    <section className="grid min-w-0 gap-7 p-8 max-[700px]:p-5">
+      <p className="m-0 max-w-none text-body-sm leading-[1.6] text-muted">
         Color tokens read from <code>src/styles/theme.css</code> and resolved on <code>:root</code>.
         New tokens appear automatically in their group or under <strong>Other colors</strong>.
       </p>
       {groups.map((group) => (
-        <div className="foundations-group" key={group.label}>
-          <div className="foundations-group-head">
-            <h2 className="foundations-group-title">{group.label}</h2>
-            <span className="badge">{group.tokens.length} tokens</span>
+        <div className="grid min-w-0 gap-3.5" key={group.label}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h2 className="m-0 text-[21px] tracking-[-0.4px]">{group.label}</h2>
+            <Badge>{group.tokens.length} tokens</Badge>
           </div>
-          <div className="foundations-grid">
+          <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-4">
             {group.tokens.map((token) => (
-              <div className="foundations-token-card" key={token.name}>
-                <div className="foundations-swatch-frame">
-                  <div className="foundations-swatch" style={{ backgroundColor: token.value }} />
+              <div
+                className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-3.5"
+                key={token.name}
+              >
+                <div className="relative h-14 overflow-hidden rounded-md border border-line-strong bg-[conic-gradient(var(--surface-sunken)_25%,var(--surface)_0_50%,var(--surface-sunken)_0_75%,var(--surface)_0)] [background-size:16px_16px]">
+                  <div className="size-full" style={{ backgroundColor: token.value }} />
                 </div>
-                <div className="foundations-token-meta">
-                  <code className="foundations-token-name">{token.name}</code>
-                  <code className="foundations-token-value">{token.resolved}</code>
+                <div className="grid min-w-0 gap-xs">
+                  <code className="text-[13px] font-semibold text-ink [overflow-wrap:anywhere]">
+                    {token.name}
+                  </code>
+                  <code className="text-[13px] text-muted [overflow-wrap:anywhere]">
+                    {token.resolved}
+                  </code>
                 </div>
               </div>
             ))}
@@ -328,32 +370,41 @@ function DesignTokensView() {
   const tokens = readTokens().filter((token) => !isColorToken(token));
   const groups = groupTokens(tokens);
   return (
-    <section className="foundations">
-      <p className="foundations-caption">
+    <section className="grid min-w-0 gap-7 p-8 max-[700px]:p-5">
+      <p className="m-0 max-w-none text-body-sm leading-[1.6] text-muted">
         Non-color tokens read from <code>src/styles/theme.css</code>. Each card shows the token
         name, resolved value, and a specimen for its category; new tokens appear automatically.
       </p>
       {groups.map((group) => (
-        <div className="foundations-group" key={group.id}>
-          <div className="foundations-group-head">
-            <div className="foundations-group-heading">
-              <h2 className="foundations-group-title">{group.label}</h2>
-              <p className="foundations-group-description">{group.description}</p>
+        <div className="grid min-w-0 gap-3.5" key={group.id}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="grid min-w-0 gap-1">
+              <h2 className="m-0 text-[21px] tracking-[-0.4px]">{group.label}</h2>
+              <p className="m-0 max-w-none text-body-sm leading-[1.5] text-muted">
+                {group.description}
+              </p>
             </div>
-            <span className="badge">{group.tokens.length} tokens</span>
+            <Badge>{group.tokens.length} tokens</Badge>
           </div>
-          <div className="foundations-grid">
+          <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-4">
             {group.tokens.map((token) => (
               <div
-                className={`foundations-token-card${
-                  group.id === "motion" ? " foundations-motion-card" : ""
-                }`}
+                className={cn(
+                  "flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-3.5",
+                  group.id === "motion" && "group",
+                )}
                 key={token.name}
               >
-                <div className="foundations-specimen">{renderTokenSpecimen(group.id, token)}</div>
-                <div className="foundations-token-meta">
-                  <code className="foundations-token-name">{token.name}</code>
-                  <code className="foundations-token-value">{token.resolved}</code>
+                <div className="flex min-h-16 min-w-0 flex-1 items-center">
+                  {renderTokenSpecimen(group.id, token)}
+                </div>
+                <div className="grid min-w-0 gap-xs">
+                  <code className="text-[13px] font-semibold text-ink [overflow-wrap:anywhere]">
+                    {token.name}
+                  </code>
+                  <code className="text-[13px] text-muted [overflow-wrap:anywhere]">
+                    {token.resolved}
+                  </code>
                 </div>
               </div>
             ))}
@@ -377,7 +428,7 @@ function TypographyView() {
       details:
         "--type-title · --display · 620 weight · -0.035em tracking · 1.16 line-height (25px below 720px)",
       sample: (
-        <div className="foundations-type-pagehead">
+        <div className="[&_.pagehead]:mb-0 [&_.pagehead_h1]:animate-none">
           <PageHead title="Your sandboxes" />
         </div>
       ),
@@ -404,23 +455,23 @@ function TypographyView() {
       name: "Action label",
       selector: ".btn",
       details: "--type-label 15px · --body · 600 weight",
-      sample: (
-        <button type="button" className="btn primary">
-          Create sandbox
-        </button>
-      ),
+      sample: <Button variant="primary">Create sandbox</Button>,
     },
     {
       name: "Help text",
       selector: ".help",
       details: "14px / 1.65 · 400 weight · --muted",
-      sample: <p className="help">Choose a project folder or start without one.</p>,
+      sample: (
+        <p className="text-body-sm leading-[1.65] text-muted">
+          Choose a project folder or start without one.
+        </p>
+      ),
     },
     {
       name: "Meta label",
       selector: ".eyebrow",
       details: "--type-meta 13px · 600 weight · --brand-dark",
-      sample: <span className="eyebrow">Workspace path</span>,
+      sample: <span className="text-meta font-semibold text-brand-dark">Workspace path</span>,
     },
     {
       name: "Inline code",
@@ -455,21 +506,30 @@ function TypographyView() {
   ];
 
   return (
-    <section className="foundations">
-      <p className="foundations-caption">
+    <section className="grid min-w-0 gap-7 p-8 max-[700px]:p-5">
+      <p className="m-0 max-w-none text-body-sm leading-[1.6] text-muted">
         Sandy’s typography in context, using element defaults from <code>src/styles/base.css</code>{" "}
         and shared class styles from <code>src/styles/</code> alongside the tokens in{" "}
         <code>src/styles/theme.css</code>.
       </p>
-      <div className="foundations-type-list">
+      <div className="grid min-w-0 gap-3.5">
         {specimens.map((specimen) => (
-          <div className="foundations-type-row" key={specimen.name}>
-            <div className="foundations-type-meta">
-              <strong>{specimen.name}</strong>
-              <code>{specimen.selector}</code>
-              <span>{specimen.details}</span>
+          <div
+            className="grid min-w-0 grid-cols-[minmax(180px,220px)_minmax(0,1fr)] items-start gap-5 rounded-lg border border-line bg-surface px-[18px] py-4 max-[700px]:grid-cols-[minmax(0,1fr)] max-[700px]:gap-3"
+            key={specimen.name}
+          >
+            <div className="grid min-w-0 content-start gap-1">
+              <strong className="text-[15px] font-semibold text-ink">{specimen.name}</strong>
+              <code className="text-[13px] text-brand-dark [overflow-wrap:anywhere]">
+                {specimen.selector}
+              </code>
+              <span className="text-[13px] leading-[1.45] text-muted [overflow-wrap:anywhere]">
+                {specimen.details}
+              </span>
             </div>
-            <div className="foundations-type-sample">{specimen.sample}</div>
+            <div className="min-w-0 rounded-md bg-paper p-4 [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_pre]:m-0">
+              {specimen.sample}
+            </div>
           </div>
         ))}
       </div>

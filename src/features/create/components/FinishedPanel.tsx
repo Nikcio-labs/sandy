@@ -4,7 +4,8 @@ import { Spinner } from "../../../common/components/Progress";
 import type { SavedTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { LaunchConsole } from "../../../common/components/LaunchConsole";
-import "./FinishedPanel.css";
+import { ActionBar, HelpText, SectionHeader } from "../../../common/components/ActionBar";
+import { cn } from "../../../common/lib/cn";
 
 export function FinishedPanel({
   saved,
@@ -46,7 +47,11 @@ export function FinishedPanel({
 
   return (
     <div
-      className={`panel catalog-panel catalog-finished ${attempted ? "catalog-finished-launch" : ""}`.trim()}
+      className={cn(
+        "panel catalog-panel catalog-finished",
+        attempted &&
+          "catalog-finished-launch [&>.actionbar]:mt-0 [&>.actionbar]:shrink-0 [&>.launch-console]:mb-[var(--wizard-pad-y)] [&>.launch-console]:mt-0 [&>.launch-console]:flex [&>.launch-console]:flex-[1_1_0] [&>.launch-console]:flex-col [&>.launch-console_.console]:m-0 [&>.launch-console_.console]:min-h-0 [&>.launch-console_.console]:max-h-none [&>.launch-console_.console]:flex-[1_1_0] [@media(max-height:420px)]:[&>.launch-console]:min-h-[180px] [@media(min-height:421px)]:[&>.launch-console]:min-h-0",
+      )}
     >
       {attempted ? (
         <LaunchConsole
@@ -57,11 +62,11 @@ export function FinishedPanel({
       ) : (
         <>
           {copyNotice && (
-            <p className="help" role="status">
+            <HelpText role="status">
               {copyNotice}
-            </p>
+            </HelpText>
           )}
-          <p className="help">
+          <HelpText>
             {saved.name} · {saved.agent} ·{" "}
             {saved.workspace
               ? `${saved.workspace}${saved.workspaceClone ? " (clone mode)" : ""}${
@@ -74,28 +79,32 @@ export function FinishedPanel({
                     saved.additionalWorkspaces.length === 1 ? "workspace" : "workspaces"
                   }`
                 : "No host workspace"}
-          </p>
+          </HelpText>
           {!!saved.mcpServers?.length && (
-            <p className="help">MCP servers: {saved.mcpServers.join(", ")}</p>
+            <HelpText>MCP servers: {saved.mcpServers.join(", ")}</HelpText>
           )}
-          <p className="help">
+          <HelpText>
             <code>{saved.path}</code>
-          </p>
-          <details className="catalog-yaml-details">
+          </HelpText>
+          <details className="catalog-yaml-details mb-md mt-sm open:[&_summary]:mb-2 [&_summary]:cursor-pointer [&_summary]:text-body-sm [&_summary]:font-[550] [&_summary]:text-muted">
             <summary>Show saved YAML</summary>
-            <div className="sectionhead">
+            <SectionHeader>
               <h2>Kit format v{saved.kitVersion}</h2>
               <Button disabled={busy} onClick={onCopy}>
                 <Icon name="clipboard" size={16} /> Copy YAML
               </Button>
-            </div>
-            <pre className="catalog-yaml" aria-label="Saved template YAML" tabIndex={0}>
+            </SectionHeader>
+            <pre
+              className="max-h-[430px] whitespace-pre-wrap p-[18px] text-body-sm leading-[1.8] [overflow-wrap:anywhere] [tab-size:2]"
+              aria-label="Saved template YAML"
+              tabIndex={0}
+            >
               <code>{saved.content}</code>
             </pre>
           </details>
         </>
       )}
-      <div className="actionbar">
+      <ActionBar>
         {!launched && error && onConfigureSecrets && (
           <Button disabled={busy} onClick={onConfigureSecrets}>
             <Icon name="key" size={15} /> Configure secrets
@@ -139,7 +148,7 @@ export function FinishedPanel({
         <Button disabled={busy} onClick={onClose}>
           Done
         </Button>
-      </div>
+      </ActionBar>
     </div>
   );
 }

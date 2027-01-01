@@ -1,7 +1,15 @@
 import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
+import { cn } from "../lib/cn";
 import { Button } from "./Button";
 import Icon from "./Icon";
-import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
+import {
+  FieldFeedback,
+  fieldContainerClasses,
+  fieldControlClasses,
+  fieldControlStateClasses,
+  fieldStateClass,
+  useFieldValidation,
+} from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
 
 export function SecretInput({
@@ -16,16 +24,22 @@ export function SecretInput({
   const [visible, setVisible] = useState(false);
 
   return (
-    <span className={className ? `secret-input ${className}` : "secret-input"}>
+    <span data-slot="secret-input" className={cn("secret-input relative flex items-center", className)}>
       <input
         {...props}
         ref={inputRef}
         type={visible ? "text" : "password"}
         autoComplete={autoComplete}
         disabled={disabled}
+        className={cn(
+          fieldControlClasses,
+          "pr-10",
+          props["aria-invalid"] && "is-invalid border-red bg-red-soft focus-visible:outline-red",
+        )}
       />
       <Button
-        variant="icon" className="secret-toggle"
+        variant="icon"
+        className="secret-toggle absolute right-1 size-[30px] p-[5px]"
         disabled={disabled}
         aria-label={visible ? "Hide value" : "Show value"}
         aria-pressed={visible}
@@ -77,11 +91,12 @@ export function SecretField({
       .join(" ") || undefined;
 
   return (
-    <div className={["field", containerClassName, stateClass.trim()].filter(Boolean).join(" ")}>
+    <div data-slot="field" className={cn(fieldContainerClasses, stateClass, containerClassName)}>
       <label htmlFor={inputId}>{label}</label>
       <SecretInput
         {...props}
         id={inputId}
+        className={fieldControlStateClasses(active) ? undefined : undefined}
         aria-invalid={active?.state === "invalid" || undefined}
         aria-describedby={describedBy}
         onChange={(event) => {
@@ -94,7 +109,7 @@ export function SecretField({
         }}
       />
       {help && (
-        <span className="help" id={helpId}>
+        <span className="help mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]" id={helpId}>
           {help}
         </span>
       )}

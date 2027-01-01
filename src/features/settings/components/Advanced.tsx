@@ -9,7 +9,13 @@ import { copyText } from "../../../common/lib/clipboard";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { SelectField } from "../../../common/components/SelectField";
 import Icon from "../../../common/components/Icon";
-import "./Advanced.css";
+import {
+  ActionBar,
+  ActionGroup,
+  SectionHeader,
+  StatusLine,
+} from "../../../common/components/ActionBar";
+import { cn } from "../../../common/lib/cn";
 
 type LevelFilter = "all" | "errors";
 
@@ -126,8 +132,8 @@ export default function Advanced() {
   };
 
   return (
-    <section className="group group-body" aria-labelledby="advanced-title" aria-busy={loading}>
-      <div className="sectionhead">
+    <section className="group-body p-0" aria-labelledby="advanced-title" aria-busy={loading}>
+      <SectionHeader>
         <div>
           <h3 id="advanced-title">Diagnostic log</h3>
         </div>
@@ -138,11 +144,11 @@ export default function Advanced() {
               : `${entries.length} entries`}
           </Badge>
         )}
-      </div>
+      </SectionHeader>
       {loading && (
-        <p className="statusline" role="status">
+        <StatusLine>
           <Spinner /> Loading diagnostic log…
-        </p>
+        </StatusLine>
       )}
       {error && (
         <ErrorBanner
@@ -161,9 +167,9 @@ export default function Advanced() {
             </Banner>
           ) : (
             <>
-              <div className="debug-log-toolbar">
+              <div className="sticky top-[calc(-1*var(--pane-pad-y,20px))] z-[1] mb-0 mt-3.5 flex flex-wrap items-center justify-between gap-3.5 bg-paper py-2.5">
                 <SelectField
-                  containerClassName="debug-log-filter"
+                  containerClassName="mb-0 flex flex-row items-center gap-2 text-body-sm font-normal text-muted"
                   label="Show"
                   value={filter}
                   onChange={(event) => setFilter(event.target.value as LevelFilter)}
@@ -171,30 +177,50 @@ export default function Advanced() {
                   <option value="all">All entries</option>
                   <option value="errors">Errors only</option>
                 </SelectField>
-                <span className="help">
+                <span className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
                   {visible.length === entries.length
                     ? `${entries.length} entries, ${sizeLabel}`
                     : `${visible.length} of ${entries.length} entries, ${sizeLabel}`}
                 </span>
               </div>
-              <div className="debug-log-view" role="log" aria-label="Diagnostic log entries">
+              <div
+                className="rounded-lg border border-line bg-surface py-1.5 shadow-panel"
+                role="log"
+                aria-label="Diagnostic log entries"
+              >
                 {rendered.map((entry, index) => (
                   <details key={`${entry.timestamp}-${index}`} className="debug-log-entry">
-                    <summary>
-                      <Badge variant="accent" className={`debug-log-kind debug-log-kind-${entry.kind}`}>
+                    <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-[9px] text-body-sm leading-[1.5] [overflow-wrap:anywhere] hover:bg-surface-sunken max-[580px]:flex-wrap [&::-webkit-details-marker]:hidden">
+                      <Badge
+                        variant="accent"
+                        className={cn(
+                          "flex-none px-2 py-0.5",
+                          entry.kind === "http" && "bg-green-soft text-green",
+                          entry.kind === "command" && "bg-red-soft text-red",
+                        )}
+                      >
                         {KIND_LABELS[entry.kind] ?? entry.kind}
                       </Badge>
-                      <span className={entry.outcome === "error" ? "debug-log-failed" : undefined}>
+                      <span className={cn("flex-1", entry.outcome === "error" && "text-red")}>
                         {entry.summary}
                       </span>
-                      <span className="debug-log-time">{formatTimestamp(entry.timestamp)}</span>
+                      <span className="flex-none whitespace-nowrap text-body-sm text-muted max-[580px]:w-full">
+                        {formatTimestamp(entry.timestamp)}
+                      </span>
                     </summary>
-                    {entry.detail && <pre tabIndex={0}>{entry.detail}</pre>}
+                    {entry.detail && (
+                      <pre
+                        tabIndex={0}
+                        className="mb-2.5 ml-[52px] mr-3.5 mt-0 max-h-[260px] bg-surface-sunken"
+                      >
+                        {entry.detail}
+                      </pre>
+                    )}
                   </details>
                 ))}
                 {visible.length === 0 && <Banner as="p" variant="note">No matching entries.</Banner>}
                 {rendered.length < visible.length && (
-                  <div className="debug-log-older">
+                  <div className="flex justify-center py-2">
                     <Button onClick={() => setShowAll(true)}>
                       Show older entries ({visible.length - rendered.length} hidden)
                     </Button>
@@ -204,11 +230,14 @@ export default function Advanced() {
             </>
           )}
           {notice && (
-            <p className="help" role="status">
+            <p
+              className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]"
+              role="status"
+            >
               {notice}
             </p>
           )}
-          <div className="actionbar log-actions">
+          <ActionBar className="gap-2.5 [&_details[open]]:w-full [&_details]:text-body-sm [&_details]:text-muted">
             <Button onClick={() => void refresh()} disabled={loading}>
               <Icon name="refresh" size={16} />
               Refresh
@@ -221,7 +250,7 @@ export default function Advanced() {
             </Button>
             <details>
               <summary>More actions</summary>
-              <div className="actions">
+              <ActionGroup className="mt-2.5">
                 <Button
                   onClick={() => void copyLogDir()}
                   disabled={loading}
@@ -243,9 +272,9 @@ export default function Advanced() {
                   <Icon name="trash" size={16} />
                   Clear log
                 </Button>
-              </div>
+              </ActionGroup>
             </details>
-          </div>
+          </ActionBar>
         </>
       )}
     </section>

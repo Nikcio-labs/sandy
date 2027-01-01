@@ -10,6 +10,7 @@ import {
   type ComponentProps,
   type Ref,
 } from "react";
+import { cn } from "../lib/cn";
 import { Button } from "./Button";
 import Icon from "./Icon";
 
@@ -36,7 +37,6 @@ export type DialogProps = Omit<ComponentProps<"dialog">, "open" | "onClose"> & {
   onClose?: () => void;
   busy?: boolean;
   closeOnBackdrop?: boolean;
-  /** Renders a non-modal preview in document flow (for Storybook). */
   inline?: boolean;
   initialFocus?: "auto" | "button" | "input" | "none";
 };
@@ -93,7 +93,6 @@ export function Dialog({
     if (node?.open && !inline) node.close();
   }, [inline]);
 
-  // Run before paint so child useEffect autofocus hooks see the dialog in the top layer.
   useLayoutEffect(() => {
     if (inline) return;
     const node = dialogRef.current;
@@ -117,7 +116,6 @@ export function Dialog({
 
   const labelledBy = ariaLabelledBy ?? (!ariaLabel && titleCount > 0 ? titleId : undefined);
   const describedBy = ariaDescribedBy ?? (descriptionCount > 0 ? descriptionId : undefined);
-  const classes = ["appdialog", inline && "dialog-inline", className].filter(Boolean).join(" ");
 
   return (
     <DialogContext.Provider
@@ -132,9 +130,16 @@ export function Dialog({
     >
       <dialog
         {...props}
+        data-slot="dialog"
         ref={dialogRef}
         open={inline ? true : undefined}
-        className={classes}
+        className={cn(
+          "appdialog [--dialog-pad:24px] relative max-h-[calc(100dvh-50px)] w-[min(570px,calc(100vw-36px))] overflow-y-auto rounded-window border border-line-strong bg-surface p-[var(--dialog-pad)] text-ink shadow-dialog [scroll-padding-block:70px_84px] max-compact:[--dialog-pad:16px] max-compact:max-h-[calc(100dvh-24px)] [@media(max-height:660px)]:[--dialog-pad:16px] [@media(max-height:660px)]:max-h-[calc(100dvh-24px)]",
+          closeOnBackdrop && "cursor-default",
+          inline &&
+            "dialog-inline static m-0 max-h-none w-full overflow-visible shadow-panel [&_.actionbar.end]:static [&_.actionbar.end]:mb-0 [&_.actionbar.end]:pb-0",
+          className,
+        )}
         data-backdrop-close={closeOnBackdrop ? "true" : undefined}
         aria-label={ariaLabel}
         aria-labelledby={labelledBy}
@@ -146,7 +151,6 @@ export function Dialog({
         }}
         onClose={(event) => {
           if (inline) return;
-          // StrictMode can reopen the dialog before an earlier close event arrives.
           if (event.currentTarget.open || closed.current) return;
           closed.current = true;
           onCloseRef.current?.();
@@ -173,16 +177,32 @@ export function Dialog({
 }
 
 export function DialogHeader({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={["sectionhead", className].filter(Boolean).join(" ")} />;
+  return (
+    <div
+      data-slot="dialog-header"
+      {...props}
+      className={cn(
+        "sectionhead flex flex-nowrap items-start justify-between gap-2 [&>div]:min-w-[200px] [&>div]:flex-1 [&_h2]:mr-0 [&_h2]:min-w-0",
+        className,
+      )}
+    />
+  );
 }
 
-export function DialogTitle({ id, ...props }: ComponentProps<"h2">) {
+export function DialogTitle({ id, className, ...props }: ComponentProps<"h2">) {
   const { titleId, registerTitle } = useDialogContext("DialogTitle");
   useLayoutEffect(() => {
     if (id) return;
     return registerTitle();
   }, [id, registerTitle]);
-  return <h2 id={id ?? titleId} {...props} />;
+  return (
+    <h2
+      data-slot="dialog-title"
+      id={id ?? titleId}
+      {...props}
+      className={cn("mb-2 mr-9 mt-0 text-[25px] tracking-[-0.6px] [overflow-wrap:anywhere]", className)}
+    />
+  );
 }
 
 export function DialogDescription({ id, className, ...props }: ComponentProps<"p">) {
@@ -193,9 +213,13 @@ export function DialogDescription({ id, className, ...props }: ComponentProps<"p
   }, [id, registerDescription]);
   return (
     <p
+      data-slot="dialog-description"
       id={id ?? descriptionId}
       {...props}
-      className={["help", "intro", className].filter(Boolean).join(" ")}
+      className={cn(
+        "help intro mb-[18px] mt-0 block text-body-sm font-normal leading-loose text-muted [overflow-wrap:anywhere] max-compact:mb-3 max-compact:leading-[1.45]",
+        className,
+      )}
     />
   );
 }
@@ -204,7 +228,6 @@ export type DialogCloseProps = Omit<ComponentProps<typeof Button>, "variant"> & 
   label?: string;
   floating?: boolean;
   iconSize?: number;
-  /** Keep the button in the tab order while busy (using aria-disabled instead of disabled). */
   keepFocusableWhenBusy?: boolean;
 };
 
@@ -224,8 +247,9 @@ export function DialogClose({
   return (
     <Button
       {...props}
+      data-slot="dialog-close"
       variant="icon"
-      className={[floating && "dialogclose", className].filter(Boolean).join(" ") || undefined}
+      className={cn(floating && "dialogclose absolute right-3 top-[14px]", className)}
       aria-label={ariaLabel ?? label}
       disabled={keepFocusableWhenBusy ? disabled : (disabled ?? busy)}
       aria-disabled={keepFocusableWhenBusy ? (busy || props["aria-disabled"]) : props["aria-disabled"]}
@@ -240,5 +264,14 @@ export function DialogClose({
 }
 
 export function DialogFooter({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={["actionbar", "end", className].filter(Boolean).join(" ")} />;
+  return (
+    <div
+      data-slot="dialog-footer"
+      {...props}
+      className={cn(
+        "actionbar end sticky bottom-[calc(-1*var(--dialog-pad))] mb-[calc(12px-var(--dialog-pad))] mt-6 flex flex-wrap items-center justify-end gap-2.5 border-t border-line bg-surface py-3 max-compact:mt-[14px]",
+        className,
+      )}
+    />
+  );
 }

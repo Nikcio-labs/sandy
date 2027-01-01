@@ -1,4 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
+import { StatusLine } from "./ActionBar";
 import { Progress as Bar, SkeletonRow, Spinner } from "./Progress";
 import { frame, select, specimen } from "../../test/stories/specimen";
 
@@ -17,10 +18,10 @@ export const Progress = specimen(
     if (variant === "skeleton") return <SkeletonRow />;
     if (variant === "spinner")
       return (
-        <div className="statusline" role="status">
+        <StatusLine>
           <Spinner />
           {label}
-        </div>
+        </StatusLine>
       );
     return <Bar value={value} max={100} aria-label={label} />;
   },

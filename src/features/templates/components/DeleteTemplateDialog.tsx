@@ -13,6 +13,7 @@ import type { SavedTemplate } from "../../../domain/templates";
 import { deleteTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { StatusLine } from "../../../common/components/ActionBar";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import {
   ACTION_TIMEOUT_MS,
@@ -139,11 +140,11 @@ export function DeleteTemplateDialog({
           </Button>
         </DialogFooter>
         {busy && (
-          <p className="statusline" role="status">
+          <StatusLine>
             {isLocalFile
               ? "Removing the template from your library…"
               : "Removing the saved template file…"}
-          </p>
+          </StatusLine>
         )}
       </div>
     </Dialog>

@@ -55,7 +55,8 @@ import {
 } from "./ProviderSettings";
 import { RemoteSettings, initialRemote, remoteError, remoteSettings } from "./RemoteSettings";
 import { SecretRows } from "./SecretRows";
-import "./McpServersPage.css";
+import { Disclosure } from "../../../common/components/Disclosure";
+import { Fieldset, HelpText } from "../../../common/components/ActionBar";
 
 type FormError = { message: string; kind: "validation" | "failure" };
 type ValidationProblem = { message: string; focus?: () => void };
@@ -484,7 +485,7 @@ export function AddMcpServerDialog({
   return (
     <Dialog
       ref={dialog}
-      className="mcp-setup"
+      className="max-h-[calc(100dvh-40px)] w-[min(980px,calc(100vw-48px))] overflow-hidden p-0 open:flex open:flex-col max-[600px]:max-h-[calc(100dvh-24px)] max-[600px]:w-[calc(100vw-24px)] [@media(max-height:660px)]:max-h-[calc(100dvh-24px)] [@media(max-height:660px)]:w-[calc(100vw-24px)]"
       busy={busy}
       aria-labelledby={`${id}-add-title`}
       onClose={() => {
@@ -494,29 +495,40 @@ export function AddMcpServerDialog({
       }}
     >
       <form
-        className="mcp-setup-form"
+        className="flex max-h-full min-h-0 flex-1 flex-col"
         onSubmit={(event) => void submit(event)}
         onChange={() => setError(null)}
         aria-busy={busy}
         noValidate
       >
-        <div className="mcp-setup-head">
+        <div className="shrink-0 border-b border-line px-6 pb-3.5 pt-[18px] max-compact:px-4 max-compact:pb-3 max-compact:pt-3.5 [@media(max-height:660px)]:px-4 [@media(max-height:660px)]:pb-3 [@media(max-height:660px)]:pt-3.5">
           <DialogHeader>
-            <div className="mcp-setup-heading">
-              <DialogTitle className="mcp-setup-title" id={`${id}-add-title`}>
-                {preset && <img src={logo(preset.id)} width={28} height={28} alt="" />}
+            <div className="min-w-0">
+              <DialogTitle className="m-0 flex items-center gap-3" id={`${id}-add-title`}>
+                {preset && (
+                  <img
+                    src={logo(preset.id)}
+                    width={28}
+                    height={28}
+                    alt=""
+                    className="shrink-0 object-contain"
+                  />
+                )}
                 {preset ? `Add ${preset.title}` : "Custom server"}
               </DialogTitle>
               {preset && (
-                <p className="help mcp-setup-subtitle">
+                <HelpText className="mb-0 mt-1">
                   {kindLabel(kind)} · {preset.description}
-                </p>
+                </HelpText>
               )}
             </div>
             <DialogClose label="Close add server dialog" />
           </DialogHeader>
         </div>
-        <div className="mcp-setup-body" ref={body}>
+        <div
+          className="min-h-0 flex-1 scroll-py-6 overflow-y-auto px-6 py-5 max-compact:p-4 [@media(max-height:660px)]:p-4"
+          ref={body}
+        >
           {error?.kind === "failure" && (
             <ErrorBanner title="Couldn’t add this server.">
               <p>{error.message}</p>
@@ -527,12 +539,14 @@ export function AddMcpServerDialog({
               {error.message}
             </Banner>
           )}
-          <fieldset className="catalog-unframed" disabled={busy}>
+          <Fieldset framed={false} disabled={busy}>
             <legend className="sr-only">Server details</legend>
             {!preset && (
-              <fieldset className="catalog-unframed">
-                <legend className="legend mcp-kinds-legend">What did the provider give you?</legend>
-                <div className="options three">
+              <Fieldset framed={false}>
+                <legend className="mb-2 block max-w-full px-[7px] text-body-sm font-[650] [overflow-wrap:anywhere]">
+                  What did the provider give you?
+                </legend>
+                <div className="options three grid grid-cols-[repeat(3,minmax(0,1fr))] gap-3 [&_.option-body]:gap-1 [&_.option-title_strong]:text-body-sm [&_.option]:gap-0 [&_.option]:px-3.5 [&_.option]:py-3">
                   {KINDS.map((option) => (
                     <OptionCard
                       key={option.kind}
@@ -549,18 +563,18 @@ export function AddMcpServerDialog({
                     />
                   ))}
                 </div>
-              </fieldset>
+              </Fieldset>
             )}
-            <p className="help mcp-risk">
+            <HelpText className={preset ? "mb-3.5 mt-0" : "mb-3.5 mt-3"}>
               {kind === "remote"
                 ? "Use the provider’s MCP endpoint. If sign-in is required, Docker opens your browser."
                 : kind === "manifest"
                   ? "Docker must be running. The container runs on this computer, outside the sandbox."
                   : "This program runs outside the sandbox with your access to this computer."}
-            </p>
+            </HelpText>
             {kind === "remote" && (
               <>
-                <div className="mcp-primary-row">
+                <div className="mb-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1.85fr)] items-start gap-x-[18px] gap-y-3.5 [&_.field]:mb-0 max-narrow:grid-cols-[minmax(0,1fr)]">
                   {nameField}
                   <TextField
                     id={`${id}-remote-url`}
@@ -592,7 +606,7 @@ export function AddMcpServerDialog({
               </>
             )}
             {kind === "manifest" && (
-              <div className="mcp-primary-row">
+              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1.85fr)] items-start gap-x-[18px] gap-y-3.5 [&_.field]:mb-0 max-narrow:grid-cols-[minmax(0,1fr)]">
                 {nameField}
                 <TextField
                   id={`${id}-manifest-url`}
@@ -607,11 +621,15 @@ export function AddMcpServerDialog({
                 />
               </div>
             )}
-            {kind === "command" && !local && <div className="mcp-fields">{nameField}</div>}
+            {kind === "command" && !local && (
+              <div className="grid grid-cols-2 items-start gap-x-[18px] gap-y-3.5 [&_.field]:mb-0 max-narrow:grid-cols-[minmax(0,1fr)]">
+                {nameField}
+              </div>
+            )}
             {local && (
               <>
-                <p className="help mcp-local-note">{local.instructions}</p>
-                <div className="mcp-fields">
+                <HelpText className="-mt-1.5 mb-3.5">{local.instructions}</HelpText>
+                <div className="grid grid-cols-2 items-start gap-x-[18px] gap-y-3.5 [&_.field]:mb-0 max-narrow:grid-cols-[minmax(0,1fr)]">
                   {nameField}
                   {local.organization && (
                     <TextField
@@ -651,21 +669,25 @@ export function AddMcpServerDialog({
                   onGitHubOAuthChange={handleGitHubOAuthChange}
                   onReadOnlyChange={(readOnly) => setMode((current) => ({ ...current, readOnly }))}
                 />
-                <code className="mcp-command">{[command, ...commandArgs].join(" ")}</code>
+                <code className="my-3.5 block select-text rounded-md border border-line bg-surface-soft px-3.5 py-[11px] [overflow-wrap:anywhere]">
+                  {[command, ...commandArgs].join(" ")}
+                </code>
               </>
             )}
             {kind === "command" && (
-              <details className="mcp-advanced" open={!local}>
-                <summary>
-                  <span>{local ? "Advanced" : "Launch settings"}</span>
-                  {variableCount > 0 && (
-                    <span className="mcp-summary-meta">
-                      {variableCount} {variableCount === 1 ? "variable" : "variables"}
-                    </span>
-                  )}
-                </summary>
-                <div className="mcp-advanced-body">
-                  <div className="mcp-fields">
+              <Disclosure
+                tone="panel"
+                className="mt-3.5"
+                open={!local}
+                summary={local ? "Advanced" : "Launch settings"}
+                meta={
+                  variableCount > 0
+                    ? `${variableCount} ${variableCount === 1 ? "variable" : "variables"}`
+                    : undefined
+                }
+              >
+                <div className="flex flex-col gap-3.5 rounded-b-lg bg-surface p-4 [&>.field]:m-0 [&>.fieldset]:m-0 [&>.help]:m-0">
+                  <div className="grid grid-cols-2 items-start gap-x-[18px] gap-y-3.5 [&_.field]:mb-0 max-narrow:grid-cols-[minmax(0,1fr)]">
                     <TextField
                       id={`${id}-command`}
                       label="Program"
@@ -730,11 +752,11 @@ export function AddMcpServerDialog({
                     onChange={handleEnvRowsChange}
                   />
                 </div>
-              </details>
+              </Disclosure>
             )}
-          </fieldset>
+          </Fieldset>
         </div>
-        <DialogFooter className="mcp-setup-foot">
+        <DialogFooter className="static bottom-auto m-0 shrink-0 px-6 py-3.5 [&_.textbtn]:mr-auto max-compact:px-4 max-compact:py-3 [@media(max-height:660px)]:px-4 [@media(max-height:660px)]:py-3">
           {onBack && (
             <Button variant="text" onClick={onBack} disabled={busy}>
               <Icon name="back" size={14} /> Catalog

@@ -13,7 +13,8 @@ import { SwitchField } from "../../../common/components/SwitchField";
 import { TextAreaField } from "../../../common/components/TextAreaField";
 import { TextField } from "../../../common/components/TextField";
 import { validateWith } from "../../../common/lib/validation";
-import "./SandboxSettings.css";
+import { ActionGroup, HelpText, StatusLine } from "../../../common/components/ActionBar";
+import { cn } from "../../../common/lib/cn";
 
 /** Settings → Sandbox settings: a generic editor over every record the installed CLI reports (`sbx settings ls --json`). Sandy renders the CLI's keys, types, defaults, and sources verbatim — no key list is maintained here, so future CLI settings appear without app changes. */
 export default function SandboxSettings() {
@@ -112,19 +113,19 @@ export default function SandboxSettings() {
   };
 
   return (
-    <section className="pane-section" aria-busy={loading}>
-      <p className="paneintro">
+    <section className="pane-section min-w-0" aria-busy={loading}>
+      <p className="mb-1.5 text-body-sm text-muted">
         Switches save immediately. For other values, choose Apply. Environment variables take
         precedence.
       </p>
-      <div className="split pane-toolbar">
+      <div className="sticky top-[calc(-1*var(--pane-pad-y,20px))] z-[1] mb-0 flex flex-wrap items-center justify-between gap-4 bg-paper py-2.5 [&_.btn.small]:min-h-[35px]">
         <SearchField
           value={filter}
           onChange={setFilter}
           placeholder="Filter settings…"
           label="Filter settings"
           wide
-          className="pane-search"
+          className="m-0 min-w-[200px] flex-1"
         />
         <Button
           size="small"
@@ -144,9 +145,9 @@ export default function SandboxSettings() {
         </ErrorBanner>
       )}
       {loading && settings === null && (
-        <p className="statusline" role="status">
+        <StatusLine>
           <Spinner /> Reading sandbox settings…
-        </p>
+        </StatusLine>
       )}
       {settings !== null && settings.length === 0 && (
         <Banner as="p" variant="note">
@@ -154,7 +155,7 @@ export default function SandboxSettings() {
           reachable, then refresh.
         </Banner>
       )}
-      <div className="settinglist">
+      <div className="flex flex-col rounded-lg border border-line bg-surface px-5 shadow-panel max-narrow:px-3.5">
         {visible.map((setting) => (
           <SettingRow
             key={setting.key}
@@ -252,31 +253,43 @@ function SettingRow({
     if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [error]);
   return (
-    <article className={wide ? "setting setting-wide" : "setting"}>
-      <div className="settinginfo">
+    <article
+      className={cn(
+        "grid items-start border-b border-line py-4 last:border-b-0 max-narrow:grid-cols-[minmax(0,1fr)] max-narrow:gap-2",
+        wide ? "gap-2.5 grid-cols-[minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)_minmax(150px,260px)] gap-[18px]",
+      )}
+    >
+      <div className="[&_p]:my-1.5 [&_p]:text-body-sm [&_p]:text-muted [&_strong]:block [&_strong]:select-text [&_strong]:text-body-sm [&_strong]:font-[650] [&_strong]:tracking-[-0.1px] [&_strong]:[overflow-wrap:anywhere]">
         <strong>{setting.key}</strong>
         <p>{setting.description}</p>
-        <div className="actions settingbadges">
-          <Badge >{setting.type}</Badge>
-          <Badge >{setting.source}</Badge>
-          {setting.requiresRestart && <Badge >daemon restart</Badge>}
+        <ActionGroup className="mt-sm">
+          <Badge>{setting.type}</Badge>
+          <Badge>{setting.source}</Badge>
+          {setting.requiresRestart && <Badge>daemon restart</Badge>}
           {setting.environmentVariable && (
-            <Badge >{setting.environmentVariable}</Badge>
+            <Badge>{setting.environmentVariable}</Badge>
           )}
-        </div>
+        </ActionGroup>
       </div>
-      <div className="settingcontrols">
+      <div
+        className={cn(
+          "flex flex-wrap gap-2 max-narrow:justify-start",
+          wide
+            ? "flex-col items-stretch justify-start [&_.field-bare]:flex-none [&_.field-feedback]:justify-start"
+            : "items-center justify-end [&_.field-bare]:min-w-0 [&_.field-bare]:flex-[1_1_220px] [&_.field-feedback]:justify-end",
+        )}
+      >
         {setting.error ? (
-          <p className="help setting-error">{setting.error}</p>
+          <HelpText className="m-0 text-red">{setting.error}</HelpText>
         ) : setting.type === "bool" ? (
-          <div className="actions settingbool">
+          <ActionGroup className="justify-end">
             <SwitchField
               checked={currentValue(setting) === true}
               aria-label={setting.key}
               disabled={busy}
               onChange={() => onApply(false)}
             />
-          </div>
+          </ActionGroup>
         ) : setting.options ? (
           <SelectField
             aria-label={setting.key}
@@ -292,7 +305,7 @@ function SettingRow({
           </SelectField>
         ) : setting.type === "json" ? (
           <TextAreaField
-            className="settingvalue"
+            className="px-2.5 py-2"
             aria-label={setting.key}
             rows={3}
             maxRows={14}
@@ -305,7 +318,7 @@ function SettingRow({
           />
         ) : (
           <TextField
-            className="fieldcontrol settingvalue"
+            className="fieldcontrol px-2.5 py-2"
             aria-label={setting.key}
             type={setting.type === "int" || setting.type === "float" ? "number" : "text"}
             step={setting.type === "int" ? 1 : "any"}
@@ -320,7 +333,12 @@ function SettingRow({
           />
         )}
         {!setting.error && (dirty || overridden) && (
-          <div className="actions settingapply">
+          <ActionGroup
+            className={cn(
+              "shrink-0 max-narrow:justify-start",
+              wide && "justify-end",
+            )}
+          >
             {overridden && (
               <Button
                 size="small"
@@ -339,11 +357,11 @@ function SettingRow({
                 Apply
               </Button>
             )}
-          </div>
+          </ActionGroup>
         )}
       </div>
       {error && (
-        <div className="settingrow-error" ref={errorRef}>
+        <div className="col-span-full min-w-0 [&_.banner.error]:m-0" ref={errorRef}>
           <ErrorBanner
             title={
               error.savedUnread

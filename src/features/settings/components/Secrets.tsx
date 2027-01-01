@@ -34,7 +34,7 @@ import {
   actionErrorMessage,
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
-import "./Secrets.css";
+import { ActionGroup, HelpText, StatusLine } from "../../../common/components/ActionBar";
 
 /** The scope string the CLI uses for secrets every sandbox can use. */
 const GLOBAL_SCOPE = "global";
@@ -211,21 +211,21 @@ export default function Secrets() {
     `${secret.scope}\u0000${secret.type}\u0000${secret.name}`;
 
   return (
-    <section className="pane-section" aria-busy={loading}>
-      <p className="paneintro">
+    <section className="pane-section min-w-0" aria-busy={loading}>
+      <p className="mb-1.5 text-body-sm text-muted">
         Secrets are grouped by scope. You can replace a service secret’s value, but never reveal it.
         Registry credentials are read-only here and are managed in a terminal.
       </p>
-      <div className="split pane-toolbar">
+      <div className="sticky top-[calc(-1*var(--pane-pad-y,20px))] z-[1] mb-0 flex flex-wrap items-center justify-between gap-4 bg-paper py-2.5 [&_.btn.small]:min-h-[35px]">
         <SearchField
           value={filter}
           onChange={setFilter}
           placeholder="Filter secrets…"
           label="Filter secrets"
           wide
-          className="pane-search"
+          className="m-0 min-w-[200px] flex-1"
         />
-        <div className="actions">
+        <ActionGroup>
           <Button
             size="small" variant="primary"
             onClick={() => setDialog({ kind: "add" })}
@@ -240,7 +240,7 @@ export default function Secrets() {
           >
             <Icon name="refresh" size={14} /> Refresh
           </Button>
-        </div>
+        </ActionGroup>
       </div>
       {error && (
         <ErrorBanner
@@ -257,9 +257,9 @@ export default function Secrets() {
         </ErrorBanner>
       )}
       {loading && list === null && (
-        <p className="statusline" role="status">
+        <StatusLine>
           <Spinner /> Reading stored secrets…
-        </p>
+        </StatusLine>
       )}
       {list !== null && secrets.length === 0 && (
         <Banner as="p" variant="note">
@@ -268,13 +268,17 @@ export default function Secrets() {
         </Banner>
       )}
       {groups.map((group) => (
-        <section key={group.scope} className="secretscope" aria-label={scopeTitle(group)}>
-          <h3 className="secretscopehead">
+        <section
+          key={group.scope}
+          className="secretscope mb-3.5 min-w-0 rounded-lg border border-line bg-surface px-4 pb-1.5 pt-3.5 shadow-panel"
+          aria-label={scopeTitle(group)}
+        >
+          <h3 className="mb-1 mt-0 flex items-center gap-sm text-body-sm font-[650] text-ink [&_svg]:shrink-0 [&_svg]:text-muted">
             <Icon name={scopeIcon(group)} size={15} />
             {scopeTitle(group)}
             <Badge variant="accent">{group.secrets.length}</Badge>
           </h3>
-          <div className="secretlist">
+          <div className="flex flex-col">
             {group.secrets.map((secret) => {
               const key = busyKeyOf(secret);
               return (
@@ -310,7 +314,7 @@ export default function Secrets() {
         <Banner as="p" variant="note">No secrets match “{filter}”.</Banner>
       )}
       {list !== null && list.envOnlyCount > 0 && (
-        <p className="help">
+        <p className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
           {list.envOnlyCount} environment variable{list.envOnlyCount === 1 ? "" : "s"} on this
           machine look like credentials. Run <code>sbx secret import</code> in a terminal to store
           them.
@@ -318,12 +322,12 @@ export default function Secrets() {
       )}
       {list !== null && list.customSecrets.length > 0 && (
         <>
-          <h3 className="secrets subsection">Custom secrets</h3>
-          <p className="help">
+          <h3 className="mb-2 mt-[22px] text-body-sm font-[650]">Custom secrets</h3>
+          <HelpText>
             Placeholders managed by <code>sbx</code>: requests from sandboxes to the listed targets
             are authenticated by the proxy without the value entering the sandbox.
-          </p>
-          <div className="secretlist">
+          </HelpText>
+          <div className="flex flex-col">
             {list.customSecrets.map((entry, index) => (
               <CustomSecretRow key={index} entry={entry} />
             ))}
@@ -435,32 +439,32 @@ function SecretRow({
 }) {
   const registry = secret.type === "registry";
   return (
-    <article className="secret">
-      <div className="settinginfo">
+    <article className="secret grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[18px] border-b border-line py-3.5 last:border-b-0 max-narrow:grid-cols-[minmax(0,1fr)] max-narrow:gap-2">
+      <div className="[&_p]:my-1.5 [&_p]:text-body-sm [&_p]:text-muted [&_strong]:block [&_strong]:select-text [&_strong]:text-body-sm [&_strong]:font-[650] [&_strong]:tracking-[-0.1px] [&_strong]:[overflow-wrap:anywhere]">
         <strong>{secret.name}</strong>
         <p>
           {secret.preview}
           {shadowed && " — shadowed: another stored credential takes precedence"}
         </p>
         {registry && (
-          <p className="help">
+          <HelpText>
             {registryScopeDescription(secret)} Registry credentials are read-only here; manage{" "}
             <code>{secret.name}</code> with <code>sbx secret set --registry</code> or{" "}
             <code>sbx secret rm --registry</code> in a terminal.
-          </p>
+          </HelpText>
         )}
         {unmanageable && !registry && (
-          <p className="help">
+          <HelpText>
             This name can only be managed with <code>sbx secret rm</code> in a terminal.
-          </p>
+          </HelpText>
         )}
-        <div className="actions settingbadges">
-          <Badge >{registry ? "registry credential" : secret.type}</Badge>
-        </div>
+        <ActionGroup className="mt-sm">
+          <Badge>{registry ? "registry credential" : secret.type}</Badge>
+        </ActionGroup>
       </div>
-      <div className="settingcontrols">
+      <div className="flex flex-wrap items-center justify-end gap-2 max-narrow:justify-start">
         {canManageSecret(secret) ? (
-          <div className="actions settingapply">
+          <ActionGroup className="shrink-0">
             <Button
               size="small"
               disabled={busy || unmanageable}
@@ -475,9 +479,11 @@ function SecretRow({
             >
               <Icon name="trash" size={14} /> Remove
             </Button>
-          </div>
+          </ActionGroup>
         ) : (
-          <span className="help">Read-only here</span>
+          <span className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
+            Read-only here
+          </span>
         )}
       </div>
     </article>
@@ -779,8 +785,8 @@ function AddSecretDialog({
         <DialogDescription>
           Choose where to use this credential. Its value won’t be shown again.
         </DialogDescription>
-        <div className="fields secret-fields">
-          <div className="field">
+        <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-3">
+          <div className="field mb-3.5 flex min-w-0 flex-col gap-1.5 text-body-sm font-semibold text-ink">
             <label htmlFor={`${id}-scope`}>Scope</label>
             <Combobox
               id={`${id}-scope`}
@@ -805,11 +811,14 @@ function AddSecretDialog({
               describedBy={`${id}-scope-help`}
               validate={validateWith((next) => validateScope(normalizeScope(next)))}
             />
-            <span className="help" id={`${id}-scope-help`}>
+            <span
+              className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]"
+              id={`${id}-scope-help`}
+            >
               Use “global” for all sandboxes, or name a sandbox that exists or will exist.
             </span>
           </div>
-          <div className="field">
+          <div className="field mb-3.5 flex min-w-0 flex-col gap-1.5 text-body-sm font-semibold text-ink">
             <label htmlFor={`${id}-name`}>Secret name</label>
             <Combobox
               id={`${id}-name`}
@@ -826,7 +835,10 @@ function AddSecretDialog({
               describedBy={`${id}-name-help`}
               validate={validateWith((next) => validateName(next.trim()))}
             />
-            <span className="help" id={`${id}-name-help`}>
+            <span
+              className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]"
+              id={`${id}-name-help`}
+            >
               Choose a service or type a name. Letters, digits, '.', '_', '-' and ':' only.
             </span>
           </div>
@@ -873,15 +885,15 @@ function AddSecretDialog({
 function CustomSecretRow({ entry }: { entry: CustomSecret }) {
   const { scope, targets, placeholder, environmentVariable } = entry;
   return (
-    <article className="secret">
-      <div className="settinginfo">
+    <article className="secret grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[18px] border-b border-line py-3.5 last:border-b-0 max-narrow:grid-cols-[minmax(0,1fr)] max-narrow:gap-2">
+      <div className="[&_p]:my-1.5 [&_p]:text-body-sm [&_p]:text-muted [&_strong]:block [&_strong]:select-text [&_strong]:text-body-sm [&_strong]:font-[650] [&_strong]:tracking-[-0.1px] [&_strong]:[overflow-wrap:anywhere]">
         <strong>{targets.join(", ") || placeholder || "Custom secret"}</strong>
         <p>{environmentVariable && `Sandbox env var: ${environmentVariable}`}</p>
-        <div className="actions settingbadges">
+        <ActionGroup className="mt-sm">
           <Badge variant="accent">
             {scope === "global" ? "global scope" : `sandbox: ${scope}`}
           </Badge>
-        </div>
+        </ActionGroup>
       </div>
     </article>
   );

@@ -14,8 +14,8 @@ import { stateKind } from "../../../common/lib/sandboxState";
 import { useSandboxDashboard } from "../hooks/useSandboxDashboard";
 import { openSetupWindow, restartDaemon } from "../../../domain/sandbox";
 import { ConnectDialog, lastMethod, rememberMethod, type Method } from "../../connect";
+import { cn } from "../../../common/lib/cn";
 import { PageHead } from "../../../common/components/PageHead";
-import "./SandboxesPage.css";
 
 /** Move focus back into the dashboard when a control that triggered recovery unmounts with its notice. */
 const focusDashboardFallback = (focused: boolean, list: HTMLDivElement | null) => {
@@ -259,6 +259,7 @@ export default function SandboxesPage({
     <div className="dashboard">
       {!focused && (
         <PageHead
+          className="mb-2"
           title="Your sandboxes"
           subtitle={subtitle}
           action={
@@ -319,7 +320,14 @@ export default function SandboxesPage({
       >
         {statusNotice?.sentence}
       </StatusStrip>
-      <div className={`board ${twoColumn ? "" : "no-detail"}`}>
+      <div
+        className={cn(
+          "board grid items-start gap-6 max-[1199px]:gap-4 max-[979px]:grid-cols-1 [&>div]:min-w-0 [&>div]:[container-type:inline-size]",
+          twoColumn
+            ? "grid-cols-[minmax(0,1fr)_clamp(282px,25vw,352px)]"
+            : "no-detail grid-cols-1",
+        )}
+      >
         <div ref={list} hidden={focused}>
           <SandboxList
             sandboxes={sandboxes}

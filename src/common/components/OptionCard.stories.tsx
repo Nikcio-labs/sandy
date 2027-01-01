@@ -31,7 +31,7 @@ export const ChoiceCards = specimen(
     const radio = type === "radio";
     return (
       <div
-        className={`options ${variant === "tool" ? "choice-tool-options" : ""}`}
+        className={`options grid gap-3 ${variant === "tool" ? "max-w-[380px] grid-cols-[minmax(0,1fr)]" : "grid-cols-2 max-narrow:grid-cols-1"}`}
         role="group"
         aria-label="Tools"
       >
@@ -49,7 +49,7 @@ export const ChoiceCards = specimen(
           onChange={(checked) => update({ first: checked, ...(radio ? { second: false } : {}) })}
         >
           {customBody ? (
-            <span className="option-body">
+            <span className="option-body flex min-w-0 flex-1 flex-col gap-2">
               <strong>Node.js / PNPM</strong> <Badge variant="accent">Recommended</Badge>
             </span>
           ) : null}

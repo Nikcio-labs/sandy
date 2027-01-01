@@ -12,7 +12,7 @@ import {
   normalizeLineEndings,
 } from "../yaml/utilities";
 import { YamlEditor, type YamlEditorHandle } from "./YamlEditor";
-import "./TemplateInspector.css";
+import { Panel } from "../../../common/components/Panel";
 
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -248,15 +248,15 @@ export function TemplateInspector({
   }
 
   return (
-    <div className="template-inspector-host">
+    <div className="template-inspector-host relative flex min-h-0 flex-1 flex-col">
       <Pane
         active={active}
         label={displayName}
         backLabel="Templates"
         onBack={() => requestLeave(onBack)}
         subtitle={
-          <span className="template-subtitle-badges">
-            <Badge >{displayAgent}</Badge>
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <Badge>{displayAgent}</Badge>
             {isLocalFile ? (
               <Badge variant="accent">Local file</Badge>
             ) : wizardEditable ? (
@@ -265,16 +265,16 @@ export function TemplateInspector({
               <Badge variant="accent">Custom YAML</Badge>
             )}
             {!displayWorkspace && displayExtraWorkspaces.length === 0 && !hasKitMounts && (
-              <Badge >Mountless</Badge>
+              <Badge>Mountless</Badge>
             )}
-            {displayWorkspaceClone && <Badge >Clone mode</Badge>}
+            {displayWorkspaceClone && <Badge>Clone mode</Badge>}
           </span>
         }
         actions={
           <>
             <Button
               ref={advancedButtonRef}
-              className="template-advanced-btn"
+              className="relative"
               aria-expanded={advancedOpen}
               aria-controls={drawerId}
               onClick={() => setAdvancedOpen((open) => !open)}
@@ -283,7 +283,7 @@ export function TemplateInspector({
               <span>Advanced</span>
               {dirty && (
                 <span
-                  className="template-advanced-dot"
+                  className="template-advanced-dot size-[7px] shrink-0 rounded-pill bg-brand"
                   role="img"
                   aria-label="Unsaved YAML changes"
                 />
@@ -304,14 +304,19 @@ export function TemplateInspector({
           </>
         }
       >
-        <div className="templatepanebody">
+        <div className="flex max-w-[960px] flex-col gap-[18px] pb-6">
           {pendingLeave && dirty && (
-            <div className="template-unsaved-banner" role="alert">
-              <div className="template-unsaved-copy">
-                <strong>You have unsaved YAML changes.</strong>
-                <span>Save your edits before leaving, or discard them.</span>
+            <div
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-lg border border-sand-border bg-sand-soft px-4 py-3"
+              role="alert"
+            >
+              <div className="flex flex-col gap-0.5 text-body-sm text-ink">
+                <strong className="font-semibold">You have unsaved YAML changes.</strong>
+                <span className="text-[13.5px] text-muted">
+                  Save your edits before leaving, or discard them.
+                </span>
               </div>
-              <div className="template-unsaved-actions">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   size="small"
                   disabled={saving}
@@ -348,26 +353,31 @@ export function TemplateInspector({
             </div>
           )}
 
-          <section className="panel template-overview" aria-label="Template overview">
-            <div className="template-overview-grid">
-              <div className="template-overview-item">
-                <span className="template-overview-label">Workspace</span>
-                <div className="template-overview-value">
+          <Panel as="section" className="template-overview" aria-label="Template overview">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-[18px] max-narrow:grid-cols-[minmax(0,1fr)] max-narrow:gap-3.5 max-narrow:px-4 max-narrow:py-3.5">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-[12.5px] font-semibold tracking-[0.01em] text-muted">
+                  Workspace
+                </span>
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-body-sm text-ink [&_code]:text-meta [&_code]:[overflow-wrap:anywhere]">
                   {displayWorkspace ? (
                     <>
                       <code>{displayWorkspace}</code>
-                      {displayWorkspaceClone && <Badge >Clone mode</Badge>}
+                      {displayWorkspaceClone && <Badge>Clone mode</Badge>}
                     </>
                   ) : displayExtraWorkspaces.length || hasKitMounts ? (
-                    <span className="template-overview-muted">None</span>
+                    <span className="text-muted">None</span>
                   ) : (
-                    <span className="template-overview-muted">None (mountless)</span>
+                    <span className="text-muted">None (mountless)</span>
                   )}
                 </div>
                 {displayExtraWorkspaces.length > 0 && (
-                  <ul className="template-extra-workspaces">
+                  <ul className="mb-0 mt-1 flex list-none flex-col gap-1 p-0">
                     {displayExtraWorkspaces.map((mount, index) => (
-                      <li key={`${mount.path}-${index}`}>
+                      <li
+                        key={`${mount.path}-${index}`}
+                        className="flex flex-wrap items-center gap-1.5 text-[13.5px]"
+                      >
                         <code>{mount.path}</code>
                         {mount.target && (
                           <span>
@@ -375,16 +385,18 @@ export function TemplateInspector({
                             <code>{mount.target}</code>
                           </span>
                         )}
-                        {mount.readOnly && <Badge >Read-only</Badge>}
+                        {mount.readOnly && <Badge>Read-only</Badge>}
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
 
-              <div className="template-overview-item">
-                <span className="template-overview-label">MCP servers</span>
-                <div className="template-overview-value">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-[12.5px] font-semibold tracking-[0.01em] text-muted">
+                  MCP servers
+                </span>
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-body-sm text-ink [&_code]:text-meta [&_code]:[overflow-wrap:anywhere]">
                   {displayMcp.length > 0 ? (
                     displayMcp.map((server) => (
                       <Badge key={server}>
@@ -392,19 +404,22 @@ export function TemplateInspector({
                       </Badge>
                     ))
                   ) : (
-                    <span className="template-overview-muted">None</span>
+                    <span className="text-muted">None</span>
                   )}
                 </div>
               </div>
 
-              <div className="template-overview-item">
-                <span className="template-overview-label">Kits</span>
-                <div className="template-overview-value">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-[12.5px] font-semibold tracking-[0.01em] text-muted">
+                  Kits
+                </span>
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-body-sm text-ink [&_code]:text-meta [&_code]:[overflow-wrap:anywhere]">
                   {displayKits.length > 0 ? (
                     displayKits.map((kit, index) => (
                       <Badge
                         key={`${kit}-${index}`}
-                        as="button" className="template-chip-btn"
+                        as="button"
+                        className="cursor-pointer border-0 hover:border-brand-border hover:bg-brand-faint hover:text-brand-dark"
                         title={kit}
                         onClick={() => openYamlAtSection("kits")}
                       >
@@ -412,18 +427,21 @@ export function TemplateInspector({
                       </Badge>
                     ))
                   ) : (
-                    <span className="template-overview-muted">Built-in defaults</span>
+                    <span className="text-muted">Built-in defaults</span>
                   )}
                 </div>
               </div>
 
-              <div className="template-overview-item">
-                <span className="template-overview-label">Template file</span>
-                <div className="template-overview-value template-file-row">
-                  <code className="template-file-path">{template.path}</code>
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-[12.5px] font-semibold tracking-[0.01em] text-muted">
+                  Template file
+                </span>
+                <div className="flex min-w-0 flex-nowrap items-start gap-1 text-body-sm text-ink [&_code]:text-meta [&_code]:[overflow-wrap:anywhere]">
+                  <code className="min-w-0 flex-1">{template.path}</code>
                   {onCopyPath && (
                     <Button
-                      variant="icon" className="template-copy-path"
+                      variant="icon"
+                      className="template-copy-path -mt-0.5 size-[26px] p-1"
                       aria-label="Copy template file path"
                       title="Copy template file path"
                       onClick={() => onCopyPath(template.path)}
@@ -436,11 +454,16 @@ export function TemplateInspector({
             </div>
 
             {sectionChips.length > 0 && (
-              <div className="template-section-chips" aria-label="Configured environment sections">
+              <div
+                className="flex flex-wrap gap-1.5 border-t border-line bg-surface-soft px-5 py-3 max-narrow:px-4 max-narrow:py-2.5"
+                aria-label="Configured environment sections"
+              >
                 {sectionChips.map((chip) => (
                   <Badge
                     key={chip.section}
-                    as="button" variant="pill" className="template-chip-btn"
+                    as="button"
+                    variant="pill"
+                    className="cursor-pointer border border-line-strong px-2.5 py-0.5 text-[12.5px] hover:border-brand-border hover:bg-brand-faint hover:text-brand-dark"
                     onClick={() => openYamlAtSection(chip.section)}
                   >
                     {chip.label}
@@ -448,12 +471,14 @@ export function TemplateInspector({
                 ))}
               </div>
             )}
-          </section>
+          </Panel>
 
-          <div className="template-danger">
-            <div className="template-danger-copy">
-              <strong>{isLocalFile ? "Remove from library" : "Delete template"}</strong>
-              <span>
+          <div className="template-danger flex flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-lg border border-line bg-surface-soft px-[18px] py-3.5 max-narrow:px-3.5 max-narrow:py-3">
+            <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-0.5">
+              <strong className="text-[14.5px] font-semibold text-ink">
+                {isLocalFile ? "Remove from library" : "Delete template"}
+              </strong>
+              <span className="text-[13.5px] text-muted">
                 {isLocalFile
                   ? "Removes this link from Sandy. Your local file and existing sandboxes stay untouched."
                   : "Permanently deletes this saved template file. Existing sandboxes keep running."}
@@ -471,10 +496,10 @@ export function TemplateInspector({
       </Pane>
 
       {advancedOpen && (
-        <div className="template-advanced-layer">
+        <div className="pointer-events-auto absolute inset-0 z-20 flex justify-end">
           <button
             type="button"
-            className="template-advanced-backdrop"
+            className="absolute inset-0 cursor-default border-0 bg-[rgba(31,27,22,0.22)] p-0 animate-[template-fade-in_var(--hover)_var(--out)] motion-reduce:animate-none"
             aria-hidden="true"
             tabIndex={-1}
             onClick={() => setAdvancedOpen(false)}
@@ -482,15 +507,20 @@ export function TemplateInspector({
           <aside
             ref={drawerRef}
             id={drawerId}
-            className="template-advanced-drawer"
+            className="template-advanced-drawer relative z-[1] flex h-full w-[min(960px,calc(100%-48px))] flex-col border-l border-line-strong bg-paper shadow-[-12px_0_32px_rgba(24,21,18,0.14)] animate-[template-drawer-in_var(--panel)_var(--enter)] motion-reduce:animate-none max-narrow:w-full max-narrow:border-l-0"
             role="dialog"
             aria-modal="true"
             aria-labelledby={`${id}-advanced-title`}
           >
-            <div className="template-advanced-head">
-              <div className="template-advanced-heading">
-                <h2 id={`${id}-advanced-title`}>Environment YAML</h2>
-                <code className="template-advanced-file">{template.path}</code>
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-paper py-3 pl-[18px] pr-3.5">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <h2
+                  id={`${id}-advanced-title`}
+                  className="m-0 text-[16px] font-[650] tracking-[-0.15px]"
+                >
+                  Environment YAML
+                </h2>
+                <code className="truncate text-[12px] text-muted">{template.path}</code>
               </div>
               <Button
                 ref={drawerCloseRef}
@@ -501,7 +531,7 @@ export function TemplateInspector({
                 <Icon name="close" size={16} />
               </Button>
             </div>
-            <div className="template-advanced-body">
+            <div className="flex min-h-0 flex-1 flex-col">
               <YamlEditor
                 ref={editorRef}
                 templateName={template.name}

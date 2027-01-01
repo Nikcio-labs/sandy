@@ -12,7 +12,7 @@ import { SelectField } from "../../common/components/SelectField";
 import { TextAreaField } from "../../common/components/TextAreaField";
 import { validateWith } from "../../common/lib/validation";
 import { defaultWindow, parseOverrides, scenarios } from "./overrides";
-import "./Controls.css";
+import { FieldGrid, HelpText } from "../../common/components/ActionBar";
 
 function overridesProblem(value: string): string | null {
   try {
@@ -70,7 +70,7 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
     <>
       <button
         type="button"
-        className="testing-mode-trigger"
+        className="testing-mode-trigger fixed bottom-2 left-1/2 z-30 -translate-x-1/2 rounded-full border border-line-strong bg-surface px-2.5 py-[3px] text-[11px] font-semibold tracking-[0.2px] text-muted shadow-[0_2px_9px_#141a3d1a] hover:border-brand hover:text-ink focus-visible:border-brand focus-visible:text-ink"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
@@ -78,7 +78,7 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
       </button>
       {open && (
         <Dialog
-          className="testing-dialog"
+          className="testing-dialog w-[min(640px,calc(100vw-36px))] [&_textarea]:min-h-[160px] [&_textarea]:resize-y [&_textarea]:whitespace-pre [&_textarea]:font-mono [&_textarea]:text-[13px] [&_textarea]:leading-[1.55]"
           aria-label="Testing mode"
           onClose={() => setOpen(false)}
         >
@@ -93,7 +93,7 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
               <DialogClose floating label="Close testing mode" />
             </DialogHeader>
 
-          <div className="fields">
+          <FieldGrid>
             <SelectField
               label="Preset"
               value={preset}
@@ -113,7 +113,7 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
                 <option key={value}>{value}</option>
               ))}
             </SelectField>
-          </div>
+          </FieldGrid>
 
           <TextAreaField
             label="Command overrides"
@@ -130,11 +130,11 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
               setError(null);
             }}
           />
-          <p className="help">
+          <HelpText>
             Use synthetic data only. For each command, set <code>result</code>, an{" "}
             <code>error</code> message, or <code>pending: true</code>. Applying reloads the page and
             resets in-memory changes.
-          </p>
+          </HelpText>
 
           {error && (
             <ErrorBanner title="Invalid command overrides.">

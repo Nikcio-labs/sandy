@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 
@@ -26,6 +27,7 @@ export default defineConfig(async () => {
 
   return {
     plugins: [
+      tailwindcss(),
       {
         name: "sandy-browser-testing",
         apply: "serve",
@@ -78,8 +80,15 @@ export default defineConfig(async () => {
       options: { typeAware: true, typeCheck: true },
     },
     optimizeDeps: {
-      // Pre-bundle react-dom up front so Vitest browser tests never trigger a mid-run re-optimization reload when panes portal headers via createPortal.
-      include: ["react-dom"],
+      // Pre-bundle react-dom and UI primitives up front so Vitest browser tests never trigger a mid-run re-optimization reload.
+      include: [
+        "react-dom",
+        "@ui-sdk/react/button",
+        "@ui-sdk/react/switch",
+        "class-variance-authority",
+        "clsx",
+        "tailwind-merge",
+      ],
     },
     test: {
       projects: [

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { cn } from "../lib/cn";
 import { Button } from "./Button";
 import Icon from "./Icon";
 
-/** Shared pane header: back navigation (with optional breadcrumb context) tucked above a PageHead-scale title row, optional trailing actions, and optional subtitle, pinned above the pane's scrollable body. */
+/** Shared pane header pinned above a pane's scrollable body. */
 export function PaneHeader({
   label,
   backLabel,
@@ -22,9 +22,7 @@ export function PaneHeader({
 }: {
   label: string;
   backLabel: string;
-  /** Optional workflow label shown beside the back link (e.g. "Create a sandbox"). */
   context?: string;
-  /** Optional tile or icon displayed beside the title. */
   leading?: ReactNode;
   subtitle?: ReactNode;
   subtitleRole?: "status";
@@ -33,9 +31,7 @@ export function PaneHeader({
   backDisabled?: boolean;
   headingId?: string;
   headingLevel?: 1 | 2;
-  /** False when the host page stays mounted while hidden behind another pane. */
   active?: boolean;
-  /** Draws a hairline separator beneath the header while the pane body is scrolled. */
   scrolled?: boolean;
   className?: string;
 }) {
@@ -52,16 +48,22 @@ export function PaneHeader({
     heading.current?.focus();
   }, [active]);
 
-  const classes = ["panehead", scrolled ? "scrolled" : "", className ?? ""]
-    .filter(Boolean)
-    .join(" ");
+  const HeadingTag = headingLevel === 1 ? "h1" : "h2";
 
   return (
-    <header className={classes}>
-      <div className="panehead-inner">
-        <div className="panehead-nav">
+    <header
+      data-slot="pane-header"
+      className={cn(
+        "panehead shrink-0 border-b bg-paper px-[var(--pane-pad-x)] pb-2.5 pt-1 transition-colors duration-hover ease-out max-medium:pb-2 max-medium:pt-1",
+        scrolled ? "scrolled border-line" : "border-transparent",
+        className,
+      )}
+    >
+      <div className="panehead-inner flex w-full min-w-0 flex-col gap-1 max-medium:gap-0.5">
+        <div className="panehead-nav flex min-w-0 items-center gap-1.5">
           <Button
-            variant="text" className="pane-back"
+            variant="text"
+            className="pane-back -ml-[3px] shrink-0 gap-1 whitespace-nowrap px-0 py-0.5 text-body-sm font-mid leading-[1.3] max-medium:text-meta [&_svg]:transition-transform [&_svg]:duration-hover [&_svg]:ease-out motion-safe:hover:not-disabled:[&_svg]:-translate-x-[2px]"
             aria-label={`Back to ${backLabel}`}
             disabled={backDisabled}
             onClick={onBack}
@@ -71,30 +73,39 @@ export function PaneHeader({
           </Button>
           {context && (
             <>
-              <span className="panehead-sep" aria-hidden="true">
+              <span className="panehead-sep shrink-0 select-none text-meta text-line-strong" aria-hidden="true">
                 /
               </span>
-              <span className="panehead-context">{context}</span>
+              <span className="panehead-context min-w-0 truncate text-body-sm font-medium leading-[1.3] text-muted max-medium:text-meta">
+                {context}
+              </span>
             </>
           )}
         </div>
-        <div className="panehead-row">
-          <div className="panehead-title">
+        <div className="panehead-row flex min-w-0 items-center justify-between gap-5 max-medium:gap-3 max-narrow:flex-wrap max-narrow:gap-x-3 max-narrow:gap-y-2">
+          <div className="panehead-title flex min-w-0 flex-1 items-center gap-3">
             {leading}
-            {headingLevel === 1 ? (
-              <h1 id={headingId} tabIndex={-1} ref={heading} className="pane-title" title={label}>
-                {label}
-              </h1>
-            ) : (
-              <h2 id={headingId} tabIndex={-1} ref={heading} className="pane-title" title={label}>
-                {label}
-              </h2>
-            )}
+            <HeadingTag
+              id={headingId}
+              tabIndex={-1}
+              ref={heading}
+              className="pane-title min-w-0 flex-1 truncate text-title font-strong leading-tight tracking-title focus:outline-none max-medium:text-[27px] max-narrow:text-title-compact"
+              title={label}
+            >
+              {label}
+            </HeadingTag>
           </div>
-          {actions && <div className="panehead-actions">{actions}</div>}
+          {actions && (
+            <div className="panehead-actions flex shrink-0 flex-nowrap items-center justify-end gap-2.5 empty:hidden [&_.btn]:min-h-[44px] max-medium:[&_.btn]:min-h-[38px]">
+              {actions}
+            </div>
+          )}
         </div>
         {subtitle && (
-          <p className="panehead-subtitle" role={subtitleRole}>
+          <p
+            className="panehead-subtitle mb-0 mt-0.5 min-w-0 text-label text-muted [overflow-wrap:anywhere] max-medium:text-body-sm"
+            role={subtitleRole}
+          >
             {subtitle}
           </p>
         )}
@@ -103,7 +114,7 @@ export function PaneHeader({
   );
 }
 
-/** Full-window frameless pane: replaces a page's list with a back-navigated detail view whose header stays pinned above the scrolling body. The host page adds `pane-open` to its root (see .pane-open in src/styles/panels.css). The heading is focused on open so keyboard users land inside the new surface. */
+/** Full-window frameless pane replacing a page's list with a back-navigated detail view. */
 export function Pane({
   label,
   backLabel,
@@ -113,26 +124,31 @@ export function Pane({
   actions,
   onBack,
   active = true,
+  className,
   children,
 }: {
   label: string;
   backLabel: string;
-  /** Optional workflow label shown beside the back link. */
   context?: string;
-  /** Optional tile or icon displayed beside the title. */
   leading?: ReactNode;
   subtitle?: ReactNode;
-  /** Buttons pinned on the right of the title row. */
   actions?: ReactNode;
   onBack: () => void;
-  /** False when the host page stays mounted while hidden behind another pane. */
   active?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const [scrolled, setScrolled] = useState(false);
 
   return (
-    <section className="pane" aria-label={label}>
+    <section
+      data-slot="pane"
+      className={cn(
+        "pane [--pane-pad-x:var(--gutter,clamp(24px,3vw,48px))] [--pane-pad-y:16px] flex min-h-0 flex-1 flex-col overflow-hidden bg-paper transition-[opacity,transform] duration-panel ease-out starting:translate-x-[10px] starting:opacity-0 max-medium:[--pane-pad-x:var(--gutter,20px)] max-medium:[--pane-pad-y:12px] max-narrow:[--pane-pad-x:12px]",
+        className,
+      )}
+      aria-label={label}
+    >
       <PaneHeader
         label={label}
         backLabel={backLabel}
@@ -145,7 +161,7 @@ export function Pane({
         scrolled={scrolled}
       />
       <div
-        className="panecontent"
+        className="panecontent min-h-0 flex-1 overflow-y-auto px-[var(--pane-pad-x)] py-[var(--pane-pad-y)] [scroll-padding-block:74px]"
         onScroll={(event) => {
           const next = event.currentTarget.scrollTop > 0;
           setScrolled((previous) => (previous === next ? previous : next));

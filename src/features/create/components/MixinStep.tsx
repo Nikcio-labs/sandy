@@ -14,7 +14,8 @@ import { SelectField } from "../../../common/components/SelectField";
 import { KitInputs } from "./KitInputs";
 import { useProviderVersions } from "./MixinVersionPicker";
 import { SelectedMixinCard } from "./SelectedMixinCard";
-import "./MixinStep.css";
+import { ActionBar, Fieldset } from "../../../common/components/ActionBar";
+import { cn } from "../../../common/lib/cn";
 
 const AGENT_CARD_KEY = "__agent__";
 
@@ -273,8 +274,8 @@ export function MixinStep({
           disabled={duplicateName}
           onChange={(next) => handleToggleMixin(current, next)}
         >
-          <span className="tool-option-body">
-            <span className="tool-option-head">
+          <span className="tool-option-body flex min-w-0 flex-1 flex-col gap-1">
+            <span className="tool-option-head flex flex-wrap items-center gap-1.5 [&_strong]:font-display [&_strong]:text-label [&_strong]:font-semibold [&_strong]:[overflow-wrap:anywhere]">
               <strong>{label}</strong>
               {argCount > 0 && (
                 <Badge >
@@ -288,10 +289,14 @@ export function MixinStep({
               )}
             </span>
             {current.description && (
-              <span className="help tool-option-desc">{current.description}</span>
+              <span className="help tool-option-desc m-0 block line-clamp-2 text-meta font-normal leading-[1.45] text-muted">
+                {current.description}
+              </span>
             )}
             {duplicateName && (
-              <span className="help">Another tool with this name is already selected.</span>
+              <span className="help mt-1 block text-meta font-normal leading-[1.45] text-muted">
+                Another tool with this name is already selected.
+              </span>
             )}
           </span>
         </OptionCard>
@@ -301,7 +306,7 @@ export function MixinStep({
   return (
     <form
       ref={formRef}
-      className="panel catalog-panel tools-step"
+      className="panel catalog-panel tools-step flex min-h-0 flex-col"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -316,20 +321,35 @@ export function MixinStep({
         }
       }}
     >
-      <div className={`tools-workbench ${hasExpandedCard ? "details-wide" : ""}`}>
-        <section className="tools-pane tools-catalog-pane" aria-labelledby={`${id}-catalog-title`}>
-          <div className="tools-pane-head tools-catalog-head">
-            <h2 id={`${id}-catalog-title`}>Available tools</h2>
-            <Badge >
+      <div
+        className={cn(
+          "tools-workbench mb-md grid min-h-0 flex-1 gap-md transition-[grid-template-columns] duration-panel ease-out max-[899px]:flex-none max-[899px]:grid-cols-[minmax(0,1fr)] [@media(max-height:559px)]:flex-none [@media(max-height:559px)]:grid-cols-[minmax(0,1fr)]",
+          hasExpandedCard
+            ? "details-wide grid-cols-[minmax(0,1fr)_clamp(388px,41%,468px)]"
+            : "grid-cols-[minmax(0,1fr)_clamp(284px,28%,324px)]",
+        )}
+      >
+        <section
+          className="tools-catalog-pane flex min-h-0 min-w-0 flex-col overflow-hidden rounded-none border-0 bg-transparent max-[899px]:max-h-none max-[899px]:overflow-visible [@media(max-height:559px)]:max-h-none [@media(max-height:559px)]:overflow-visible"
+          aria-labelledby={`${id}-catalog-title`}
+        >
+          <div className="flex min-h-[46px] shrink-0 flex-wrap items-center gap-2 border-0 bg-transparent pb-2.5 pl-0.5 pr-1 pt-0.5">
+            <h2
+              id={`${id}-catalog-title`}
+              className="m-0 whitespace-nowrap text-[15px] font-[650] tracking-[-0.1px]"
+            >
+              Available tools
+            </h2>
+            <Badge>
               {groups.length === allTools.length
                 ? allTools.length
                 : `${groups.length} / ${allTools.length}`}
             </Badge>
-            <div className="tools-catalog-controls">
+            <div className="ml-auto flex min-w-0 flex-[1_1_180px] items-center justify-end gap-2 [&_.search]:ml-0 [&_.search]:min-w-[140px] [&_.search]:flex-[0_1_220px] [&_.search]:px-2.5 [&_.search]:py-[5px] [&_.search_input]:w-full max-[899px]:flex-auto max-[899px]:flex-wrap [@media(max-height:559px)]:flex-auto [@media(max-height:559px)]:flex-wrap max-[520px]:basis-full max-[520px]:[&_.search]:flex-[1_1_auto]">
               {showProviderFilter && (
                 <SelectField
                   id={`${id}-provider-filter`}
-                  containerClassName="tools-provider-filter"
+                  containerClassName="mb-0 shrink-0 gap-0 [&_.select-control]:h-[33px] [&_.selectfield]:max-w-[160px]"
                   label="Filter by provider"
                   hideLabel
                   value={providerFilter}
@@ -353,25 +373,33 @@ export function MixinStep({
             </div>
           </div>
 
-          <div className="tools-pane-scroll">
+          <div className="min-h-0 flex-1 overflow-y-auto pb-2.5 pl-0.5 pr-1 pt-0.5 max-[899px]:overflow-visible [@media(max-height:559px)]:overflow-visible">
             {groups.length > 0 ? (
               !showProviderFilter ? (
-                <div className="tool-catalog">{renderCatalogItems(groups)}</div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(236px,1fr))] items-stretch gap-sm max-[520px]:grid-cols-[minmax(0,1fr)]">
+                  {renderCatalogItems(groups)}
+                </div>
               ) : (
                 mixinGroups.map((providerId) => {
                   const items = groups.filter((group) => group.providerId === providerId);
                   return (
                     items.length > 0 && (
-                      <fieldset className="catalog-unframed tools-provider-group" key={providerId}>
+                      <Fieldset
+                        framed={false}
+                        className="[&+&]:mt-3.5 [&>legend]:mb-1.5 [&>legend]:px-0.5 [&>legend]:text-meta [&>legend]:font-[650] [&>legend]:text-muted"
+                        key={providerId}
+                      >
                         <legend>{providerLabel(providerId)}</legend>
-                        <div className="tool-catalog">{renderCatalogItems(items)}</div>
-                      </fieldset>
+                        <div className="grid grid-cols-[repeat(auto-fill,minmax(236px,1fr))] items-stretch gap-sm max-[520px]:grid-cols-[minmax(0,1fr)]">
+                          {renderCatalogItems(items)}
+                        </div>
+                      </Fieldset>
                     )
                   );
                 })
               )
             ) : (
-              <Banner variant="note" className="tools-catalog-empty">
+              <Banner variant="note" className="m-1">
                 <p>
                   {compatible.length
                     ? "No tools match these filters."
@@ -394,27 +422,48 @@ export function MixinStep({
         </section>
 
         <aside
-          className={`tools-pane tools-selected-pane ${hasExpandedCard ? "is-wide" : "is-compact"}`}
+          className={cn(
+            "tools-selected-pane flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-panel max-[899px]:order-[-1] max-[899px]:max-h-none max-[899px]:overflow-visible [@media(max-height:559px)]:order-[-1] [@media(max-height:559px)]:max-h-none [@media(max-height:559px)]:overflow-visible",
+            hasExpandedCard ? "is-wide" : "is-compact",
+          )}
           aria-labelledby={`${id}-selected-title`}
         >
-          <div className="tools-pane-head">
-            <h2 id={`${id}-selected-title`}>Selected tools</h2>
+          <div className="flex min-h-[46px] shrink-0 items-center gap-2 border-b border-line bg-surface px-3.5 py-2">
+            <h2
+              id={`${id}-selected-title`}
+              className="m-0 whitespace-nowrap text-[15px] font-[650] tracking-[-0.1px]"
+            >
+              Selected tools
+            </h2>
             <Badge variant="accent">{mixins.length}</Badge>
-            {mixins.length > 1 && <span className="tools-pane-hint">Drag to reorder</span>}
+            {mixins.length > 1 && (
+              <span className="ml-auto whitespace-nowrap text-meta text-muted">
+                Drag to reorder
+              </span>
+            )}
           </div>
 
           <span className="sr-only" role="status" aria-live="polite">
             {reorderNotice}
           </span>
 
-          <div className="tools-pane-scroll">
+          <div className="min-h-0 flex-1 overflow-y-auto bg-surface-soft p-2.5 max-[899px]:overflow-visible [@media(max-height:559px)]:overflow-visible">
             {agent.arguments.length > 0 && (
               <div
-                className={`mixin-card agent-settings-card ${agentExpanded ? "expanded" : ""} ${!agentValid ? "invalid" : ""}`}
+                className={cn(
+                  "mixin-card mb-sm min-w-0 overflow-hidden border bg-surface transition-[border-color,opacity,box-shadow] duration-hover ease-out",
+                  agentExpanded
+                    ? "expanded rounded-lg border-brand-border shadow-panel"
+                    : "rounded-md border-line-strong",
+                  !agentValid && "invalid border-red-border",
+                )}
                 data-mixin-card={AGENT_CARD_KEY}
               >
                 <div
-                  className="mixin-card-head expandable"
+                  className={cn(
+                    "mixin-card-head flex min-w-0 cursor-pointer items-start transition-colors duration-hover ease-out hover:bg-surface-soft",
+                    hasExpandedCard ? "gap-2 py-2.5 pl-2 pr-2.5" : "gap-1.5 px-1.5 py-2",
+                  )}
                   onClick={(event) => {
                     if ((event.target as Element | null)?.closest("button, select, input, a")) {
                       return;
@@ -422,18 +471,18 @@ export function MixinStep({
                     toggleCard(AGENT_CARD_KEY);
                   }}
                 >
-                  <div className="mixin-card-main">
-                    <div className="mixin-card-title-row">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <div className="mixin-card-title-row flex min-w-0 flex-wrap items-center gap-1.5">
                       <button
                         type="button"
-                        className="mixin-card-toggle"
+                        className="mixin-card-toggle cursor-pointer rounded-sm border-0 bg-transparent p-0 text-left text-ink focus-visible:outline-[var(--focus-ring)] focus-visible:outline-offset-2 [&_strong]:font-display [&_strong]:text-[15px] [&_strong]:font-semibold [&_strong]:leading-[1.3] [&_strong]:[overflow-wrap:anywhere]"
                         aria-expanded={agentExpanded}
                         aria-controls={`${id}-agent-body`}
                         onClick={() => toggleCard(AGENT_CARD_KEY)}
                       >
                         <strong>{agent.name}</strong>
                       </button>
-                      <Badge >Agent</Badge>
+                      <Badge>Agent</Badge>
                       {agentIssue && (
                         <Badge variant="danger">
                           {agentIssue === "missing" ? "Required input" : "Invalid input"}
@@ -441,21 +490,36 @@ export function MixinStep({
                       )}
                     </div>
                     {!agentExpanded && (
-                      <span className="mixin-card-summary" title={agentSummaryText}>
+                      <span
+                        className={cn(
+                          "mixin-card-summary block max-w-full truncate text-[12px]",
+                          !agentValid ? "font-medium text-red" : "text-muted",
+                        )}
+                        title={agentSummaryText}
+                      >
                         {agentSummaryText}
                       </span>
                     )}
                   </div>
-                  <div className="mixin-card-actions">
-                    <span className="mixin-chevron-wrap" aria-hidden="true">
-                      <Icon name="chevron-right" size={16} className="mixin-chevron" />
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <span className="grid h-[26px] w-5 place-items-center text-muted" aria-hidden="true">
+                      <Icon
+                        name="chevron-right"
+                        size={16}
+                        className={cn(
+                          "shrink-0 transition-transform duration-hover ease-out",
+                          agentExpanded && "rotate-90 text-brand-dark",
+                        )}
+                      />
                     </span>
                   </div>
                 </div>
                 {agentExpanded && (
-                  <div id={`${id}-agent-body`} className="mixin-card-body">
-                    <div className="mixin-section">
-                      <h3 className="mixin-section-title">Settings</h3>
+                  <div id={`${id}-agent-body`} className="border-t border-line px-3.5 pb-3 pt-0">
+                    <div className="mt-2.5">
+                      <h3 className="mb-1.5 mt-0 text-[12px] font-[650] uppercase tracking-[0.04em] text-muted">
+                        Settings
+                      </h3>
                       <KitInputs
                         kit={agent}
                         fields={agentFields}
@@ -472,7 +536,10 @@ export function MixinStep({
             {mixins.length > 0 ? (
               <ol
                 ref={listRef}
-                className={`mixin-stack ${drag ? "is-dragging" : ""}`}
+                className={cn(
+                  "m-0 flex list-none flex-col gap-sm p-0",
+                  drag && "select-none cursor-grabbing [&_*]:!cursor-grabbing",
+                )}
                 onClickCapture={(event) => {
                   if (!suppressClickRef.current) return;
                   suppressClickRef.current = false;
@@ -504,6 +571,7 @@ export function MixinStep({
                       onReloadVersions={providerVersionsState.reload}
                       inputs={byKit.get(kit)!}
                       expanded={expandedKey === key}
+                      widePane={hasExpandedCard}
                       dragging={drag?.fromIndex === index}
                       dropPosition={dropPosition}
                       onDragPointerDown={(event) => startRowDrag(index, event)}
@@ -519,12 +587,12 @@ export function MixinStep({
               </ol>
             ) : (
               agent.arguments.length === 0 && (
-                <div className="tools-selected-empty">
-                  <span className="avatar">
+                <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-line-strong bg-surface px-3.5 py-6 text-center">
+                  <span className="avatar mb-2.5 grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-dark">
                     <Icon name="kit" size={20} />
                   </span>
-                  <h3>No tools added yet</h3>
-                  <p className="help">
+                  <h3 className="mb-1 mt-0 text-[15px]">No tools added yet</h3>
+                  <p className="help m-0 max-w-[28ch] text-meta leading-[1.45] text-muted">
                     Select tools from the catalog to include runtimes, CLIs, or network rules. Each
                     tool’s settings and version live inside its own card here.
                   </p>
@@ -535,17 +603,23 @@ export function MixinStep({
         </aside>
       </div>
 
-      <div className="actionbar">
+      <ActionBar>
         <Button className="wizard-back" onClick={onBack}>
           Back
         </Button>
         {failed && (
-          <span className="tools-action-hint" role="alert">
+          <span
+            className="text-meta font-medium text-red max-[899px]:hidden [@media(max-height:559px)]:hidden"
+            role="alert"
+          >
             Couldn’t check tool settings.
           </span>
         )}
         {firstInvalidKey && !failed && (
-          <span className="tools-action-hint" role="status">
+          <span
+            className="text-meta font-medium text-red max-[899px]:hidden [@media(max-height:559px)]:hidden"
+            role="status"
+          >
             {missingInputs
               ? "Complete required tool settings to continue."
               : "Fix the highlighted tool settings to continue."}
@@ -554,7 +628,7 @@ export function MixinStep({
         <Button type="submit" variant="primary" disabled={checking}>
           {actionLabel} <Icon name="arrow" size={16} />
         </Button>
-      </div>
+      </ActionBar>
     </form>
   );
 }

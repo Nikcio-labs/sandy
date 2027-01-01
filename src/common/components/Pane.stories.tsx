@@ -2,6 +2,7 @@ import type { Meta } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { Button } from "./Button";
 import { Avatar } from "./Avatar";
+import { DescriptionList } from "./DescriptionList";
 import { Pane, PaneHeader as Header } from "./Pane";
 import { frame, select, specimen } from "../../test/stories/specimen";
 
@@ -58,7 +59,7 @@ export const DetailPane = specimen(
   },
   rules,
   ({ actionLabel, onEdit, ...args }) => (
-    <div className="pane-demo">
+    <div className="pane-demo flex h-[280px] flex-col overflow-hidden rounded-window border border-line bg-paper [&_.pane]:[--gutter:22px]">
       <Pane
         {...args}
         active={false}
@@ -70,7 +71,7 @@ export const DetailPane = specimen(
           )
         }
       >
-        <dl className="details">
+        <DescriptionList>
           <dt>Agent</dt>
           <dd>claude</dd>
           <dt>Workspace</dt>
@@ -79,7 +80,7 @@ export const DetailPane = specimen(
           </dd>
           <dt>State</dt>
           <dd>Running</dd>
-        </dl>
+        </DescriptionList>
       </Pane>
     </div>
   ),

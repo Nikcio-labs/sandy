@@ -11,6 +11,8 @@ import {
 } from "../../../common/lib/validation";
 import { getRowValue, type SecretRow } from "../envSync";
 import { azureCredentials, githubOAuth, optionGroups, type Field } from "../localOptions";
+import { Disclosure } from "../../../common/components/Disclosure";
+import { HelpText } from "../../../common/components/ActionBar";
 
 const localFields: Record<string, Field[]> = {
   "azure-devops": [
@@ -266,7 +268,7 @@ function Fields({
   return (
     <>
       {checks.length > 0 && (
-        <div className="mcp-checks">
+        <div className="grid grid-cols-2 items-center gap-x-[18px] gap-y-1 [&_.check]:min-h-[32px] max-narrow:grid-cols-[minmax(0,1fr)]">
           {checks.map(({ key, label, checkedValue }) => (
             <CheckboxField
               key={key}
@@ -278,7 +280,7 @@ function Fields({
         </div>
       )}
       {inputs.length > 0 && (
-        <div className="mcp-fields">
+        <div className="grid grid-cols-2 items-start gap-x-[18px] gap-y-3.5 [&_.field]:mb-0 max-narrow:grid-cols-[minmax(0,1fr)]">
           {inputs.map(({ key, label, hint, options, masked }) => {
             const value = valueOf(key);
             if (masked) {
@@ -352,14 +354,11 @@ export function LocalSettings({
   const valueOf = (key: string) => getRowValue(envRows, key);
 
   return (
-    <details className="mcp-advanced">
-      <summary>
-        <span>{title} settings</span>
-      </summary>
-      <div className="mcp-advanced-body">
+    <Disclosure tone="panel" className="mt-3.5" summary={`${title} settings`}>
+      <div className="flex flex-col gap-3.5 rounded-b-lg bg-surface p-4 [&>.field]:m-0 [&>.fieldset]:m-0 [&>.help]:m-0">
         {id === "azure-devops" && (
           <>
-            <div className="mcp-fields">
+            <div className="grid grid-cols-2 items-start gap-x-[18px] gap-y-3.5 [&_.field]:mb-0 max-narrow:grid-cols-[minmax(0,1fr)]">
               <SelectField
                 label="Authentication"
                 value={mode.auth}
@@ -394,7 +393,7 @@ export function LocalSettings({
                 </>
               )}
               <TextField
-                containerClassName="mcp-span-full"
+                containerClassName="col-span-full"
                 label="Tool domains"
                 placeholder="All domains"
                 value={mode.domains}
@@ -405,7 +404,7 @@ export function LocalSettings({
             </div>
             {mode.auth === "env" && (
               <>
-                <p className="help">Leave blank to use Azure credentials already on the host.</p>
+                <HelpText>Leave blank to use Azure credentials already on the host.</HelpText>
                 <Fields fields={azureCredentials} valueOf={valueOf} update={onEnvChange} />
               </>
             )}
@@ -420,10 +419,10 @@ export function LocalSettings({
             />
             {mode.githubOAuth && (
               <>
-                <p className="help">
+                <HelpText>
                   Docker publishes the callback port on localhost. Use an available port registered
                   with your app.
-                </p>
+                </HelpText>
                 <Fields fields={githubOAuth} valueOf={valueOf} update={onEnvChange} />
               </>
             )}
@@ -438,17 +437,14 @@ export function LocalSettings({
         )}
         <Fields fields={localFields[id] ?? []} valueOf={valueOf} update={onEnvChange} />
         {optionGroups[id]?.map(({ title: groupTitle, fields }) => (
-          <details className="mcp-advanced mcp-nested" key={groupTitle}>
-            <summary>
-              <span>{groupTitle}</span>
-            </summary>
-            <div className="mcp-advanced-body">
+          <Disclosure tone="panel" key={groupTitle} summary={groupTitle}>
+            <div className="flex flex-col gap-3.5 rounded-b-lg bg-surface p-4 [&>.field]:m-0 [&>.fieldset]:m-0 [&>.help]:m-0">
               <Fields fields={fields} valueOf={valueOf} update={onEnvChange} />
             </div>
-          </details>
+          </Disclosure>
         ))}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 
@@ -482,15 +478,12 @@ export function EndpointSettings({
     onChange(next.href);
   };
   return (
-    <details className="mcp-advanced">
-      <summary>
-        <span>{title} settings</span>
-      </summary>
-      <div className="mcp-advanced-body">
+    <Disclosure tone="panel" className="mt-3.5" summary={`${title} settings`}>
+      <div className="flex flex-col gap-3.5 rounded-b-lg bg-surface p-4 [&>.field]:m-0 [&>.fieldset]:m-0 [&>.help]:m-0">
         {(fields.length > 0 || id === "linear") && (
-          <p className="help">
+          <HelpText>
             These options update the server URL. Leave blank for provider defaults.
-          </p>
+          </HelpText>
         )}
         {id === "linear" && (
           <CheckboxField
@@ -505,7 +498,7 @@ export function EndpointSettings({
           />
         )}
         {id === "datadog" && (
-          <div className="mcp-fields">
+          <div className="grid grid-cols-2 items-start gap-x-[18px] gap-y-3.5 [&_.field]:mb-0 max-narrow:grid-cols-[minmax(0,1fr)]">
             <SelectField
               label="Datadog site"
               value={endpoint.hostname}
@@ -537,6 +530,6 @@ export function EndpointSettings({
           />
         )}
       </div>
-    </details>
+    </Disclosure>
   );
 }

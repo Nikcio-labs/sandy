@@ -1,5 +1,6 @@
 import type { Meta } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import { ActionGroup } from "./ActionBar";
 import InfoTip from "./InfoTip";
 import { frame, specimen } from "../../test/stories/specimen";
 
@@ -18,10 +19,10 @@ const tip = specimen(
     "Placement prefers below the trigger, flips above when space is tight, keeps 8px from viewport edges, and repositions on capture-phase scroll and resize.",
   ],
   ({ label, text }) => (
-    <div className="actions">
+    <ActionGroup>
       <span>{text}</span>
       <InfoTip label={label} />
-    </div>
+    </ActionGroup>
   ),
   undefined,
   {

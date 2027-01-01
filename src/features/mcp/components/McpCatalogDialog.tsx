@@ -37,7 +37,7 @@ export function McpCatalogDialog({
   }
   return (
     <Dialog
-      className="mcp-browse"
+      className="w-[min(980px,calc(100vw-48px))] [&_.mcp-grid]:max-h-[min(68dvh,620px)] [&_.mcp-grid]:overflow-auto [&_.mcp-grid]:pb-1 [&_.mcp-grid]:pl-[1px] [&_.mcp-grid]:pr-[5px] [&_.mcp-grid]:pt-[1px]"
       initialFocus="input"
       aria-labelledby={id}
       onClose={onClose}

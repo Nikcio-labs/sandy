@@ -1,28 +1,62 @@
 import type { ComponentProps } from "react";
+import { cn } from "../lib/cn";
 
-type PanelProps = { as?: "div" | "section" } & (
+type PanelProps = { as?: "div" | "section" | "aside" } & (
   | ({ as?: "div" } & ComponentProps<"div">)
   | ({ as: "section" } & ComponentProps<"section">)
+  | ({ as: "aside" } & ComponentProps<"aside">)
 );
 
 export function Panel({ className, ...props }: PanelProps) {
-  const classes = ["panel", className].filter(Boolean).join(" ");
+  const classes = cn(
+    "panel overflow-hidden rounded-lg border border-line bg-surface shadow-panel",
+    className,
+  );
   if (props.as === "section") {
     const { as: Tag, ...section } = props;
-    return <Tag {...section} className={classes} />;
+    return <Tag data-slot="panel" {...section} className={classes} />;
+  }
+  if (props.as === "aside") {
+    const { as: Tag, ...aside } = props;
+    return <Tag data-slot="panel" {...aside} className={classes} />;
   }
   const { as: Tag = "div", ...div } = props;
-  return <Tag {...div} className={classes} />;
+  return <Tag data-slot="panel" {...div} className={classes} />;
 }
 
 export function PanelHeader({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={["listhead", className].filter(Boolean).join(" ")} />;
+  return (
+    <div
+      data-slot="panel-header"
+      {...props}
+      className={cn(
+        "listhead flex flex-wrap items-center gap-2 border-b border-line px-5 py-4 [&_h2]:text-[17px] [&_h2]:tracking-[-0.2px] max-narrow:p-2.5 max-narrow:[&_.iconbtn]:ml-auto max-narrow:[&_h2]:text-body-sm",
+        className,
+      )}
+    />
+  );
 }
 
 export function PanelFooter({ className, role = "status", ...props }: ComponentProps<"p">) {
-  return <p role={role} {...props} className={["resultcount", className].filter(Boolean).join(" ")} />;
+  return (
+    <p
+      data-slot="panel-footer"
+      role={role}
+      {...props}
+      className={cn(
+        "resultcount m-0 border-t border-line px-[15px] py-[9px] text-body-sm text-muted",
+        className,
+      )}
+    />
+  );
 }
 
 export function PanelNotice({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={["panelnotice", className].filter(Boolean).join(" ")} />;
+  return (
+    <div
+      data-slot="panel-notice"
+      {...props}
+      className={cn("panelnotice px-[15px] pt-[14px]", className)}
+    />
+  );
 }

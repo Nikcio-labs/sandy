@@ -1,7 +1,14 @@
-import { useId } from "react";
-import type { InputHTMLAttributes, ReactNode } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { cn } from "../lib/cn";
 import { Button } from "./Button";
-import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
+import {
+  FieldFeedback,
+  fieldContainerClasses,
+  fieldControlClasses,
+  fieldControlStateClasses,
+  fieldStateClass,
+  useFieldValidation,
+} from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
 
 type NativeInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id">;
@@ -14,19 +21,16 @@ export type PathFieldProps = NativeInputProps & {
   validation?: FieldValidation;
   validate?: FieldValidator;
   showValidation?: boolean;
-  /** Button text; the caller supplies the picker action. */
   browseLabel?: string;
-  /** Button content override, for example a spinner while the picker is open. */
   browseContent?: ReactNode;
   onBrowse: () => void;
   browseDisabled?: boolean;
   containerClassName?: string;
-  /** Extra class on the `.path-row` wrapper, for card-specific spacing. */
   pathRowClassName?: string;
   feedbackClassName?: string;
 };
 
-/** A text field paired with a picker button. The button is deliberately part of the field so the row keeps one baseline and one validation message. */
+/** A text field paired with a picker button. */
 export function PathField({
   id: providedId,
   label,
@@ -65,19 +69,18 @@ export function PathField({
       .join(" ") || undefined;
 
   return (
-    <div
-      className={["field", containerClassName, stateClass.trim()].filter(Boolean).join(" ")}
-    >
+    <div data-slot="field" className={cn(fieldContainerClasses, stateClass, containerClassName)}>
       {label && (
         <label htmlFor={inputId} className={hideLabel ? "sr-only" : undefined}>
           {label}
         </label>
       )}
-      <div className={["path-row", pathRowClassName].filter(Boolean).join(" ")}>
+      <div className={cn("path-row -mt-[7px] flex items-center gap-2", pathRowClassName)}>
         <input
           {...props}
+          data-slot="input"
           id={inputId}
-          className={className}
+          className={cn(fieldControlClasses, fieldControlStateClasses(active), className)}
           value={value}
           aria-invalid={active?.state === "invalid" || undefined}
           aria-describedby={describedBy}
@@ -90,12 +93,12 @@ export function PathField({
             onBlur?.(event);
           }}
         />
-        <Button disabled={browseDisabled} onClick={onBrowse}>
+        <Button className="shrink-0" disabled={browseDisabled} onClick={onBrowse}>
           {browseContent ?? browseLabel}
         </Button>
       </div>
       {help && (
-        <span className="help" id={helpId}>
+        <span className="help mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]" id={helpId}>
           {help}
         </span>
       )}

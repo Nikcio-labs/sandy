@@ -17,7 +17,13 @@ import {
   providerLocationIsValid,
 } from "../providerRepository";
 import { ProviderEditor } from "./ProviderEditor";
-import "./Providers.css";
+import {
+  ActionBar,
+  ActionGroup,
+  Fieldset,
+  HelpText,
+  StatusLine,
+} from "../../../common/components/ActionBar";
 
 export interface ProvidersProps {
   onChange?: (providers: Provider[]) => void;
@@ -166,23 +172,23 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
       <h2 id={`${id}-title`} className="sr-only">
         Provider configuration
       </h2>
-      <p className="paneintro">
+      <p className="mb-1.5 text-body-sm text-muted">
         Enable GitHub repositories or local folders to discover their kits in Create. Leave Version
         blank for the latest release, or pick or type any tag, branch, or commit.
       </p>
       {loading && (
-        <p className="statusline" role="status">
+        <StatusLine>
           <Spinner /> Loading saved providers…
-        </p>
+        </StatusLine>
       )}
       {errorBanner && (providers === null || loading)}
       {providers !== null && !loading && (
         <form noValidate onSubmit={(event) => void save(event)}>
-          <fieldset className="catalog-unframed" disabled={disabled || saving}>
+          <Fieldset framed={false} disabled={disabled || saving}>
             <legend className="sr-only">Provider configuration</legend>
-            <div className="providers-toolbar">
+            <div className="mb-4 mt-3 flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2.5">
               <Badge variant="pill">{enabledCount} enabled</Badge>
-              <div className="actions">
+              <ActionGroup>
                 <Button
                   size="small"
                   onClick={() =>
@@ -243,11 +249,11 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
                     Add docker-sandboxing
                   </Button>
                 )}
-              </div>
+              </ActionGroup>
             </div>
 
             {providers.length > 0 ? (
-              <div className="provider-cards">
+              <div className="flex flex-col gap-3.5">
                 {providers.map((provider) => (
                   <ProviderEditor
                     key={provider.id}
@@ -279,21 +285,21 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
               </Banner>
             )}
 
-            <div className="actionbar provider-save">
+            <ActionBar className="provider-save sticky bottom-[calc(-1*var(--pane-pad-y,20px))] top-auto z-[1] mb-0 gap-sm border-t border-line bg-paper py-2.5 [&_.banner.error]:m-0 [&_.banner.error]:flex-[1_0_100%] [&_.btn.primary]:ml-auto">
               {errorBanner}
-              <span className="help" role="status">
+              <HelpText className="m-0" role="status">
                 {notice ||
                   (incomplete
                     ? "Give each enabled provider a valid repository or absolute folder path."
                     : dirty
                       ? "Unsaved provider changes"
                       : "Using the saved provider configuration")}
-              </span>
+              </HelpText>
               <Button type="submit" variant="primary" disabled={!dirty || saving}>
                 {saving ? "Saving providers…" : "Save providers"}
               </Button>
-            </div>
-          </fieldset>
+            </ActionBar>
+          </Fieldset>
         </form>
       )}
     </section>

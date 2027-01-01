@@ -15,7 +15,7 @@ const rules = [
   "Animations only run under prefers-reduced-motion: no-preference; reduced motion renders the completed static graphic.",
 ];
 const splash = specimen({ transparent: false }, rules, (args) => (
-  <div className="splash-preview">
+  <div className="m-auto size-[300px] max-w-full overflow-hidden rounded-window border border-line bg-sky shadow-floating [&_.loading]:h-full [&_.loading]:min-h-0 [&_.loading]:p-0 [&_.splash-stage]:max-h-full [&_.splash-stage]:max-w-full">
     <BootSplash {...args} />
   </div>
 ));

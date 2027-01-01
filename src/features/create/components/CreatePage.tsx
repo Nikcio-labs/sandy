@@ -23,7 +23,8 @@ import { MixinStep } from "./MixinStep";
 import { ReviewStep } from "./ReviewStep";
 import { McpStep } from "./McpStep";
 import { FinishedPanel } from "./FinishedPanel";
-import "./CreatePage.css";
+import { ActionBar, HelpText, StatusLine } from "../../../common/components/ActionBar";
+import { Disclosure } from "../../../common/components/Disclosure";
 
 export interface CreatePageProps {
   creatingTemplate?: boolean;
@@ -256,8 +257,8 @@ export default function CreatePage({
       headerTitle = "Choose tools";
       headerSubtitle = `Add tools for ${agent.name} and configure each mixin in place, or continue without extras.`;
       headerActions = (
-        <div className="wizard-summary" aria-label="Environment summary">
-          <Badge >{agent.name}</Badge>
+        <div className="inline-flex items-center gap-1.5 max-[660px]:hidden" aria-label="Environment summary">
+          <Badge>{agent.name}</Badge>
           {mixins.length > 0 && (
             <Badge variant="accent">
               {mixins.length} {mixins.length === 1 ? "tool" : "tools"}
@@ -279,7 +280,7 @@ export default function CreatePage({
       headerActions = (
         <Button
           ref={advancedButtonRef}
-          className="review-advanced-btn"
+          className="shrink-0"
           aria-expanded={advancedOpen}
           aria-controls={advancedDrawerId}
           disabled={busy !== null}
@@ -289,7 +290,7 @@ export default function CreatePage({
           <span>Advanced</span>
           {hasCustomSavePath && (
             <span
-              className="review-advanced-dot"
+              className="review-advanced-dot size-1.5 shrink-0 rounded-pill bg-brand"
               role="img"
               aria-label="Custom save location set"
             />
@@ -312,25 +313,31 @@ export default function CreatePage({
   );
   const railContent =
     showSteps && stepsInRail ? (
-      <div className="wizard-rail">
-        <nav className="wizard-rail-steps" aria-label="Sandbox creation steps">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <nav
+          className="wizard-rail-steps overflow-y-auto px-3 pb-4 pt-5 [&_.steps_.current]:bg-brand-soft [&_.steps_.current]:text-brand-dark [&_.steps_button:enabled:not(.current):hover]:bg-surface-soft [&_.steps_button:not(.current):not(.complete)_.step-number]:border [&_.steps_button:not(.current):not(.complete)_.step-number]:border-line [&_.steps_button:not(.current):not(.complete)_.step-number]:bg-surface [&_.steps_button]:rounded-md [&_.steps_button]:border-0 [&_.steps_button]:p-[9px] [&_.steps]:m-0 [&_.steps]:grid-cols-1 [&_.steps]:gap-1"
+          aria-label="Sandbox creation steps"
+        >
           {stepsList}
         </nav>
-        <div className="wizard-rail-dunes">
+        <div className="wizard-rail-dunes mt-auto shrink-0 border-t border-line [&_.dunes-sun]:top-2.5 [&_.dunes-sun]:size-[34px] [&_.dunes]:h-16">
           <Dunes awake={Boolean(agent)} />
         </div>
       </div>
     ) : null;
   const topStepsBar =
     showSteps && !stepsInRail ? (
-      <nav className="wizard-steps-bar" aria-label="Sandbox creation steps">
+      <nav
+        className="wizard-steps-bar shrink-0 border-b border-line bg-paper px-[var(--wizard-pad)] py-1.5 [&_.steps_.current]:bg-brand-soft [&_.steps_.current]:text-brand-dark [&_.steps_button:enabled:not(.current):hover]:bg-surface-sunken [&_.steps_button]:rounded-md [&_.steps_button]:border-0 [&_.steps_button]:px-2.5 [&_.steps_button]:py-[7px] [&_.steps]:m-0 [&_.steps]:grid-cols-[repeat(5,minmax(0,1fr))] [&_.steps]:gap-1.5 max-[899px]:pb-2 max-[899px]:pt-1 max-[899px]:[&_.steps_button]:px-1.5 max-[899px]:[&_.steps_button]:py-[5px] max-[899px]:[&_.steps_button]:text-[13px] max-[480px]:[&_.steps_button]:flex-col max-[480px]:[&_.steps_button]:gap-0.5 max-[480px]:[&_.steps_button]:text-[12px] [@media(max-height:660px)]:pb-2 [@media(max-height:660px)]:pt-1 [@media(max-height:660px)]:[&_.steps_button]:px-1.5 [@media(max-height:660px)]:[&_.steps_button]:py-[5px] [@media(max-height:660px)]:[&_.steps_button]:text-[13px]"
+        aria-label="Sandbox creation steps"
+      >
         {stepsList}
       </nav>
     ) : null;
 
   return (
     <section
-      className="pane catalog-page"
+      className="pane catalog-page relative flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-paper [--pane-pad-x:var(--gutter,clamp(24px,3vw,48px))] [--pane-pad-y:16px] [--wizard-pad:var(--pane-pad-x)] [--wizard-pad-y:16px] [&_.actionbar>.wizard-back]:mr-auto [&_.catalog-finished:not(.catalog-finished-launch)>:not(.actionbar)]:max-w-[760px] [&_.catalog-panel>.actionbar]:sticky [&_.catalog-panel>.actionbar]:bottom-0 [&_.catalog-panel>.actionbar]:z-[2] [&_.catalog-panel>.actionbar]:-mx-[var(--wizard-pad)] [&_.catalog-panel>.actionbar]:mt-auto [&_.catalog-panel>.actionbar]:min-h-[65px] [&_.catalog-panel>.actionbar]:justify-end [&_.catalog-panel>.actionbar]:gap-2.5 [&_.catalog-panel>.actionbar]:border-t [&_.catalog-panel>.actionbar]:border-line [&_.catalog-panel>.actionbar]:bg-paper [&_.catalog-panel>.actionbar]:px-[var(--wizard-pad)] [&_.catalog-panel>.actionbar]:py-[11px] [&_.catalog-panel>fieldset.catalog-unframed>:not(.actionbar):not(.options)]:max-w-[760px] [&_.catalog-panel>fieldset.catalog-unframed]:flex [&_.catalog-panel>fieldset.catalog-unframed]:flex-[1_0_auto] [&_.catalog-panel>fieldset.catalog-unframed]:flex-col [&_.catalog-panel]:flex [&_.catalog-panel]:min-w-0 [&_.catalog-panel]:flex-[1_0_auto] [&_.catalog-panel]:flex-col [&_.catalog-panel]:overflow-visible [&_.catalog-panel]:rounded-none [&_.catalog-panel]:border-0 [&_.catalog-panel]:bg-transparent [&_.catalog-panel]:p-0 [&_.catalog-panel]:shadow-none [&_.catalog-unframed>.actionbar]:sticky [&_.catalog-unframed>.actionbar]:bottom-0 [&_.catalog-unframed>.actionbar]:z-[2] [&_.catalog-unframed>.actionbar]:-mx-[var(--wizard-pad)] [&_.catalog-unframed>.actionbar]:mt-auto [&_.catalog-unframed>.actionbar]:min-h-[65px] [&_.catalog-unframed>.actionbar]:justify-end [&_.catalog-unframed>.actionbar]:gap-2.5 [&_.catalog-unframed>.actionbar]:border-t [&_.catalog-unframed>.actionbar]:border-line [&_.catalog-unframed>.actionbar]:bg-paper [&_.catalog-unframed>.actionbar]:px-[var(--wizard-pad)] [&_.catalog-unframed>.actionbar]:py-[11px] [&_.options]:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] [&_.provider-sources]:mt-0 [&_.provider-sources]:max-w-[760px] max-medium:[--pane-pad-x:var(--gutter,20px)] max-medium:[--pane-pad-y:12px] max-narrow:[--pane-pad-x:12px] max-[899px]:[--wizard-pad-y:12px] max-[550px]:[&_.catalog-panel>.actionbar]:static max-[550px]:[&_.catalog-unframed>.actionbar]:static [@media(max-height:420px)]:[&_.catalog-panel>.actionbar]:static [@media(max-height:420px)]:[&_.catalog-unframed>.actionbar]:static [@media(max-height:660px)]:[--wizard-pad-y:12px]"
       aria-labelledby={`${id}-title`}
       aria-busy={busy !== null}
     >
@@ -353,15 +360,19 @@ export default function CreatePage({
       {railContent && railSlot && createPortal(railContent, railSlot)}
 
       {editing && !flow.loaded ? (
-        <div className="wizard-stage" ref={stage} tabIndex={-1}>
+        <div
+          className="wizard-stage flex min-h-0 min-w-0 flex-1 flex-col scroll-pb-[92px] scroll-pt-[var(--wizard-pad-y)] overflow-x-hidden overflow-y-auto px-[var(--wizard-pad)] pb-0 pt-[var(--wizard-pad-y)] focus:outline-none [&_.help.intro]:mb-3.5 [&_.help.intro]:leading-[1.5] [&_h2]:text-[22px]"
+          ref={stage}
+          tabIndex={-1}
+        >
           {error ? (
             <ErrorBanner title="Couldn’t open this template." actionLabel="Close" onAction={onClose}>
               <p>{error}</p>
             </ErrorBanner>
           ) : (
-            <p className="statusline" role="status">
+            <StatusLine>
               <Spinner /> Opening your template…
-            </p>
+            </StatusLine>
           )}
         </div>
       ) : (
@@ -369,7 +380,7 @@ export default function CreatePage({
           {topStepsBar}
 
           <div
-            className="wizard-stage"
+            className="wizard-stage flex min-h-0 min-w-0 flex-1 flex-col scroll-pb-[92px] scroll-pt-[var(--wizard-pad-y)] overflow-x-hidden overflow-y-auto px-[var(--wizard-pad)] pb-0 pt-[var(--wizard-pad-y)] focus:outline-none [&_.help.intro]:mb-3.5 [&_.help.intro]:leading-[1.5] [&_h2]:text-[22px] [@media(min-height:421px)]:has-[>.catalog-finished-launch]:overflow-hidden [@media(min-height:421px)]:[&:has(>.catalog-finished-launch)>:not(.catalog-finished-launch):not(.banner)]:shrink-0 [@media(min-height:421px)]:[&:has(>.catalog-finished-launch)>.banner]:min-h-0 [@media(min-height:421px)]:[&:has(>.catalog-finished-launch)>.banner]:shrink [@media(min-height:421px)]:[&:has(>.catalog-finished-launch)>.banner]:overflow-y-auto [@media(min-height:421px)]:[&:has(>.catalog-finished-launch)>.catalog-finished-launch]:min-h-[160px] [@media(min-height:421px)]:[&:has(>.catalog-finished-launch)>.catalog-finished-launch]:flex-[1_1_0] [@media(min-width:900px)_and_(min-height:560px)]:has-[>.tools-step]:overflow-hidden [@media(min-width:900px)_and_(min-height:560px)]:[&:has(>.tools-step)>:not(.tools-step)]:shrink-0 [@media(min-width:900px)_and_(min-height:560px)]:[&:has(>.tools-step)>.tools-step]:min-h-0 [@media(min-width:900px)_and_(min-height:560px)]:[&:has(>.tools-step)>.tools-step]:flex-1"
             ref={stage}
             tabIndex={-1}
             aria-labelledby={`${id}-title`}
@@ -415,7 +426,7 @@ export default function CreatePage({
                     onDraftChange={updateSecretDraft}
                     onDraftClear={clearSecretDraft}
                   />
-                  <div className="actionbar">
+                  <ActionBar>
                     <Button
                       className="wizard-back"
                       disabled={busy !== null}
@@ -439,7 +450,7 @@ export default function CreatePage({
                         "Launch sandbox"
                       )}
                     </Button>
-                  </div>
+                  </ActionBar>
                 </form>
               ) : (
                 <FinishedPanel
@@ -482,9 +493,9 @@ export default function CreatePage({
                 )}
                 {step > 0 && !catalog && (
                   <Panel className="catalog-panel catalog-measure">
-                    <p className="help intro">
+                    <HelpText intro>
                       No discovery results. Go back to Providers and choose Next again.
-                    </p>
+                    </HelpText>
                     <Button
                       variant="primary"
                       disabled={busy !== null}
@@ -497,8 +508,10 @@ export default function CreatePage({
                 {step > 0 && catalog && (
                   <>
                     {catalog.warnings.length > 0 && (
-                      <details className="warnings">
-                        <summary>Some providers need attention ({catalog.warnings.length})</summary>
+                      <Disclosure
+                        tone="warning"
+                        summary={`Some providers need attention (${catalog.warnings.length})`}
+                      >
                         <ul>
                           {catalog.warnings.map((warning, index) => (
                             <li key={index}>{warning}</li>
@@ -511,7 +524,7 @@ export default function CreatePage({
                         >
                           Review providers and retry
                         </Button>
-                      </details>
+                      </Disclosure>
                     )}
                     {step === 1 && (
                       <AgentStep

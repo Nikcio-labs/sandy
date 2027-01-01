@@ -11,7 +11,7 @@ import { Updates } from "../../updates";
 import SandboxSettings from "./SandboxSettings";
 import Secrets from "./Secrets";
 import { PageHead } from "../../../common/components/PageHead";
-import "./SettingsPage.css";
+import { cn } from "../../../common/lib/cn";
 
 export interface SettingsPageProps {
   status: SetupStatus | null;
@@ -80,7 +80,12 @@ export default function SettingsPage({
   const paneMeta = PANES.find((item) => item.id === pane) ?? null;
 
   return (
-    <div className={`settingshome ${paneMeta ? "pane-open" : ""}`}>
+    <div
+      className={cn(
+        "settingshome [&_.panecontent>.group-body]:p-0 [&_.panecontent>section]:max-w-[920px]",
+        paneMeta && "pane-open flex min-h-0 flex-1 flex-col",
+      )}
+    >
       {paneMeta ? (
         <Pane
           label={paneMeta.label}
@@ -124,7 +129,11 @@ export default function SettingsPage({
           {active && (
             <Panel className="settings-stack">
               <Updates />
-              <div className="settingslinks" role="group" aria-label="Settings sections">
+              <div
+                className="settingslinks border-t border-line [&_.linkrow]:px-5 [&_.linkrow]:py-4 max-[979px]:[&_.linkrow]:px-4 max-[979px]:[&_.linkrow]:py-2.5 max-[979px]:[&_.linkrow_small]:text-body-sm max-[979px]:[&_.linkrow_strong]:mb-0 max-[979px]:[&_.linkrow_strong]:text-[16px] [@media(max-height:660px)]:[&_.linkrow]:px-4 [@media(max-height:660px)]:[&_.linkrow]:py-2.5 [@media(max-height:660px)]:[&_.linkrow_small]:text-body-sm [@media(max-height:660px)]:[&_.linkrow_strong]:mb-0 [@media(max-height:660px)]:[&_.linkrow_strong]:text-[16px]"
+                role="group"
+                aria-label="Settings sections"
+              >
                 {PANES.map((item) => (
                   <LinkRow
                     key={item.id}

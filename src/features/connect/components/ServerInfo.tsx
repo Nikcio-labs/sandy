@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
+import { CommandCopy } from "../../../common/components/CommandCopy";
 import { Spinner } from "../../../common/components/Progress";
-import { Button } from "../../../common/components/Button";
 import type { ConnectionInfo } from "../../../domain/sandbox";
-import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 
 export type Feedback = { kind: "success" | "error"; text: string };
@@ -44,7 +43,7 @@ export function ServerInfo({
   return (
     <section
       ref={section}
-      className="connection-server"
+      className="connection-server pt-2.5"
       aria-labelledby="connection-server-title"
       aria-busy={loading}
     >
@@ -52,7 +51,7 @@ export function ServerInfo({
         SSH server information
       </h3>
       {loading && (
-        <p className="connection-loading" role="status">
+        <p className="connection-loading mb-0 mt-3 flex items-center gap-2" role="status">
           <Spinner /> Reading connection information…
         </p>
       )}
@@ -70,17 +69,11 @@ export function ServerInfo({
         </ErrorBanner>
       )}
       {info && (
-        <div className="command">
-          <code>{info.command}</code>
-          <Button
-            variant="icon"
-            aria-label="Copy SSH command"
-            title="Copy SSH command"
-            onClick={() => onCopy(info.command, "SSH command")}
-          >
-            <Icon name="clipboard" size={19} />
-          </Button>
-        </div>
+        <CommandCopy
+          command={info.command}
+          label="Copy SSH command"
+          onCopy={() => onCopy(info.command, "SSH command")}
+        />
       )}
     </section>
   );

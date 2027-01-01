@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
+import { cn } from "../lib/cn";
 import { Button } from "./Button";
-import "./StatusStrip.css";
 
-/** A one-line status strip for failures that arrive without user input, such as a failed background poll. The slot is rendered in every state so the strip can appear and clear without moving the content below it. */
+/** A one-line status strip in a fixed 36px slot so appearing/clearing never reflows content below. */
 export function StatusStrip({
   tone = "error",
   children,
@@ -10,24 +10,36 @@ export function StatusStrip({
   actionLabel,
   onAction,
   disabled,
+  className,
 }: {
   tone?: "error";
-  /** The stable sentence announced by the polite live region. */
   children?: ReactNode;
-  /** The raw failure, shown clamped with the full text in `title`. */
   detail?: string | null;
   actionLabel?: string;
   onAction?: (trigger?: HTMLButtonElement) => void;
   disabled?: boolean;
+  className?: string;
 }) {
   return (
-    <div className="status-slot">
+    <div data-slot="status-slot" className={cn("status-slot mb-2 h-9", className)}>
       {children && (
-        <div className={`status-strip ${tone}`} role="status">
-          <div className="status-copy">
-            <strong className="status-sentence">{children}</strong>
+        <div
+          data-slot="status-strip"
+          className={cn(
+            "status-strip flex h-full items-center gap-2.5 overflow-hidden rounded-md border border-red-border bg-red-soft pl-3 pr-2.5 text-meta text-red",
+            tone,
+          )}
+          role="status"
+        >
+          <div className="status-copy flex min-w-0 flex-1 flex-col">
+            <strong className="status-sentence truncate font-semibold leading-[1.2]">
+              {children}
+            </strong>
             {detail && (
-              <span className="status-detail" title={detail}>
+              <span
+                className="status-detail truncate text-micro leading-[1.2] opacity-85"
+                title={detail}
+              >
                 {detail}
               </span>
             )}
@@ -35,6 +47,7 @@ export function StatusStrip({
           {actionLabel && onAction && (
             <Button
               size="small"
+              className="shrink-0 border-red-border text-red"
               aria-disabled={disabled || undefined}
               onClick={(event) => onAction(event.currentTarget)}
             >

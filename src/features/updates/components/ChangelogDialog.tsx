@@ -4,7 +4,7 @@ import { openUrl } from "../../../common/platform";
 import { renderReleaseNotes } from "../releaseNotes";
 import "./ChangelogDialog.css";
 
-/** The update offer's "See changes" dialog: renders the release notes as markdown. The notes are the GitHub release body copied verbatim into the update manifest — the updater's signature covers the installer bundle, not these notes — so the rendered markup is sanitized before it goes into the dialog inline. */
+/** The update offer's "See changes" dialog: renders sanitized release-notes Markdown. */
 export function ChangelogDialog({
   version,
   notes,
@@ -15,10 +15,8 @@ export function ChangelogDialog({
   onClose: () => void;
 }) {
   const id = useId();
-
   const rendered = useMemo(() => renderReleaseNotes(notes), [notes]);
 
-  // The notes are link-heavy and this is the app's only rendered HTML. Any anchor that keeps its default action replaces the running app, so every link is intercepted; only absolute http(s) targets leave for the system browser, while relative, protocol-relative, fragment, empty, and mailto links stay inert.
   const onBodyClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const anchor = (event.target as HTMLElement).closest("a");
     if (!anchor) return;
@@ -28,33 +26,35 @@ export function ChangelogDialog({
     try {
       const url = new URL(href, window.location.href);
       if (url.protocol !== "http:" && url.protocol !== "https:") return;
-      void openUrl(url.href).catch(() => {
-        // Without a system browser the link simply does nothing; there is no in-app surface to report it on.
-      });
+      void openUrl(url.href).catch(() => {});
     } catch {
-      // A malformed link cannot be handed to the opener; it stays inert.
+      // Malformed link stays inert.
     }
   };
 
   return (
     <Dialog
-      className="changelog-dialog"
+      className="changelog-dialog flex h-fit flex-col overflow-hidden p-0"
       initialFocus="button"
       aria-labelledby={`${id}-changelog-title`}
       onClose={onClose}
     >
       <DialogClose floating label="Close changelog" />
-      <div className="changelog-head">
-        <DialogTitle id={`${id}-changelog-title`}>Changes in Sandy {version}</DialogTitle>
+      <div className="changelog-head shrink-0 px-[var(--dialog-pad)] pt-[var(--dialog-pad)]">
+        <DialogTitle id={`${id}-changelog-title`} className="mb-0 mr-9 mt-0">
+          Changes in Sandy {version}
+        </DialogTitle>
       </div>
       {rendered.kind === "html" ? (
         <div
-          className="changelog-body"
+          className="changelog-body mt-0 min-h-0 flex-1 overflow-y-auto px-[var(--dialog-pad)] pb-[var(--dialog-pad)] pt-[14px] text-body-sm leading-[1.7] text-ink [overflow-wrap:anywhere] [scroll-padding-block:14px_var(--dialog-pad)]"
           onClick={onBodyClick}
           dangerouslySetInnerHTML={{ __html: rendered.html }}
         />
       ) : (
-        <div className="changelog-body changelog-body-plain">{rendered.text}</div>
+        <div className="changelog-body changelog-body-plain mt-0 min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap px-[var(--dialog-pad)] pb-[var(--dialog-pad)] pt-[14px] text-body-sm leading-[1.7] text-ink [overflow-wrap:anywhere] [scroll-padding-block:14px_var(--dialog-pad)]">
+          {rendered.text}
+        </div>
       )}
     </Dialog>
   );

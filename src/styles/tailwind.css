@@ -1,0 +1,186 @@
+@import "tailwindcss";
+
+/* Wipe Tailwind's built-in theme so only Sandy's design tokens exist as utilities. */
+@theme {
+  --*: initial;
+}
+
+@theme inline {
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-surface-soft: var(--surface-soft);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-rail: var(--rail);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-border: var(--brand-border);
+  --color-brand-faint: var(--brand-faint);
+
+  --color-sky: var(--sky);
+  --color-sun: var(--sun);
+  --color-ridge: var(--ridge);
+  --color-dune: var(--dune);
+  --color-dune-shade: var(--dune-shade);
+
+  --color-field-border: var(--field-border);
+  --color-field-disabled: var(--field-disabled);
+
+  --color-green: var(--green);
+  --color-green-soft: var(--green-soft);
+  --color-blue: var(--blue);
+  --color-blue-soft: var(--blue-soft);
+  --color-sand: var(--sand);
+  --color-sand-soft: var(--sand-soft);
+  --color-sand-border: var(--sand-border);
+  --color-red: var(--red);
+  --color-red-soft: var(--red-soft);
+  --color-red-border: var(--red-border);
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
+  --color-teal: var(--teal);
+  --color-teal-soft: var(--teal-soft);
+  --color-rose: var(--rose);
+  --color-rose-soft: var(--rose-soft);
+  --color-backdrop: var(--backdrop);
+
+  --font-display: var(--display);
+  --font-body: var(--body);
+  --font-mono: var(--mono);
+
+  --text-micro: var(--type-micro);
+  --text-meta: var(--type-meta);
+  --text-body-sm: var(--type-body-sm);
+  --text-label: var(--type-label);
+  --text-body: var(--type-body);
+  --text-subhead: var(--type-subhead);
+  --text-heading: var(--type-heading);
+  --text-title: var(--type-title);
+  --text-title-compact: var(--type-title-compact);
+
+  --leading-tight: var(--leading-tight);
+  --leading-snug: var(--leading-snug);
+  --leading-normal: var(--leading-normal);
+  --leading-relaxed: var(--leading-relaxed);
+  --leading-loose: var(--leading-loose);
+
+  --tracking-title: var(--tracking-title);
+  --tracking-heading: var(--tracking-heading);
+  --tracking-subhead: var(--tracking-subhead);
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-mid: 550;
+  --font-weight-semibold: 600;
+  --font-weight-strong: 620;
+  --font-weight-bold: 650;
+  --font-weight-heavy: 700;
+
+  --spacing: var(--space-unit);
+  --spacing-xs: var(--space-xs);
+  --spacing-sm: var(--space-sm);
+  --spacing-md: var(--space-md);
+  --spacing-lg: var(--space-lg);
+  --spacing-xl: var(--space-xl);
+  --spacing-gutter: var(--space-gutter);
+  --spacing-btn-y: var(--space-btn-y);
+  --spacing-btn-x: var(--space-btn-x);
+  --spacing-btn-sm-y: var(--space-btn-sm-y);
+  --spacing-btn-sm-x: var(--space-btn-sm-x);
+  --spacing-field-y: var(--space-field-y);
+  --spacing-field-x: var(--space-field-x);
+  --spacing-rail: var(--rail-width);
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-card: var(--radius-card);
+  --radius-window: var(--radius-window);
+  --radius-tile: var(--radius-tile);
+  --radius-pill: var(--radius-pill);
+  --radius-full: 9999px;
+
+  --shadow-panel: var(--shadow-panel);
+  --shadow-floating: var(--shadow-floating);
+  --shadow-dialog: var(--shadow-dialog);
+
+  --ease-out: var(--out);
+  --ease-enter: var(--enter);
+  --default-transition-duration: var(--hover);
+  --default-transition-timing-function: var(--out);
+
+  --breakpoint-compact: 600px;
+  --breakpoint-narrow: 720px;
+  --breakpoint-medium: 980px;
+  --breakpoint-wide: 1120px;
+
+  --animate-spin: spin 500ms linear infinite;
+  --animate-confirm: confirm var(--panel) var(--enter);
+}
+
+@utility duration-press {
+  transition-duration: var(--press);
+}
+
+@utility duration-hover {
+  transition-duration: var(--hover);
+}
+
+@utility duration-panel {
+  transition-duration: var(--panel);
+}
+
+@utility duration-sunrise {
+  transition-duration: var(--duration-sunrise);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes confirm {
+  from {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+}
+
+@keyframes template-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes template-drawer-in {
+  from {
+    transform: translateX(28px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes review-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}

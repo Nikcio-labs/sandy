@@ -1,27 +1,39 @@
+import { cva } from "class-variance-authority";
 import type { ComponentProps } from "react";
+import { cn } from "../lib/cn";
 
 export type BannerVariant = "notice" | "error" | "inline-error" | "note";
+
+const bannerVariants = cva("[&_p]:text-body-sm [&_p]:mt-1 [&_p]:mb-2 [&_strong]:font-semibold", {
+  variants: {
+    variant: {
+      notice:
+        "banner mb-4 rounded-lg border border-sand-border bg-sand-soft px-[14px] py-[13px] text-body-sm [&_strong]:text-ink",
+      error:
+        "banner error mb-4 rounded-lg border border-red-border bg-red-soft px-[14px] py-[13px] text-body-sm text-red [&_strong]:text-ink",
+      "inline-error":
+        "inline-error mb-3 rounded-lg border border-red-border bg-red-soft px-[14px] py-3 text-body-sm leading-loose text-red [overflow-wrap:anywhere]",
+      note: "note my-5 rounded-card border border-dashed border-line-strong bg-surface-soft p-6 text-body-sm leading-loose text-muted [&_h3]:mb-2 [&_p:last-child]:mb-0",
+    },
+  },
+  defaultVariants: {
+    variant: "notice",
+  },
+});
 
 type BannerProps = { variant?: BannerVariant } & (
   | ({ as?: "div" } & ComponentProps<"div">)
   | ({ as: "p" } & ComponentProps<"p">)
 );
 
-const variantClass: Record<BannerVariant, string> = {
-  notice: "banner",
-  error: "banner error",
-  "inline-error": "inline-error",
-  note: "note",
-};
-
 export function Banner({ variant = "notice", className, role, ...props }: BannerProps) {
-  const classes = [variantClass[variant], className].filter(Boolean).join(" ");
+  const classes = cn(bannerVariants({ variant }), className);
   const resolvedRole =
     role ?? (variant === "error" || variant === "inline-error" ? "alert" : undefined);
   if (props.as === "p") {
     const { as: Tag, ...paragraph } = props;
-    return <Tag role={resolvedRole} {...paragraph} className={classes} />;
+    return <Tag data-slot="banner" data-variant={variant} role={resolvedRole} {...paragraph} className={classes} />;
   }
   const { as: Tag = "div", ...div } = props;
-  return <Tag role={resolvedRole} {...div} className={classes} />;
+  return <Tag data-slot="banner" data-variant={variant} role={resolvedRole} {...div} className={classes} />;
 }

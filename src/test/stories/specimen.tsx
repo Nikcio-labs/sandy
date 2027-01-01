@@ -4,12 +4,11 @@ import { useArgs } from "storybook/preview-api";
 import { useId, useRef, useState, type ReactElement } from "react";
 import { Button } from "../../common/components/Button";
 import Icon from "../../common/components/Icon";
-import "./gallery.css";
 
 export const frame: Decorator = (Story, { title, name, viewMode }) => (
-  <div className="sample">
+  <div className="sample mx-auto my-8 w-[calc(100%-48px)] max-w-[880px] rounded-window border border-line bg-surface p-7 shadow-panel max-[640px]:my-4 max-[640px]:w-[calc(100%-24px)] max-[640px]:p-[18px]">
     {viewMode === "story" && (
-      <div className="sample-label">
+      <div className="mb-6 text-meta font-semibold text-muted [&_span]:text-brand-dark">
         <span>{title.split("/").pop()}</span> / {name}
       </div>
     )}
@@ -52,19 +51,26 @@ export function specimen<T extends Record<string, unknown>>(
       return (
         <>
           <div className="sample-playground" role="group" aria-label="Playground" ref={playground} tabIndex={-1}>
-            <div className="sample-caption">
+            <div className="mb-3 flex items-center justify-between gap-2 text-label font-semibold text-ink [&_.textbtn_.icon]:-rotate-90">
               Playground
               <Button variant="text" onClick={() => reset()}>Reset</Button>
             </div>
             {render(args, update, id, false)}
           </div>
           {examples && (
-            <section className="sample-examples" aria-label="Examples">
-              <div className="sample-caption">Examples</div>
-              <div className="sample-grid">
+            <section className="mt-6 border-t border-line pt-5" aria-label="Examples">
+              <div className="mb-3 flex items-center justify-between gap-2 text-label font-semibold text-ink">
+                Examples
+              </div>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,232px),1fr))] gap-3 has-[.status-slot,.options,.panehead,.steps,.pagehead,.launch-console,.appdialog,.panel,.pane-demo,.linkrow,.empty]:grid-cols-[minmax(0,1fr)]">
                 {Object.entries(examples).map(([label, patch]) => (
-                  <div className="sample-example" role="group" aria-label={label} key={label}>
-                    <div className="sample-caption">
+                  <div
+                    className="sample-example min-w-0 rounded-lg border border-line px-4 pb-5 pt-3"
+                    role="group"
+                    aria-label={label}
+                    key={label}
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-2 text-meta font-semibold text-muted [&_.textbtn_.icon]:-rotate-90">
                       {label}
                       <Button
                         variant="text"

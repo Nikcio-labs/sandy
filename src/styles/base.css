@@ -1,213 +1,278 @@
 /*
- * Global element styles: typography, forms, focus, and motion defaults.
- *
- * These rules apply by element selector so page markup needs no utility classes for baseline appearance. Component-level styles live in the shared stylesheets next to this file and in feature stylesheets.
+ * Global element styles inside @layer base so Tailwind @layer utilities always win.
  */
 
-html {
-  height: 100%;
-}
-
-body {
-  margin: 0;
-  min-height: 100%;
-  background: var(--paper);
-  color: var(--ink);
-  font: 16px/1.5 var(--body);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-h1,
-h2,
-h3,
-h4 {
-  font-family: var(--display);
-  font-weight: 600;
-  line-height: 1.16;
-  color: var(--ink);
-  margin: 0;
-}
-
-h2 {
-  font-size: var(--type-heading);
-  letter-spacing: -0.6px;
-}
-
-h3 {
-  font-size: 19px;
-  letter-spacing: -0.3px;
-}
-
-p {
-  margin: 0 0 12px;
-  max-width: 76ch;
-  text-wrap: pretty;
-}
-
-a {
-  color: var(--brand-dark);
-  text-underline-offset: 3px;
-}
-
-code,
-pre {
-  font-family: var(--mono);
-  font-size: 14px;
-}
-
-code {
-  overflow-wrap: anywhere;
-}
-
-pre {
-  margin: 12px 0;
-  padding: 16px;
-  border-radius: var(--radius-lg);
-  background: var(--surface-sunken);
-  color: var(--ink);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-  max-height: 200px;
-  overflow-y: auto;
-  line-height: 1.75;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
-
-button,
-a,
-input,
-select,
-textarea,
-summary {
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* Fieldsets default to a framed box with min-inline-size: min-content, which
-   breaks grid children; grouping boxes opt back in via .fieldset. */
-fieldset {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-}
-
-button {
-  color: inherit;
-  cursor: pointer;
-  transition:
-    transform 120ms var(--out),
-    color 120ms var(--out),
-    border-color 120ms var(--out),
-    background-color 120ms var(--out);
-}
-
-button:disabled,
-button[aria-disabled="true"] {
-  cursor: not-allowed;
-  opacity: 0.48;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  button:not(:disabled, [aria-disabled="true"]):active {
-    transform: scale(0.985);
-    transition-duration: var(--press);
+@layer base {
+  html {
+    height: 100%;
   }
-}
 
-/* Bordered controls place the ring on their border so it traces one edge instead of drawing a second outline; text-level elements keep the ring clear of their glyphs. */
-:where(button, input, select, textarea) {
-  outline-offset: var(--focus-ring-offset);
-}
+  body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--paper);
+    color: var(--ink);
+    font: var(--type-body) / var(--leading-normal) var(--body);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
 
-:where(a, summary) {
-  outline-offset: 3px;
-}
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
 
-:focus-visible {
-  outline: var(--focus-ring);
-}
+  [hidden] {
+    display: none !important;
+  }
 
-input::placeholder {
-  color: var(--faint);
-  opacity: 1;
-}
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--display);
+    font-weight: 600;
+    line-height: var(--leading-tight);
+    color: var(--ink);
+    margin: 0;
+  }
 
-input[type="checkbox"],
-input[type="radio"] {
-  margin: 0;
-  accent-color: var(--brand);
-  width: 15px;
-  height: 15px;
-}
+  h2 {
+    font-size: var(--type-heading);
+    letter-spacing: -0.6px;
+  }
 
-/* The aligned ring would cover the small native control; keep it outside. */
-input[type="checkbox"]:focus-visible,
-input[type="radio"]:focus-visible {
-  outline-offset: 2px;
-}
+  h3 {
+    font-size: var(--type-subhead);
+    letter-spacing: -0.3px;
+  }
 
-select {
-  height: 35px;
-  padding: 0 8px;
-  max-width: 180px;
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 14px;
-}
+  p {
+    margin: 0 0 12px;
+    max-width: 76ch;
+    text-wrap: pretty;
+  }
 
-/* Replace the native select arrow and number spinners with the app's own
-   affordances; the OS chrome reads as unstyled next to the custom inputs. */
-select {
-  appearance: none;
-  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%235e5c55" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg>');
-  background-repeat: no-repeat;
-  background-position: right 8px center;
-  background-size: 14px;
-  padding-right: 28px;
-}
+  a {
+    color: var(--brand-dark);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 
-input[type="number"] {
-  appearance: textfield;
-}
+  code,
+  pre {
+    font-family: var(--mono);
+    font-size: var(--type-body-sm);
+  }
 
-input[type="number"]::-webkit-outer-spin-button,
-input[type="number"]::-webkit-inner-spin-button {
-  appearance: none;
-  margin: 0;
-}
+  code {
+    overflow-wrap: anywhere;
+  }
 
-svg {
-  flex-shrink: 0;
-  vertical-align: middle;
-}
+  pre {
+    margin: 12px 0;
+    padding: 16px;
+    border-radius: var(--radius-lg);
+    background: var(--surface-sunken);
+    color: var(--ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+    max-height: 200px;
+    overflow-y: auto;
+    line-height: var(--leading-loose);
+  }
 
-summary {
-  cursor: pointer;
-}
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
 
-summary::marker {
-  color: var(--muted);
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  summary {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Fieldsets default to a framed box with min-inline-size: min-content, which breaks grid children. */
+  fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+  }
+
+  button {
+    color: inherit;
+    cursor: pointer;
+    transition:
+      transform 120ms var(--out),
+      color 120ms var(--out),
+      border-color 120ms var(--out),
+      background-color 120ms var(--out);
+  }
+
+  button:disabled,
+  button[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.48;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    button:not(:disabled, [aria-disabled="true"]):active {
+      transform: scale(0.985);
+      transition-duration: var(--press);
+    }
+  }
+
+  :where(button, input, select, textarea) {
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  :where(a, summary) {
+    outline-offset: 3px;
+  }
+
+  :focus-visible {
+    outline: var(--focus-ring);
+  }
+
+  input::placeholder {
+    color: var(--faint);
+    opacity: 1;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    margin: 0;
+    accent-color: var(--brand);
+    width: 15px;
+    height: 15px;
+  }
+
+  input[type="checkbox"]:focus-visible,
+  input[type="radio"]:focus-visible {
+    outline-offset: 2px;
+  }
+
+  select {
+    height: 35px;
+    padding: 0 8px;
+    max-width: 180px;
+    border: 1px solid var(--field-border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: var(--type-body-sm);
+    appearance: none;
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%235e5c55" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg>');
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 14px;
+    padding-right: 28px;
+  }
+
+  input[type="number"] {
+    appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
+  /* Replace native Edge/WebView2 password reveal buttons with Sandy's toggle. */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear,
+  input[type="text"]::-ms-reveal,
+  input[type="text"]::-ms-clear {
+    display: none;
+  }
+
+  /* Native <progress> pseudo-elements keep fill styling CSP-safe under style-src 'self'. */
+  progress.progress-track {
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  progress.progress-track::-webkit-progress-bar {
+    border-radius: var(--radius-card);
+    background: var(--surface-sunken);
+  }
+
+  progress.progress-track::-webkit-progress-value {
+    border-radius: var(--radius-card);
+    background: var(--brand);
+    transition: width 250ms var(--out);
+  }
+
+  progress.progress-track::-moz-progress-bar {
+    border-radius: var(--radius-card);
+    background: var(--brand);
+    transition: width 250ms var(--out);
+  }
+
+  /* Top-layer dialog entry/exit transitions and backdrop blur. */
+  dialog.appdialog {
+    margin: auto;
+  }
+
+  dialog.appdialog::backdrop {
+    background: var(--backdrop);
+    backdrop-filter: blur(3px);
+  }
+
+  @starting-style {
+    dialog.appdialog:not([open]) {
+      opacity: 0;
+    }
+
+    dialog.appdialog[open] {
+      opacity: 0;
+      transform: scale(0.97) translateY(5px);
+    }
+
+    dialog.appdialog[open]::backdrop {
+      background: transparent;
+      backdrop-filter: blur(0);
+    }
+  }
+
+  dialog.appdialog[open] {
+    transition:
+      opacity var(--panel) var(--out),
+      transform var(--panel) var(--enter),
+      overlay var(--panel) allow-discrete,
+      display var(--panel) allow-discrete;
+  }
+
+  dialog.appdialog[open]::backdrop {
+    transition:
+      background-color 180ms ease,
+      overlay 180ms allow-discrete,
+      display 180ms allow-discrete;
+  }
+
+  svg {
+    flex-shrink: 0;
+    vertical-align: middle;
+  }
+
+  summary {
+    cursor: pointer;
+  }
+
+  summary::marker {
+    color: var(--muted);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

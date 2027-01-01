@@ -23,7 +23,13 @@ const strip = specimen(
     "The action button only renders when both actionLabel and onAction are supplied and can be disabled while retrying.",
   ],
   ({ message, ...args }) => (
-    <div className={message ? "" : "strip-empty-demo"}>
+    <div
+      className={
+        message
+          ? ""
+          : "[&_.status-slot]:rounded-md [&_.status-slot]:bg-surface [&_.status-slot]:outline-1 [&_.status-slot]:outline-dashed [&_.status-slot]:outline-field-border [&_.status-slot]:-outline-offset-1"
+      }
+    >
       <Strip {...args}>{message}</Strip>
     </div>
   ),

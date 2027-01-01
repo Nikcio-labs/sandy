@@ -28,7 +28,8 @@ import { ACTION_TIMEOUT_MS, withActionTimeout } from "../../../common/lib/action
 import { DeleteTemplateDialog } from "./DeleteTemplateDialog";
 import { TemplateInspector } from "./TemplateInspector";
 import { PageHead } from "../../../common/components/PageHead";
-import "./TemplatesPage.css";
+import { ActionGroup } from "../../../common/components/ActionBar";
+import { Disclosure } from "../../../common/components/Disclosure";
 
 export interface TemplatesPageProps {
   leaveGuard?: Ref<(leave: () => void) => void>;
@@ -168,7 +169,7 @@ export default function TemplatesPage({
   };
 
   return (
-    <div className={`templatehome ${detail ? "pane-open" : ""}`}>
+    <div className={detail ? "templatehome pane-open flex min-h-0 flex-1 flex-col" : "templatehome"}>
       {detail ? (
         <TemplateInspector
           key={detail.id}
@@ -200,7 +201,7 @@ export default function TemplatesPage({
             subtitle="Reuse a saved environment or a local environment file to start a sandbox."
             action={
               templates?.length !== 0 && (
-                <div className="actions">
+                <ActionGroup>
                   <Button
                     disabled={addingLocal}
                     onClick={() => void addLocalFile()}
@@ -211,7 +212,7 @@ export default function TemplatesPage({
                   <Button variant="primary" onClick={onCreate}>
                     <Icon name="plus" size={18} /> <span>Create template</span>
                   </Button>
-                </div>
+                </ActionGroup>
               )
             }
           />
@@ -234,7 +235,7 @@ export default function TemplatesPage({
                 <Icon name="refresh" size={16} />
               </Button>
             </PanelHeader>
-            <div className="templatelinks">
+            <div className="[&_.linkrow>svg:first-child]:bg-blue-soft [&_.linkrow>svg:first-child]:text-blue">
               {addLocalError && (
                 <PanelNotice>
                   <ErrorBanner
@@ -271,8 +272,11 @@ export default function TemplatesPage({
                 </PanelNotice>
               )}
               {warnings.length > 0 && (
-                <details className="warnings" open>
-                  <summary>Template file warnings ({warnings.length})</summary>
+                <Disclosure
+                  tone="warning"
+                  open
+                  summary={`Template file warnings (${warnings.length})`}
+                >
                   <p>
                     Some saved files could not be read. Readable templates are still available
                     below.
@@ -282,11 +286,11 @@ export default function TemplatesPage({
                       <li key={index}>{warning}</li>
                     ))}
                   </ul>
-                </details>
+                </Disclosure>
               )}
               {loading && templates === null && (
                 <EmptyState role="status">
-                  <p className="help">
+                  <p className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
                     <Spinner /> Loading saved templates…
                   </p>
                 </EmptyState>
@@ -301,7 +305,7 @@ export default function TemplatesPage({
                     Save an environment with an agent and compatible mixins, or add an existing
                     local environment file to reuse it here.
                   </p>
-                  <div className="actions">
+                  <ActionGroup>
                     <Button
                       disabled={addingLocal}
                       onClick={() => void addLocalFile()}
@@ -312,7 +316,7 @@ export default function TemplatesPage({
                     <Button variant="primary" onClick={onCreate}>
                       Create template
                     </Button>
-                  </div>
+                  </ActionGroup>
                 </EmptyState>
               )}
               {!!templates?.length && (
@@ -330,7 +334,10 @@ export default function TemplatesPage({
                     </EmptyState>
                   )}
                   {visible.map((template) => (
-                    <div className="template-row" key={template.id}>
+                    <div
+                      className="flex items-center gap-sm border-b border-line pr-md last:border-b-0 [&_.btn]:shrink-0 [&_.linkrow]:min-w-0 [&_.linkrow]:border-b-0 [&_small]:block [&_small]:truncate"
+                      key={template.id}
+                    >
                       <LinkRow
                         
                         

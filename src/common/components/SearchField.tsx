@@ -1,6 +1,7 @@
+import { cn } from "../lib/cn";
 import Icon from "./Icon";
 
-/** The shared search input: a `.search` field with a magnifier icon. `wide` stretches it across the row for toolbar placements. */
+/** The shared search input with a decorative magnifier icon. */
 export function SearchField({
   value,
   onChange,
@@ -22,10 +23,16 @@ export function SearchField({
   /** Extra layout hook (e.g. a toolbar flex rule) beyond the search chrome. */
   className?: string;
 }) {
-  const classes = ["search", wide ? "wide" : "", className].filter(Boolean).join(" ");
   return (
-    <label className={classes}>
-      <Icon name="search" size={14} />
+    <label
+      data-slot="search-field"
+      className={cn(
+        "search ml-auto flex items-center gap-2 rounded-md border border-line bg-surface-soft px-2.5 py-[7px] text-muted focus-within:bg-surface focus-within:outline-[2px] focus-within:outline-brand focus-within:outline-offset-[-2px] narrow:w-auto max-narrow:order-3 max-narrow:w-full",
+        wide && "wide m-0 mb-4 w-full",
+        className,
+      )}
+    >
+      <Icon name="search" size={14} className="size-[14px]" />
       <input
         id={id}
         type="search"
@@ -34,6 +41,10 @@ export function SearchField({
         disabled={disabled}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        className={cn(
+          "min-w-0 border-0 bg-transparent p-0 text-body-sm text-ink focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60",
+          wide ? "w-full" : "w-[140px] max-narrow:w-full",
+        )}
       />
     </label>
   );

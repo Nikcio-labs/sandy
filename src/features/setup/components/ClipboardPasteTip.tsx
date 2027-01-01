@@ -2,19 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../common/components/Button";
 import Icon from "../../../common/components/Icon";
 import { dismissClipboardTip, getPreferences } from "../../../domain/preferences";
-import "./ClipboardPasteTip.css";
 
 interface Props {
-  /** Setup has enough CLI state confirmed to trust the setting's verdict. */
   setupReady: boolean;
-  /** `false` only when the CLI last confirmed that image pasting is off. */
   imagePasteOn: boolean | null;
   onOpenSettings: () => void;
-  /** Called after the tip disappears so keyboard focus can move somewhere stable. */
   onDismissed?: () => void;
 }
 
-/** The one-time tip for turning on clipboard image pasting. A dismissal is persisted in Sandy's preferences so it is not shown again. A missing or corrupt preferences file counts as "not yet dismissed", so the tip can appear again on later launches until it is dismissed and rewrites the file; only a failure of the preferences command itself keeps it hidden for this session. */
+/** The one-time tip for turning on clipboard image pasting. */
 export default function ClipboardPasteTip({
   setupReady,
   imagePasteOn,
@@ -22,7 +18,6 @@ export default function ClipboardPasteTip({
   onDismissed,
 }: Props) {
   const [visible, setVisible] = useState(false);
-  // A failed write must not bring the tip back when the status refreshes during this session.
   const dismissed = useRef(false);
 
   useEffect(() => {
@@ -46,7 +41,6 @@ export default function ClipboardPasteTip({
   const close = () => {
     dismissed.current = true;
     setVisible(false);
-    // The tip is informational; a write failure only means it may appear on a later launch and must not interrupt the user here.
     void dismissClipboardTip().catch(() => {});
     onDismissed?.();
   };
@@ -55,18 +49,20 @@ export default function ClipboardPasteTip({
 
   return (
     <aside
-      className="clipboard-tip"
+      className="clipboard-tip fixed bottom-[18px] left-[calc(var(--rail-width,0px)+18px)] right-[18px] z-20 grid max-w-[340px] grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 rounded-card border border-line-strong bg-surface py-[13px] pl-[14px] pr-2.5 text-body-sm shadow-floating transition-[opacity,transform] duration-[180ms] ease-out starting:translate-y-[7px] starting:opacity-0"
       role="status"
       aria-label="Clipboard image pasting tip"
     >
-      <span className="clipboard-tip-icon">
+      <span className="clipboard-tip-icon grid size-8 place-items-center rounded-lg bg-brand-soft text-brand-dark">
         <Icon name="clipboard" size={17} />
       </span>
-      <div className="clipboard-tip-copy">
-        <strong>Paste screenshots into agent chats</strong>
-        <p>
-          Turn on image pasting under <b>Settings → Sandbox settings</b> to paste straight from
-          your clipboard.
+      <div className="clipboard-tip-copy min-w-0 pt-[1px]">
+        <strong className="mb-1 block font-semibold leading-[1.4] text-ink">
+          Paste screenshots into agent chats
+        </strong>
+        <p className="mb-2 mt-0 text-meta leading-[1.55] text-muted">
+          Turn on image pasting under <b className="font-semibold text-ink">Settings → Sandbox settings</b>{" "}
+          to paste straight from your clipboard.
         </p>
         <Button
           size="small"
@@ -79,7 +75,8 @@ export default function ClipboardPasteTip({
         </Button>
       </div>
       <Button
-        variant="icon" className="clipboard-tip-close"
+        variant="icon"
+        className="clipboard-tip-close -mr-0.5 -mt-0.5"
         aria-label="Dismiss clipboard tip"
         onClick={close}
       >

@@ -1,10 +1,27 @@
-import Icon from "./Icon";
-import type { IconName } from "./Icon";
+import { cva } from "class-variance-authority";
+import { cn } from "../lib/cn";
+import Icon, { type IconName } from "./Icon";
 
-/** Each tint pairs a hue with its soft background in `avatar.css`; the empty name selects the default brand tint. */
 const palettes = ["", "blue", "sand", "green", "red", "violet", "teal", "rose"] as const;
 
-/** A broad decorative set, so unrelated sandbox names rarely draw the same glyph. Adding a glyph is safe; removing or reordering one changes which tile an existing sandbox shows. */
+const avatarVariants = cva("avatar grid size-10 shrink-0 place-items-center rounded-lg", {
+  variants: {
+    palette: {
+      "": "bg-brand-soft text-brand-dark",
+      blue: "blue bg-blue-soft text-blue",
+      sand: "sand bg-sand-soft text-sand",
+      green: "green bg-green-soft text-green",
+      red: "red bg-red-soft text-red",
+      violet: "violet bg-violet-soft text-violet",
+      teal: "teal bg-teal-soft text-teal",
+      rose: "rose bg-rose-soft text-rose",
+    },
+  },
+  defaultVariants: {
+    palette: "",
+  },
+});
+
 const glyphs: readonly IconName[] = [
   "code",
   "terminal",
@@ -43,16 +60,15 @@ export function avatarStyle(name: string): { glyph: IconName; palette: AvatarPal
   }
   return {
     glyph: glyphs[hash % glyphs.length],
-    // Divide by the glyph count so the tint reads higher hash digits: using the same low digits for both would tie every tint to a small group of glyphs.
     palette: palettes[Math.floor(hash / glyphs.length) % palettes.length],
   };
 }
 
 /** A stable per-name tint and glyph, so one sandbox keeps its tile everywhere it appears (list, inspector). Nothing is stored; renaming changes the tile. */
-export function Avatar({ name }: { name: string }) {
+export function Avatar({ name, className }: { name: string; className?: string }) {
   const { glyph, palette } = avatarStyle(name);
   return (
-    <span className={`avatar ${palette}`.trimEnd()}>
+    <span data-slot="avatar" className={cn(avatarVariants({ palette }), className)}>
       <Icon name={glyph} size={18} />
     </span>
   );

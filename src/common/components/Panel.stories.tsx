@@ -1,4 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
+import { HelpText } from "./ActionBar";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { ErrorBanner } from "./ErrorBanner";
@@ -37,8 +38,8 @@ export const Panel = specimen(
           </ErrorBanner>
         </PanelNotice>
       )}
-      <div className="group-body">
-        <p className="help">Panel body content sits directly on the warm surface card.</p>
+      <div className="p-[26px]">
+        <HelpText className="m-0">Panel body content sits directly on the warm surface card.</HelpText>
       </div>
       {showFooter && <PanelFooter>Showing 2 of 2 items</PanelFooter>}
     </Card>

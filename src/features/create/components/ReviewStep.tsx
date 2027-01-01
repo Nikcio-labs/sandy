@@ -19,7 +19,8 @@ import { CheckboxField } from "../../../common/components/CheckboxField";
 import { PathField } from "../../../common/components/PathField";
 import { TextField } from "../../../common/components/TextField";
 import { validateWith } from "../../../common/lib/validation";
-import "./ReviewStep.css";
+import { ActionBar, Fieldset, HelpText } from "../../../common/components/ActionBar";
+import { cn } from "../../../common/lib/cn";
 
 const CLONE_MODE_TIP =
   "Clone mode copies your workspace into the sandbox so edits stay isolated from your local folder.";
@@ -213,7 +214,7 @@ export function ReviewStep({
 
   return (
     <form
-      className="panel catalog-panel review-step"
+      className="panel catalog-panel review-step flex flex-col gap-0"
       noValidate
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -223,11 +224,14 @@ export function ReviewStep({
         onSubmit(submitter?.getAttribute("value") === "launch");
       }}
     >
-      <fieldset className="catalog-unframed" disabled={busy}>
+      <Fieldset framed={false} className="gap-0" disabled={busy}>
         <legend className="sr-only">Template details</legend>
 
-        <div className="review-env-strip" aria-label="Selected environment">
-          <span className="review-env-label">Environment</span>
+        <div
+          className="mb-[18px] mt-0 flex max-w-[760px] flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-line bg-surface px-3 py-2.5 shadow-panel"
+          aria-label="Selected environment"
+        >
+          <span className="mr-0.5 text-meta font-[650] text-muted">Environment</span>
           <Badge variant="accent">{agent.name}</Badge>
           {mixins.map((kit) => (
             <Badge key={kit.id}>
@@ -239,7 +243,7 @@ export function ReviewStep({
 
         <TextField
           id={`${id}-name`}
-          containerClassName="review-name-field"
+          containerClassName="mb-5 max-w-[760px]"
           label={
             <>
               Template name <span className="sr-only">(required)</span>
@@ -253,7 +257,7 @@ export function ReviewStep({
           spellCheck={false}
           validate={validateWith(validateTemplateName)}
           showValidation={name.length > 0 || nameTouched || submitAttempted}
-          feedbackClassName="review-field-error"
+          feedbackClassName="review-field-error mt-0.5 text-meta font-medium leading-[1.4] text-red"
           onChange={(event) => onName(event.target.value)}
           onBlur={() => setNameTouched(true)}
           help={
@@ -263,9 +267,17 @@ export function ReviewStep({
           }
         />
 
-        <section className="review-workspaces" aria-labelledby={`${id}-workspaces-title`}>
-          <div className="review-section-head">
-            <h2 id={`${id}-workspaces-title`}>Workspaces</h2>
+        <section
+          className="mb-6 flex max-w-[760px] flex-col gap-2.5"
+          aria-labelledby={`${id}-workspaces-title`}
+        >
+          <div className="flex items-center gap-2">
+            <h2
+              id={`${id}-workspaces-title`}
+              className="m-0 text-[15px] font-[650] tracking-[-0.1px]"
+            >
+              Workspaces
+            </h2>
             <Badge variant={workspaceCount > 0 ? "accent" : "neutral"}>
               {workspaceCount === 0
                 ? "None"
@@ -274,17 +286,17 @@ export function ReviewStep({
           </div>
 
           {!hasWorkspace && additionalWorkspaces.length === 0 ? (
-            <div className="workspace-empty-card">
-              <div className="workspace-empty-copy">
+            <div className="workspace-empty-card flex flex-wrap items-center justify-between gap-3.5 rounded-lg border border-dashed border-line-strong bg-surface px-3.5 py-[13px]">
+              <div className="flex min-w-0 flex-[1_1_220px] items-center gap-3 [&_svg]:shrink-0 [&_svg]:text-muted">
                 <Icon name="folder" size={18} />
                 <div>
-                  <strong>No host workspace</strong>
-                  <p className="help">
+                  <strong className="block text-body-sm font-semibold">No host workspace</strong>
+                  <HelpText className="mb-0 mt-0.5 text-meta">
                     Files stay inside the sandbox and are removed when you delete it.
-                  </p>
+                  </HelpText>
                 </div>
               </div>
-              <div className="workspace-empty-actions">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   size="small"
                   onClick={() => {
@@ -302,13 +314,19 @@ export function ReviewStep({
           ) : (
             <>
               {hasWorkspace && (
-                <div className={`workspace-card ${showMainPathError ? "invalid" : ""}`}>
-                  <div className="workspace-card-head">
+                <div
+                  className={cn(
+                    "flex flex-col gap-2 rounded-lg border bg-surface px-3.5 py-3 shadow-panel [&_.field]:mb-0 [&_.help]:m-0 [&_.help]:text-meta [&_input[aria-invalid=true]]:border-red [&_input[aria-invalid=true]]:bg-red-soft",
+                    showMainPathError ? "border-red-border" : "border-line",
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-sm [&_svg]:shrink-0 [&_svg]:text-brand-dark">
                     <Icon name="folder" size={16} />
-                    <strong>Main workspace</strong>
+                    <strong className="text-body-sm font-[650]">Main workspace</strong>
                     <Badge variant="accent">Primary</Badge>
                     <Button
-                      variant="icon" className="workspace-remove"
+                      variant="icon"
+                      className="ml-auto size-7 text-muted hover:not-disabled:bg-red-soft hover:not-disabled:text-red"
                       aria-label="Remove main workspace"
                       onClick={onRemoveMainWorkspace}
                     >
@@ -319,13 +337,13 @@ export function ReviewStep({
                     id={`${id}-workspace`}
                     label="Main workspace folder"
                     hideLabel
-                    pathRowClassName="workspace-path-row"
+                    pathRowClassName="mt-0"
                     value={workspace}
                     required
                     placeholder="Absolute folder path"
                     validate={validateWith(validateWorkspaceHostPath)}
                     showValidation={workspace.trim().length > 0 || mainTouched || submitAttempted}
-                    feedbackClassName="review-field-error"
+                    feedbackClassName="review-field-error mt-0.5 text-meta font-medium leading-[1.4] text-red"
                     onChange={(event) => onWorkspace(event.target.value)}
                     onBlur={() => setMainTouched(true)}
                     onBrowse={() => onBrowse("workspace")}
@@ -337,10 +355,10 @@ export function ReviewStep({
                           : "Edits in the sandbox also change files in this folder."
                     }
                   />
-                  <div className="workspace-clone-row">
+                  <div className="workspace-clone-row mt-0.5 inline-flex items-center gap-1.5 self-start">
                     <CheckboxField
                       id={`${id}-workspace-clone`}
-                      className="workspace-check"
+                      className="mt-0 min-h-[28px]"
                       checked={workspaceClone}
                       onChange={(event) => onWorkspaceClone(event.target.checked)}
                       label={<span>Clone mode</span>}
@@ -359,15 +377,21 @@ export function ReviewStep({
                 const showTargetError = targetError !== null;
                 return (
                   <div
-                    className={`workspace-card ${showPathError || showTargetError ? "invalid" : ""}`}
+                    className={cn(
+                      "flex flex-col gap-2 rounded-lg border bg-surface px-3.5 py-3 shadow-panel [&_.field]:mb-0 [&_.help]:m-0 [&_.help]:text-meta [&_input[aria-invalid=true]]:border-red [&_input[aria-invalid=true]]:bg-red-soft",
+                      showPathError || showTargetError ? "border-red-border" : "border-line",
+                    )}
                     key={mount.id}
                   >
-                    <div className="workspace-card-head">
+                    <div className="flex min-w-0 items-center gap-sm [&_svg]:shrink-0 [&_svg]:text-brand-dark">
                       <Icon name="folder" size={15} />
-                      <strong>Additional workspace {index + 1}</strong>
-                      {mount.readOnly && <Badge >Read-only</Badge>}
+                      <strong className="text-body-sm font-[650]">
+                        Additional workspace {index + 1}
+                      </strong>
+                      {mount.readOnly && <Badge>Read-only</Badge>}
                       <Button
-                        variant="icon" className="workspace-remove"
+                        variant="icon"
+                        className="ml-auto size-7 text-muted hover:not-disabled:bg-red-soft hover:not-disabled:text-red"
                         aria-label={`Remove additional workspace ${index + 1}`}
                         onClick={() => onRemoveAdditionalWorkspace(mount.id)}
                       >
@@ -376,13 +400,13 @@ export function ReviewStep({
                     </div>
                     <PathField
                       id={`${id}-extra-path-${mount.id}`}
-                      containerClassName="workspace-sub-field"
+                      containerClassName="mb-0 gap-1.5 text-[13px] [&_input]:px-2.5 [&_input]:py-[7px] [&_input]:text-[13px]"
                       label={
                         <>
                           Host folder <span className="sr-only">(required)</span>
                         </>
                       }
-                      pathRowClassName="workspace-path-row"
+                      pathRowClassName="mt-0"
                       value={mount.path}
                       required
                       placeholder="Absolute folder path"
@@ -390,7 +414,7 @@ export function ReviewStep({
                       showValidation={
                         mount.path.trim().length > 0 || extraTouched[mount.id] || submitAttempted
                       }
-                      feedbackClassName="review-field-error"
+                      feedbackClassName="review-field-error mt-0.5 text-meta font-medium leading-[1.4] text-red"
                       onChange={(event) =>
                         onUpdateAdditionalWorkspace(mount.id, { path: event.target.value })
                       }
@@ -399,14 +423,16 @@ export function ReviewStep({
                       }
                       onBrowse={() => onBrowse({ additional: mount.id })}
                     />
-                    <div className="workspace-extra-options">
+                    <div className="flex flex-wrap items-end gap-3">
                       <TextField
                         id={`${id}-extra-target-${mount.id}`}
-                        containerClassName="workspace-sub-field"
+                        containerClassName="mb-0 flex-[1_1_240px] gap-1.5 text-[13px] [&_input]:px-2.5 [&_input]:py-[7px] [&_input]:text-[13px]"
                         label={
                           <>
                             Mount path in sandbox{" "}
-                            <span className="help workspace-opt">(optional)</span>
+                            <span className="help inline text-meta font-normal text-muted">
+                              (optional)
+                            </span>
                           </>
                         }
                         value={mount.target}
@@ -415,14 +441,14 @@ export function ReviewStep({
                           optional: true,
                         })}
                         showValidation={mount.target.trim().length > 0 || submitAttempted}
-                        feedbackClassName="review-field-error"
+                        feedbackClassName="review-field-error mt-0.5 text-meta font-medium leading-[1.4] text-red"
                         onChange={(event) =>
                           onUpdateAdditionalWorkspace(mount.id, { target: event.target.value })
                         }
                       />
                       <CheckboxField
                         id={`${id}-extra-ro-${mount.id}`}
-                        className="workspace-check workspace-ro-check"
+                        className="mt-0 min-h-9 shrink-0"
                         checked={mount.readOnly}
                         onChange={(event) =>
                           onUpdateAdditionalWorkspace(mount.id, {
@@ -436,7 +462,7 @@ export function ReviewStep({
                 );
               })}
 
-              <div className="workspace-actions">
+              <div className="flex flex-wrap items-center gap-2">
                 {!hasWorkspace && (
                   <Button
                     size="small"
@@ -453,7 +479,10 @@ export function ReviewStep({
                 </Button>
               </div>
               {extraOnly && (
-                <p className="review-field-error" role="alert">
+                <p
+                  className="review-field-error mt-0.5 text-meta font-medium leading-[1.4] text-red"
+                  role="alert"
+                >
                   Docker Sandboxes requires a main workspace for additional workspaces. Add a
                   main workspace, or remove the additional workspaces.
                 </p>
@@ -462,11 +491,11 @@ export function ReviewStep({
           )}
         </section>
 
-        <div className="actionbar">
+        <ActionBar>
           <Button className="wizard-back" onClick={onBack}>
             Back
           </Button>
-          <Button type="submit" name="action" value="save"  disabled={!canSubmit}>
+          <Button type="submit" name="action" value="save" disabled={!canSubmit}>
             {editing ? "Update template" : "Save template"}
           </Button>
           <Button
@@ -485,14 +514,14 @@ export function ReviewStep({
                 : "Save & launch"}{" "}
             <Icon name="arrow" size={16} />
           </Button>
-        </div>
-      </fieldset>
+        </ActionBar>
+      </Fieldset>
 
       {advancedOpen && (
-        <div className="review-advanced-layer">
+        <div className="pointer-events-auto absolute inset-0 z-20 flex justify-end">
           <button
             type="button"
-            className="review-advanced-backdrop"
+            className="absolute inset-0 cursor-default border-0 bg-[rgba(31,27,22,0.22)] p-0 animate-[template-fade-in_var(--hover)_var(--out)] motion-reduce:animate-none"
             aria-label="Close advanced options"
             tabIndex={-1}
             onClick={() => onAdvancedOpenChange(false)}
@@ -500,13 +529,18 @@ export function ReviewStep({
           <aside
             ref={drawerRef}
             id={advancedDrawerId}
-            className="review-advanced-drawer"
+            className="review-advanced-drawer relative z-[1] flex h-full w-[min(460px,100%)] flex-col border-l border-line-strong bg-paper shadow-[-12px_0_32px_rgba(24,21,18,0.14)] animate-[review-drawer-in_var(--panel)_var(--enter)] motion-reduce:animate-none max-compact:w-full max-compact:border-l-0"
             role="dialog"
             aria-modal="true"
             aria-labelledby={`${id}-advanced-title`}
           >
-            <div className="review-advanced-head">
-              <h2 id={`${id}-advanced-title`}>Advanced options</h2>
+            <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-line bg-paper py-3 pl-[18px] pr-3.5">
+              <h2
+                id={`${id}-advanced-title`}
+                className="m-0 text-[16px] font-[650] tracking-[-0.15px]"
+              >
+                Advanced options
+              </h2>
               <Button
                 ref={drawerCloseRef}
                 variant="icon"
@@ -517,16 +551,31 @@ export function ReviewStep({
               </Button>
             </div>
             {error && (
-              <div ref={advancedErrorRef} className="review-advanced-error" tabIndex={-1}>
+              <div
+                ref={advancedErrorRef}
+                className="shrink-0 bg-paper px-[18px] pb-[var(--wizard-pad-y,16px)] pt-3 focus:outline-none [&_.banner]:mb-0"
+                tabIndex={-1}
+              >
                 <ErrorBanner title="We couldn’t complete that step.">
                   <p>{error}</p>
                 </ErrorBanner>
               </div>
             )}
-            <div ref={advancedBodyRef} className="review-advanced-body">
+            <div
+              ref={advancedBodyRef}
+              className={cn(
+                "review-advanced-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[18px] pb-5",
+                error ? "pt-0" : "pt-4",
+              )}
+            >
               {!editing && (
-                <section className="review-advanced-section" aria-labelledby={`${id}-save-title`}>
-                  <h3 id={`${id}-save-title`}>Save location</h3>
+                <section
+                  className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
+                  aria-labelledby={`${id}-save-title`}
+                >
+                  <h3 id={`${id}-save-title`} className="m-0 text-body-sm font-[650]">
+                    Save location
+                  </h3>
                   <PathField
                     id={`${id}-path`}
                     label="Template file path (optional)"
@@ -557,25 +606,45 @@ export function ReviewStep({
                 </section>
               )}
 
-              <section className="review-advanced-section" aria-labelledby={`${id}-env-title`}>
-                <h3 id={`${id}-env-title`}>Environment file</h3>
-                <pre className="catalog-yaml" aria-label="Environment YAML preview" tabIndex={0}>
+              <section
+                className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
+                aria-labelledby={`${id}-env-title`}
+              >
+                <h3 id={`${id}-env-title`} className="m-0 text-body-sm font-[650]">
+                  Environment file
+                </h3>
+                <pre
+                  className="m-0 max-h-[260px] whitespace-pre-wrap bg-surface-soft px-3.5 py-3 text-[12.5px] leading-[1.65] [overflow-wrap:anywhere] [tab-size:2]"
+                  aria-label="Environment YAML preview"
+                  tabIndex={0}
+                >
                   <code>{previewTemplate(request)}</code>
                 </pre>
-                <p className="help">The real file and final path appear after saving.</p>
+                <HelpText>The real file and final path appear after saving.</HelpText>
               </section>
 
-              <section className="review-advanced-section" aria-labelledby={`${id}-tech-title`}>
-                <h3 id={`${id}-tech-title`}>Technical details</h3>
-                <div className="review-advanced-meta">
-                  <Badge >Kit format v{agent.schemaVersion}</Badge>
-                  <Badge >Environment schema v1</Badge>
+              <section
+                className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
+                aria-labelledby={`${id}-tech-title`}
+              >
+                <h3 id={`${id}-tech-title`} className="m-0 text-body-sm font-[650]">
+                  Technical details
+                </h3>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge>Kit format v{agent.schemaVersion}</Badge>
+                  <Badge>Environment schema v1</Badge>
                 </div>
-                <ul className="catalog-reference-list" aria-label="Exact kit references">
+                <ul
+                  className="m-0 list-none p-0"
+                  aria-label="Exact kit references"
+                >
                   {selectedKits.map((kit) => (
-                    <li key={kit.id}>
+                    <li
+                      key={kit.id}
+                      className="mt-1.5 rounded-lg border border-line bg-surface-soft px-[11px] py-[9px] text-[13px] [overflow-wrap:anywhere] first:mt-0"
+                    >
                       <strong>{kit.name}</strong>
-                      <code>{kit.source}</code>
+                      <code className="mt-1 block text-[12px] text-muted">{kit.source}</code>
                     </li>
                   ))}
                 </ul>

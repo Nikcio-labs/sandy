@@ -11,8 +11,8 @@ import { StatePill } from "../../../common/components/StatePill";
 import { SearchField } from "../../../common/components/SearchField";
 import { stateKind } from "../../../common/lib/sandboxState";
 import type { PendingAction } from "../sandboxActions";
+import { cn } from "../../../common/lib/cn";
 import { OpenButton, type Method } from "../../connect";
-import "./SandboxList.css";
 
 export function SandboxList({
   sandboxes,
@@ -100,6 +100,7 @@ export function SandboxList({
     <Panel
       as="section"
       ref={section}
+      className="@container"
       aria-label="Local sandboxes"
       aria-busy={refreshing || (loading && installed && !blocked)}
       onFocus={(event) => {
@@ -107,7 +108,7 @@ export function SandboxList({
         focusedRow.current = row?.dataset.sandbox ?? null;
       }}
     >
-      <PanelHeader>
+      <PanelHeader className="gap-2 p-3 @max-[490px]:[&_.iconbtn]:ml-auto">
         <SegmentedControl
           label="Filter by state"
           variant="filter"
@@ -121,6 +122,7 @@ export function SandboxList({
           onChange={onFilter}
         />
         <SearchField
+          className="min-w-[135px] max-w-[330px] flex-1 [&_input]:w-full @max-[490px]:order-3 @max-[490px]:max-w-none @max-[490px]:basis-full"
           value={search}
           onChange={onSearch}
           placeholder="Search sandboxes…"
@@ -148,7 +150,12 @@ export function SandboxList({
       )}
       {!loading && visible.length === 0 && !blocked && (
         <EmptyState>
-          <span className={`avatar ${filtered ? "sand" : ""}`}>
+          <span
+            className={cn(
+              "avatar mx-auto mb-4 grid size-[46px] shrink-0 place-items-center rounded-lg",
+              filtered ? "sand bg-sand-soft text-sand" : "bg-brand-soft text-brand-dark",
+            )}
+          >
             <Icon name={filtered ? "search" : "dune"} size={22} />
           </span>
           <h3>{filtered ? "No matching sandboxes" : "Room for your next project"}</h3>
@@ -183,29 +190,46 @@ export function SandboxList({
           return (
             <div
               key={sandbox.name}
-              className={`row ${selected === sandbox.name ? "selected" : ""}`}
+              className={cn(
+                "row flex items-center gap-5 pr-5 transition-colors duration-hover ease-out [&+.row]:border-t [&+.row]:border-line max-[1199px]:gap-2.5 max-[1199px]:pr-3",
+                selected === sandbox.name
+                  ? "selected bg-brand-faint shadow-[inset_3px_0_var(--brand)]"
+                  : "hover:bg-surface-soft",
+              )}
               data-sandbox={sandbox.name}
               aria-busy={busy}
             >
               <button
-                className="rowselect"
+                className="rowselect flex min-w-0 flex-1 items-center gap-[14px] border-0 bg-transparent py-5 pl-5 pr-0 text-left outline-offset-[-3px] enabled:active:transform-none max-[1199px]:gap-2.5 max-[1199px]:pl-3 max-[580px]:grid max-[580px]:grid-cols-1 max-[580px]:justify-items-start max-[580px]:gap-2 max-[580px]:py-[14px] max-[580px]:[&_.avatar]:hidden"
                 aria-pressed={selected === sandbox.name}
                 title={sandbox.name}
                 onClick={() => onSelect(selected === sandbox.name ? null : sandbox.name)}
               >
                 <Avatar name={sandbox.name} />
-                <span className="rowinfo">
-                  <span className="rowname">{sandbox.name}</span>
-                  <span className="rowmeta">
-                    {sandbox.agent && <span className="agent">{sandbox.agent}</span>}
-                    <span className="workspace">
+                <span className="rowinfo min-w-0 flex-1 max-[580px]:max-w-full">
+                  <span className="rowname block truncate font-display text-[18px] font-semibold tracking-[-0.3px]">
+                    {sandbox.name}
+                  </span>
+                  <span className="rowmeta mt-1 flex items-baseline gap-2 text-body-sm text-muted max-[1199px]:block">
+                    {sandbox.agent && (
+                      <span className="agent block max-w-[45%] shrink-0 truncate max-[1199px]:max-w-none">
+                        {sandbox.agent}
+                      </span>
+                    )}
+                    <span
+                      className={cn(
+                        "workspace block truncate",
+                        sandbox.agent &&
+                          "before:mr-2 before:content-['·'] max-[1199px]:before:content-none",
+                      )}
+                    >
                       {sandbox.workspaces.join(", ") || "No host workspace"}
                     </span>
                   </span>
                 </span>
-                <StatePill state={sandbox.state} />
+                <StatePill state={sandbox.state} className="max-w-[34%] max-[580px]:max-w-full" />
               </button>
-              <span className="rowaction">
+              <span className="rowaction [&_.btn]:min-w-[84px] max-[580px]:[&_.btn]:min-w-[60px] max-[580px]:[&_.btn:only-child_svg]:hidden">
                 <OpenButton
                   compact
                   name={sandbox.name}

@@ -1,4 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
+import { ActionGroup } from "./ActionBar";
 import { Button } from "./Button";
 import { Dunes } from "./Dunes";
 import { StatePill as Pill } from "./StatePill";
@@ -18,16 +19,16 @@ export const Sunrise = specimen(
     "The sun transition is 600ms and the shared reduced-motion rule removes it when prefers-reduced-motion: reduce.",
   ],
   ({ awake }, update) => (
-    <div className="sunrise-sample">
-      <div className="sunrise-preview">
+    <div className="mx-auto grid w-full max-w-[420px] gap-3.5">
+      <div className="overflow-hidden rounded-lg border border-line bg-paper [&_.dunes]:block">
         <Dunes awake={awake} />
       </div>
-      <div className="actions sunrise-actions">
+      <ActionGroup className="justify-between">
         <Pill state={awake ? "running" : "stopped"} />
         <Button size="small" onClick={() => update({ awake: !awake })}>
           {awake ? "Stop" : "Start"}
         </Button>
-      </div>
+      </ActionGroup>
     </div>
   ),
   undefined,

@@ -8,7 +8,7 @@ import { McpCatalogDialog, serverMeta, statusLabel } from "../../mcp";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { OptionCard } from "../../../common/components/OptionCard";
-import "./McpStep.css";
+import { ActionBar, HelpText } from "../../../common/components/ActionBar";
 
 export function McpStep({
   servers,
@@ -35,10 +35,16 @@ export function McpStep({
   const names = [...new Set([...saved.keys(), ...selected])];
   return (
     <Panel className="catalog-panel mcp-step">
-      <section className="catalog-mcp" aria-labelledby={id} aria-busy={loading}>
-        <div className="review-section-head">
-          <h2 id={id}>MCP servers</h2>
-          <Badge >{selected.length} selected</Badge>
+      <section
+        className="catalog-mcp mb-6 flex max-w-[760px] flex-col gap-2.5 [&_.help]:m-0 [&_.option-body]:gap-xs [&_.option]:items-center [&_.option]:px-3 [&_.option]:py-2.5 [&_.options]:grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))]"
+        aria-labelledby={id}
+        aria-busy={loading}
+      >
+        <div className="flex items-center gap-2 [&_.btn]:ml-auto">
+          <h2 id={id} className="m-0 text-[15px] font-[650] tracking-[-0.1px]">
+            MCP servers
+          </h2>
+          <Badge>{selected.length} selected</Badge>
           <Button size="small" onClick={() => setAdding(true)}>
             <Icon name="plus" size={14} /> Browse catalog
           </Button>
@@ -51,9 +57,9 @@ export function McpStep({
             <Icon name="refresh" size={15} />
           </Button>
         </div>
-        <p className="help">
+        <HelpText>
           Choose tools to load in new sandboxes. Resuming a sandbox keeps its current servers.
-        </p>
+        </HelpText>
         {error && (
           <ErrorBanner
             title="Couldn’t load saved servers."
@@ -64,14 +70,14 @@ export function McpStep({
           </ErrorBanner>
         )}
         {loading && (
-          <p className="help" role="status">
+          <HelpText role="status">
             Loading servers…
-          </p>
+          </HelpText>
         )}
         {!loading && !error && !names.length && (
-          <p className="help">No servers on this computer yet.</p>
+          <HelpText>No servers on this computer yet.</HelpText>
         )}
-        <div className="options">
+        <div className="options grid grid-cols-2 gap-3 max-narrow:grid-cols-1">
           {names.map((name) => {
             const server = saved.get(name);
             return (
@@ -81,9 +87,11 @@ export function McpStep({
                 checked={selected.includes(name)}
                 onChange={(checked) => onToggle(name, checked)}
               >
-                <span className="option-body">
-                  <strong className="option-title">{name}</strong>
-                  <span className="help">
+                <span className="option-body flex min-w-0 flex-1 flex-col gap-xs">
+                  <strong className="option-title text-body-sm font-semibold leading-normal [overflow-wrap:anywhere]">
+                    {name}
+                  </strong>
+                  <span className="help m-0 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
                     {error
                       ? "Can’t check this server."
                       : server
@@ -111,14 +119,14 @@ export function McpStep({
             document.body,
           )}
       </section>
-      <div className="actionbar">
+      <ActionBar>
         <Button className="wizard-back" onClick={onBack}>
           Back
         </Button>
         <Button variant="primary" onClick={onContinue}>
           Review template <Icon name="arrow" size={16} />
         </Button>
-      </div>
+      </ActionBar>
     </Panel>
   );
 }

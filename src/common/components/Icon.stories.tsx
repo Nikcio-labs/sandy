@@ -1,6 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
 import Icon, { iconNames } from "./Icon";
-import "../../test/stories/foundations.css";
 
 export default {
   title: "Foundations",
@@ -9,19 +8,22 @@ export default {
 
 function IconsView() {
   return (
-    <section className="foundations">
-      <p className="foundations-caption">
+    <section className="grid min-w-0 gap-7 p-8 max-[700px]:p-5">
+      <p className="m-0 max-w-none text-body-sm leading-[1.6] text-muted">
         {iconNames.length} icons from the shared registry in{" "}
         <code>src/common/components/Icon.tsx</code>, rendered at the default 22px size with each
         icon’s configured stroke weight.
       </p>
-      <div className="foundations-icon-grid">
+      <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(118px,100%),1fr))] gap-3">
         {iconNames.map((name) => (
-          <div className="foundations-icon-tile" key={name}>
-            <span className="foundations-icon-glyph">
+          <div
+            className="flex min-w-0 flex-col items-center gap-2 rounded-lg border border-line bg-surface px-2 py-3.5 text-center"
+            key={name}
+          >
+            <span className="grid size-[42px] place-items-center rounded-md bg-surface-sunken text-ink">
               <Icon name={name} />
             </span>
-            <code>{name}</code>
+            <code className="text-[12.5px] text-muted [overflow-wrap:anywhere]">{name}</code>
           </div>
         ))}
       </div>

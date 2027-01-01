@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+import { cn } from "../lib/cn";
 import Icon from "./Icon";
 
 type LinkRowProps = ComponentProps<"button"> & {
@@ -7,13 +8,30 @@ type LinkRowProps = ComponentProps<"button"> & {
   trailing?: ReactNode;
 };
 
-export function LinkRow({ leading, children, description, trailing, className, ...props }: LinkRowProps) {
+export function LinkRow({
+  leading,
+  children,
+  description,
+  trailing,
+  className,
+  ...props
+}: LinkRowProps) {
   return (
-    <button type="button" {...props} className={["linkrow", className].filter(Boolean).join(" ")}>
+    <button
+      data-slot="link-row"
+      type="button"
+      {...props}
+      className={cn(
+        "linkrow flex w-full items-center gap-[14px] border-0 border-b border-line bg-surface p-5 text-left last:border-b-0 hover:bg-surface-soft focus-visible:outline-offset-[-3px] max-narrow:p-[15px] [&>svg:first-child]:size-10 [&>svg:first-child]:rounded-lg [&>svg:first-child]:bg-brand-faint [&>svg:first-child]:p-2.5 [&>svg:first-child]:text-brand-dark [&>svg:last-child]:text-muted [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-hover [&>svg:last-child]:ease-out motion-safe:hover:[&>svg:last-child]:translate-x-[3px]",
+        className,
+      )}
+    >
       {leading}
-      <span>
-        <strong>{children}</strong>
-        {description && <small>{description}</small>}
+      <span className="min-w-0 flex-1">
+        <strong className="mb-1 block font-display text-[18px] font-medium [overflow-wrap:anywhere]">
+          {children}
+        </strong>
+        {description && <small className="text-label text-muted">{description}</small>}
       </span>
       {trailing}
       <Icon name="chevron-right" size={16} />

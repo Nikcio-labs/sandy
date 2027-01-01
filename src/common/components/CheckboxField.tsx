@@ -1,5 +1,5 @@
-import { useId } from "react";
-import type { InputHTMLAttributes, ReactNode } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { cn } from "../lib/cn";
 import { FieldFeedback } from "./Field";
 import type { FieldValidation } from "../lib/validation";
 
@@ -7,12 +7,10 @@ type NativeCheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "t
 
 export type CheckboxFieldProps = NativeCheckboxProps & {
   id?: string;
-  /** Plain text label; use `children` for richer content beside the box. */
   label?: ReactNode;
   children?: ReactNode;
   help?: ReactNode;
   validation?: FieldValidation;
-  /** Extra class on the `.check` label (spacing and context-specific rows). */
   className?: string;
   containerClassName?: string;
   feedbackClassName?: string;
@@ -39,9 +37,17 @@ export function CheckboxField({
       .join(" ") || undefined;
 
   const row = (
-    <label htmlFor={inputId} className={["check", className].filter(Boolean).join(" ")}>
+    <label
+      data-slot="checkbox-field"
+      htmlFor={inputId}
+      className={cn(
+        "check inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-body-sm font-medium leading-normal",
+        className,
+      )}
+    >
       <input
         {...props}
+        data-slot="checkbox"
         id={inputId}
         type="checkbox"
         aria-invalid={validation?.state === "invalid" || undefined}
@@ -57,7 +63,7 @@ export function CheckboxField({
     <div className={containerClassName}>
       {row}
       {help && (
-        <span className="help" id={helpId}>
+        <span className="help mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]" id={helpId}>
           {help}
         </span>
       )}
@@ -100,9 +106,17 @@ export function RadioField({
       .join(" ") || undefined;
 
   const row = (
-    <label htmlFor={inputId} className={["check", className].filter(Boolean).join(" ")}>
+    <label
+      data-slot="radio-field"
+      htmlFor={inputId}
+      className={cn(
+        "check inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-body-sm font-medium leading-normal",
+        className,
+      )}
+    >
       <input
         {...props}
+        data-slot="radio"
         id={inputId}
         type="radio"
         aria-invalid={validation?.state === "invalid" || undefined}
@@ -118,7 +132,7 @@ export function RadioField({
     <div className={containerClassName}>
       {row}
       {help && (
-        <span className="help" id={helpId}>
+        <span className="help mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]" id={helpId}>
           {help}
         </span>
       )}

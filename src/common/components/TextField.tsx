@@ -1,6 +1,13 @@
-import { useId } from "react";
-import type { InputHTMLAttributes, ReactNode, Ref } from "react";
-import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
+import { useId, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
+import { cn } from "../lib/cn";
+import {
+  FieldFeedback,
+  fieldContainerClasses,
+  fieldControlClasses,
+  fieldControlStateClasses,
+  fieldStateClass,
+  useFieldValidation,
+} from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
 
 type NativeInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id">;
@@ -9,15 +16,12 @@ export type TextFieldProps = NativeInputProps & {
   id?: string;
   inputRef?: Ref<HTMLInputElement>;
   label?: ReactNode;
-  /** Keep the label for assistive technology but out of the visual layout. */
   hideLabel?: boolean;
   help?: ReactNode;
   validation?: FieldValidation;
   validate?: FieldValidator;
   showValidation?: boolean;
-  /** Extra class on the `.field` wrapper (spans, widths, layout hooks). */
   containerClassName?: string;
-  /** Extra class on the validation line, for callers with their own state style. */
   feedbackClassName?: string;
 };
 
@@ -53,14 +57,14 @@ export function TextField({
     [props["aria-describedby"], helpId, active ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
-  const inputClassName = [className, stateClass.trim()].filter(Boolean).join(" ") || undefined;
 
   const input = (
     <input
       {...props}
+      data-slot="input"
       id={inputId}
       ref={inputRef}
-      className={inputClassName}
+      className={cn(fieldControlClasses, fieldControlStateClasses(active), className)}
       value={value}
       aria-invalid={active?.state === "invalid" || undefined}
       aria-describedby={describedBy}
@@ -79,9 +83,8 @@ export function TextField({
     if (!validate && !providedValidation) return input;
     return (
       <div
-        className={["field", "field-bare", containerClassName, stateClass.trim()]
-          .filter(Boolean)
-          .join(" ")}
+        data-slot="field"
+        className={cn(fieldContainerClasses, "field-bare mb-0 gap-1", stateClass, containerClassName)}
       >
         {input}
         <FieldFeedback id={feedbackId} validation={active} className={feedbackClassName} />
@@ -90,7 +93,7 @@ export function TextField({
   }
 
   return (
-    <div className={["field", containerClassName, stateClass.trim()].filter(Boolean).join(" ")}>
+    <div data-slot="field" className={cn(fieldContainerClasses, stateClass, containerClassName)}>
       {label && (
         <label htmlFor={inputId} className={hideLabel ? "sr-only" : undefined}>
           {label}
@@ -98,7 +101,7 @@ export function TextField({
       )}
       {input}
       {help && (
-        <span className="help" id={helpId}>
+        <span className="help mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]" id={helpId}>
           {help}
         </span>
       )}

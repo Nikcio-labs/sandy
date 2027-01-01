@@ -9,6 +9,7 @@ import InfoTip from "../../../common/components/InfoTip";
 import { OptionCard } from "../../../common/components/OptionCard";
 import { SearchField } from "../../../common/components/SearchField";
 import { isRecommendedAgent } from "../kit";
+import { ActionBar, Fieldset } from "../../../common/components/ActionBar";
 
 const SHELL_RECOMMENDATION =
   "Shell is recommended because it gives you the most freedom to choose the exact tools for your environment.";
@@ -44,9 +45,9 @@ export function AgentStep({
         wide
       />
       {agents.length > 0 && (
-        <fieldset className="catalog-unframed catalog-choice-group">
+        <Fieldset framed={false} className="mt-3.5 [&>legend]:mb-3 [&>legend]:text-body-sm [&>legend]:font-[650]">
           <legend className="sr-only">Choose an agent or workload</legend>
-          <div className="options">
+          <div className="options grid grid-cols-2 gap-3 max-narrow:grid-cols-1">
             {agents.map((kit) => (
               <OptionCard
                 key={kit.id}
@@ -55,14 +56,18 @@ export function AgentStep({
                 value={kit.id}
                 checked={agent?.id === kit.id}
                 onChange={() => onSelect(kit)}
+                className="has-[>.option-infotip]:[&_.option-title]:pr-6"
                 trailing={
                   isRecommendedAgent(kit) ? (
-                    <InfoTip className="option-infotip" label={SHELL_RECOMMENDATION} />
+                    <InfoTip
+                      className="option-infotip absolute right-[13px] top-[13px]"
+                      label={SHELL_RECOMMENDATION}
+                    />
                   ) : undefined
                 }
               >
-                <span className="option-body">
-                  <span className="option-title">
+                <span className="option-body flex min-w-0 flex-1 flex-col gap-2">
+                  <span className="option-title flex flex-wrap items-center gap-2 text-body-sm font-semibold leading-normal [overflow-wrap:anywhere]">
                     <strong>{kit.name}</strong>
                     {isRecommendedAgent(kit) && <Badge variant="green">Recommended</Badge>}
                     <Badge variant="accent">
@@ -70,14 +75,14 @@ export function AgentStep({
                       {kit.reference && ` · ${kit.reference}`}
                     </Badge>
                   </span>
-                  <span className="help intro">
+                  <span className="help intro m-0 block text-body-sm font-normal leading-normal text-muted [overflow-wrap:anywhere]">
                     {kit.description || "No description provided."}
                   </span>
                 </span>
               </OptionCard>
             ))}
           </div>
-        </fieldset>
+        </Fieldset>
       )}
       {!agents.length && (
         <Banner variant="note">
@@ -96,14 +101,14 @@ export function AgentStep({
           </Button>
         </Banner>
       )}
-      <div className="actionbar">
+      <ActionBar>
         <Button className="wizard-back" onClick={onBack}>
           Back
         </Button>
         <Button variant="primary" disabled={!agent} onClick={onContinue}>
           Choose tools <Icon name="arrow" size={16} />
         </Button>
-      </div>
+      </ActionBar>
     </Panel>
   );
 }

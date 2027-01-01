@@ -39,7 +39,7 @@ export const Notification = specimen(
         </Button>
       );
     return hosted ? (
-      <div className="notification-stage">
+      <div className="relative min-h-[120px] rounded-lg border border-dashed border-line-strong bg-surface p-2.5 [&_.toasts]:absolute [&_.toasts]:inset-[auto_10px_10px_auto] [&_.toasts]:max-w-[calc(100%-20px)]">
         <ToastHost {...props} />
       </div>
     ) : (

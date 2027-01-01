@@ -33,7 +33,9 @@ import {
   type LaunchSecretDraft,
   type LaunchSecretDrafts,
 } from "./LaunchSecretsStep";
-import "./LaunchPage.css";
+import { ActionBar, Fieldset, HelpText, StatusLine } from "../../../common/components/ActionBar";
+import { DescriptionList } from "../../../common/components/DescriptionList";
+import { cn } from "../../../common/lib/cn";
 
 type SandboxListState =
   | { status: "checking" }
@@ -347,9 +349,9 @@ export function LaunchPage({
   }, [launchProgress.lines, launchSummary]);
 
   const mountList = (
-    <ul className="launch-mounts">
+    <ul className="mb-2.5 mt-1.5 flex list-none flex-col gap-1 p-0 text-meta">
       {template.additionalWorkspaces.map((mount, index) => (
-        <li key={`${mount.path}-${index}`}>
+        <li key={`${mount.path}-${index}`} className="flex flex-wrap items-center gap-1.5">
           <code>{mount.path}</code>
           {mount.target && (
             <span>
@@ -357,7 +359,7 @@ export function LaunchPage({
               <code>{mount.target}</code>
             </span>
           )}
-          {mount.readOnly && <Badge >Read-only</Badge>}
+          {mount.readOnly && <Badge>Read-only</Badge>}
         </li>
       ))}
     </ul>
@@ -365,7 +367,7 @@ export function LaunchPage({
 
   return (
     <section
-      className="pane launch-page"
+      className="pane launch-page flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-paper [--pane-pad-x:var(--gutter,clamp(24px,3vw,48px))] [--pane-pad-y:16px] [--launch-pad-y:var(--pane-pad-y)] max-medium:[--pane-pad-x:var(--gutter,20px)] max-medium:[--pane-pad-y:12px] max-narrow:[--pane-pad-x:12px]"
       aria-labelledby={`${id}-title`}
       aria-busy={busy !== null}
     >
@@ -385,7 +387,10 @@ export function LaunchPage({
       />
 
       {hasSecretsStep && !fillConsole && !launched && (
-        <nav className="launch-steps-bar" aria-label="Launch steps">
+        <nav
+          className="launch-steps-bar shrink-0 border-b border-line bg-paper px-[var(--pane-pad-x)] py-1.5 [&_.steps]:m-0 [&_.steps]:grid-cols-[repeat(2,minmax(0,200px))] [&_.steps]:gap-1.5 [&_.steps_.current]:bg-brand-soft [&_.steps_.current]:text-brand-dark [&_.steps_button]:rounded-md [&_.steps_button]:border-0 [&_.steps_button]:px-2.5 [&_.steps_button]:py-[7px] [&_.steps_button:enabled:not(.current):hover]:bg-surface-sunken"
+          aria-label="Launch steps"
+        >
           <Steps
             items={[{ label: "Details", complete: activeStep === "secrets" }, { label: "Secrets", disabled: !ready }]}
             current={activeStep === "details" ? 0 : 1}
@@ -400,7 +405,10 @@ export function LaunchPage({
 
       <div
         ref={stage}
-        className={`launch-stage ${fillConsole ? "launch-stage-fill" : ""}`.trim()}
+        className={cn(
+          "launch-stage flex min-h-0 min-w-0 flex-1 flex-col scroll-pb-[92px] scroll-pt-[var(--launch-pad-y)] overflow-x-hidden overflow-y-auto px-[var(--pane-pad-x)] pb-0 pt-[var(--launch-pad-y)] focus:outline-none",
+          fillConsole && "[@media(min-height:421px)]:overflow-hidden",
+        )}
         tabIndex={-1}
         onScroll={(event) => {
           const next = event.currentTarget.scrollTop > 0;
@@ -408,7 +416,10 @@ export function LaunchPage({
         }}
       >
         <form
-          className="launch-panel"
+          className={cn(
+            "launch-panel flex min-w-0 flex-[1_0_auto] flex-col",
+            fillConsole && "[@media(min-height:421px)]:min-h-0 [@media(min-height:421px)]:flex-[1_1_0]",
+          )}
           onSubmit={(event) => void launch(event)}
           aria-busy={busy !== null}
         >
@@ -430,7 +441,7 @@ export function LaunchPage({
             />
           )}
           {!fillConsole && !launched && activeStep === "details" && (
-            <fieldset className="catalog-unframed launch-form" disabled={busy !== null}>
+            <Fieldset framed={false} className="max-w-[760px]" disabled={busy !== null}>
               <legend className="sr-only">Sandbox launch details</legend>
               <TextField
                 id={`${id}-launch-name`}
@@ -445,9 +456,9 @@ export function LaunchPage({
                 help="Start with a letter or number. Dots, underscores and hyphens are also allowed."
               />
               {listState.status === "checking" && (
-                <p className="statusline" role="status">
+                <StatusLine>
                   <Spinner /> Checking existing sandboxes…
-                </p>
+                </StatusLine>
               )}
               {listState.status === "failed" && (
                 <ErrorBanner
@@ -459,15 +470,15 @@ export function LaunchPage({
                 </ErrorBanner>
               )}
               {mcpServers.length > 0 && !resume && (
-                <dl className="details launch-mcp">
+                <DescriptionList className="mb-4 mt-0 grid-cols-[112px_minmax(0,1fr)]">
                   <dt>MCP servers</dt>
                   <dd>
                     {mcpServers.join(", ")}
-                    <span className="help">
+                    <span className="mt-xs block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
                       Added when a new sandbox starts. Resuming keeps its current servers.
                     </span>
                   </dd>
-                </dl>
+                </DescriptionList>
               )}
               {resume ? (
                 <Banner role="status">
@@ -486,11 +497,11 @@ export function LaunchPage({
                     label="Run without a workspace (mountless)"
                   />
                   {mountless ? (
-                    <p className="help">
+                    <HelpText>
                       {hasAdditionalWorkspaces
                         ? `No folder from this computer will be shared, including the ${additionalLabel}.`
                         : "No folder from this computer will be shared."}
-                    </p>
+                    </HelpText>
                   ) : (
                     <>
                       <PathField
@@ -513,8 +524,10 @@ export function LaunchPage({
                         browseDisabled={busy === "workspace"}
                       />
                       {hasAdditionalWorkspaces && (
-                        <div className="launch-extra-workspaces">
-                          <p className="help">Also mounts {additionalLabel} from this computer:</p>
+                        <div className="mt-2.5">
+                          <HelpText className="m-0">
+                            Also mounts {additionalLabel} from this computer:
+                          </HelpText>
                           {mountList}
                         </div>
                       )}
@@ -535,11 +548,11 @@ export function LaunchPage({
                   )}
                   {!mountless && hasAdditionalWorkspaces && (
                     <>
-                      <p className="help intro">
+                      <HelpText intro>
                         {extraOnly
                           ? "Additional workspaces in this template:"
                           : `This template has no primary workspace. It mounts ${additionalLabel} from this computer:`}
-                      </p>
+                      </HelpText>
                       {mountList}
                     </>
                   )}
@@ -550,48 +563,69 @@ export function LaunchPage({
                     label="Run with no host workspaces (mountless)"
                   />
                   {mountless && (
-                    <p className="help">No folder from this computer will be shared.</p>
+                    <HelpText>No folder from this computer will be shared.</HelpText>
                   )}
                 </>
               ) : null}
               {!resume && !mountless && kitMounts.length > 0 && (
-                <div className="launch-extra-workspaces">
-                  <p className="help">Kit mounts from this computer:</p>
-                  <ul className="launch-mounts">
-                    {kitMounts.map((host, index) => <li key={index}><code>{host}</code></li>)}
+                <div className="mt-2.5">
+                  <HelpText className="m-0">Kit mounts from this computer:</HelpText>
+                  <ul className="mb-2.5 mt-1.5 flex list-none flex-col gap-1 p-0 text-meta">
+                    {kitMounts.map((host, index) => (
+                      <li key={index} className="flex flex-wrap items-center gap-1.5">
+                        <code>{host}</code>
+                      </li>
+                    ))}
                   </ul>
                 </div>
               )}
-            </fieldset>
+            </Fieldset>
           )}
           {attempted && (
             <LaunchConsole
               phase={null}
               lines={consoleLines}
+              className={cn(
+                "mb-[var(--launch-pad-y)] flex min-h-[180px] flex-col",
+                fillConsole &&
+                  "[@media(min-height:421px)]:mb-0 [@media(min-height:421px)]:min-h-[180px] [@media(min-height:421px)]:flex-[1_1_0] [@media(min-height:421px)]:[&_.console]:m-0 [@media(min-height:421px)]:[&_.console]:min-h-0 [@media(min-height:421px)]:[&_.console]:max-h-none [@media(min-height:421px)]:[&_.console]:flex-[1_1_0]",
+              )}
               emptyText={
                 launchError ? "The CLI reported no console output." : "Waiting for sbx output…"
               }
             />
           )}
           {busy === "workspace" && (
-            <p className="statusline" role="status">
+            <StatusLine>
               <Spinner /> Choose a workspace in the folder picker…
-            </p>
+            </StatusLine>
           )}
           {launched ? (
-            <div className="actionbar launch-actions">
+            <ActionBar
+              align="end"
+              className={cn(
+                "launch-actions sticky bottom-0 z-[2] -mx-[var(--pane-pad-x)] mt-auto min-h-[65px] gap-2.5 border-t border-line bg-paper px-[var(--pane-pad-x)] py-[11px] max-[550px]:static [@media(max-height:420px)]:static",
+                fillConsole && "[@media(min-height:421px)]:mt-0",
+              )}
+            >
               <Button onClick={close}>
                 Close
               </Button>
               <Button variant="primary" onClick={() => onLaunched(sandboxName)}>
                 View sandbox
               </Button>
-            </div>
+            </ActionBar>
           ) : (
-            <div className="actionbar launch-actions">
+            <ActionBar
+              align="end"
+              className={cn(
+                "launch-actions sticky bottom-0 z-[2] -mx-[var(--pane-pad-x)] mt-auto min-h-[65px] gap-2.5 border-t border-line bg-paper px-[var(--pane-pad-x)] py-[11px] max-[550px]:static [@media(max-height:420px)]:static",
+                fillConsole && "[@media(min-height:421px)]:mt-0",
+              )}
+            >
               {activeStep === "secrets" && (
                 <Button
-                  className="launch-back"
+                  className="mr-auto"
                   disabled={busy !== null}
                   onClick={() => {
                     setLaunchError(null);
@@ -629,7 +663,7 @@ export function LaunchPage({
                   "Launch sandbox"
                 )}
               </Button>
-            </div>
+            </ActionBar>
           )}
         </form>
       </div>

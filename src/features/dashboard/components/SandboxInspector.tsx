@@ -9,8 +9,10 @@ import { StatePill } from "../../../common/components/StatePill";
 import { SandboxActionLabels } from "../sandboxActions";
 import type { PendingAction, SandboxAction } from "../sandboxActions";
 import { SandboxMcpSection } from "./SandboxMcpSection";
+import { ActionGroup } from "../../../common/components/ActionBar";
+import { DescriptionList } from "../../../common/components/DescriptionList";
+import { Panel } from "../../../common/components/Panel";
 import { OpenButton, type Method } from "../../connect";
-import "./SandboxInspector.css";
 
 export function SandboxInspector({
   detail,
@@ -87,23 +89,30 @@ export function SandboxInspector({
   const restarting = pending?.action === "restart";
   const workspaces = detail.workspaces;
   return (
-    <aside
-      className="panel inspector"
+    <Panel
+      as="aside"
+      className="inspector sticky top-0 max-h-[calc(100dvh-100px)] overflow-y-auto motion-safe:starting:translate-x-2 motion-safe:transition-transform motion-safe:duration-panel motion-safe:ease-enter max-[979px]:static max-[979px]:max-h-none"
       aria-label="Sandbox details"
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.currentTarget.querySelector("dialog[open]")) onClose();
       }}
     >
       {compact && (
-        <Button ref={back} variant="text" className="inspector-back" onClick={onClose}>
+        <Button
+          ref={back}
+          variant="text"
+          className="inspector-back scroll-mt-6 px-5 py-3 outline-offset-[-4px]"
+          onClick={onClose}
+        >
           <Icon name="back" size={16} /> All sandboxes
         </Button>
       )}
-      <Dunes awake={running} />
-      <div className="inshead">
+      <Dunes awake={running} className="max-[979px]:h-16 max-[979px]:[&_.dunes-sun]:left-[75%] max-[979px]:[&_.dunes-sun]:top-[7px] max-[979px]:[&_.dunes-sun]:size-8" />
+      <div className="inshead [--inshead-avatar:52px] relative flex flex-wrap items-center justify-between gap-2 pl-[calc(20px+var(--inshead-avatar)+8px)] pr-5 pt-2.5 [&_.avatar]:absolute [&_.avatar]:left-5 [&_.avatar]:top-[calc(var(--inshead-avatar)/-2)] [&_.avatar]:size-[var(--inshead-avatar)] [&_.avatar]:rounded-window [&_.avatar]:border-4 [&_.avatar]:border-surface [&_.avatar_svg]:size-[23px] motion-safe:[&_.avatar]:transition-transform motion-safe:[&_.avatar]:duration-panel motion-safe:[&_.avatar]:ease-enter motion-safe:[&_.avatar]:starting:scale-85">
         {!compact && (
           <Button
-            variant="icon" className="insclose"
+            variant="icon"
+            className="insclose absolute right-2 top-[-84px] text-ink"
             aria-label="Close sandbox details"
             title="Close sandbox details"
             onClick={onClose}
@@ -112,10 +121,15 @@ export function SandboxInspector({
           </Button>
         )}
         <Avatar key={detail.name} name={detail.name} />
-        <h2 title={detail.name}>{detail.name}</h2>
-        <StatePill state={detail.state} />
+        <h2 title={detail.name} className="min-w-0 flex-1 truncate text-[21px]">
+          {detail.name}
+        </h2>
+        <StatePill state={detail.state} className="shrink-0" />
       </div>
-      <div className="insbody" aria-busy={busy}>
+      <div
+        className="insbody px-5 pb-5 pt-[18px] max-[979px]:flex max-[979px]:flex-wrap max-[979px]:gap-2 [&>.open-split]:mb-2 [&>.open-split]:w-full max-[979px]:[&>.open-split]:mb-0 max-[979px]:[&>.open-split]:flex-[1_1_160px]"
+        aria-busy={busy}
+      >
         <OpenButton
           ref={primary}
           name={detail.name}
@@ -134,7 +148,7 @@ export function SandboxInspector({
             onAction("start");
           }}
         />
-        <div className="actions">
+        <ActionGroup className="grid grid-cols-2 max-[979px]:flex-[1_1_200px] [&_.btn.danger]:col-span-full [&_.btn]:whitespace-normal [&_.btn]:px-2">
           {running ? (
             <>
               <Button
@@ -178,17 +192,19 @@ export function SandboxInspector({
               Remove
             </Button>
           )}
-        </div>
-        <dl className="details inspector-details">
+        </ActionGroup>
+        <DescriptionList className="inspector-details mt-5 grid-cols-[auto_minmax(0,1fr)] gap-x-[14px] gap-y-2.5 border-t border-line pt-4 text-label max-[979px]:mt-2 max-[979px]:w-full">
           <dt>Agent</dt>
           <dd>{detail.agent || "Not reported"}</dd>
           <dt>{workspaces.length > 1 ? "Workspaces" : "Workspace"}</dt>
           <dd>
             {workspaces.length ? (
-              <ul className="inspector-workspaces">
+              <ul className="inspector-workspaces m-0 flex list-none flex-col gap-0.5 p-0">
                 {workspaces.map((path, index) => (
                   <li key={`${path}-${index}`}>
-                    <code title={path}>{path}</code>
+                    <code className="block truncate" title={path}>
+                      {path}
+                    </code>
                   </li>
                 ))}
               </ul>
@@ -196,7 +212,7 @@ export function SandboxInspector({
               <code>None (mountless)</code>
             )}
           </dd>
-        </dl>
+        </DescriptionList>
         <SandboxMcpSection
           key={detail.name}
           sandbox={detail.name}
@@ -205,7 +221,7 @@ export function SandboxInspector({
           onNotice={onNotice}
         />
       </div>
-      <div className="boundary-note">
+      <div className="boundary-note relative border-t border-line bg-surface-soft py-4 pl-[46px] pr-5 text-body-sm text-muted [&_strong]:mb-1 [&_strong]:block [&_strong]:font-semibold [&_strong]:text-ink [&_svg]:absolute [&_svg]:left-5 [&_svg]:top-[18px]">
         <Icon name={workspaces.length ? "folder" : "box"} size={17} />
         <strong>
           {workspaces.length > 1
@@ -218,6 +234,6 @@ export function SandboxInspector({
           ? "Agent edits change the files on your computer directly."
           : "Stopping keeps internal files. Removing the sandbox deletes them, apart from shared folders and persistent kit volumes."}
       </div>
-    </aside>
+    </Panel>
   );
 }

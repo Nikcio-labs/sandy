@@ -28,7 +28,15 @@ import type { Setup } from "../catalog";
 import { McpServerPane } from "./McpServerPane";
 import { RemoveMcpServerDialog } from "./RemoveMcpServerDialog";
 import { serverMeta, statusLabel, statusTone } from "../labels";
-import "./McpServersPage.css";
+import { cn } from "../../../common/lib/cn";
+
+const MCP_STATUS_BASE =
+  "mcp-status inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] bg-surface-sunken px-[7px] py-[3px] text-[12px] font-semibold leading-[1.5] text-muted";
+const MCP_STATUS_TONES: Record<string, string> = {
+  ok: "bg-green-soft text-green",
+  attention: "bg-sand-soft text-sand",
+  error: "bg-red-soft text-red",
+};
 
 export default function McpServersPage() {
   const mounted = useMountedRef();
@@ -129,7 +137,12 @@ export default function McpServersPage() {
   };
 
   return (
-    <div className={selectedServer ? "mcphome pane-open" : "mcphome"}>
+    <div
+      className={cn(
+        "mcphome [&_.panecontent>*]:max-w-[920px] [&_.banner+.mcp-catalog]:mt-md",
+        selectedServer && "pane-open flex min-h-0 flex-1 flex-col",
+      )}
+    >
       {selectedServer ? (
         <McpServerPane
           key={selectedServer.name}
@@ -151,6 +164,7 @@ export default function McpServersPage() {
             subtitle="Connect tools to your sandboxes and templates."
             action={
               <SegmentedControl
+                className="m-0 w-[220px]"
                 label="MCP view"
                 value={browsing ? "catalog" : "saved"}
                 options={[
@@ -214,7 +228,7 @@ export default function McpServersPage() {
                 )}
                 {loading && servers === null && (
                   <EmptyState role="status">
-                    <p className="help">
+                    <p className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
                       <Spinner /> Loading servers…
                     </p>
                   </EmptyState>
@@ -247,10 +261,15 @@ export default function McpServersPage() {
                         key={server.name}
                         data-mcp-row={server.name}
                         onClick={() => setSelected(server.name)}
-                        leading={<Avatar name={server.name} />}
+                        leading={<Avatar name={server.name} className="shrink-0" />}
                         description={serverMeta(server)}
                         trailing={
-                          <span className={`mcp-status ${statusTone(server.status)}`}>
+                          <span
+                            className={cn(
+                              MCP_STATUS_BASE,
+                              MCP_STATUS_TONES[statusTone(server.status)],
+                            )}
+                          >
                             <span className="dot" aria-hidden="true" />
                             {statusLabel(server.status)}
                           </span>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ActionBar } from "../../../common/components/ActionBar";
 import { EmptyIcon } from "../../../common/components/EmptyState";
 import { Panel } from "../../../common/components/Panel";
 import { Steps } from "../../../common/components/Steps";
@@ -7,9 +8,7 @@ import { Spinner } from "../../../common/components/Progress";
 import type { SetupStatus } from "../../../domain/sandbox";
 import { setupSsh } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
-import { SETUP_STEPS } from "../setupSteps";
-import type { SetupStep } from "../setupSteps";
-import "./SetupWizard.css";
+import { SETUP_STEPS, type SetupStep } from "../setupSteps";
 
 interface Props {
   status: SetupStatus | null;
@@ -28,7 +27,6 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
   const [errorOutput, setErrorOutput] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
   const [checking, setChecking] = useState(false);
-  /** The automatic post-login SSH setup, and its quiet outcome. */
   const [sshBusy, setSshBusy] = useState(false);
   const [sshFailed, setSshFailed] = useState(false);
   const step = SETUP_STEPS[current];
@@ -37,14 +35,12 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
   const allDone = SETUP_STEPS.every(isDone);
   const done = isDone(step);
   const failed = states[step.id] === "error" || errorOutput !== null;
-  // The install step hands off to a terminal and returns immediately, so its button never reports busy; the check decides when it flips done.
   const runsInTerminal = step.id === "install";
   const terminalOpened = states[step.id] === "opened";
   const needsCli = current > 0 && !isDone(SETUP_STEPS[0]);
   const loginStep = SETUP_STEPS.find((item) => item.id === "login")!;
   const loginDone = isDone(loginStep);
 
-  // SSH needs authentication but no user input. A failure must not block setup.
   const sshAttempted = useRef(false);
   useEffect(() => {
     if (!loginDone || sshAttempted.current) return;
@@ -60,7 +56,6 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
     if (busy || checking) return;
     setErrorOutput(null);
     if (runsInTerminal) {
-      // The install runs in a visible terminal: sudo and winget prompts need a real console the user can answer, so Sandy cannot capture it. The check decides when the step flips done.
       try {
         await step.run();
         setStates((previous) => ({ ...previous, [step.id]: "opened" }));
@@ -80,7 +75,6 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
     }
   };
 
-  /** Re-run the setup check after a terminal-driven step may have finished. */
   const checkNow = async () => {
     if (checking || busy) return;
     setChecking(true);
@@ -110,8 +104,11 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
 
   return (
     <section className="setup-flow" aria-labelledby="setup-title">
-      <h2 id="setup-title">Setup</h2>
+      <h2 id="setup-title" className="mb-4 mt-0 text-[30px] tracking-[-0.8px] max-compact:text-[22px]">
+        Setup
+      </h2>
       <Steps
+        className="mb-6 grid-cols-2"
         aria-label="Setup steps"
         items={SETUP_STEPS.map((item, index) => ({
           label: item.label,
@@ -123,57 +120,66 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
         onSelect={jumpTo}
       />
       {finished ? (
-        <Panel className="setup-finish">
+        <Panel className="setup-finish px-[26px] py-10 text-center">
           <EmptyIcon tone={allDone ? "green" : "brand"}>
             <Icon name={allDone ? "check" : "shield"} size={34} />
           </EmptyIcon>
-          <h3>
+          <h3 className="mb-3 mt-1 text-[25px] tracking-[-0.5px]">
             {allDone
               ? "You’re all set"
               : `${SETUP_STEPS.filter((item) => !isDone(item)).length} step${
                   SETUP_STEPS.filter((item) => !isDone(item)).length === 1 ? "" : "s"
                 } left for later`}
           </h3>
-          <p>
+          <p className="text-body-sm text-muted">
             {allDone
               ? "Your sandbox tools are configured and ready to use."
               : "You can use Sandy now; the remaining steps can wait."}
           </p>
-          <div className="actionbar">
+          <ActionBar className="justify-center">
             <Button variant="primary" onClick={onDone}>
               Start using Sandy <Icon name="arrow" size={18} />
             </Button>
-          </div>
+          </ActionBar>
         </Panel>
       ) : (
-        <Panel className="step-card" aria-busy={busy || checking}>
-          <h3>{step.title}</h3>
-          <p className="step-description">{step.description}</p>
+        <Panel className="step-card p-[25px] max-compact:px-4 max-compact:py-5" aria-busy={busy || checking}>
+          <h3 className="mb-3 text-[25px] tracking-[-0.6px] max-compact:text-[22px]">{step.title}</h3>
+          <p className="step-description mb-[18px] text-label leading-[1.7] text-muted">
+            {step.description}
+          </p>
           {!done && step.guide && (
-            <ul className="step-guide">
+            <ul className="step-guide mb-[18px] list-none p-0 text-label leading-[1.9] text-muted">
               {step.guide.map((line) => (
-                <li key={line}>{line}</li>
+                <li
+                  key={line}
+                  className="flex items-baseline gap-2 before:size-[5px] before:shrink-0 before:-translate-y-[2px] before:rounded-full before:bg-brand before:content-['']"
+                >
+                  {line}
+                </li>
               ))}
             </ul>
           )}
-          <div className="step-feedback" aria-live="polite">
+          <div className="step-feedback mb-1 mt-[14px] min-h-6 empty:hidden" aria-live="polite">
             {failed ? (
-              <p className="step-note failure">Something didn’t go through. You can try again.</p>
+              <p className="step-note failure m-0 flex items-center gap-2 text-body-sm leading-[1.7] text-red">
+                Something didn’t go through. You can try again.
+              </p>
             ) : done ? (
-              <p className="step-note success">
+              <p className="step-note success m-0 flex items-center gap-2 text-body-sm leading-[1.7] text-green">
                 <Icon name="check" size={18} />
                 {states[step.id] === "done" || runsInTerminal
                   ? "Done — you’re good to go."
                   : "Already set up on this computer. One less thing to do!"}
               </p>
             ) : needsCli ? (
-              <p className="step-note">Install the CLI in step 1 before running this step.</p>
+              <p className="step-note m-0 flex items-center gap-2 text-body-sm leading-[1.7] text-muted">
+                Install the CLI in step 1 before running this step.
+              </p>
             ) : null}
           </div>
-          {/* The automatic SSH setup runs right after sign-in; its result is
-              worth a line, but never a step of its own. */}
           {current === SETUP_STEPS.indexOf(loginStep) && (
-            <p className="step-note" role="status">
+            <p className="step-note m-0 flex items-center gap-2 text-body-sm leading-[1.7] text-muted" role="status">
               {sshBusy ? (
                 <>
                   <Spinner /> Setting up SSH access…
@@ -191,12 +197,14 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
             </p>
           )}
           {errorOutput && (
-            <details className="step-output failure" open>
-              <summary>View error details</summary>
-              <pre tabIndex={0}>{errorOutput}</pre>
+            <details className="step-output failure mt-3 text-meta text-red" open>
+              <summary className="cursor-pointer">View error details</summary>
+              <pre tabIndex={0} className="max-h-[120px] bg-red-soft text-red">
+                {errorOutput}
+              </pre>
             </details>
           )}
-          <div className="actionbar">
+          <ActionBar className="gap-3">
             {current > 0 && (
               <Button
                 disabled={busy || checking}
@@ -210,10 +218,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
             )}
             {runsInTerminal && !done ? (
               <>
-                <Button
-                  variant={terminalOpened ? "standard" : "primary"}
-                  onClick={() => void run()}
-                >
+                <Button variant={terminalOpened ? "standard" : "primary"} onClick={() => void run()}>
                   {terminalOpened ? "Reopen install" : step.action}
                   <Icon name="terminal" size={16} />
                 </Button>
@@ -233,11 +238,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
                   <Icon name="arrow" size={17} />
                 </Button>
                 {!runsInTerminal && (
-                  <Button
-                    variant="text"
-                    disabled={busy || checking}
-                    onClick={() => void run()}
-                  >
+                  <Button variant="text" disabled={busy || checking} onClick={() => void run()}>
                     Run again
                   </Button>
                 )}
@@ -258,11 +259,11 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
                 </Button>
               </>
             )}
-          </div>
+          </ActionBar>
         </Panel>
       )}
       {!finished && (
-        <div className="setup-footer">
+        <div className="setup-footer mt-[18px] flex justify-end">
           <Button variant="text" disabled={busy || checking} onClick={onDone}>
             Set up later
           </Button>

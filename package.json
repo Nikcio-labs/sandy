@@ -21,10 +21,15 @@
   },
   "dependencies": {
     "@sandy/external": "workspace:*",
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/react": "0.1.0-beta.26",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
     "dompurify": "3.5.2",
     "marked": "18.4.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.3",
     "yaml": "2.9.1"
   },
   "devDependencies": {
@@ -32,6 +37,7 @@
     "@storybook/addon-docs": "11.1.2",
     "@storybook/addon-vitest": "11.1.2",
     "@storybook/react-vite": "11.1.2",
+    "@tailwindcss/vite": "4.3.5",
     "@tauri-apps/cli": "2.13.1",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
@@ -42,6 +48,7 @@
     "playwright": "1.66.1",
     "remark-gfm": "4.0.1",
     "storybook": "11.1.2",
+    "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
     "vite": "catalog:",
     "vite-plus": "catalog:"
