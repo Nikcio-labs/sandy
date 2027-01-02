@@ -317,7 +317,7 @@
 
 .foundations-icon-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(118px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
   gap: 12px;
   min-width: 0;
 }
@@ -349,6 +349,11 @@
   color: var(--muted);
   font-size: 12.5px;
   overflow-wrap: anywhere;
+}
+
+.foundations-icon-tile .usage-disclosure {
+  width: 100%;
+  margin-top: auto;
 }
 
 @media (max-width: 700px) {

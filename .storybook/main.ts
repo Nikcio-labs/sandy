@@ -1,5 +1,38 @@
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { StorybookConfig } from "@storybook/react-vite";
 import remarkGfm from "remark-gfm";
+import type { Plugin } from "vite-plus";
+import { collectUsage } from "./usage.ts";
+
+const USAGE_VIRTUAL_ID = "virtual:sandy-usage";
+const USAGE_RESOLVED_ID = `\0${USAGE_VIRTUAL_ID}`;
+
+function usagePlugin(rootDir: string): Plugin {
+  const srcDir = resolve(rootDir, "src");
+  const testDir = resolve(rootDir, "src", "test");
+  return {
+    name: "sandy-storybook-usage",
+    resolveId(id) {
+      if (id === USAGE_VIRTUAL_ID) return USAGE_RESOLVED_ID;
+      return undefined;
+    },
+    load(id) {
+      if (id !== USAGE_RESOLVED_ID) return undefined;
+      return `export default ${JSON.stringify(collectUsage(rootDir))};`;
+    },
+    handleHotUpdate({ file, server }) {
+      const normalized = resolve(file);
+      if (!normalized.startsWith(srcDir) || normalized.startsWith(testDir)) return undefined;
+      const mod = server.moduleGraph.getModuleById(USAGE_RESOLVED_ID);
+      if (mod) {
+        server.moduleGraph.invalidateModule(mod);
+        return [mod];
+      }
+      return undefined;
+    },
+  };
+}
 
 export default {
   framework: "@storybook/react-vite",
@@ -69,4 +102,9 @@ export default {
   },
   typescript: { reactDocgen: false },
   managerHead: '<link rel="icon" type="image/png" href="./logo.png" />',
+  viteFinal(config) {
+    const rootDir = fileURLToPath(new URL("..", import.meta.url));
+    config.plugins = [...(config.plugins ?? []), usagePlugin(rootDir)];
+    return config;
+  },
 } satisfies StorybookConfig;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import usage from "virtual:sandy-usage";
 import { Avatar, avatarStyle } from "../../common/components/Avatar";
 import BootSplash from "../../common/components/BootSplash";
 import { CheckboxField, RadioField } from "../../common/components/CheckboxField";
@@ -32,12 +33,38 @@ import {
   validateWith,
 } from "../../common/lib/validation";
 import { BehaviorRules, storyRules } from "./behavior";
+import { UsageDisclosure } from "./UsageDisclosure";
 import "./gallery.css";
+
+function componentUsage(
+  key: string,
+  options?: { label?: string; variant?: "compact" | "panel" },
+) {
+  return (
+    <UsageDisclosure
+      kind="component"
+      files={usage.components[key]?.files ?? []}
+      label={options?.label}
+      variant={options?.variant}
+    />
+  );
+}
+
+function classUsage(selector: string, options?: { label?: string }) {
+  return (
+    <UsageDisclosure
+      kind="class"
+      files={usage.classes[selector] ?? []}
+      label={options?.label}
+    />
+  );
+}
 
 function DemoCard({
   title,
   code,
   caption,
+  usage: usageNode,
   wide,
   stack,
   children,
@@ -45,6 +72,7 @@ function DemoCard({
   title: string;
   code?: string;
   caption?: ReactNode;
+  usage?: ReactNode;
   wide?: boolean;
   stack?: boolean;
   children: ReactNode;
@@ -59,6 +87,7 @@ function DemoCard({
         {children}
       </div>
       {caption && <p className="demo-caption">{caption}</p>}
+      {usageNode && <div className="demo-card-usage">{usageNode}</div>}
     </div>
   );
 }
@@ -91,6 +120,7 @@ function ButtonsSample() {
         title="Primary"
         code=".btn.primary"
         caption="Main action on a page or dialog. Keep one primary action per surface."
+        usage={classUsage(".btn.primary")}
       >
         <button type="button" className="btn primary">
           <Icon name="create" /> Create sandbox
@@ -100,6 +130,7 @@ function ButtonsSample() {
         title="Ink"
         code=".btn.ink"
         caption="Dark secondary action for strong but non-primary choices."
+        usage={classUsage(".btn.ink")}
       >
         <button type="button" className="btn ink">
           <Icon name="terminal" size={16} /> Open sandbox
@@ -109,6 +140,7 @@ function ButtonsSample() {
         title="Standard"
         code=".btn"
         caption="Neutral bordered action for Cancel and other secondary choices."
+        usage={classUsage(".btn")}
       >
         <button type="button" className="btn">
           Cancel
@@ -118,6 +150,7 @@ function ButtonsSample() {
         title="Danger"
         code=".btn.danger"
         caption="Soft destructive action with red text and border for removals."
+        usage={classUsage(".btn.danger")}
       >
         <button type="button" className="btn danger">
           <Icon name="trash" /> Remove
@@ -127,6 +160,7 @@ function ButtonsSample() {
         title="Small"
         code=".btn.small"
         caption="Compact 34px row action for dense lists and inline status strips."
+        usage={classUsage(".btn.small")}
       >
         <button type="button" className="btn small">
           Start
@@ -145,6 +179,7 @@ function ButtonsSample() {
         title="Icon-only"
         code=".iconbtn"
         caption="Square icon button for toolbars and fields. Always supply an aria-label."
+        usage={classUsage(".iconbtn")}
       >
         <button type="button" className="iconbtn" aria-label="Refresh">
           <Icon name="refresh" />
@@ -154,6 +189,7 @@ function ButtonsSample() {
         title="Text / borderless"
         code=".textbtn"
         caption="Borderless inline action for Try again, back links, and quiet links."
+        usage={classUsage(".textbtn")}
       >
         <button type="button" className="textbtn">
           Try again
@@ -248,6 +284,7 @@ export const Avatars: StoryObj<typeof Avatar> = {
             ))}
           </div>
         </DemoCard>
+        {componentUsage("src/common/components/Avatar.tsx#Avatar", { variant: "panel" })}
       </div>
     );
   },
@@ -290,6 +327,7 @@ export const StatePills: StoryObj<typeof StatePill> = {
           </DemoCard>
         </div>
       </div>
+      {componentUsage("src/common/components/StatePill.tsx#StatePill", { variant: "panel" })}
     </div>
   ),
 };
@@ -352,6 +390,7 @@ export const StatusStrip: StoryObj<typeof StatusStripComponent> = {
           <StatusStripComponent />
         </div>
       </DemoCard>
+      {componentUsage("src/common/components/StatusStrip.tsx#StatusStrip", { variant: "panel" })}
     </div>
   ),
   play: async ({ args, canvas, userEvent }) => {
@@ -388,6 +427,7 @@ function SandboxSunriseSample() {
           </button>
         </div>
       </DemoCard>
+      {componentUsage("src/common/components/Dunes.tsx#Dunes", { variant: "panel" })}
     </div>
   );
 }
@@ -418,6 +458,7 @@ export const Badges: StoryObj = {
         title="Count / neutral"
         code=".badge"
         caption="Quiet count or metadata chip used beside headings and list sections."
+        usage={classUsage(".badge")}
       >
         <span className="badge">12</span>
       </DemoCard>
@@ -425,6 +466,7 @@ export const Badges: StoryObj = {
         title="Accent / type"
         code=".badge.accent"
         caption="Warm clay tint for type labels such as Agent or kit references."
+        usage={classUsage(".badge.accent")}
       >
         <span className="badge accent">Agent</span>
       </DemoCard>
@@ -432,6 +474,7 @@ export const Badges: StoryObj = {
         title="Success / Recommended"
         code=".badge.green"
         caption="Green positive status for recommended agents and completed customization."
+        usage={classUsage(".badge.green")}
       >
         <span className="badge green">Recommended</span>
       </DemoCard>
@@ -439,6 +482,7 @@ export const Badges: StoryObj = {
         title="Danger / required"
         code=".badge.danger"
         caption="Red tint for error and required labels such as Required or invalid configuration."
+        usage={classUsage(".badge.danger")}
       >
         <span className="badge danger">Required</span>
       </DemoCard>
@@ -446,6 +490,7 @@ export const Badges: StoryObj = {
         title="Version pill"
         code=".badge.pill"
         caption="Bordered rounded pill for versions and selectable-looking metadata."
+        usage={classUsage(".badge.pill")}
       >
         <span className="badge pill">v4.0.0</span>
       </DemoCard>
@@ -477,6 +522,7 @@ function FieldsSample() {
           code="TextField"
           stack
           caption="Labeled text input with help text and cliNameCheck validation."
+          usage={componentUsage("src/common/components/TextField.tsx#TextField")}
         >
           <TextField
             label="Sandbox name"
@@ -492,6 +538,7 @@ function FieldsSample() {
           code="SelectField"
           stack
           caption="App-styled select inside the labeled field layout."
+          usage={componentUsage("src/common/components/SelectField.tsx#SelectField")}
         >
           <SelectField
             label="Agent"
@@ -508,6 +555,7 @@ function FieldsSample() {
           code="TextAreaField"
           stack
           caption="Multi-line field with a fixed row count and vertical resize."
+          usage={componentUsage("src/common/components/TextAreaField.tsx#TextAreaField")}
         >
           <TextAreaField
             label="Notes"
@@ -547,6 +595,7 @@ function FieldsSample() {
           code="PathField"
           stack
           caption="Path row with Browse button; the native picker is omitted in browser Storybook."
+          usage={componentUsage("src/common/components/PathField.tsx#PathField")}
         >
           <PathField
             label="Workspace folder"
@@ -560,6 +609,7 @@ function FieldsSample() {
           code="CheckboxField"
           stack
           caption="Native checkbox row with a label."
+          usage={componentUsage("src/common/components/CheckboxField.tsx#CheckboxField")}
         >
           <CheckboxField
             label="Clone mode"
@@ -572,6 +622,7 @@ function FieldsSample() {
           code="RadioField"
           stack
           caption="Native radio row with a label."
+          usage={componentUsage("src/common/components/CheckboxField.tsx#RadioField")}
         >
           <RadioField
             name="fields-example"
@@ -585,6 +636,7 @@ function FieldsSample() {
           code="SwitchField"
           stack
           caption="Toggle row with a visible label."
+          usage={componentUsage("src/common/components/SwitchField.tsx#SwitchField")}
         >
           <SwitchField
             label="Enabled"
@@ -598,6 +650,7 @@ function FieldsSample() {
           code="SecretField"
           stack
           caption="Masked API key input with the reveal toggle."
+          usage={componentUsage("src/common/components/SecretInput.tsx#SecretField")}
         >
           <SecretField
             label="API key"
@@ -611,6 +664,7 @@ function FieldsSample() {
           code="Combobox"
           stack
           caption="Combobox inside a labeled field layout."
+          usage={componentUsage("src/common/components/Combobox.tsx#Combobox")}
         >
           <div className="field">
             <label htmlFor="fields-scope">Scope</label>
@@ -630,6 +684,7 @@ function FieldsSample() {
           stack
           wide
           caption="Full-width wide search field."
+          usage={componentUsage("src/common/components/SearchField.tsx#SearchField")}
         >
           <SearchField
             value={search}
@@ -799,6 +854,10 @@ function ValidationStatesSample() {
           />
         </DemoCard>
       </div>
+      {componentUsage("src/common/components/Field.tsx#useFieldValidation", {
+        label: "useFieldValidation",
+        variant: "panel",
+      })}
     </div>
   );
 }
@@ -837,6 +896,7 @@ function OpenSelectSample() {
           <option value="codex">Codex</option>
         </SelectField>
       </DemoCard>
+      {componentUsage("src/common/components/SelectField.tsx#SelectField", { variant: "panel" })}
     </div>
   );
 }
@@ -926,6 +986,7 @@ function ChoiceCardsSample() {
           />
         </div>
       </section>
+      {componentUsage("src/common/components/OptionCard.tsx#OptionCard", { variant: "panel" })}
     </div>
   );
 }
@@ -974,6 +1035,7 @@ function SearchSample() {
           wide
         />
       </DemoCard>
+      {componentUsage("src/common/components/SearchField.tsx#SearchField", { variant: "panel" })}
     </div>
   );
 }
@@ -1015,6 +1077,7 @@ function ScopeComboboxSample({
           options={["global", "web", "experiments"]}
         />
       </DemoCard>
+      {componentUsage("src/common/components/Combobox.tsx#Combobox", { variant: "panel" })}
     </div>
   );
 }
@@ -1081,6 +1144,7 @@ export const InformationTip: StoryObj = {
         <span>Recommended</span>
         <InfoTip label="Shell lets you choose the tools for your environment." />
       </DemoCard>
+      {componentUsage("src/common/components/InfoTip.tsx#default", { variant: "panel" })}
     </div>
   ),
   play: async ({ canvas, canvasElement }) => {
@@ -1112,6 +1176,7 @@ export const Banners: StoryObj = {
         code=".banner"
         stack
         caption="Warm sand informational banner for guidance that does not need an error treatment."
+        usage={classUsage(".banner")}
       >
         <div className="banner">Finish setting up Sandy to create sandboxes.</div>
       </DemoCard>
@@ -1120,6 +1185,7 @@ export const Banners: StoryObj = {
         code="ErrorBanner → .banner.error"
         stack
         caption="Bold title, explanatory body, and an optional retry button wired through actionLabel and onAction."
+        usage={componentUsage("src/common/components/ErrorBanner.tsx#ErrorBanner")}
       >
         <ErrorBanner
           title="Couldn’t refresh your sandboxes."
@@ -1155,6 +1221,9 @@ export const Console: StoryObj<typeof LaunchConsole> = {
       >
         <LaunchConsole {...args} />
       </DemoCard>
+      {componentUsage("src/common/components/LaunchConsole.tsx#LaunchConsole", {
+        variant: "panel",
+      })}
     </div>
   ),
 };
@@ -1175,6 +1244,12 @@ export const Progress: StoryObj = {
         code=".statusline · .spinner"
         stack
         caption="Indeterminate busy state paired with a text label; the spinner itself is decorative."
+        usage={
+          <>
+            {classUsage(".statusline", { label: ".statusline" })}
+            {classUsage(".spinner", { label: ".spinner" })}
+          </>
+        }
       >
         <div className="statusline">
           <span className="spinner" aria-hidden="true" />
@@ -1186,6 +1261,7 @@ export const Progress: StoryObj = {
         code=".progress-track"
         stack
         caption="Native progress element at value 65 of max 100, labeled Download progress for assistive technology."
+        usage={classUsage(".progress-track")}
       >
         <progress className="progress-track" value={65} max={100} aria-label="Download progress" />
       </DemoCard>
@@ -1194,6 +1270,7 @@ export const Progress: StoryObj = {
         code=".skeleton · .bone"
         stack
         caption="Placeholder rows for first list loads, matching a face tile plus two text lines."
+        usage={classUsage(".skeleton")}
       >
         <div className="skeleton" aria-hidden="true">
           <div className="bone face" />
@@ -1218,6 +1295,7 @@ function NotificationsSample() {
           title="Success toast"
           code="Toast"
           caption="Inline Toast specimen with dismiss control."
+          usage={componentUsage("src/common/components/Toast.tsx#Toast")}
         >
           {success ? (
             <Toast
@@ -1233,6 +1311,7 @@ function NotificationsSample() {
           code="ToastHost"
           stack
           caption="ToastHost inside a bounded preview stage."
+          usage={componentUsage("src/common/components/Toast.tsx#ToastHost")}
         >
           <div className="notification-stage">
             {error ? (
@@ -1292,6 +1371,7 @@ export const PageHeading: StoryObj<typeof PageHead> = {
       code="PageHead"
       stack
       caption="Renders the page title, optional subtitle status line, and trailing action. Edit title and subtitle in Controls; the action handler is omitted in this browser-only Storybook demo."
+      usage={componentUsage("src/common/components/PageHead.tsx#PageHead")}
     >
       <PageHead
         {...args}
@@ -1343,6 +1423,7 @@ export const DetailPane: StoryObj = {
           </Pane>
         </div>
       </DemoCard>
+      {componentUsage("src/common/components/Pane.tsx#Pane", { variant: "panel" })}
     </div>
   ),
 };
@@ -1369,6 +1450,7 @@ export const Splash: StoryObj = {
           <BootSplash />
         </div>
       </DemoCard>
+      {componentUsage("src/common/components/BootSplash.tsx#default", { variant: "panel" })}
     </div>
   ),
 };
