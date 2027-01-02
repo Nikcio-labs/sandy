@@ -78,9 +78,8 @@ async function checkCatalogue(base: string) {
         ({ components }) => !components.length || components.includes(slug),
       );
       await page.goto(`${base}?path=/story/${id}`);
-      await page.getByRole("tab", { name: /^Controls/ }).click();
-      await expect(page.locator('[id^="control-"]').first(), id).toBeAttached();
-      await page.getByRole("tab", { name: /^Properties/ }).click();
+      const propsTab = page.getByRole("tab", { name: /^Properties/ });
+      if ((await propsTab.getAttribute("aria-selected")) !== "true") await propsTab.click();
       const panel = page.getByRole("region", { name: "Story properties" });
       await expect(panel.getByRole("tab", { name: /^Violations\s*0$/ }), id).toBeVisible();
       await expect(
@@ -96,6 +95,8 @@ async function checkCatalogue(base: string) {
         .getByRole("button", { name: `Expand details for: ${expectedInvariants[0].title}` })
         .click();
       await expect(panel, id).toContainText(expectedInvariants[0].rule);
+      await page.getByRole("tab", { name: /^Controls/ }).click();
+      await expect(page.locator('[id^="control-"]').first(), id).toBeAttached();
     }
     const interactiveStories = [...new Set(propertyKeys.map((key) => properties[key].story))];
     for (const id of interactiveStories) {

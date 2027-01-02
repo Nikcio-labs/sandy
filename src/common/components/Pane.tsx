@@ -54,7 +54,7 @@ export function PaneHeader({
     <header
       data-slot="pane-header"
       className={cn(
-        "panehead shrink-0 border-b bg-paper px-[var(--pane-pad-x,16px)] pb-2.5 pt-2 transition-colors duration-hover ease-out max-medium:pb-2 max-medium:pt-1",
+        "panehead shrink-0 border-b bg-paper px-[var(--pane-pad-x,16px)] pb-2.5 pt-2 transition-colors duration-hover ease-hover max-medium:pb-2 max-medium:pt-1",
         scrolled ? "scrolled border-line" : "border-transparent",
         className,
       )}
@@ -114,6 +114,9 @@ export function PaneHeader({
   );
 }
 
+export const paneSurfaceClasses =
+  "pane [--pane-pad-x:var(--gutter,clamp(24px,3vw,48px))] [--pane-pad-y:16px] flex min-h-0 flex-1 flex-col overflow-hidden bg-paper transition-[opacity,translate,transform] duration-panel ease-out starting:translate-x-3 starting:opacity-0 max-medium:[--pane-pad-x:var(--gutter,20px)] max-medium:[--pane-pad-y:12px] max-narrow:[--pane-pad-x:12px]";
+
 /** Full-window frameless pane replacing a page's list with a back-navigated detail view. */
 export function Pane({
   label,
@@ -143,10 +146,7 @@ export function Pane({
   return (
     <section
       data-slot="pane"
-      className={cn(
-        "pane [--pane-pad-x:var(--gutter,clamp(24px,3vw,48px))] [--pane-pad-y:16px] flex min-h-0 flex-1 flex-col overflow-hidden bg-paper transition-[opacity,transform] duration-panel ease-out starting:translate-x-[10px] starting:opacity-0 max-medium:[--pane-pad-x:var(--gutter,20px)] max-medium:[--pane-pad-y:12px] max-narrow:[--pane-pad-x:12px]",
-        className,
-      )}
+      className={cn(paneSurfaceClasses, className)}
       aria-label={label}
     >
       <PaneHeader

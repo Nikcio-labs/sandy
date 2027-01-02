@@ -12,7 +12,7 @@ export function Toast({ notice, onDismiss }: { notice: ToastNotice; onDismiss: (
 
   useEffect(() => {
     if (!leaving) return;
-    const timer = setTimeout(onDismiss, 120);
+    const timer = setTimeout(onDismiss, 140);
     return () => clearTimeout(timer);
   }, [leaving, onDismiss]);
 
@@ -21,9 +21,9 @@ export function Toast({ notice, onDismiss }: { notice: ToastNotice; onDismiss: (
       data-slot="toast"
       data-kind={notice.kind}
       className={cn(
-        "toast pointer-events-auto flex w-fit min-w-0 max-w-full items-center gap-2.5 rounded-lg border border-line-strong bg-surface py-2 pl-3 pr-2 text-body-sm shadow-floating transition-[opacity,transform] duration-panel ease-out starting:translate-y-2 starting:opacity-0",
+        "toast pointer-events-auto flex w-fit min-w-0 max-w-full items-center gap-2.5 rounded-lg border border-line-strong bg-surface py-2 pl-3 pr-2 text-body-sm shadow-floating transition-[opacity,translate,transform] duration-toast ease-hover starting:translate-y-2 starting:opacity-0",
         notice.kind === "error" && "error",
-        leaving && "leaving translate-y-2 opacity-0 duration-[120ms]",
+        leaving && "leaving translate-y-2 opacity-0 duration-[140ms]",
       )}
       role={notice.kind === "error" ? "alert" : "status"}
     >

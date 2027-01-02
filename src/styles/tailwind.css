@@ -117,7 +117,9 @@
   --shadow-drawer: var(--shadow-drawer);
 
   --ease-out: var(--out);
-  --ease-enter: var(--enter);
+  --ease-in-out: var(--in-out);
+  --ease-drawer: var(--drawer);
+  --ease-hover: ease;
   --default-transition-duration: var(--hover);
   --default-transition-timing-function: var(--out);
 
@@ -127,22 +129,51 @@
   --breakpoint-wide: 1120px;
 
   --animate-spin: spin 500ms linear infinite;
-  --animate-confirm: confirm var(--panel) var(--enter);
+  --animate-confirm: confirm var(--panel) var(--out);
 }
 
 @utility duration-press {
+  --tw-duration: var(--press);
   transition-duration: var(--press);
 }
 
 @utility duration-hover {
+  --tw-duration: var(--hover);
   transition-duration: var(--hover);
 }
 
+@utility duration-menu {
+  --tw-duration: var(--menu);
+  transition-duration: var(--menu);
+}
+
+@utility duration-tooltip {
+  --tw-duration: var(--tooltip);
+  transition-duration: var(--tooltip);
+}
+
 @utility duration-panel {
+  --tw-duration: var(--panel);
   transition-duration: var(--panel);
 }
 
+@utility duration-dialog {
+  --tw-duration: var(--dialog);
+  transition-duration: var(--dialog);
+}
+
+@utility duration-toast {
+  --tw-duration: var(--toast);
+  transition-duration: var(--toast);
+}
+
+@utility duration-drawer {
+  --tw-duration: var(--duration-drawer);
+  transition-duration: var(--duration-drawer);
+}
+
 @utility duration-sunrise {
+  --tw-duration: var(--duration-sunrise);
   transition-duration: var(--duration-sunrise);
 }
 
@@ -160,26 +191,6 @@
 @keyframes confirm {
   from {
     opacity: 0;
-    transform: scale(0.65);
-  }
-}
-
-@keyframes drawer-backdrop-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes drawer-slide-in {
-  from {
-    opacity: 0;
-    transform: translateX(28px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
+    transform: scale(0.9);
   }
 }

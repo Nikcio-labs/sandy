@@ -1,9 +1,9 @@
 import * as fc from "fast-check";
 import { expect } from "playwright/test";
-import { check, sequence, button } from "../../../test/properties/support.ts";
+import { check, clickDialogBackdrop, sequence, button } from "../../../test/properties/support.ts";
 
 export const deletion = check(
-  fc.tuple(fc.boolean(), sequence(fc.constantFrom("Cancel", "Escape"))),
+  fc.tuple(fc.boolean(), sequence(fc.constantFrom("Cancel", "Escape", "Backdrop"))),
   async (page, [first, cancellations]) => {
     const name = first ? "Web app" : "Scratch";
     await button(page, new RegExp(`^${name}`)).click();
@@ -13,6 +13,7 @@ export const deletion = check(
       await trigger.click();
       await expect(dialog).toBeVisible();
       if (action === "Escape") await page.keyboard.press("Escape");
+      else if (action === "Backdrop") await clickDialogBackdrop(page);
       else await dialog.getByRole("button", { name: action }).click();
       await expect(dialog).toBeHidden();
       if (action !== "Delete template") {

@@ -121,7 +121,7 @@
   }
 
   .splash-sun-rise {
-    animation: splash-sun-ascend 840ms var(--enter) 60ms backwards;
+    animation: splash-sun-ascend 840ms var(--out) 60ms backwards;
   }
 
   .splash-sun-orb {
@@ -134,12 +134,12 @@
 
   .splash-dune-hero {
     animation:
-      splash-dune-rise-hero 760ms var(--enter) 90ms backwards,
+      splash-dune-rise-hero 760ms var(--out) 90ms backwards,
       splash-hero-breathe 5.2s ease-in-out 860ms infinite;
   }
 
   .splash-face {
-    animation: splash-face-in 540ms var(--enter) 260ms backwards;
+    animation: splash-face-in 540ms var(--out) 260ms backwards;
   }
 
   .splash-eye {
@@ -147,11 +147,11 @@
   }
 
   .splash-dune-front-left {
-    animation: splash-dune-rise-front-left 760ms var(--enter) 170ms backwards;
+    animation: splash-dune-rise-front-left 760ms var(--out) 170ms backwards;
   }
 
   .splash-dune-front-right {
-    animation: splash-dune-rise-front-right 780ms var(--enter) 230ms backwards;
+    animation: splash-dune-rise-front-right 780ms var(--out) 230ms backwards;
   }
 
   .splash-crest-shimmer {
@@ -159,7 +159,7 @@
   }
 
   .splash-grain {
-    animation: splash-grain-in 520ms var(--enter) 380ms backwards;
+    animation: splash-grain-in 520ms var(--out) 380ms backwards;
   }
 
   .splash-sheen {
@@ -168,7 +168,7 @@
 
   .splash-status {
     animation:
-      splash-status-in 520ms var(--enter) 360ms backwards,
+      splash-status-in 520ms var(--out) 360ms backwards,
       splash-status-breathe 2.8s ease-in-out 920ms infinite;
   }
 }

@@ -36,13 +36,13 @@ export function SwitchField({
       aria-label={ariaLabel}
       onCheckedChange={(next) => onChange(next)}
       className={cn(
-        "switch inline-flex h-[22px] w-[38px] shrink-0 cursor-pointer items-center rounded-pill border-0 bg-field-border p-[3px] transition-colors duration-panel ease-out disabled:cursor-not-allowed disabled:opacity-55 aria-checked:bg-brand",
+        "switch inline-flex h-[22px] w-[38px] shrink-0 cursor-pointer items-center rounded-pill border-0 bg-field-border p-[3px] transition-colors duration-hover ease-hover disabled:cursor-not-allowed disabled:opacity-55 aria-checked:bg-brand",
       )}
     >
       <SwitchThumb
         data-slot="switch-thumb"
         className={cn(
-          "block size-4 rounded-full bg-surface transition-transform duration-panel ease-out",
+          "block size-4 rounded-full bg-surface transition-transform duration-panel ease-in-out",
           checked && "translate-x-4",
         )}
       />

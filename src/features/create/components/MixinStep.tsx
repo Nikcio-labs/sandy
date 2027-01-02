@@ -323,7 +323,7 @@ export function MixinStep({
     >
       <div
         className={cn(
-          "tools-workbench mb-md grid min-h-0 flex-1 gap-md transition-[grid-template-columns] duration-panel ease-out max-[899px]:flex-none max-[899px]:grid-cols-[minmax(0,1fr)] [@media(max-height:559px)]:flex-none [@media(max-height:559px)]:grid-cols-[minmax(0,1fr)]",
+          "tools-workbench mb-md grid min-h-0 flex-1 gap-md transition-[grid-template-columns] duration-panel ease-in-out max-[899px]:flex-none max-[899px]:grid-cols-[minmax(0,1fr)] [@media(max-height:559px)]:flex-none [@media(max-height:559px)]:grid-cols-[minmax(0,1fr)]",
           hasExpandedCard
             ? "details-wide grid-cols-[minmax(0,1fr)_clamp(388px,41%,468px)]"
             : "grid-cols-[minmax(0,1fr)_clamp(284px,28%,324px)]",
@@ -451,7 +451,7 @@ export function MixinStep({
             {agent.arguments.length > 0 && (
               <div
                 className={cn(
-                  "mixin-card mb-sm min-w-0 overflow-hidden border bg-surface transition-[border-color,opacity,box-shadow] duration-hover ease-out",
+                  "mixin-card mb-sm min-w-0 overflow-hidden border bg-surface transition-[border-color,opacity] duration-hover ease-hover",
                   agentExpanded
                     ? "expanded rounded-lg border-brand-border shadow-panel"
                     : "rounded-md border-line-strong",
@@ -461,7 +461,7 @@ export function MixinStep({
               >
                 <div
                   className={cn(
-                    "mixin-card-head flex min-w-0 cursor-pointer items-start transition-colors duration-hover ease-out hover:bg-surface-soft",
+                    "mixin-card-head flex min-w-0 cursor-pointer items-start transition-colors duration-hover ease-hover hover:bg-surface-soft",
                     hasExpandedCard ? "gap-2 py-2.5 pl-2 pr-2.5" : "gap-1.5 px-1.5 py-2",
                   )}
                   onClick={(event) => {
@@ -507,7 +507,7 @@ export function MixinStep({
                         name="chevron-right"
                         size={16}
                         className={cn(
-                          "shrink-0 transition-transform duration-hover ease-out",
+                          "shrink-0 transition-transform duration-hover ease-in-out",
                           agentExpanded && "rotate-90 text-brand-dark",
                         )}
                       />

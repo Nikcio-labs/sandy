@@ -16,7 +16,7 @@ flowchart LR
 
 - **Catalog** bundles preset endpoints and commands (GitHub, Azure DevOps, Playwright, MongoDB, Linear, Sentry, Supabase, Neon, PostHog, Datadog, Atlassian, Hugging Face, Microsoft Learn, Brave Search, Firecrawl, Perplexity, Docker Releases, and more). Browsing does not contact providers; searching matches name, type, and task (for example **Jira** finds Atlassian).
 - **[Create](create.md) → MCP servers → Browse catalog** shares the same setup form. **Add & select** saves to the host immediately and selects the name for the template.
-- **Custom server** validates live: unique name (`<= 125` chars, letter/digit start, letters/digits/dots/underscores/hyphens, `none` reserved), HTTP(S) URL without embedded credentials, absolute optional working folder, and non-empty values for named variables. Registration changes are locked across Sandy windows.
+- **Custom server** validates live: unique name (`<= 125` chars, letter/digit start, letters/digits/dots/underscores/hyphens, `none` reserved), HTTP(S) URL without embedded credentials, absolute optional working folder, and non-empty values for named variables. Registration changes are locked across Sandy windows. Setup and removal dialogs share standard width (capped at `680px` for wide forms) and close on backdrop click, `Escape`, or **Close**/**Cancel** unless busy.
 
 | Type | Runs where | Auth / secrets |
 | --- | --- | --- |

@@ -22,7 +22,7 @@ export const Notification = specimen(
     "Success toasts use role=status and error toasts use role=alert.",
     "ToastHost is a polite aria-live and aria-atomic region fixed to the bottom-right in the app.",
     "Notices stay visible until the user dismisses them or a newer notice replaces them.",
-    "Dismissal adds .leaving and requests dismissal after the 120ms exit transition; every close button is labeled Dismiss notification.",
+    "Dismissal adds .leaving and requests dismissal after the 140ms exit transition; every close button is labeled Dismiss notification.",
   ],
   ({ kind, text, hosted, visible, onDismiss }, update) => {
     const props = {

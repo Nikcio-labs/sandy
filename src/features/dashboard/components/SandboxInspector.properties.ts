@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { expect } from "playwright/test";
-import { check, sequence } from "../../../test/properties/support.ts";
+import { check, clickDialogBackdrop, sequence } from "../../../test/properties/support.ts";
 
 export const errors = check(
   fc.record({
@@ -46,6 +46,16 @@ export const lifecycle = check(
         expect(activeText).not.toBe("Remove");
       }
     }
+    if (running) {
+      await inspector.getByRole("button", { name: "Stop", exact: true }).click();
+      await expect(inspector.getByText("Stopped", { exact: true })).toBeVisible();
+    }
+    await inspector.getByRole("button", { name: "Remove", exact: true }).click();
+    const removeDialog = page.getByRole("dialog", { name: "Remove web?" });
+    await expect(removeDialog).toBeVisible();
+    await clickDialogBackdrop(page);
+    await expect(removeDialog).toBeHidden();
+    await expect(page.locator('[data-sandbox="web"]')).toBeVisible();
   },
 );
 

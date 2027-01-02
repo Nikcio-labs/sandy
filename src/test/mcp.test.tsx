@@ -6,7 +6,7 @@ import { act } from "react";
 import type { McpInputDto } from "../domain/ipc/mcp";
 import App from "../App";
 import { desktopViewport, installTauri, mountApp, type Mounted } from "./mount";
-import { settle, waitFor } from "./wait";
+import { settle, waitFor, waitForEntrance } from "./wait";
 import type { TauriMock } from "./tauri-mock";
 
 let mounted: Mounted | null = null;
@@ -294,8 +294,11 @@ describe("MCP servers", () => {
     await clickButton("GitHub");
     const dialog = await openDialog();
 
-    // Wide configuration dialog uses more of the desktop viewport.
-    expect(dialog.getBoundingClientRect().width).toBeGreaterThan(800);
+    // Wide configuration dialog uses the shared wide Dialog size without spanning the whole desktop viewport.
+    await waitForEntrance();
+    expect(dialog.dataset.size).toBe("wide");
+    expect(dialog.getBoundingClientRect().width).toBeGreaterThan(600);
+    expect(dialog.getBoundingClientRect().width).toBeLessThanOrEqual(720);
 
     const tokenInput = field("Personal access token") as HTMLInputElement;
     expect(tokenInput.type).toBe("password");

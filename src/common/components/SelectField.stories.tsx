@@ -1,5 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { SelectField } from "./SelectField";
 import { frame, select, specimen } from "../../test/stories/specimen";
 import { feedback, validation, anchoredMenuPlacement } from "./Field.story-helpers";
@@ -71,7 +71,7 @@ export const Select: typeof selectSpecimen = {
       const list = canvasElement.ownerDocument.getElementById(
         trigger.getAttribute("aria-controls") ?? "",
       );
-      await expect(list).toBeVisible();
+      await waitFor(() => expect(list).toBeVisible());
       await expect(within(list!).getByRole("option", { name: "Claude Code" })).toHaveAttribute(
         "aria-disabled",
         "true",

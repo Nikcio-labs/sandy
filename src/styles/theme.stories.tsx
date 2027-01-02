@@ -177,7 +177,7 @@ function categorizeToken(name: string): TokenCategory {
   if (name.startsWith("--radius")) return "radii";
   if (name.startsWith("--shadow")) return "shadows";
   if (
-    ["--out", "--enter", "--hover", "--press", "--panel"].includes(name) ||
+    ["--out", "--in-out", "--drawer", "--hover", "--press", "--menu", "--tooltip", "--panel", "--dialog", "--toast"].includes(name) ||
     name.startsWith("--motion-") ||
     name.startsWith("--duration") ||
     name.startsWith("--ease") ||
@@ -430,7 +430,7 @@ function TypographyView() {
       details:
         "--type-title · --display · 620 weight · -0.035em tracking · 1.16 line-height (25px below 720px)",
       sample: (
-        <div className="[&_.pagehead]:mb-0 [&_.pagehead_h1]:animate-none">
+        <div className="[&_.pagehead]:mb-0">
           <PageHead title="Your sandboxes" />
         </div>
       ),

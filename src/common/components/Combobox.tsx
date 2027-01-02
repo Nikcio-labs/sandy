@@ -10,6 +10,7 @@ import {
   useFieldValidation,
 } from "./Field";
 import {
+  anchoredMenuMotionClasses,
   menuItemClasses,
   menuListClasses,
   useAnchoredMenu,
@@ -185,7 +186,9 @@ export function Combobox({
       className={cn(
         menuListClasses,
         "comboboxlist max-h-[200px] list-none",
-        inline ? "comboboxlist-inline static mt-1" : "comboboxlist-fixed fixed",
+        inline
+          ? "comboboxlist-inline static mt-1"
+          : cn("comboboxlist-fixed fixed", placement && anchoredMenuMotionClasses(placement.side)),
       )}
       role="listbox"
       id={`${id}-list`}
@@ -298,7 +301,7 @@ export function Combobox({
             name="chevron-right"
             size={14}
             className={cn(
-              "comboboxchevron pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-faint transition-transform duration-hover ease-out",
+              "comboboxchevron pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-faint transition-transform duration-hover ease-in-out",
               isOpen ? "-rotate-90" : "rotate-90",
             )}
           />

@@ -36,7 +36,7 @@ export function Disclosure({
           <Icon
             name="chevron-right"
             size={14}
-            className="shrink-0 text-muted transition-transform duration-hover ease-out group-open:rotate-90"
+            className="shrink-0 text-muted transition-transform duration-hover ease-in-out group-open:rotate-90"
           />
           <span className="min-w-0">{summary}</span>
           {meta && (

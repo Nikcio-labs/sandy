@@ -42,7 +42,7 @@ export function SegmentedControl<T extends string>({
             className={cn(
               isFilter
                 ? "flex items-center gap-1.5 rounded-md border-0 bg-transparent px-2.5 py-2 text-body-sm font-mid text-muted [&_span]:text-meta [&_span]:tabular-nums hover:not-disabled:bg-surface-soft aria-pressed:bg-brand-soft aria-pressed:text-brand-dark"
-                : "min-w-0 flex-auto whitespace-nowrap rounded-md border-0 bg-transparent p-2 text-body-sm font-semibold text-muted transition-[background-color,color] duration-hover hover:not-disabled:text-ink aria-pressed:bg-surface aria-pressed:text-brand-dark aria-pressed:shadow-panel",
+                : "min-w-0 flex-auto whitespace-nowrap rounded-md border-0 bg-transparent p-2 text-body-sm font-semibold text-muted transition-[background-color,color] duration-hover ease-hover hover:not-disabled:text-ink aria-pressed:bg-surface aria-pressed:text-brand-dark aria-pressed:shadow-panel",
             )}
           >
             {option.label}

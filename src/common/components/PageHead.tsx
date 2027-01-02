@@ -22,7 +22,7 @@ export function PageHead({
       )}
     >
       <div className="min-w-0">
-        <h1 className="text-title font-strong tracking-title max-narrow:text-title-compact motion-safe:starting:translate-y-[5px] motion-safe:transition-transform motion-safe:duration-panel motion-safe:ease-enter">
+        <h1 className="text-title font-strong tracking-title max-narrow:text-title-compact">
           {title}
         </h1>
         {subtitle && (

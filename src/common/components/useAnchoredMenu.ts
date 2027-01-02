@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, RefObject } from "react";
+import { cn } from "../lib/cn";
 
 export const menuListClasses =
   "select-list z-30 m-0 overflow-y-auto rounded-card border border-line-strong bg-surface p-1 font-normal shadow-floating";
@@ -11,9 +12,17 @@ export type MenuPlacement = {
   left: number;
   width: number;
   maxHeight: number;
+  side: "bottom" | "top";
   top?: number;
   bottom?: number;
 };
+
+export function anchoredMenuMotionClasses(side: MenuPlacement["side"]) {
+  return cn(
+    "transition-[opacity,scale,transform] duration-menu ease-out starting:scale-95 starting:opacity-0",
+    side === "bottom" ? "origin-top" : "origin-bottom",
+  );
+}
 
 type AnchoredMenuOptions = {
   minWidth?: number;
@@ -35,6 +44,7 @@ const samePlacement = (previous: MenuPlacement, next: MenuPlacement) =>
   previous.left === next.left &&
   previous.width === next.width &&
   previous.maxHeight === next.maxHeight &&
+  previous.side === next.side &&
   previous.top === next.top &&
   previous.bottom === next.bottom;
 
@@ -141,6 +151,7 @@ export function useAnchoredMenu(
         left,
         width,
         maxHeight,
+        side: placeBelow ? "bottom" : "top",
         top: placeBelow ? anchor.bottom + gap : undefined,
         bottom: placeBelow ? undefined : window.innerHeight - anchor.top + gap,
       };
@@ -209,16 +220,18 @@ export function useScrollActiveOption(
   useLayoutEffect(() => {
     if (!open || !placement) return;
     const menu = listRef.current;
-    const option = menu?.children[activeIndex];
+    const option = menu?.children[activeIndex] as HTMLElement | undefined;
     if (!menu || !option) return;
-    const menuRect = menu.getBoundingClientRect();
-    const viewTop = menuRect.top + menu.clientTop;
+    // Use unscaled layout offsets so scrolling stays exact while the menu enters with a scale transition.
+    const optionTop =
+      option.offsetParent === menu ? option.offsetTop : option.offsetTop - menu.offsetTop;
+    const optionBottom = optionTop + option.offsetHeight;
+    const viewTop = menu.scrollTop;
     const viewBottom = viewTop + menu.clientHeight;
-    const optionRect = option.getBoundingClientRect();
-    if (optionRect.top < viewTop) {
-      menu.scrollTop -= viewTop - optionRect.top;
-    } else if (optionRect.bottom > viewBottom) {
-      menu.scrollTop += optionRect.bottom - viewBottom;
+    if (optionTop < viewTop) {
+      menu.scrollTop = optionTop;
+    } else if (optionBottom > viewBottom) {
+      menu.scrollTop = optionBottom - menu.clientHeight;
     }
   }, [activeIndex, listRef, open, placement]);
 }

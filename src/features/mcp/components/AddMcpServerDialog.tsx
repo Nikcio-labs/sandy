@@ -485,7 +485,8 @@ export function AddMcpServerDialog({
   return (
     <Dialog
       ref={dialog}
-      className="h-fit max-h-[calc(100dvh-40px)] w-[min(980px,calc(100vw-48px))] overflow-clip p-0 open:flex open:flex-col max-[600px]:max-h-[calc(100dvh-24px)] max-[600px]:w-[calc(100vw-24px)] [@media(max-height:660px)]:max-h-[calc(100dvh-24px)] [@media(max-height:660px)]:w-[calc(100vw-24px)]"
+      size="wide"
+      className="h-fit max-h-[calc(100dvh-40px)] overflow-clip p-0 open:flex open:flex-col max-compact:max-h-[calc(100dvh-24px)] [@media(max-height:660px)]:max-h-[calc(100dvh-24px)]"
       busy={busy}
       aria-labelledby={`${id}-add-title`}
       onClose={() => {

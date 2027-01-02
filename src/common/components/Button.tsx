@@ -13,6 +13,7 @@ import { cn } from "../lib/cn";
 import Icon from "./Icon";
 import { Spinner } from "./Progress";
 import {
+  anchoredMenuMotionClasses,
   handleMenuKeyDown,
   menuItemClasses,
   menuListClasses,
@@ -21,7 +22,7 @@ import {
 } from "./useAnchoredMenu";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-md font-semibold no-underline transition-[transform,color,border-color,background-color] duration-hover ease-out aria-busy:cursor-wait aria-busy:opacity-85",
+  "inline-flex items-center justify-center gap-2 rounded-md font-semibold no-underline transition-[scale,transform,color,border-color,background-color] duration-hover ease-hover aria-busy:cursor-wait aria-busy:opacity-85",
   {
     variants: {
       variant: {
@@ -32,8 +33,8 @@ const buttonVariants = cva(
         ink: "btn ink whitespace-nowrap border border-ink bg-ink text-surface hover:not-disabled:not-aria-disabled:border-muted hover:not-disabled:not-aria-disabled:bg-muted focus-visible:outline-offset-[2px]",
         danger:
           "btn danger whitespace-nowrap border border-red-border bg-red-soft text-red hover:not-disabled:not-aria-disabled:border-red",
-        icon: "iconbtn size-8 shrink-0 border-0 bg-transparent p-1.5 text-muted hover:not-disabled:not-aria-disabled:bg-surface-sunken motion-safe:not-disabled:not-aria-disabled:active:translate-y-[1px] motion-safe:not-disabled:not-aria-disabled:active:scale-[0.985] motion-safe:not-disabled:not-aria-disabled:active:duration-press",
-        text: "textbtn border-0 bg-transparent px-0 py-1.5 text-body-sm text-brand-dark focus-visible:outline-offset-[3px] hover:not-disabled:not-aria-disabled:underline motion-safe:not-disabled:not-aria-disabled:active:translate-y-[1px] motion-safe:not-disabled:not-aria-disabled:active:scale-[0.985] motion-safe:not-disabled:not-aria-disabled:active:duration-press",
+        icon: "iconbtn size-8 shrink-0 border-0 bg-transparent p-1.5 text-muted hover:not-disabled:not-aria-disabled:bg-surface-sunken motion-safe:not-disabled:not-aria-disabled:active:scale-[0.97] motion-safe:not-disabled:not-aria-disabled:active:duration-press motion-safe:not-disabled:not-aria-disabled:active:ease-out",
+        text: "textbtn border-0 bg-transparent px-0 py-1.5 text-body-sm text-brand-dark focus-visible:outline-offset-[3px] hover:not-disabled:not-aria-disabled:underline motion-safe:not-disabled:not-aria-disabled:active:scale-[0.97] motion-safe:not-disabled:not-aria-disabled:active:duration-press motion-safe:not-disabled:not-aria-disabled:active:ease-out",
       },
       size: {
         default: "",
@@ -59,7 +60,7 @@ const buttonVariants = cva(
         variant: ["standard", "primary", "ink", "danger"],
         grouped: false,
         className:
-          "motion-safe:hover:not-disabled:not-aria-disabled:-translate-y-[1px] motion-safe:not-disabled:not-aria-disabled:active:translate-y-[1px] motion-safe:not-disabled:not-aria-disabled:active:scale-[0.985] motion-safe:not-disabled:not-aria-disabled:active:duration-press",
+          "motion-safe:not-disabled:not-aria-disabled:active:scale-[0.97] motion-safe:not-disabled:not-aria-disabled:active:duration-press motion-safe:not-disabled:not-aria-disabled:active:ease-out",
       },
     ],
     defaultVariants: {
@@ -95,10 +96,10 @@ export function Button({
   const blocked = busy || props["aria-disabled"] === true || props["aria-disabled"] === "true";
   return (
     <UiButton
-      {...props}
       data-slot="button"
       data-variant={variant}
       data-size={size}
+      {...props}
       type={type}
       disabled={disabled}
       focusableWhenDisabled={blocked && !disabled}
@@ -206,11 +207,23 @@ export function SplitButton({
         menuListClasses,
         inline
           ? "open-menu static mt-1 block max-h-[240px]"
-          : "select-list-fixed open-menu fixed block max-h-[240px]",
+          : cn("select-list-fixed open-menu fixed block max-h-[240px]", placement && anchoredMenuMotionClasses(placement.side)),
         menuClassName,
       )}
       ref={menu}
-      style={inline ? { minWidth: menuMinWidth } : placement ?? undefined}
+      style={
+        inline
+          ? { minWidth: menuMinWidth }
+          : placement
+            ? {
+                left: placement.left,
+                top: placement.top,
+                bottom: placement.bottom,
+                width: placement.width,
+                maxHeight: placement.maxHeight,
+              }
+            : undefined
+      }
       role="group"
       aria-label={menuTitle}
       onKeyDown={(event) => handleMenuKeyDown(event, close)}
@@ -243,9 +256,8 @@ export function SplitButton({
       ref={anchor}
       data-slot="split-button"
       className={cn(
-        "open-split inline-flex transition-transform duration-hover ease-out",
-        !blocked &&
-          "motion-safe:hover:-translate-y-[1px] motion-safe:active:translate-y-[1px] motion-safe:active:scale-[0.985] motion-safe:active:duration-press",
+        "open-split inline-flex transition-transform duration-press ease-out",
+        !blocked && "motion-safe:active:scale-[0.97]",
         className,
       )}
     >
@@ -280,7 +292,7 @@ export function SplitButton({
           aria-label={menuLabel}
           aria-expanded={isOpen}
           className={cn(
-            "open-options w-8 min-w-8 shrink-0 rounded-l-none px-2 focus-visible:relative focus-visible:z-10 [&_svg]:block [&_svg]:transition-transform [&_svg]:duration-hover [&_svg]:ease-out",
+            "open-options w-8 min-w-8 shrink-0 rounded-l-none px-2 focus-visible:relative focus-visible:z-10 [&_svg]:block [&_svg]:transition-transform [&_svg]:duration-hover [&_svg]:ease-in-out",
             isOpen ? "[&_svg]:-rotate-90" : "[&_svg]:rotate-90",
             variant === "ink"
               ? "border-l border-l-muted"

@@ -64,3 +64,62 @@ export const dialogCloseVisible = always({
     return { checked, violations };
   },
 });
+
+export const dialogContract = always({
+  id: "dialog-contract",
+  title: "Consistent modal dialog sizing and dismissal",
+  rule: "Every open modal dialog must use the shared Dialog component with backdrop dismissal enabled, a standard width (at most 720px and within the viewport), an accessible name, and a visible close button.",
+  components: ["layout--dialog"],
+  selector: "dialog:modal",
+  check: () => {
+    const dialogs = [...document.querySelectorAll<HTMLDialogElement>("dialog:modal")].filter((el) =>
+      el.checkVisibility(),
+    );
+    const violations: { message: string; html?: string }[] = [];
+    for (const dialog of dialogs) {
+      const rect = dialog.getBoundingClientRect();
+      const html = dialog.outerHTML.slice(0, 200);
+      if (dialog.dataset.slot !== "dialog") {
+        violations.push({ message: "Open modal dialog is not rendered via Dialog.", html });
+      }
+      if (dialog.dataset.backdropClose !== "true") {
+        violations.push({ message: "Open modal dialog has backdrop dismissal disabled.", html });
+      }
+      if (rect.width > 720) {
+        violations.push({
+          message: `Open modal dialog is too wide (${Math.round(rect.width)}px > 720px).`,
+          html,
+        });
+      }
+      if (rect.width > window.innerWidth - 16) {
+        violations.push({
+          message: `Open modal dialog overflows viewport margin (${Math.round(rect.width)}px in ${window.innerWidth}px).`,
+          html,
+        });
+      }
+      if (rect.width < Math.min(280, window.innerWidth - 24)) {
+        violations.push({
+          message: `Open modal dialog is narrower than expected (${Math.round(rect.width)}px).`,
+          html,
+        });
+      }
+      const ariaLabel = dialog.getAttribute("aria-label")?.trim();
+      const labelledBy = dialog.getAttribute("aria-labelledby")?.trim();
+      const labelText = labelledBy
+        ? labelledBy
+            .split(/\s+/)
+            .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+            .join(" ")
+            .trim()
+        : "";
+      if (!ariaLabel && !labelText) {
+        violations.push({ message: "Open modal dialog has no accessible name.", html });
+      }
+      const closeButton = dialog.querySelector<HTMLButtonElement>("[data-dialog-close]");
+      if (!closeButton || !closeButton.checkVisibility()) {
+        violations.push({ message: "Open modal dialog is missing a visible close button.", html });
+      }
+    }
+    return { checked: dialogs.length, violations };
+  },
+});

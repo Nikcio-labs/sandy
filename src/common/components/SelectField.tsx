@@ -23,6 +23,7 @@ import {
   useFieldValidation,
 } from "./Field";
 import {
+  anchoredMenuMotionClasses,
   menuItemClasses,
   menuListClasses,
   useAnchoredMenu,
@@ -244,7 +245,9 @@ export function SelectField({
       className={cn(
         menuListClasses,
         "block max-h-[240px]",
-        inline ? "select-list-inline static mt-1" : "select-list-fixed fixed",
+        inline
+          ? "select-list-inline static mt-1"
+          : cn("select-list-fixed fixed", placement && anchoredMenuMotionClasses(placement.side)),
       )}
       role="listbox"
       aria-labelledby={label ? labelId : undefined}
@@ -350,7 +353,7 @@ export function SelectField({
             name="chevron-right"
             size={14}
             className={cn(
-              "select-chevron shrink-0 text-faint transition-transform duration-hover ease-out",
+              "select-chevron shrink-0 text-faint transition-transform duration-hover ease-in-out",
               isOpen ? "-rotate-90" : "rotate-90",
             )}
           />

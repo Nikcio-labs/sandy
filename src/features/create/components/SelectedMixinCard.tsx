@@ -111,7 +111,7 @@ export function SelectedMixinCard({
   return (
     <li
       className={cn(
-        "mixin-card min-w-0 overflow-hidden border bg-surface transition-[border-color,opacity,box-shadow] duration-hover ease-out",
+        "mixin-card min-w-0 overflow-hidden border bg-surface transition-[border-color,opacity] duration-hover ease-hover",
         isExpanded
           ? "expanded rounded-lg border-brand-border shadow-panel"
           : "rounded-md border-line-strong",
@@ -126,7 +126,7 @@ export function SelectedMixinCard({
     >
       <div
         className={cn(
-          "mixin-card-head flex min-w-0 items-start transition-colors duration-hover ease-out",
+          "mixin-card-head flex min-w-0 items-start transition-colors duration-hover ease-hover",
           widePane ? "gap-2 py-2.5 pl-2 pr-2.5" : "gap-1.5 px-1.5 py-2",
           total > 1 ? "cursor-grab touch-none" : hasSettings && "cursor-pointer",
           hasSettings && "hover:bg-surface-soft",
@@ -185,7 +185,7 @@ export function SelectedMixinCard({
             {versionPicker.canChange ? (
               <span className="inline-flex max-w-full items-center gap-1">
                 <SelectField
-                  className="mixin-version-select h-[22px] min-w-0 max-w-[132px] cursor-pointer rounded-sm border border-brand-border bg-brand-soft px-1.5 py-0 text-micro font-semibold leading-[1.3] text-brand-dark tabular-nums transition-[background-color,border-color] duration-hover ease-out hover:not-disabled:border-brand hover:not-disabled:bg-sky disabled:cursor-wait disabled:opacity-[0.65]"
+                  className="mixin-version-select h-[22px] min-w-0 max-w-[132px] cursor-pointer rounded-sm border border-brand-border bg-brand-soft px-1.5 py-0 text-micro font-semibold leading-[1.3] text-brand-dark tabular-nums transition-[background-color,border-color] duration-hover ease-hover hover:not-disabled:border-brand hover:not-disabled:bg-sky disabled:cursor-wait disabled:opacity-[0.65]"
                   aria-label={`${label} version`}
                   title={kit.source}
                   value={versionPicker.selectedValue}
@@ -238,7 +238,7 @@ export function SelectedMixinCard({
                 name="chevron-right"
                 size={16}
                 className={cn(
-                  "shrink-0 transition-transform duration-hover ease-out",
+                  "shrink-0 transition-transform duration-hover ease-in-out",
                   isExpanded && "rotate-90 text-brand-dark",
                 )}
               />

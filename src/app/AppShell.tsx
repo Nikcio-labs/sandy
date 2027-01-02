@@ -62,7 +62,7 @@ function WindowControls() {
           type="button"
           aria-label={control.label}
           onClick={control.action}
-          className="grid h-full w-10 place-items-center rounded-none border-0 bg-transparent p-0 text-faint transition-[background-color,color] duration-hover ease-out hover:bg-surface-sunken hover:text-ink last:hover:bg-red-soft last:hover:text-red max-[979px]:w-9 [@media(max-height:660px)]:w-9"
+          className="grid h-full w-10 place-items-center rounded-none border-0 bg-transparent p-0 text-faint transition-[background-color,color] duration-hover ease-hover hover:bg-surface-sunken hover:text-ink last:hover:bg-red-soft last:hover:text-red max-[979px]:w-9 [@media(max-height:660px)]:w-9"
         >
           {control.icon}
         </button>

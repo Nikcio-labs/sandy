@@ -117,11 +117,17 @@
   --shadow-dialog: 0 20px 70px #31281436;
   --shadow-drawer: -12px 0 32px #18151224;
 
-  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+  --in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --hover: 150ms;
-  --press: 90ms;
+  --press: 160ms;
+  --menu: 180ms;
+  --tooltip: 125ms;
   --panel: 200ms;
+  --dialog: 220ms;
+  --toast: 220ms;
+  --duration-drawer: 300ms;
   --duration-sunrise: 600ms;
 
   --focus-ring: 2px solid var(--brand);

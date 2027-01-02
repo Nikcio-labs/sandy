@@ -36,23 +36,37 @@ export type DialogProps = Omit<ComponentProps<"dialog">, "open" | "onClose"> & {
   open?: boolean;
   onClose?: () => void;
   busy?: boolean;
+  size?: "default" | "wide";
   closeOnBackdrop?: boolean;
   inline?: boolean;
   initialFocus?: "auto" | "button" | "input" | "none";
 };
+
+function insideDialogBounds(node: HTMLDialogElement, clientX: number, clientY: number) {
+  const bounds = node.getBoundingClientRect();
+  return (
+    clientX >= bounds.left &&
+    clientX <= bounds.right &&
+    clientY >= bounds.top &&
+    clientY <= bounds.bottom
+  );
+}
 
 export function Dialog({
   ref,
   open = true,
   onClose,
   busy = false,
-  closeOnBackdrop = false,
+  size = "default",
+  closeOnBackdrop = true,
   inline = false,
   initialFocus = "auto",
   className,
   children,
   onCancel,
   onClick,
+  onPointerDown,
+  onPointerCancel,
   "aria-labelledby": ariaLabelledBy,
   "aria-label": ariaLabel,
   "aria-describedby": ariaDescribedBy,
@@ -63,6 +77,7 @@ export function Dialog({
   const descriptionId = `${id}-description`;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closed = useRef(false);
+  const pointerDownInside = useRef(false);
   const busyRef = useRef(busy);
   const onCloseRef = useRef(onClose);
   const [titleCount, setTitleCount] = useState(0);
@@ -131,12 +146,15 @@ export function Dialog({
       <dialog
         {...props}
         data-slot="dialog"
+        data-size={size}
         ref={dialogRef}
         open={inline ? true : undefined}
         className={cn(
           "appdialog [--dialog-pad:24px] relative rounded-window border border-line-strong bg-surface p-[var(--dialog-pad)] text-ink [scroll-padding-block:70px_84px] max-compact:[--dialog-pad:16px] [@media(max-height:660px)]:[--dialog-pad:16px]",
           !inline &&
-            "max-h-[calc(100dvh-50px)] w-[min(570px,calc(100vw-36px))] overflow-y-auto shadow-dialog max-compact:max-h-[calc(100dvh-24px)] [@media(max-height:660px)]:max-h-[calc(100dvh-24px)]",
+            (size === "wide"
+              ? "max-h-[calc(100dvh-50px)] w-[min(680px,calc(100vw-32px))] overflow-y-auto shadow-dialog max-compact:max-h-[calc(100dvh-24px)] [@media(max-height:660px)]:max-h-[calc(100dvh-24px)]"
+              : "max-h-[calc(100dvh-50px)] w-[min(560px,calc(100vw-32px))] overflow-y-auto shadow-dialog max-compact:max-h-[calc(100dvh-24px)] [@media(max-height:660px)]:max-h-[calc(100dvh-24px)]"),
           closeOnBackdrop && "cursor-default",
           inline &&
             "dialog-inline m-0 max-h-none w-full overflow-visible shadow-panel [&_.actionbar.end]:static [&_.actionbar.end]:mb-0 [&_.actionbar.end]:pb-0",
@@ -157,17 +175,27 @@ export function Dialog({
           closed.current = true;
           onCloseRef.current?.();
         }}
+        onPointerDown={(event) => {
+          onPointerDown?.(event);
+          if (inline) return;
+          // Remember drags that start inside the dialog so releasing a text selection over the backdrop does not close it.
+          pointerDownInside.current = insideDialogBounds(
+            event.currentTarget,
+            event.clientX,
+            event.clientY,
+          );
+        }}
+        onPointerCancel={(event) => {
+          onPointerCancel?.(event);
+          pointerDownInside.current = false;
+        }}
         onClick={(event) => {
+          const startedInside = pointerDownInside.current;
+          pointerDownInside.current = false;
           onClick?.(event);
-          if (event.defaultPrevented || !closeOnBackdrop || inline) return;
+          if (event.defaultPrevented || !closeOnBackdrop || inline || startedInside) return;
           if (event.target !== event.currentTarget) return;
-          const bounds = event.currentTarget.getBoundingClientRect();
-          if (
-            event.clientX < bounds.left ||
-            event.clientX > bounds.right ||
-            event.clientY < bounds.top ||
-            event.clientY > bounds.bottom
-          ) {
+          if (!insideDialogBounds(event.currentTarget, event.clientX, event.clientY)) {
             requestClose();
           }
         }}
@@ -249,7 +277,7 @@ export function DialogClose({
   return (
     <Button
       {...props}
-      data-slot="dialog-close"
+      data-dialog-close=""
       variant="icon"
       className={cn(floating && "dialogclose absolute right-3 top-[14px]", className)}
       aria-label={ariaLabel ?? label}

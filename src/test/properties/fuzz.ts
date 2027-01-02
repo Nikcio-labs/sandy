@@ -43,6 +43,7 @@ const action = fc.oneof(
   { weight: 6, arbitrary: pointer },
   { weight: 2, arbitrary: edit },
   { weight: 3, arbitrary: keyboard },
+  { weight: 2, arbitrary: fc.constant({ action: "backdrop" as const }) },
   fc.record({ action: fc.constant("scroll"), delta: fc.constantFrom(360, -360) }),
   resize,
 );
@@ -52,6 +53,61 @@ async function interact(page: Page, step: typeof action extends fc.Arbitrary<inf
   if (step.action === "resize") {
     await page.setViewportSize({ width: step.width, height: step.height });
     return `resize ${step.width}×${step.height}`;
+  }
+  if (step.action === "backdrop") {
+    const info = await page.evaluate(() => {
+      const dialogs = [...document.querySelectorAll<HTMLDialogElement>("dialog:modal")].filter(
+        (el) => el.checkVisibility(),
+      );
+      const dialog = dialogs[dialogs.length - 1];
+      if (!dialog) return null;
+      const rect = dialog.getBoundingClientRect();
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      let point: { x: number; y: number } | null = null;
+      if (rect.left >= 4) point = { x: Math.floor(rect.left / 2), y: Math.floor(height / 2) };
+      else if (rect.top >= 4) point = { x: Math.floor(width / 2), y: Math.floor(rect.top / 2) };
+      else if (width - rect.right >= 4) {
+        point = { x: Math.floor(rect.right + (width - rect.right) / 2), y: Math.floor(height / 2) };
+      } else if (height - rect.bottom >= 4) {
+        point = { x: Math.floor(width / 2), y: Math.floor(rect.bottom + (height - rect.bottom) / 2) };
+      }
+      if (!point) return null;
+      const closeBtn = dialog.querySelector<HTMLButtonElement>("[data-dialog-close]");
+      const busy =
+        dialog.getAttribute("aria-busy") === "true" ||
+        Boolean(dialog.querySelector('[aria-busy="true"]')) ||
+        Boolean(closeBtn && (closeBtn.disabled || closeBtn.getAttribute("aria-disabled") === "true"));
+      const hasPopup = [...dialog.querySelectorAll<HTMLElement>(".select-list")].some((el) =>
+        el.checkVisibility(),
+      );
+      return {
+        point,
+        busy,
+        hasPopup,
+        label: dialog.getAttribute("aria-label") || dialog.querySelector("h2")?.textContent?.trim() || "dialog",
+      };
+    });
+    if (!info) return "backdrop (no dialog)";
+    await page.mouse.click(info.point.x, info.point.y);
+    const stillOpen = await page.evaluate(
+      () => new Promise<boolean>((resolve) =>
+        requestAnimationFrame(() =>
+          resolve(
+            [...document.querySelectorAll<HTMLDialogElement>("dialog:modal")].some((el) =>
+              el.checkVisibility(),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (info.busy && !stillOpen) {
+      throw new Error(`Busy modal dialog "${info.label}" closed on backdrop click.`);
+    }
+    if (!info.busy && !info.hasPopup && stillOpen) {
+      throw new Error(`Modal dialog "${info.label}" did not close on backdrop click.`);
+    }
+    return `backdrop ${info.label}`;
   }
   if (step.action === "key") {
     await page.keyboard.press(step.key);

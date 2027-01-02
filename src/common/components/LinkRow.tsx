@@ -22,7 +22,7 @@ export function LinkRow({
       type="button"
       {...props}
       className={cn(
-        "linkrow flex w-full items-center gap-[14px] border-0 border-b border-line bg-surface p-5 text-left first:rounded-t-lg last:rounded-b-lg last:border-b-0 hover:not-disabled:not-aria-disabled:bg-surface-soft active:transform-none focus-visible:outline-offset-[-3px] max-narrow:p-4 [&>svg:first-child]:size-10 [&>svg:first-child]:rounded-lg [&>svg:first-child]:bg-brand-faint [&>svg:first-child]:p-2.5 [&>svg:first-child]:text-brand-dark [&>svg:last-child]:text-muted [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-hover [&>svg:last-child]:ease-out motion-safe:hover:not-disabled:not-aria-disabled:[&>svg:last-child]:translate-x-[3px]",
+        "linkrow flex w-full items-center gap-[14px] border-0 border-b border-line bg-surface p-5 text-left first:rounded-t-lg last:rounded-b-lg last:border-b-0 transition-colors duration-hover ease-hover hover:not-disabled:not-aria-disabled:bg-surface-soft active:transform-none focus-visible:outline-offset-[-3px] max-narrow:p-4 [&>svg:first-child]:size-10 [&>svg:first-child]:rounded-lg [&>svg:first-child]:bg-brand-faint [&>svg:first-child]:p-2.5 [&>svg:first-child]:text-brand-dark [&>svg:last-child]:text-muted [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-hover [&>svg:last-child]:ease-out motion-safe:hover:not-disabled:not-aria-disabled:[&>svg:last-child]:translate-x-[3px]",
         className,
       )}
     >

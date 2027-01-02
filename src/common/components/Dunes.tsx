@@ -13,7 +13,7 @@ export function Dunes({ awake = true, className }: { awake?: boolean; className?
     >
       <span
         className={cn(
-          "dunes-sun absolute left-[62%] top-[14px] size-[42px] rounded-full bg-sun transition-transform duration-sunrise ease-enter",
+          "dunes-sun absolute left-[62%] top-[14px] size-[42px] rounded-full bg-sun transition-transform duration-sunrise ease-out",
           !awake && "translate-y-[36px]",
           awake && "starting:translate-y-[36px]",
         )}

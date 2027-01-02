@@ -191,7 +191,7 @@ export function SandboxList({
             <div
               key={sandbox.name}
               className={cn(
-                "row flex items-center gap-5 pr-5 transition-colors duration-hover ease-out [&+.row]:border-t [&+.row]:border-line max-[1199px]:gap-2.5 max-[1199px]:pr-3",
+                "row flex items-center gap-5 pr-5 transition-colors duration-hover ease-hover [&+.row]:border-t [&+.row]:border-line max-[1199px]:gap-2.5 max-[1199px]:pr-3",
                 selected === sandbox.name
                   ? "selected bg-brand-faint shadow-[inset_3px_0_var(--brand)]"
                   : "hover:bg-surface-soft",

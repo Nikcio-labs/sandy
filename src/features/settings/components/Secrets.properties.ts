@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { expect } from "playwright/test";
-import { check, sequence, button } from "../../../test/properties/support.ts";
+import { check, clickDialogBackdrop, sequence, button } from "../../../test/properties/support.ts";
 
 export const disabled = check(
   sequence(fc.constantFrom("ArrowDown", "Space", "Enter", "Backspace", "x")),
@@ -18,6 +18,8 @@ export const disabled = check(
         await expect(field).toHaveAttribute("aria-expanded", "false");
       }
     }
+    await clickDialogBackdrop(page);
+    await expect(page.getByRole("dialog", { name: "Add secret" })).toBeVisible();
   },
 );
 
@@ -68,6 +70,11 @@ export const secrets = check(
       await expect(field).toHaveAttribute("type", i % 2 ? "password" : "text");
       await expect(field).toHaveValue(value);
     }
+    await clickDialogBackdrop(page);
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await button(page, "Add secret").click();
+    await expect(field).toHaveValue("");
+    await expect(field).toHaveAttribute("type", "password");
     await button(page, "Close add-secret dialog").click();
     await expect(page.getByRole("dialog")).toBeHidden();
     await button(page, "Add secret").click();

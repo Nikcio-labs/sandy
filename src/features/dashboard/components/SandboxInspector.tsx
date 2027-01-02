@@ -95,7 +95,7 @@ export function SandboxInspector({
     <Panel
       ref={inspector}
       as="aside"
-      className="inspector sticky top-0 max-h-[calc(100dvh-100px)] overflow-y-auto motion-safe:starting:translate-x-2 motion-safe:transition-transform motion-safe:duration-panel motion-safe:ease-enter max-[979px]:static max-[979px]:max-h-none"
+      className="inspector sticky top-0 max-h-[calc(100dvh-100px)] overflow-y-auto motion-safe:starting:translate-x-2 motion-safe:starting:opacity-0 motion-safe:transition-[opacity,translate,transform] motion-safe:duration-panel motion-safe:ease-out max-[979px]:static max-[979px]:max-h-none"
       aria-label="Sandbox details"
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.currentTarget.querySelector("dialog[open]")) onClose();
@@ -112,7 +112,7 @@ export function SandboxInspector({
         </Button>
       )}
       <Dunes awake={running} className="max-[979px]:h-16 max-[979px]:[&_.dunes-sun]:left-[75%] max-[979px]:[&_.dunes-sun]:top-[7px] max-[979px]:[&_.dunes-sun]:size-8" />
-      <div className="inshead [--inshead-avatar:52px] relative flex flex-wrap items-center justify-between gap-2 pl-[calc(20px+var(--inshead-avatar)+8px)] pr-5 pt-2.5 [&_.avatar]:absolute [&_.avatar]:left-5 [&_.avatar]:top-[calc(var(--inshead-avatar)/-2)] [&_.avatar]:size-[var(--inshead-avatar)] [&_.avatar]:rounded-window [&_.avatar]:border-4 [&_.avatar]:border-surface [&_.avatar_svg]:size-[23px] motion-safe:[&_.avatar]:transition-transform motion-safe:[&_.avatar]:duration-panel motion-safe:[&_.avatar]:ease-enter motion-safe:[&_.avatar]:starting:scale-85">
+      <div className="inshead [--inshead-avatar:52px] relative flex flex-wrap items-center justify-between gap-2 pl-[calc(20px+var(--inshead-avatar)+8px)] pr-5 pt-2.5 [&_.avatar]:absolute [&_.avatar]:left-5 [&_.avatar]:top-[calc(var(--inshead-avatar)/-2)] [&_.avatar]:size-[var(--inshead-avatar)] [&_.avatar]:rounded-window [&_.avatar]:border-4 [&_.avatar]:border-surface [&_.avatar_svg]:size-[23px]">
         {!compact && (
           <Button
             variant="icon"

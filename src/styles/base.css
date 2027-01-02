@@ -113,10 +113,10 @@
     color: inherit;
     cursor: pointer;
     transition:
-      transform 120ms var(--out),
-      color 120ms var(--out),
-      border-color 120ms var(--out),
-      background-color 120ms var(--out);
+      transform var(--press) var(--out),
+      color var(--hover) ease,
+      border-color var(--hover) ease,
+      background-color var(--hover) ease;
   }
 
   button:disabled,
@@ -127,7 +127,7 @@
 
   @media (prefers-reduced-motion: no-preference) {
     button:not(:disabled, [aria-disabled="true"]):active {
-      transform: scale(0.985);
+      transform: scale(0.97);
       transition-duration: var(--press);
     }
   }
@@ -223,6 +223,7 @@
   /* Top-layer dialog entry/exit transitions and backdrop blur. */
   dialog.appdialog {
     margin: auto;
+    transform-origin: center;
   }
 
   dialog.appdialog::backdrop {
@@ -237,28 +238,29 @@
 
     dialog.appdialog[open] {
       opacity: 0;
-      transform: scale(0.97) translateY(5px);
+      transform: scale(0.96);
     }
 
     dialog.appdialog[open]::backdrop {
-      background: transparent;
+      background-color: transparent;
       backdrop-filter: blur(0);
     }
   }
 
   dialog.appdialog[open] {
     transition:
-      opacity var(--panel) var(--out),
-      transform var(--panel) var(--enter),
-      overlay var(--panel) allow-discrete,
-      display var(--panel) allow-discrete;
+      opacity var(--dialog) var(--out),
+      transform var(--dialog) var(--out),
+      overlay var(--dialog) allow-discrete,
+      display var(--dialog) allow-discrete;
   }
 
   dialog.appdialog[open]::backdrop {
     transition:
-      background-color 180ms ease,
-      overlay 180ms allow-discrete,
-      display 180ms allow-discrete;
+      background-color var(--dialog) var(--out),
+      backdrop-filter var(--dialog) var(--out),
+      overlay var(--dialog) allow-discrete,
+      display var(--dialog) allow-discrete;
   }
 
   svg {

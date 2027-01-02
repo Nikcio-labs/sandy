@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "../../../common/lib/cn";
 import { Button } from "../../../common/components/Button";
 import { Banner } from "../../../common/components/Banner";
-import { Dialog, DialogClose, DialogTitle } from "../../../common/components/Dialog";
+import { Dialog, DialogClose, DialogFooter, DialogTitle } from "../../../common/components/Dialog";
 import { Disclosure } from "../../../common/components/Disclosure";
 import type { ConnectionInfo, SandboxInfo } from "../../../domain/sandbox";
 import { connectionInfo } from "../../../domain/sandbox";
@@ -72,8 +72,7 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
   return (
     <Dialog
       ref={dialog}
-      className="connect-dialog flex h-fit w-[min(540px,calc(100vw-28px))] flex-col overflow-clip p-0"
-      closeOnBackdrop
+      className="connect-dialog flex h-fit flex-col overflow-clip p-0"
       aria-labelledby="connect-title"
       onClose={onClose}
     >
@@ -135,11 +134,11 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
         </div>
       </div>
 
-      <div className="dialogfoot mt-0 flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-6 py-3">
+      <DialogFooter className="static bottom-auto m-0 shrink-0 px-6 py-3">
         <Button variant="primary" onClick={close}>
           Done
         </Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

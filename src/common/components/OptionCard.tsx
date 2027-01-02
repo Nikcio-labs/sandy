@@ -88,16 +88,14 @@ export function OptionCard({
       data-selected={checked || undefined}
       className={cn(
         isTool
-          ? "tool-option relative flex cursor-pointer items-start gap-2.5 rounded-lg border border-line-strong bg-surface px-[13px] py-3 text-left shadow-panel transition-[transform,background-color,border-color] duration-hover ease-out focus-within:focus-ring"
-          : "option relative flex cursor-pointer items-start gap-2 rounded-lg border border-line-strong bg-surface p-[13px] text-left shadow-panel transition-[transform,background-color,border-color] duration-hover ease-out focus-within:focus-ring",
+          ? "tool-option relative flex cursor-pointer items-start gap-2.5 rounded-lg border border-line-strong bg-surface px-[13px] py-3 text-left shadow-panel transition-[scale,transform,background-color,border-color] duration-hover ease-hover focus-within:focus-ring"
+          : "option relative flex cursor-pointer items-start gap-2 rounded-lg border border-line-strong bg-surface p-[13px] text-left shadow-panel transition-[scale,transform,background-color,border-color] duration-hover ease-hover focus-within:focus-ring",
         checked
           ? "selected border-brand bg-brand-faint shadow-[inset_0_0_0_1px_var(--brand)]"
           : "hover:not-has-[input:disabled]:border-brand-border",
         disabled && "disabled cursor-not-allowed opacity-60",
         !disabled &&
-          (isTool
-            ? "motion-safe:hover:-translate-y-[1px]"
-            : "motion-safe:hover:-translate-y-[2px]"),
+          "motion-safe:active:scale-[0.99] motion-safe:active:duration-press motion-safe:active:ease-out",
         className,
       )}
     >
@@ -113,7 +111,7 @@ export function OptionCard({
       {isTool && (
         <span
           className={cn(
-            "tool-check mt-0.5 grid size-[22px] shrink-0 place-items-center rounded-sm border transition-[background-color,border-color,color] duration-hover ease-out",
+            "tool-check mt-0.5 grid size-[22px] shrink-0 place-items-center rounded-sm border transition-[background-color,border-color,color] duration-hover ease-hover",
             checked
               ? "border-brand bg-brand text-surface"
               : "border-line-strong bg-surface-soft text-muted",
@@ -149,8 +147,8 @@ export function OptionCard({
           <span
             aria-hidden="true"
             className={cn(
-              "mt-auto flex size-4 shrink-0 items-center justify-center text-brand-dark transition-[opacity,transform] duration-hover ease-out",
-              checked ? "scale-100 opacity-100" : "scale-75 opacity-0",
+              "mt-auto flex size-4 shrink-0 items-center justify-center text-brand-dark transition-[opacity,scale,transform] duration-hover ease-out",
+              checked ? "scale-100 opacity-100" : "scale-90 opacity-0",
             )}
           >
             <Icon name="check" size={16} />

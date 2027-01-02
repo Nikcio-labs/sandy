@@ -92,6 +92,7 @@ function DialogPreview({
   title,
   description,
   kind,
+  size,
   busy,
   floatingClose,
   closeOnBackdrop,
@@ -100,6 +101,7 @@ function DialogPreview({
   title: string;
   description: string;
   kind: DialogKind;
+  size: "default" | "wide";
   busy: boolean;
   floatingClose: boolean;
   closeOnBackdrop: boolean;
@@ -115,7 +117,7 @@ function DialogPreview({
           </Button>
         </ActionGroup>
       )}
-      <ModalDialog inline busy={busy} closeOnBackdrop={closeOnBackdrop}>
+      <ModalDialog inline size={size} busy={busy} closeOnBackdrop={closeOnBackdrop}>
         <DialogContent
           title={title}
           description={description}
@@ -127,6 +129,7 @@ function DialogPreview({
       </ModalDialog>
       {!isExample && modalOpen && (
         <ModalDialog
+          size={size}
           busy={busy}
           closeOnBackdrop={closeOnBackdrop}
           onClose={() => setModalOpen(false)}
@@ -151,16 +154,17 @@ const dialogSpecimen = specimen(
     description:
       "This permanently deletes the sandbox web and its internal files. Shared folders keep their files.",
     kind: "destructive" as DialogKind,
+    size: "default" as "default" | "wide",
     busy: false,
     floatingClose: false,
-    closeOnBackdrop: false,
+    closeOnBackdrop: true,
   },
   [
-    "Wraps native <dialog> with shared chrome, auto-linked title and description IDs, StrictMode-safe closing, and Escape blocking while busy.",
+    "Wraps native <dialog> with shared chrome, standard default (560px) and wide (680px) widths, auto-linked title and description IDs, backdrop click dismissal, StrictMode-safe closing, and Escape blocking while busy.",
     "Use DialogHeader, DialogTitle, DialogDescription, DialogClose, and DialogFooter to compose modal workflows.",
   ],
   (args, _update, _id, isExample) => <DialogPreview {...args} isExample={isExample} />,
-  { kind: select("confirm", "destructive", "form", "info") },
+  { kind: select("confirm", "destructive", "form", "info"), size: select("default", "wide") },
   {
     Confirmation: {
       title: "Connect to web",
@@ -176,6 +180,12 @@ const dialogSpecimen = specimen(
       title: "Set github token",
       description: "This value replaces what is stored and is never shown again.",
       kind: "form",
+    },
+    Wide: {
+      title: "Custom server",
+      description: "Configure a wider multi-column form dialog capped at 680px.",
+      kind: "form",
+      size: "wide",
     },
     Busy: {
       title: "Removing web…",
@@ -198,12 +208,26 @@ export const Dialog: typeof dialogSpecimen = {
   async play({ canvas, canvasElement, userEvent, args }) {
     if (args.busy) return;
     const playground = within(canvas.getByRole("group", { name: "Playground" }));
-    await userEvent.click(playground.getByRole("button", { name: "Open modal dialog" }));
-    const modal = [...canvasElement.ownerDocument.querySelectorAll("dialog")].find((node) =>
+    const open = playground.getByRole("button", { name: "Open modal dialog" });
+    await userEvent.click(open);
+    const firstModal = [...canvasElement.ownerDocument.querySelectorAll("dialog")].find((node) =>
       node.matches(":modal"),
     );
-    await expect(modal).toBeTruthy();
-    await userEvent.click(within(modal!).getByRole("button", { name: "Close dialog" }));
-    await waitFor(() => expect(modal?.isConnected).toBe(false));
+    await expect(firstModal).toBeTruthy();
+    await userEvent.click(within(firstModal!).getByRole("button", { name: "Close dialog" }));
+    await waitFor(() => expect(firstModal?.isConnected).toBe(false));
+    if (!args.closeOnBackdrop) return;
+    await userEvent.click(open);
+    const secondModal = [...canvasElement.ownerDocument.querySelectorAll("dialog")].find((node) =>
+      node.matches(":modal"),
+    );
+    await expect(secondModal).toBeTruthy();
+    secondModal!.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientX: 1, clientY: 1 }),
+    );
+    secondModal!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 1, clientY: 1 }),
+    );
+    await waitFor(() => expect(secondModal?.isConnected).toBe(false));
   },
 };

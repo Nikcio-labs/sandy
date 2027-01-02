@@ -41,7 +41,7 @@ export function McpCatalog({
             <button
               type="button"
               key={entry.id}
-              className="panel mcp-card flex items-center gap-3 overflow-hidden rounded-lg border border-line bg-surface py-[18px] pl-[18px] pr-[14px] text-left text-ink shadow-panel transition-[border-color,background-color] duration-hover hover:border-brand-border hover:bg-brand-faint"
+              className="panel mcp-card flex items-center gap-3 overflow-hidden rounded-lg border border-line bg-surface py-[18px] pl-[18px] pr-[14px] text-left text-ink shadow-panel transition-[border-color,background-color] duration-hover ease-hover hover:border-brand-border hover:bg-brand-faint"
               onClick={() => onChoose(entry)}
             >
               <img

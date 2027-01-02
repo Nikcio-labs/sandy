@@ -1,9 +1,11 @@
 import * as fc from "fast-check";
 import { expect } from "playwright/test";
-import { check, sequence, button } from "../../../test/properties/support.ts";
+import { check, clickDialogBackdrop, sequence, button } from "../../../test/properties/support.ts";
 
 export const connection = check(
-  sequence(fc.constantFrom("Terminal", "VS Code", "Done", "Close connection dialog", "Escape")),
+  sequence(
+    fc.constantFrom("Terminal", "VS Code", "Done", "Close connection dialog", "Escape", "Backdrop"),
+  ),
   async (page, steps) => {
     const menu = page.getByRole("group", { name: "Open with" });
     const dialog = page.getByRole("dialog");
@@ -19,6 +21,7 @@ export const connection = check(
         await summary.click();
         await expect(dialog.locator(".ssh-info")).toHaveAttribute("open");
         if (choice === "Escape") await page.keyboard.press("Escape");
+        else if (choice === "Backdrop") await clickDialogBackdrop(page);
         else await button(page, choice).click();
       } else {
         await expect(

@@ -78,7 +78,8 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
       </button>
       {open && (
         <Dialog
-          className="testing-dialog w-[min(640px,calc(100vw-36px))] [&_textarea]:min-h-[160px] [&_textarea]:resize-y [&_textarea]:whitespace-pre [&_textarea]:font-mono [&_textarea]:text-meta [&_textarea]:leading-[1.55]"
+          size="wide"
+          className="testing-dialog [&_textarea]:min-h-[160px] [&_textarea]:resize-y [&_textarea]:whitespace-pre [&_textarea]:font-mono [&_textarea]:text-meta [&_textarea]:leading-[1.55]"
           aria-label="Testing mode"
           onClose={() => setOpen(false)}
         >

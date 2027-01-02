@@ -6,7 +6,7 @@ import Icon from "./Icon";
 const VIEWPORT_MARGIN = 8;
 const TRIGGER_GAP = 8;
 
-type Placement = { top: number; left: number };
+type Placement = { top: number; left: number; side: "bottom" | "top" };
 
 /** Hover/focus explanation attached to an inline icon. Trigger stays a focusable span (role="img") so it can sit inside clickable option cards. */
 export default function InfoTip({ label, className }: { label: string; className?: string }) {
@@ -24,6 +24,7 @@ export default function InfoTip({ label, className }: { label: string; className
       const anchor = trigger.getBoundingClientRect();
       const { width, height } = bubble.getBoundingClientRect();
       const fitsBelow = anchor.bottom + TRIGGER_GAP + height <= window.innerHeight - VIEWPORT_MARGIN;
+      const side: Placement["side"] = fitsBelow ? "bottom" : "top";
       const top = fitsBelow
         ? anchor.bottom + TRIGGER_GAP
         : Math.max(VIEWPORT_MARGIN, anchor.top - TRIGGER_GAP - height);
@@ -32,7 +33,9 @@ export default function InfoTip({ label, className }: { label: string; className
         Math.max(window.innerWidth - width - VIEWPORT_MARGIN, VIEWPORT_MARGIN),
       );
       setPlacement((previous) =>
-        previous?.top === top && previous.left === left ? previous : { top, left },
+        previous?.top === top && previous.left === left && previous.side === side
+          ? previous
+          : { top, left, side },
       );
     };
     place();
@@ -74,9 +77,20 @@ export default function InfoTip({ label, className }: { label: string; className
         createPortal(
           <span
             ref={bubbleRef}
-            className="infotip-bubble pointer-events-none fixed z-[60] w-max max-w-[min(280px,calc(100vw-16px))] whitespace-normal rounded-lg border border-line-strong bg-surface px-2.5 py-2 text-left font-body text-meta font-normal leading-normal text-ink shadow-floating"
+            className={cn(
+              "infotip-bubble pointer-events-none fixed z-[60] w-max max-w-[min(280px,calc(100vw-16px))] whitespace-normal rounded-lg border border-line-strong bg-surface px-2.5 py-2 text-left font-body text-meta font-normal leading-normal text-ink shadow-floating",
+              placement &&
+                cn(
+                  "transition-[opacity,scale,transform] duration-tooltip ease-out starting:scale-[0.97] starting:opacity-0",
+                  placement.side === "bottom" ? "origin-top" : "origin-bottom",
+                ),
+            )}
             aria-hidden="true"
-            style={placement ?? { top: 0, left: 0, visibility: "hidden" }}
+            style={
+              placement
+                ? { top: placement.top, left: placement.left }
+                : { top: 0, left: 0, visibility: "hidden" }
+            }
           >
             {label}
           </span>,

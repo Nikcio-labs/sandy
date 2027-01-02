@@ -1,5 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { Combobox as Scope } from "./Combobox";
 import { frame, specimen } from "../../test/stories/specimen";
 import { feedback, validation, anchoredMenuPlacement } from "./Field.story-helpers";
@@ -62,7 +62,7 @@ export const Combobox: typeof comboboxSpecimen = {
       const list = canvasElement.ownerDocument.getElementById(
         input.getAttribute("aria-controls") ?? "",
       );
-      await expect(list).toBeVisible();
+      await waitFor(() => expect(list).toBeVisible());
       await userEvent.keyboard("{Escape}");
       await expect(input).toHaveAttribute("aria-expanded", "false");
     }

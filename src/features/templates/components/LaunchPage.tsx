@@ -14,7 +14,7 @@ import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { CheckboxField } from "../../../common/components/CheckboxField";
 import { LaunchConsole, launchPhaseLabel } from "../../../common/components/LaunchConsole";
-import { PaneHeader } from "../../../common/components/Pane";
+import { PaneHeader, paneSurfaceClasses } from "../../../common/components/Pane";
 import { PathField } from "../../../common/components/PathField";
 import { TextField } from "../../../common/components/TextField";
 import { useBusyReporting } from "../../../common/hooks/useBusyReporting";
@@ -367,7 +367,8 @@ export function LaunchPage({
 
   return (
     <section
-      className="pane launch-page flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-paper [--pane-pad-x:var(--gutter,clamp(24px,3vw,48px))] [--pane-pad-y:16px] [--launch-pad-y:var(--pane-pad-y)] max-medium:[--pane-pad-x:var(--gutter,20px)] max-medium:[--pane-pad-y:12px] max-narrow:[--pane-pad-x:12px]"
+      data-slot="pane"
+      className={cn(paneSurfaceClasses, "launch-page w-full min-w-0 [--launch-pad-y:var(--pane-pad-y)]")}
       aria-labelledby={`${id}-title`}
       aria-busy={busy !== null}
     >

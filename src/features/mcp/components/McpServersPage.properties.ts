@@ -1,5 +1,5 @@
 import { expect } from "playwright/test";
-import { check, query, button } from "../../../test/properties/support.ts";
+import { check, clickDialogBackdrop, query, button } from "../../../test/properties/support.ts";
 
 export const servers = check(
   query(" LINEAR ", "not", "file", "Ready", "sign-in", ""),
@@ -21,7 +21,15 @@ export const servers = check(
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
+    await clickDialogBackdrop(page);
+    await expect(dialog).toBeHidden();
+    await button(page, "Custom server").click();
+    await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await button(page, /^Linear/).click();
+    await expect(dialog).toBeVisible();
+    await clickDialogBackdrop(page);
     await expect(dialog).toBeHidden();
   },
 );
