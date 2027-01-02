@@ -1,8 +1,13 @@
+import { useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import type { Meta } from "@storybook/react-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
+import usage from "virtual:sandy-usage";
 import theme from "../../styles/theme.css?raw";
 import Icon, { iconNames } from "../../common/components/Icon";
 import { PageHead } from "../../common/components/PageHead";
+import { UsageDisclosure, UsageFilterBar } from "./UsageDisclosure";
+import type { UsageFilter } from "./UsageDisclosure";
 import "./foundations.css";
 
 export default {
@@ -298,79 +303,136 @@ function renderTokenSpecimen(category: TokenCategory, token: Token): ReactNode {
   }
 }
 
+function tokenUsage(name: string) {
+  return usage.tokens[name] ?? { files: [], aliases: [] };
+}
+
+function matchesTokenFilter(name: string, filter: UsageFilter): boolean {
+  const entry = tokenUsage(name);
+  if (filter === "unused") return entry.files.length === 0 && entry.aliases.length === 0;
+  if (filter === "single") return entry.files.length === 1;
+  return true;
+}
+
+function matchesIconFilter(name: string, filter: UsageFilter): boolean {
+  const count = usage.icons[name]?.length ?? 0;
+  if (filter === "unused") return count === 0;
+  if (filter === "single") return count === 1;
+  return true;
+}
+
 function PaletteView() {
+  const [filter, setFilter] = useState<UsageFilter>("all");
   const colors = readTokens().filter(isColorToken);
-  const groups = groupColors(colors);
+  const unusedCount = colors.filter((token) => matchesTokenFilter(token.name, "unused")).length;
+  const singleCount = colors.filter((token) => matchesTokenFilter(token.name, "single")).length;
+  const visibleColors = colors.filter((token) => matchesTokenFilter(token.name, filter));
+  const groups = groupColors(visibleColors);
   return (
     <section className="foundations">
       <p className="foundations-caption">
         Color tokens read from <code>src/styles/theme.css</code> and resolved on{" "}
         <code>:root</code>. New tokens appear automatically in their group or under{" "}
-        <strong>Other colors</strong>.
+        <strong>Other colors</strong>. Each card shows references outside tests and stories.
       </p>
-      {groups.map((group) => (
-        <div className="foundations-group" key={group.label}>
-          <div className="foundations-group-head">
-            <h2 className="foundations-group-title">{group.label}</h2>
-            <span className="badge">{group.tokens.length} tokens</span>
+      <UsageFilterBar
+        filter={filter}
+        onChange={setFilter}
+        total={colors.length}
+        unused={unusedCount}
+        single={singleCount}
+      />
+      {groups.length === 0 ? (
+        <p className="usage-empty-filter">No color tokens match this usage filter.</p>
+      ) : (
+        groups.map((group) => (
+          <div className="foundations-group" key={group.label}>
+            <div className="foundations-group-head">
+              <h2 className="foundations-group-title">{group.label}</h2>
+              <span className="badge">{group.tokens.length} tokens</span>
+            </div>
+            <div className="foundations-grid">
+              {group.tokens.map((token) => {
+                const info = tokenUsage(token.name);
+                return (
+                  <div className="foundations-token-card" key={token.name}>
+                    <div className="foundations-swatch-frame">
+                      <div className="foundations-swatch" style={{ backgroundColor: token.value }} />
+                    </div>
+                    <div className="foundations-token-meta">
+                      <code className="foundations-token-name">{token.name}</code>
+                      <code className="foundations-token-value">{token.resolved}</code>
+                    </div>
+                    <UsageDisclosure kind="token" files={info.files} aliases={info.aliases} />
+                  </div>
+                );
+              })}
+            </div>
           </div>
-          <div className="foundations-grid">
-            {group.tokens.map((token) => (
-              <div className="foundations-token-card" key={token.name}>
-                <div className="foundations-swatch-frame">
-                  <div className="foundations-swatch" style={{ backgroundColor: token.value }} />
-                </div>
-                <div className="foundations-token-meta">
-                  <code className="foundations-token-name">{token.name}</code>
-                  <code className="foundations-token-value">{token.resolved}</code>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
+        ))
+      )}
     </section>
   );
 }
 
 function DesignTokensView() {
+  const [filter, setFilter] = useState<UsageFilter>("all");
   const tokens = readTokens().filter((token) => !isColorToken(token));
-  const groups = groupTokens(tokens);
+  const unusedCount = tokens.filter((token) => matchesTokenFilter(token.name, "unused")).length;
+  const singleCount = tokens.filter((token) => matchesTokenFilter(token.name, "single")).length;
+  const visibleTokens = tokens.filter((token) => matchesTokenFilter(token.name, filter));
+  const groups = groupTokens(visibleTokens);
   return (
     <section className="foundations">
       <p className="foundations-caption">
         Non-color tokens read from <code>src/styles/theme.css</code>. Each card shows the token
-        name, resolved value, and a specimen for its category; new tokens appear automatically.
+        name, resolved value, a specimen for its category, and references outside tests and
+        stories; new tokens appear automatically.
       </p>
-      {groups.map((group) => (
-        <div className="foundations-group" key={group.id}>
-          <div className="foundations-group-head">
-            <div className="foundations-group-heading">
-              <h2 className="foundations-group-title">{group.label}</h2>
-              <p className="foundations-group-description">{group.description}</p>
-            </div>
-            <span className="badge">{group.tokens.length} tokens</span>
-          </div>
-          <div className="foundations-grid">
-            {group.tokens.map((token) => (
-              <div
-                className={`foundations-token-card${
-                  group.id === "motion" ? " foundations-motion-card" : ""
-                }`}
-                key={token.name}
-              >
-                <div className="foundations-specimen">
-                  {renderTokenSpecimen(group.id, token)}
-                </div>
-                <div className="foundations-token-meta">
-                  <code className="foundations-token-name">{token.name}</code>
-                  <code className="foundations-token-value">{token.resolved}</code>
-                </div>
+      <UsageFilterBar
+        filter={filter}
+        onChange={setFilter}
+        total={tokens.length}
+        unused={unusedCount}
+        single={singleCount}
+      />
+      {groups.length === 0 ? (
+        <p className="usage-empty-filter">No design tokens match this usage filter.</p>
+      ) : (
+        groups.map((group) => (
+          <div className="foundations-group" key={group.id}>
+            <div className="foundations-group-head">
+              <div className="foundations-group-heading">
+                <h2 className="foundations-group-title">{group.label}</h2>
+                <p className="foundations-group-description">{group.description}</p>
               </div>
-            ))}
+              <span className="badge">{group.tokens.length} tokens</span>
+            </div>
+            <div className="foundations-grid">
+              {group.tokens.map((token) => {
+                const info = tokenUsage(token.name);
+                return (
+                  <div
+                    className={`foundations-token-card${
+                      group.id === "motion" ? " foundations-motion-card" : ""
+                    }`}
+                    key={token.name}
+                  >
+                    <div className="foundations-specimen">
+                      {renderTokenSpecimen(group.id, token)}
+                    </div>
+                    <div className="foundations-token-meta">
+                      <code className="foundations-token-name">{token.name}</code>
+                      <code className="foundations-token-value">{token.resolved}</code>
+                    </div>
+                    <UsageDisclosure kind="token" files={info.files} aliases={info.aliases} />
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      ))}
+        ))
+      )}
     </section>
   );
 }
@@ -491,23 +553,39 @@ function TypographyView() {
 }
 
 function IconsView() {
+  const [filter, setFilter] = useState<UsageFilter>("all");
+  const unusedCount = iconNames.filter((name) => matchesIconFilter(name, "unused")).length;
+  const singleCount = iconNames.filter((name) => matchesIconFilter(name, "single")).length;
+  const visibleIcons = iconNames.filter((name) => matchesIconFilter(name, filter));
   return (
     <section className="foundations">
       <p className="foundations-caption">
         {iconNames.length} icons from the shared registry in{" "}
         <code>src/common/components/Icon.tsx</code>, rendered at the default 22px size with each
-        icon’s configured stroke weight.
+        icon’s configured stroke weight and app references outside tests and stories.
       </p>
-      <div className="foundations-icon-grid">
-        {iconNames.map((name) => (
-          <div className="foundations-icon-tile" key={name}>
-            <span className="foundations-icon-glyph">
-              <Icon name={name} />
-            </span>
-            <code>{name}</code>
-          </div>
-        ))}
-      </div>
+      <UsageFilterBar
+        filter={filter}
+        onChange={setFilter}
+        total={iconNames.length}
+        unused={unusedCount}
+        single={singleCount}
+      />
+      {visibleIcons.length === 0 ? (
+        <p className="usage-empty-filter">No icons match this usage filter.</p>
+      ) : (
+        <div className="foundations-icon-grid">
+          {visibleIcons.map((name) => (
+            <div className="foundations-icon-tile" key={name}>
+              <span className="foundations-icon-glyph">
+                <Icon name={name} />
+              </span>
+              <code>{name}</code>
+              <UsageDisclosure kind="icon" files={usage.icons[name] ?? []} />
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -517,7 +595,7 @@ export const Palette = {
     docs: {
       description: {
         story:
-          "Every color token from `src/styles/theme.css` grouped into neutrals and surfaces, brand and accent colors, status and feedback colors, with a fallback group for new tokens.",
+          "Every color token from `src/styles/theme.css` grouped into neutrals and surfaces, brand and accent colors, status and feedback colors, with a fallback group for new tokens, app-usage disclosures, and usage filters.",
       },
     },
   },
@@ -529,7 +607,7 @@ export const DesignTokens = {
     docs: {
       description: {
         story:
-          "Every non-color token from `src/styles/theme.css`, grouped into typography, spacing, radii, shadows, motion, focus, and other tokens, with a live specimen and resolved value for each.",
+          "Every non-color token from `src/styles/theme.css`, grouped into typography, spacing, radii, shadows, motion, focus, and other tokens, with a live specimen, resolved value, app-usage disclosure, and usage filters.",
       },
     },
   },
@@ -548,14 +626,24 @@ export const Typography = {
   render: () => <TypographyView />,
 };
 
-export const Icons = {
+export const Icons: StoryObj = {
   parameters: {
     docs: {
       description: {
         story:
-          "Every icon in the shared registry, shown on a consistent tile with its code name so reviewers can compare marks and pick the right one.",
+          "Every icon in the shared registry, shown on a consistent tile with its code name, app-usage disclosure, and usage filters so reviewers can compare marks and spot unused icons.",
       },
     },
   },
   render: () => <IconsView />,
+  play: async ({ canvas, userEvent }) => {
+    const filterGroup = canvas.getByRole("group", { name: "Filter by app usage" });
+    const allButton = within(filterGroup).getByRole("button", { name: /^All\b/ });
+    const unusedButton = within(filterGroup).getByRole("button", { name: /^Unused\b/ });
+    await expect(allButton).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(unusedButton);
+    await expect(unusedButton).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(allButton);
+    await expect(allButton).toHaveAttribute("aria-pressed", "true");
+  },
 };
