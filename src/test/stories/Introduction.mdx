@@ -1,125 +1,102 @@
 import { Meta } from "@storybook/addon-docs/blocks";
+import { MermaidDiagram } from "./MermaidDiagram";
 
 <Meta title="Introduction" />
 
 # Sandy Storybook
 
-Sandy Storybook is a live catalogue of the app's visual language, shared controls, and complete desktop flows. It runs entirely in the browser: no Tauri shell, `sbx` CLI, Docker Sandboxes, GitHub, or update server is needed. Every sandbox name, path, response, and credential in the Windows stories is synthetic.
+A browser-only catalogue of Sandy's design tokens, shared components, and full desktop flows. No Tauri shell, `sbx` CLI, Docker Sandboxes, GitHub, or update server is required; every fixture is synthetic.
 
-## What is in the sidebar
+<MermaidDiagram code={`%% title: Storybook catalogue structure
+flowchart LR
+  foundations["Foundations"] --> components["Components"]
+  components --> windows["Windows"]
+  windows --> properties["Live Checks & Fuzzing"]`} />
 
-Start with Foundations for the visual language, Components for editable specimens, and Windows to see how they work together.
+## Sidebar
 
 ### Foundations
 
-Foundations is a visual reference for the visual system the rest of the app is built from, ordered as **Palette**, **Design Tokens**, **Typography**, and **Icons**:
-
-- **Palette** shows every colour token from `src/styles/theme.css` grouped into **Neutrals & surfaces**, **Brand & accents**, and **Status & feedback**, with swatches and resolved values; new tokens appear automatically in a fallback group.
-- **Design Tokens** groups non-colour tokens into **Typography**, **Spacing**, **Radii**, **Shadows**, **Motion**, **Focus**, and **Other tokens**, with live specimens and resolved values; new tokens appear automatically with a fallback for unrecognised names.
-- **Typography** presents labeled specimen rows naming each style, selector, and token or value for the page title, headings, body copy, action label, help text, meta label, inline code, code block, and link.
-- **Icons** shows a caption with the icon count and source registry above a tile grid of every icon with its name.
-
-Start with [Palette](?path=/story/foundations--palette) when choosing a colour or checking contrast.
+Read directly from `src/styles/theme.css` and the icon registry: [Palette](?path=/story/foundations--palette), **Design Tokens**, **Typography**, and **Icons**.
 
 ### Components
 
-Open a family’s Docs sheet to compare its components, or select a story to edit the **Playground** at the top via **Controls** and browse all variants and states in the **Examples** section below. Choose **Try** on any example to load it into the playground. Try **Port** in [Text](?path=/story/components-inputs--text), then type a valid port in the canvas and watch `value` change in Controls.
+One story per component with an editable **Playground** at the top synced with **Controls**, plus **Examples** below showing every variant and state (click **Try** to load an example into Playground).
 
-- [Actions](?path=/docs/components-actions--docs) — buttons (primary, standard, ink, danger, small, icon, text) and navigation link rows.
-- [Inputs](?path=/docs/components-inputs--docs) — single-line and multiline fields, paths, secrets and search.
-- [Selection](?path=/docs/components-selection--docs) — checkboxes, radios, switches, segmented controls, choice cards, selects and comboboxes.
-- [Identity](?path=/docs/components-identity--docs) — sandbox avatars, badges, state and status pills, and sunrise artwork.
-- [Feedback](?path=/docs/components-feedback--docs) — tips, banners, error banners, status strips, notifications, progress, command copy and the launch console.
-- [Layout](?path=/docs/components-layout--docs) — page headings, pane headers, detail panes, panels, action bars, description lists, disclosures, empty states, steps, dialogs, drawers and the boot splash.
+- [Actions](?path=/docs/components-actions--docs) — buttons (including split dropdowns), command copy, and link rows.
+- [Inputs](?path=/docs/components-inputs--docs) — text, textarea, path, secret, and search fields.
+- [Selection](?path=/docs/components-selection--docs) — checkboxes, radios, switches, segmented controls, option cards, selects, and comboboxes.
+- [Identity](?path=/docs/components-identity--docs) — avatars, badges, state/status pills, description lists, and dunes artwork.
+- [Feedback](?path=/docs/components-feedback--docs) — info tips, banners, error banners, disclosures, status strips, toasts, progress, and launch console.
+- [Layout](?path=/docs/components-layout--docs) — page/pane headers, panels, action bars, empty states, steps, dialogs, drawers, and boot splash.
 
 ### Windows
 
-Windows renders real Sandy feature UI end to end against the same in-memory testing mode bridge used by browser testing (documented in `docs/testing-mode.md` in the repository). The fixtures and fake Tauri handlers live in `src/test/mode` and `src/test/fixtures`; they reset per story, so lifecycle actions, dialogs, sign-in, template editing, and updates behave like the app without touching a real machine. Module-level session state, such as the Updates card’s once-per-session auto-check, can persist across story switches; the Updates stories handle both cold and warm sessions.
+Real feature screens running against the in-memory testing-mode bridge (`src/test/mode` and `src/test/fixtures`, reset per story). Each Docs page includes **Tested properties**, **Live states**, and **How it works** with flow diagrams.
 
-| Group | What it covers |
+| Group | Covers |
 | --- | --- |
-| [Setup](?path=/docs/windows-setup--docs) | Install the `sbx` CLI, sign in, defer steps, and enter the dashboard. |
-| [Dashboard](?path=/docs/windows-dashboard--docs) | Filter and manage sandboxes, attach servers, and recover from failed refreshes. |
-| [Create](?path=/docs/windows-create--docs) | Choose providers, agents, tools, MCP servers and workspaces, then review, save and launch. |
-| [Connect](?path=/docs/windows-connect--docs) | Open Terminal or VS Code, or read OpenCode Desktop SSH instructions. |
-| [Templates](?path=/docs/windows-templates--docs) | Link local files, inspect and edit YAML, launch, resume and delete. |
-| [MCP servers](?path=/docs/windows-mcp-servers--docs) | Browse providers, add custom servers, sign in, manage access and select servers for templates. |
-| [Settings](?path=/docs/windows-settings--docs) | Configure kit providers, secrets, sandbox settings and diagnostics. |
-| [Updates](?path=/docs/windows-updates--docs) | Check for updates, review changes, download, install and restart. |
+| [Setup](?path=/docs/windows-setup--docs) | Install `sbx`, sign in, defer steps, and enter the dashboard. |
+| [Dashboard](?path=/docs/windows-dashboard--docs) | Filter, manage sandboxes, attach MCP servers, and recover from errors. |
+| [Create](?path=/docs/windows-create--docs) | Providers, agent, tools, MCP servers, review, save, and launch. |
+| [Connect](?path=/docs/windows-connect--docs) | Terminal, VS Code, and OpenCode Desktop SSH dialog. |
+| [Templates](?path=/docs/windows-templates--docs) | Browse, link files, edit YAML, launch/resume, and delete. |
+| [MCP servers](?path=/docs/windows-mcp-servers--docs) | Catalog presets, custom servers, sign-in, and sandbox access. |
+| [Settings](?path=/docs/windows-settings--docs) | Kit providers, secrets, sandbox settings, and diagnostics. |
+| [Updates](?path=/docs/windows-updates--docs) | Update checks, release notes, download, install, and restart. |
 
-Each Windows **Docs** page lists **Tested properties**, links to **Live states**, and explains **How it works** using the feature guide. Open a state to watch the story reach it through the real controls, then keep interacting. For example, open [Dashboard](?path=/story/windows-dashboard--dashboard), stop `web`, and compare the inspector with the list.
+## Property-based checks
 
-### Property-based checks
+<MermaidDiagram code={`%% title: Property testing workflow
+flowchart LR
+  story["Story / Testing Mode"] --> inv["Live Invariants"]
+  story --> fc["fast-check Journeys"]
+  story --> fuzz["UI Fuzzer"]
+  inv --> panel["Properties Panel"]
+  fc --> cli["CLI Replay"]
+  fuzz --> cli`} />
 
-Open **Properties** next to Accessibility to inspect live checks for the active story in the same **Violations** / **Passes** layout, with expandable rule details, element highlighting, jump-to-element, and rerun controls. Component stories show only their own component rules plus global layout rules (such as even spacing); window stories show rules matching rendered elements plus any interactive fast-check journeys or fuzzers whose entry story is that exact story (under **Not run** until executed, then moving into **Passes** or **Violations**).
-
-In local Storybook, click **Run** on an interactive check on its entry story (for example [Add Secret](?path=/story/windows-settings--add-secret) or [Dashboard](?path=/story/windows-dashboard--dashboard)), or click **Run tests** in the sidebar to run all interactive checks alongside component tests. fast-check generates clicks, edits, hovers, keypresses, scrolling, and resizing, checks every invariant after each step, and shrinks failures to a smaller reproducible counterexample.
-
-The sidebar runs against the live Storybook preview in isolated Chromium contexts. The CLI runs the same rules against a static Storybook build, the app in browser testing mode, or both:
+Open **Properties** beside Accessibility to inspect **Violations**, **Passes**, and **Not run** interactive checks with element highlighting and rerun controls. In dev mode, click **Run** on an entry story or **Run tests** in the sidebar.
 
 ```sh
 pnpm test:properties
 pnpm test:properties both fuzz
 pnpm test:properties app fuzzDashboard
 pnpm test:properties storybook lifecycle
-pnpm test:properties app lifecycle
 ```
 
-The first command runs all rules on both targets. Set `FC_SEED` to compare identical cases across runs and `FC_RUNS` to change the number of cases per rule (default 5). On failure, copy the printed replay command, including `FC_PATH`, to try the minimized example again.
+Set `FC_SEED` and `FC_RUNS` to reproduce runs, and copy the printed `FC_PATH` command to replay any shrunk failure.
 
-## Run locally
+## Local commands
 
-Use Node 26 (matching the app) and install dependencies:
+Install Node 26 and Playwright Chromium (`pnpm exec playwright install chromium`), then:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm storybook
-```
-
-Open `http://localhost:6006`. Storybook reloads stories and rendered examples as you edit app source or story files. Configuration changes under `.storybook/` require restarting the command. If port 6006 is busy, stop the other Storybook process or pass a different port to the CLI.
-
-## Using the Storybook UI
-
-| Tool | What it does |
-| --- | --- |
-| Viewport | Compare the same story at **Main window** (1280 × 820), **Compact window** (600 × 480), **Setup window** (720 × 640), or **Splash window** (300 × 300). Setup selects its native size. Compact Inspector and Create’s launch failure pin Compact. |
-| Backgrounds | Changes the canvas background to check surfaces, borders, and contrast. The app's own warm off-white `--paper` surface comes from the token-only Tailwind CSS v4 theme in `src/styles/theme.css` and `src/styles/tailwind.css`. |
-| Controls | Exposes editable story args, such as avatar names, status copy, and page headings, with color matching and Sandy palette presets configured. Changes are per-story and can be reset from the Controls panel. |
-| Properties | Runs live UI checks on the active story and shows Violations, Passes, and (on window entry stories) interactive fast-check checks in the same tabbed layout as Accessibility, with element highlighting and rerun controls. |
-| Actions | Logs calls to `fn()` callbacks supplied as story args; the StatusStrip retry action is wired this way. |
-| Accessibility | Runs axe against the rendered story for WCAG 2.1 AA issues. The Storybook setup uses `parameters.a11y.test = "error"`, so new violations fail the story test run instead of only appearing as warnings. |
-| Interactions | Shows the steps and timing of a story's `play` function, including the Windows flows, and lets you step through or replay them. |
-| Docs | Compare live specimens in Foundations and Components. In Windows, review the rules and open each state in its own canvas. |
-
-## Checks
-
-The story checks use Playwright's Chromium binary. Install it once on each machine, and again after upgrading Playwright:
-
-```sh
-pnpm exec playwright install chromium
-```
-
-```sh
 pnpm test:storybook
 pnpm build-storybook
-pnpm storybook
 ```
 
-- `pnpm test:storybook` runs the Storybook stories through the Vitest addon in a real browser. It covers every story's smoke render, `play` interactions, and accessibility checks.
-- `pnpm build-storybook` creates the production static bundle in `storybook-static/`; the folder is generated and ignored by Git. Serve it locally with `python3 -m http.server 8080 -d storybook-static` and open `http://localhost:8080`; opening `storybook-static/index.html` through `file://` can block ES modules.
-- `pnpm storybook` is the development server for visual review and live reload.
+`pnpm test` runs separate import-boundary and app browser tests under `src/test`. Run both suites when changing shared UI or features.
 
-`pnpm test` is separate: it runs Sandy's own import-boundary checks and browser interaction and axe tests under `src/test`. Storybook does not replace those tests, so run both when changing shared UI or feature behavior.
+## Toolbar
 
-## Contributing a story
+| Tool | Purpose |
+| --- | --- |
+| **Viewport** | Main (`1280×820`), Compact (`600×480`), Setup (`720×640`), Splash (`300×300`). |
+| **Backgrounds** | Sandy palette surfaces (default **Paper**) with an 8px grid overlay. |
+| **Controls** | Edit story args live; resets per story. |
+| **Properties** | Live invariant results and interactive fast-check rules. |
+| **Actions** | Logs `fn()` callback args passed to stories. |
+| **Accessibility** | WCAG 2.1 AA axe checks (`a11y.test = "error"`). |
+| **Interactions** | Step through and replay `play` functions. |
+| **Docs** | Compare specimens and window feature guides. |
 
-Place stories and executable properties beside their component, for example `Toast.tsx`, `Toast.stories.tsx` and `Toast.properties.ts` in `src/common/components/`. Window flows belong beside their page or dialog in `src/features/<feature>/components/`. CSS primitives and tokens live beside their stylesheets in `src/styles/`.
+## Contributing
 
-- **Use real UI.** Render the actual component or feature screen rather than a look-alike. Use shared components from `src/common/components` and shared styles rather than local copies.
-- **Cover distinct states.** Use `specimen` with typed defaults and Controls for variants of the same component. Add stories for distinct interactions or application states and nest related flows under their window.
-- **Keep story IDs stable.** `Components/Actions` + `Button` becomes `components-actions--button`. Use the same family title for related components. Update `.storybook/order.ts` for the order within each sheet.
-- **Declare behavioral rules once.** Keep visual guidance in the specimen and register component invariants in `src/test/properties/invariants.ts`. A window's `*.rules.ts` supplies the browser-safe descriptions for its `*.properties.ts` journeys. Register those in `src/test/stories/properties.ts` and `src/test/properties/checks.ts` respectively.
-- **Drive with `play` and assert.** Use `play` with `userEvent` and `within` from `storybook/test` to reach the intended UI and assert what the user should see. Do not rely on a fixed delay. If a target is in a scrollable dialog or pane, scroll it into view before interacting, and remember dialogs can render in a portal outside the canvas element.
-- **Use synthetic data only.** Never put real credentials, tokens, personal data, private hostnames, or real user paths in stories, fixtures, overrides, or screenshots. Reuse and extend the synthetic fixtures in `src/test/mode` and `src/test/fixtures`.
-- **Account for TypeScript 7 docgen.** Automatic prop extraction is disabled (`typescript.reactDocgen: false` and `features.docgenServer: false`) because TypeScript 7 does not expose the compiler API Storybook's docgen needs. Props tables will not be generated from component types, so document component props through story `args` and `argTypes`, or describe them manually in MDX.
-- **Check accessibility and compact layouts.** Confirm the Accessibility panel has no violations and inspect window stories at both the Main window and Compact window viewports. Test interactive states in live Storybook for focus, hover, and reduced motion behavior.
+- Place stories, `*.rules.ts`, and `*.properties.ts` beside their component.
+- Render real shared components with synthetic data only; keep story IDs stable and update `.storybook/order.ts`.
+- Drive flows with `userEvent`, `within`, and `expect` (no fixed delays); query `canvasElement.ownerDocument.body` for portaled dialogs.
+- TypeScript 7 disables automatic docgen (`reactDocgen: false`, `docgenServer: false`), so document props via `args`/`argTypes` or MDX.
+- Verify zero axe and property violations at Main and Compact viewports.

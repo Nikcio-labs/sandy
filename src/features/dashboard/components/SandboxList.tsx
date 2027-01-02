@@ -229,7 +229,7 @@ export function SandboxList({
                 </span>
                 <StatePill state={sandbox.state} className="max-w-[34%] max-[580px]:max-w-full" />
               </button>
-              <span className="rowaction [&_.btn]:min-w-[84px] max-[580px]:[&_.btn]:min-w-[60px] max-[580px]:[&_.btn:only-child_svg]:hidden">
+              <span className="rowaction [&_.btn:not(.open-options)]:min-w-[84px] max-[580px]:[&_.btn:not(.open-options)]:min-w-[60px] max-[580px]:[&_.btn:only-child_svg]:hidden">
                 <OpenButton
                   compact
                   name={sandbox.name}

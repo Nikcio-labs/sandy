@@ -280,7 +280,7 @@ export function SplitButton({
           aria-label={menuLabel}
           aria-expanded={isOpen}
           className={cn(
-            "open-options min-w-8 rounded-l-none px-2 focus-visible:relative focus-visible:z-10 [&_svg]:block [&_svg]:transition-transform [&_svg]:duration-hover [&_svg]:ease-out",
+            "open-options w-8 min-w-8 shrink-0 rounded-l-none px-2 focus-visible:relative focus-visible:z-10 [&_svg]:block [&_svg]:transition-transform [&_svg]:duration-hover [&_svg]:ease-out",
             isOpen ? "[&_svg]:-rotate-90" : "[&_svg]:rotate-90",
             variant === "ink"
               ? "border-l border-l-muted"

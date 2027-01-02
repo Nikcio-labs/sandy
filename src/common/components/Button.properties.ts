@@ -65,6 +65,15 @@ export const buttonPadding = always({
           html: button.outerHTML.slice(0, 200),
         });
       }
+      if (button.matches(".open-options")) {
+        const width = button.getBoundingClientRect().width;
+        if (width > 40) {
+          violations.push({
+            message: `Split button chevron trigger is too wide (${Math.round(width)}px; expected <= 40px).`,
+            html: button.outerHTML.slice(0, 200),
+          });
+        }
+      }
     }
     return { checked, violations };
   },

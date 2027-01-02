@@ -1,77 +1,57 @@
 # Sandy documentation
 
-These documents describe how Sandy behaves and what each part of the app is responsible for. They are written for people changing the app: they focus on user-visible behavior, invariants that must survive refactors, and where the important edge cases live.
+These guides document user-visible behavior, edge cases, and invariants for contributors changing Sandy. For end-user installation, start with the [README](../README.md). For the download site, see [Website](website.md).
 
-The [project README](../README.md) is the starting point for people installing and using Sandy.
+## Feature architecture
 
-The [website guide](website.md) covers the public download page and GitHub Pages deployment.
+```mermaid
+%% title: Sandy layer flow
+flowchart LR
+  shell["App Shell"] --> features["Feature Slices"]
+  features --> domain["Domain Models"]
+  domain --> external["External Clients"]
+  external --> sbx["sbx CLI & GitHub"]
+```
 
-## Architecture
-
-[Architecture](architecture.md) covers the overall shape of the app: the React frontend, the Tauri desktop shell, the boundary to the `sbx` CLI and GitHub, and how features communicate. Feature documents deliberately describe behavior rather than file layout.
-
-Sandy is organized into feature slices. Each feature owns its components, hooks, and local styles, and exposes a small public API from its feature folder (`src/features/<name>/index.ts`) for other features and the app shell. Shared domain types and the clients that talk to the outside world live outside the slices; features depend on those APIs rather than on each other's internals.
+Each slice under `src/features/<name>/` owns its UI, hooks, and local styles, exposing a narrow public API from `index.ts`. Slices never import each other's internals; cross-page handoffs go through callbacks in the app shell. See [Architecture](architecture.md) for module and ACL boundaries.
 
 ## Feature guides
 
-| Guide | What it covers |
-| ----- | -------------- |
-| [Setup](features/setup.md) | First-run setup window, installing the CLI, signing in, SSH access, and the one-time clipboard image-paste tip. |
-| [Dashboard](features/dashboard.md) | The sandbox list, polling and refresh, lifecycle actions, removal, and the setup banner. |
-| [Create](features/create.md) | Review saved sources, choose an agent, add or update individual mixins, pick MCP servers, and save or launch a template. |
-| [Connect](features/connect.md) | Opening a sandbox in a terminal, or connecting an editor over SSH. |
-| [Templates](features/templates.md) | Saved environment templates: browsing, launching, editing, warnings, and deletion. |
-| [MCP servers](features/mcp.md) | Browse the catalog, add custom servers, sign in, manage access in sandboxes and templates, and remove registrations. |
-| [Settings](features/settings.md) | Kit providers, secrets, sandbox settings, and the diagnostic log. |
-| [Updates](features/updates.md) | Update checks, download and install flow, restart, and the rail's update shortcut. |
+| Guide | Covers |
+| ----- | ------ |
+| [Setup](features/setup.md) | First-run window, CLI install, Docker sign-in, SSH setup, and clipboard tip. |
+| [Dashboard](features/dashboard.md) | Sandbox list, polling, lifecycle actions, removal, and setup banner. |
+| [Create](features/create.md) | Provider selection, agents, mixins, MCP servers, workspaces, and saving/launching. |
+| [Connect](features/connect.md) | Opening a running sandbox in Terminal, VS Code, or OpenCode Desktop. |
+| [Templates](features/templates.md) | Saved and linked environment files, YAML editor, launching, and deletion. |
+| [MCP servers](features/mcp.md) | Catalog presets, custom servers, OAuth sign-in, sandbox access, and OS credentials. |
+| [Settings](features/settings.md) | Kit providers, write-only secrets, sandbox settings, and diagnostic logs. |
+| [Updates](features/updates.md) | Update checks, install progress, changelog sanitization, and release signing. |
 
-## Invariants shared by all features
+## Shared invariants
 
-- **The `sbx` CLI is the source of truth.** Sandbox names, states, agents, workspaces, settings, and secrets come from the installed CLI. The catalog combines configured providers with Sandy's built-in agent shortcuts.
-- **Discovery enablement and launch trust are separate.** A provider's enabled switch decides what Create discovers; launching its kits checks the sandbox's `kit.allowedSources` trust list. Disabling a provider never revokes trust.
-- **Setup and dashboard refresh independently.** The dashboard refreshes its list every five seconds and on focus. Setup checks run at startup, on setup-window focus, after setup actions and on request.
-- **Destructive actions are confirmed.** Removing a sandbox deletes its internal files; deleting a template removes its saved file. Both dialogs say exactly what survives.
-- **Write-only secrets stay write-only.** Stored credential values are replaced, never displayed, and values never reach command-line arguments or the diagnostic log.
-- **Creating a template never overwrites a file.** Editing rewrites the template's existing file in place.
-- **A failed check is not an empty result.** For example, an unreadable sandbox list reports an error, and an unavailable sign-in check is distinct from a confirmed sign-out. Optional metadata can be absent, and a malformed kit does not hide the rest of the catalog.
+- **CLI is authoritative.** Sandbox names, states, agents, workspaces, settings, and secrets always come from `sbx`.
+- **Enablement ≠ trust.** A provider's enabled switch controls discovery; `kit.allowedSources` controls launch trust.
+- **Independent refreshes.** Dashboard polls every 5s and on focus; setup checks run at startup, window focus, actions, and retries.
+- **Confirm destructive actions.** Removing a sandbox or deleting a template requires confirmation stating what survives.
+- **Write-only secrets.** Credential values are replaced, never displayed, and never passed in argv or written to logs.
+- **No silent overwrites.** Creating a template never overwrites an existing file; editing updates in place.
+- **Errors are not empty results.** Failed reads stay distinguishable from empty lists or confirmed sign-outs.
 
-## Testing
+## Checks and tools
 
-`pnpm test` runs the import-boundary tests in Node and the model mapping and UI tests in Chromium. The browser harness mounts the real app with Tauri commands answered by fixtures for WCAG 2.1 AA scans, interaction tests, and failure cases.
+Install Playwright's Chromium binary once (`pnpm exec playwright install chromium`; add `--with-deps` on Linux).
 
-To preview the app and reproduce states in a browser against synthetic fixtures, see [Testing mode](testing-mode.md).
+| Command | What it runs |
+| ------- | ------------ |
+| `pnpm lint` | Oxlint, import boundaries, and `check-features.mjs`. |
+| `pnpm build` | TypeScript check and Vite production build. |
+| `pnpm test` | Node boundary/signing tests and Vitest Chromium app tests. |
+| `pnpm test:storybook` | Storybook smoke, `play`, WCAG 2.1 AA axe, and live invariant checks. |
+| `pnpm test:properties` | fast-check journeys and UI fuzzing across [testing mode](testing-mode.md) and [Storybook](storybook.md). |
+| `cargo fmt --all -- --check` | Rust formatting check (run from `src-tauri`). |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Rust lint check (run from `src-tauri`). |
+| `cargo check --workspace --all-targets --locked` | Rust compile check (run from `src-tauri`). |
+| `cargo test --workspace --locked` | Rust unit and integration tests (run from `src-tauri`). |
 
-Use [Storybook](storybook.md) to browse the live design tokens, components, and window states.
-
-Run `pnpm test:properties` for [generated UI checks](storybook.md#property-based-checks) against both testing mode and Storybook. Each Windows Docs page lists the relevant rules, commands and live examples.
-
-Both browser test commands use Playwright's Chromium binary. Install it once on each machine, and again after upgrading Playwright (`--with-deps` on Linux if system libraries are missing):
-
-```bash
-pnpm exec playwright install chromium
-```
-
-```bash
-pnpm test
-pnpm test:storybook
-```
-
-`pnpm test:storybook` runs the Storybook stories as browser tests in Chromium for smoke rendering, `play` interactions, and WCAG 2.1 AA accessibility checks. CI builds Storybook in the frontend job. The accessibility job runs `pnpm test:ci`, which checks boundaries and signing in Node once, then runs the app and Storybook projects together in a single Vitest invocation. For focused feedback while editing, run `pnpm exec storybook tools test run --changed`.
-
-Check module boundaries, feature documentation, lint, types, and the production build:
-
-```bash
-pnpm lint
-pnpm build
-```
-
-Rust checks run from `src-tauri`. Parser and validation modules keep unit tests beside them; use the same lint gate as CI:
-
-```bash
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo check --workspace --all-targets --locked
-cargo test --workspace --locked
-```
-
-Each feature guide ends with scenarios worth covering. Behavior that depends on a real daemon, browser OAuth, a platform terminal, or a signed update should also be smoke-tested manually on macOS, Windows, and Linux.
+CI runs `pnpm test:ci` for both Vitest browser projects and `pnpm test:properties` with `FC_SEED=2027 FC_RUNS=3`. Smoke-test native daemon behavior, OAuth, platform terminals, and signed updates manually on macOS, Windows, and Linux.

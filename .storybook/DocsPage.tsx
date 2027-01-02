@@ -12,7 +12,26 @@ import {
   Title,
 } from "@storybook/addon-docs/blocks";
 import { properties, windowProperties } from "../src/test/stories/properties";
+import { MermaidDiagram } from "../src/test/stories/MermaidDiagram";
 import { sheets } from "./order";
+
+type DocSegment = { kind: "markdown"; content: string } | { kind: "mermaid"; content: string };
+
+function splitMermaid(markdown: string): DocSegment[] {
+  const segments: DocSegment[] = [];
+  const pattern = /```mermaid\r?\n([\s\S]*?)```/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(markdown)) !== null) {
+    const before = markdown.slice(lastIndex, match.index).trim();
+    if (before) segments.push({ kind: "markdown", content: before });
+    segments.push({ kind: "mermaid", content: match[1].trim() });
+    lastIndex = pattern.lastIndex;
+  }
+  const rest = markdown.slice(lastIndex).trim();
+  if (rest) segments.push({ kind: "markdown", content: rest });
+  return segments;
+}
 
 const guides = import.meta.glob<string>("../docs/features/*.md", {
   eager: true,
@@ -77,6 +96,7 @@ function WindowGuide({ guide }: { guide: string }) {
       (_, section: string) =>
         `](?path=/docs/windows-${section === "mcp" ? "mcp-servers" : section}--docs)`,
     );
+  const segments = splitMermaid(behavior);
   return (
     <>
       <Title />
@@ -91,9 +111,14 @@ ${links.join("\n")}
 
 ${groups ?? ""}
 
-## How it works
-
-${behavior}`}</Markdown>
+## How it works`}</Markdown>
+      {segments.map((segment, index) =>
+        segment.kind === "mermaid" ? (
+          <MermaidDiagram key={index} code={segment.content} />
+        ) : (
+          <Markdown key={index}>{segment.content}</Markdown>
+        ),
+      )}
     </>
   );
 }
