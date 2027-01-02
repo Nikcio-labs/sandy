@@ -1,5 +1,9 @@
 import { useId } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
+import { Spinner } from "../../../common/components/Progress";
+import { Badge } from "../../../common/components/Badge";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
 import type { Provider } from "../../../domain/catalog";
 import type { KitInputState, KitOption } from "../kit";
 import { kitLabel, mixinIdentity } from "../kit";
@@ -8,6 +12,8 @@ import { SelectField } from "../../../common/components/SelectField";
 import { KitInputs } from "./KitInputs";
 import type { ProviderVersionState } from "./MixinVersionPicker";
 import { mixinVersionLabel, useMixinVersionSwitch } from "./MixinVersionPicker";
+import { cn } from "../../../common/lib/cn";
+import { HelpText } from "../../../common/components/ActionBar";
 
 export function SelectedMixinCard({
   kit,
@@ -21,6 +27,7 @@ export function SelectedMixinCard({
   onReloadVersions,
   inputs,
   expanded,
+  widePane = false,
   dragging,
   dropPosition,
   onDragPointerDown,
@@ -42,6 +49,7 @@ export function SelectedMixinCard({
   onReloadVersions: (provider: Provider, refresh?: boolean) => Promise<void>;
   inputs: KitInputState;
   expanded: boolean;
+  widePane?: boolean;
   dragging: boolean;
   dropPosition: "before" | "after" | null;
   onDragPointerDown: (event: PointerEvent<HTMLDivElement>) => void;
@@ -102,20 +110,27 @@ export function SelectedMixinCard({
 
   return (
     <li
-      className={[
-        "mixin-card",
-        isExpanded ? "expanded" : "",
-        !valid ? "invalid" : "",
-        total > 1 ? "draggable" : "",
-        dragging ? "dragging" : "",
-        dropPosition ? `drop-${dropPosition}` : "",
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      className={cn(
+        "mixin-card min-w-0 overflow-hidden border bg-surface transition-[border-color,opacity] duration-hover ease-hover",
+        isExpanded
+          ? "expanded rounded-lg border-brand-border shadow-panel"
+          : "rounded-md border-line-strong",
+        !valid && "invalid border-red-border",
+        dragging && "border-dashed border-brand opacity-[0.52]",
+        dropPosition === "before" &&
+          "border-t-brand shadow-[0_-3px_0_0_var(--brand)]",
+        dropPosition === "after" &&
+          "border-b-brand shadow-[0_3px_0_0_var(--brand)]",
+      )}
       data-mixin-card={mixinIdentity(kit)}
     >
       <div
-        className={`mixin-card-head ${hasSettings ? "expandable" : ""}`}
+        className={cn(
+          "mixin-card-head flex min-w-0 items-start transition-colors duration-hover ease-hover",
+          widePane ? "gap-2 py-2.5 pl-2 pr-2.5" : "gap-1.5 px-1.5 py-2",
+          total > 1 ? "cursor-grab touch-none" : hasSettings && "cursor-pointer",
+          hasSettings && "hover:bg-surface-soft",
+        )}
         onPointerDown={total > 1 ? onDragPointerDown : undefined}
         onClick={(event) => {
           if (!hasSettings) return;
@@ -128,7 +143,7 @@ export function SelectedMixinCard({
         {total > 1 && (
           <button
             type="button"
-            className="mixin-drag-handle"
+            className="mixin-drag-handle mt-0.5 grid h-[22px] w-[18px] shrink-0 cursor-grab place-items-center rounded-sm border-0 bg-transparent p-0 text-faint hover:bg-surface-sunken hover:text-ink focus-visible:focus-ring focus-visible:outline-offset-[1px]"
             aria-label={`Reorder ${label}. Drag or press up and down arrows.`}
             title="Drag to reorder"
             onKeyDown={handleReorderKeyDown}
@@ -136,16 +151,22 @@ export function SelectedMixinCard({
             <Icon name="grip" size={14} />
           </button>
         )}
-        <span className="mixin-order" aria-hidden="true">
+        <span
+          className={cn(
+            "mt-0.5 grid size-5 shrink-0 place-items-center rounded-pill text-[11px] font-bold tabular-nums",
+            isExpanded ? "bg-brand-soft text-brand-dark" : "bg-surface-sunken text-muted",
+          )}
+          aria-hidden="true"
+        >
           {index + 1}
         </span>
 
-        <div className="mixin-card-main">
-          <div className="mixin-card-title-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="mixin-card-title-row flex min-w-0 flex-wrap items-center gap-1.5">
             {hasSettings ? (
               <button
                 type="button"
-                className="mixin-card-toggle"
+                className="mixin-card-toggle cursor-pointer rounded-sm border-0 bg-transparent p-0 text-left text-ink focus-visible:focus-ring focus-visible:outline-offset-2 [&_strong]:font-display [&_strong]:text-label [&_strong]:font-semibold [&_strong]:leading-[1.3] [&_strong]:[overflow-wrap:anywhere]"
                 aria-expanded={isExpanded}
                 aria-controls={bodyId}
                 onClick={onToggleExpand}
@@ -153,15 +174,18 @@ export function SelectedMixinCard({
                 <strong>{label}</strong>
               </button>
             ) : (
-              <strong className="mixin-card-name" title={kit.description || undefined}>
+              <strong
+                className="font-display text-label font-semibold leading-[1.3] [overflow-wrap:anywhere]"
+                title={kit.description || undefined}
+              >
                 {label}
               </strong>
             )}
 
             {versionPicker.canChange ? (
-              <span className="mixin-version-inline">
+              <span className="inline-flex max-w-full items-center gap-1">
                 <SelectField
-                  className="mixin-version-select"
+                  className="mixin-version-select h-[22px] min-w-0 max-w-[132px] cursor-pointer rounded-sm border border-brand-border bg-brand-soft px-1.5 py-0 text-micro font-semibold leading-[1.3] text-brand-dark tabular-nums transition-[background-color,border-color] duration-hover ease-hover hover:not-disabled:border-brand hover:not-disabled:bg-sky disabled:cursor-wait disabled:opacity-[0.65]"
                   aria-label={`${label} version`}
                   title={kit.source}
                   value={versionPicker.selectedValue}
@@ -176,89 +200,103 @@ export function SelectedMixinCard({
                     </option>
                   ))}
                 </SelectField>
-                {versionPicker.applying && (
-                  <span className="spinner mixin-version-spinner" aria-hidden="true" />
-                )}
+                {versionPicker.applying && <Spinner className="size-3" />}
               </span>
             ) : (
-              <span className="badge accent" title={kit.source}>
+              <Badge variant="accent" title={kit.source}>
                 {version}
-              </span>
+              </Badge>
             )}
 
             {issue && (
-              <span className="badge danger">
+              <Badge variant="danger">
                 {issue === "missing" ? "Required input" : "Invalid input"}
-              </span>
+              </Badge>
             )}
             {valid && !isExpanded && customizedCount > 0 && (
-              <span className="badge green">Customized</span>
+              <Badge variant="green">Customized</Badge>
             )}
           </div>
 
           {!isExpanded && (
-            <span className="mixin-card-summary" title={summaryText}>
+            <span
+              className={cn(
+                "mixin-card-summary block max-w-full truncate text-micro",
+                !valid ? "font-medium text-red" : "text-muted",
+              )}
+              title={summaryText}
+            >
               {summaryText}
             </span>
           )}
         </div>
 
-        <div className="mixin-card-actions">
+        <div className="flex shrink-0 items-center gap-0.5">
           {hasSettings && (
-            <span className="mixin-chevron-wrap" aria-hidden="true">
-              <Icon name="chevron-right" size={16} className="mixin-chevron" />
+            <span className="grid h-[26px] w-5 place-items-center text-muted" aria-hidden="true">
+              <Icon
+                name="chevron-right"
+                size={16}
+                className={cn(
+                  "shrink-0 transition-transform duration-hover ease-in-out",
+                  isExpanded && "rotate-90 text-brand-dark",
+                )}
+              />
             </span>
           )}
-          <button
-            type="button"
-            className="iconbtn mixin-remove"
+          <Button
+            variant="icon"
+            className="mixin-remove size-[26px] shrink-0 text-muted hover:bg-red-soft hover:text-red"
             aria-label={`Remove ${label}`}
             title={`Remove ${label}`}
             onClick={onRemove}
           >
             <Icon name="trash" size={16} />
-          </button>
+          </Button>
         </div>
       </div>
 
       {versionPicker.configuredUpdate && (
-        <div className="mixin-update">
-          <span className="help">
+        <div className="mixin-update mx-2 mb-2 mt-0 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-brand-faint px-[11px] py-2 text-meta [&_.help]:m-0 [&_.help]:text-brand-dark [&_.textbtn]:p-0 [&_.textbtn]:font-semibold">
+          <span className="help m-0 block text-meta font-normal leading-relaxed text-brand-dark [overflow-wrap:anywhere]">
             Another release is configured ({mixinVersionLabel(versionPicker.configuredUpdate)}).
           </span>
-          <button
-            type="button"
-            className="textbtn"
+          <Button
+            variant="text"
             disabled={versionPicker.applying}
             onClick={() => onReplace(versionPicker.configuredUpdate!)}
           >
             Update to {mixinVersionLabel(versionPicker.configuredUpdate)}
-          </button>
+          </Button>
         </div>
       )}
 
       {versionPicker.switchError && (
-        <div className="inline-error mixin-version-alert" role="alert">
+        <Banner variant="inline-error" className="mx-2 mb-2 mt-0">
           <strong>Couldn’t change version.</strong> {versionPicker.switchError}
           <span> Keeping {version}.</span>
-        </div>
+        </Banner>
       )}
 
       {versionPicker.loadError && (
-        <div className="inline-error mixin-version-alert" role="alert">
+        <Banner variant="inline-error" className="mx-2 mb-2 mt-0">
           <strong>Couldn’t load releases.</strong> {versionPicker.loadError}{" "}
-          <button type="button" className="textbtn" onClick={versionPicker.retryLoad}>
+          <Button variant="text" onClick={versionPicker.retryLoad}>
             Try again
-          </button>
-        </div>
+          </Button>
+        </Banner>
       )}
 
       {isExpanded && (
-        <div id={bodyId} className="mixin-card-body">
-          {kit.description && <p className="help mixin-card-desc">{kit.description}</p>}
+        <div id={bodyId} className="border-t border-line px-3.5 pb-3 pt-0">
+          {kit.description && (
+            <HelpText className="mb-0 mt-2.5 text-meta leading-[1.45]">{kit.description}</HelpText>
+          )}
 
-          <div className="mixin-section">
-            <h3 className="mixin-section-title">Settings</h3>
+          <div className="mt-2.5">
+            <h3 className="mb-1.5 mt-0 text-micro font-[650] uppercase tracking-[0.04em] text-muted">
+              Settings
+            </h3>
             <KitInputs
               kit={kit}
               fields={fields}

@@ -7,20 +7,29 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
+  type FocusEventHandler,
+  type PointerEventHandler,
+  type ReactNode,
+  type SelectHTMLAttributes,
 } from "react";
 import { createPortal } from "react-dom";
-import type {
-  ChangeEvent,
-  FocusEventHandler,
-  PointerEventHandler,
-  ReactNode,
-  SelectHTMLAttributes,
-} from "react";
+import { cn } from "../lib/cn";
 import Icon from "./Icon";
-import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
-import { useAnchoredMenu, useScrollActiveOption } from "./useAnchoredMenu";
+import {
+  Field,
+  fieldControlStateClasses,
+  hasFieldFeedback,
+  useFieldValidation,
+} from "./Field";
+import {
+  anchoredMenuMotionClasses,
+  menuItemClasses,
+  menuListClasses,
+  useAnchoredMenu,
+  useScrollActiveOption,
+} from "./useAnchoredMenu";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
-import "./SelectField.css";
 
 type NativeSelectProps = Omit<
   SelectHTMLAttributes<HTMLSelectElement>,
@@ -36,7 +45,6 @@ type SelectOption = {
 export type SelectFieldProps = NativeSelectProps & {
   id?: string;
   label?: ReactNode;
-  /** Keep the label for assistive technology but out of the visual layout. */
   hideLabel?: boolean;
   help?: ReactNode;
   validation?: FieldValidation;
@@ -45,6 +53,11 @@ export type SelectFieldProps = NativeSelectProps & {
   containerClassName?: string;
   feedbackClassName?: string;
   value?: string;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Renders the listbox in document flow instead of a portaled overlay. */
+  inline?: boolean;
   onChange?: (event: ChangeEvent<HTMLSelectElement>) => void;
   onFocus?: FocusEventHandler<HTMLButtonElement>;
   onBlur?: FocusEventHandler<HTMLButtonElement>;
@@ -82,7 +95,7 @@ function collectOptions(children: ReactNode): SelectOption[] {
   return options;
 }
 
-/** A select-shaped control with an app-styled listbox. The visible trigger carries the label and combobox semantics; the native `<select>` stays in the form for submission and change propagation but is hidden from pointer and assistive-technology users so the visible popup is the one they see. That keeps the dropdown consistent with the custom combobox instead of showing the webview's own option chrome. */
+/** A select-shaped control with an app-styled listbox and a hidden native `<select>` for form semantics. */
 export function SelectField({
   id: providedId,
   label,
@@ -95,6 +108,10 @@ export function SelectField({
   feedbackClassName,
   className,
   value,
+  open: controlledOpen,
+  defaultOpen = false,
+  onOpenChange,
+  inline = false,
   onChange,
   onFocus,
   onBlur,
@@ -116,15 +133,20 @@ export function SelectField({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLSpanElement>(null);
   const native = useRef<HTMLSelectElement>(null);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const isOpen = !disabled && (controlledOpen ?? internalOpen);
   const [active, setActive] = useState(0);
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const { validation, markTouched } = useFieldValidation(
     String(value ?? ""),
     validate,
     showValidation,
   );
   const activeValidation = providedValidation ?? validation;
-  const stateClass = fieldStateClass(activeValidation);
+  const hasFieldWrapper = Boolean(label || help || validate || providedValidation);
   const options = useMemo(() => collectOptions(children), [children]);
   const currentValue = String(value ?? "");
   const selectedIndex = options.findIndex((option) => option.value === currentValue);
@@ -133,29 +155,36 @@ export function SelectField({
   const selectedText = selected ? textOf(selected.label) || currentValue : currentValue;
   const accessibleLabel = label
     ? undefined
-    : [nativeProps["aria-label"], selectedText || "Choose a value"]
-        .filter(Boolean)
-        .join(" ");
+    : [nativeProps["aria-label"], selectedText || "Choose a value"].filter(Boolean).join(" ");
   const describedBy =
-    [nativeProps["aria-describedby"], helpId, activeValidation ? feedbackId : undefined]
+    [nativeProps["aria-describedby"], helpId, hasFieldFeedback(activeValidation) ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
-  const { placement, portalTarget } = useAnchoredMenu(open, triggerRef);
+  const closeMenu = () => {
+    setOpen(false);
+  };
+  const { placement, portalTarget } = useAnchoredMenu(isOpen && !inline, triggerRef, {
+    onAnchorHidden: closeMenu,
+  });
 
   useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => {
+    if (!isOpen || (inline && controlledOpen === true)) return;
+    const dismiss = (event: Event) => {
       const target = event.target as Node;
       if (!root.current?.contains(target) && !list.current?.contains(target)) {
-        setOpen(false);
+        if (controlledOpen === undefined) setInternalOpen(false);
+        onOpenChange?.(false);
       }
     };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [isOpen, inline, controlledOpen, onOpenChange]);
 
-  // Focus stays on the trigger. Scroll only the popup, not the page behind it.
-  useScrollActiveOption(open, list, activeIndex, placement);
+  useScrollActiveOption(isOpen && !inline, list, activeIndex, placement);
 
   const openMenu = () => {
     if (disabled) return;
@@ -174,14 +203,10 @@ export function SelectField({
     setOpen(false);
   };
 
-  const closeMenu = () => {
-    setOpen(false);
-  };
-
   const keyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
     if (event.key === "Escape") {
-      if (open) {
+      if (isOpen) {
         event.preventDefault();
         event.stopPropagation();
         closeMenu();
@@ -194,7 +219,7 @@ export function SelectField({
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (!open) {
+      if (!isOpen) {
         openMenu();
         return;
       }
@@ -203,9 +228,8 @@ export function SelectField({
       return;
     }
     if (event.key === "Enter" || event.key === " ") {
-      // Keep the button's native activation from double-triggering a choose.
       event.preventDefault();
-      if (!open) {
+      if (!isOpen) {
         openMenu();
       } else if (options[activeIndex]) {
         choose(options[activeIndex]);
@@ -213,27 +237,107 @@ export function SelectField({
     }
   };
 
+  const listbox = (
+    <span
+      ref={list}
+      id={listId}
+      data-slot="select-content"
+      className={cn(
+        menuListClasses,
+        "block max-h-[240px]",
+        inline
+          ? "select-list-inline static mt-1"
+          : cn("select-list-fixed fixed", placement && anchoredMenuMotionClasses(placement.side)),
+      )}
+      role="listbox"
+      aria-labelledby={label ? labelId : undefined}
+      aria-label={label ? undefined : (nativeProps["aria-label"] ?? "Options")}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      style={
+        inline
+          ? undefined
+          : placement
+            ? {
+                left: placement.left,
+                top: placement.top,
+                bottom: placement.bottom,
+                width: placement.width,
+                maxHeight: placement.maxHeight,
+              }
+            : { top: 0, left: 0, visibility: "hidden" }
+      }
+    >
+      {options.map((option, index) => {
+        const isSelected = option.value === currentValue;
+        return (
+          <span
+            key={`${option.value}-${index}`}
+            id={`${listId}-${index}`}
+            data-slot="select-item"
+            role="option"
+            aria-selected={isSelected}
+            aria-disabled={option.disabled || undefined}
+            className={cn(
+              "select-option flex items-center gap-1.5",
+              menuItemClasses,
+              index === activeIndex && "active bg-brand-soft text-brand-dark",
+              isSelected && "font-bold",
+              option.disabled && "cursor-not-allowed text-faint",
+            )}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => choose(option)}
+            onPointerMove={() => {
+              if (!option.disabled) setActive(index);
+            }}
+          >
+            <span className="select-check grid w-[13px] shrink-0 place-items-center text-brand-dark" aria-hidden="true">
+              {isSelected && <Icon name="check" size={13} />}
+            </span>
+            <span className="select-option-label">{option.label}</span>
+          </span>
+        );
+      })}
+      {options.length === 0 && (
+        <span
+          className="select-empty block px-2.5 py-[7px] text-meta text-muted"
+          role="option"
+          aria-disabled="true"
+          aria-selected="false"
+        >
+          No options
+        </span>
+      )}
+    </span>
+  );
+
   const control = (
     <>
-      <span className="selectfield" ref={root}>
+      <span data-slot="select" className="selectfield relative block min-w-0" ref={root}>
         <button
           id={triggerId}
           ref={triggerRef}
+          data-slot="select-trigger"
           type="button"
           role="combobox"
-          className={["select-control", className, stateClass.trim()].filter(Boolean).join(" ")}
+          className={cn(
+            "select-control flex w-full min-w-0 max-w-none items-center justify-between gap-2 rounded-md border border-field-border bg-surface text-left text-body-sm font-normal text-ink hover:not-disabled:border-brand-border disabled:cursor-not-allowed disabled:bg-field-disabled disabled:text-muted",
+            hasFieldWrapper ? "h-auto px-field-x py-field-y" : "h-[35px] px-2",
+            fieldControlStateClasses(activeValidation),
+            className,
+          )}
           disabled={disabled}
           title={title}
           aria-haspopup="listbox"
-          aria-expanded={open}
+          aria-expanded={isOpen}
           aria-controls={listId}
-          aria-activedescendant={open && options[activeIndex] ? `${listId}-${activeIndex}` : undefined}
+          aria-activedescendant={isOpen && options[activeIndex] ? `${listId}-${activeIndex}` : undefined}
           aria-labelledby={label ? `${labelId} ${valueId}` : undefined}
           aria-label={accessibleLabel}
           aria-describedby={describedBy}
           aria-invalid={activeValidation?.state === "invalid" || undefined}
           aria-required={nativeProps.required || undefined}
-          onClick={() => (open ? closeMenu() : openMenu())}
+          onClick={() => (isOpen ? closeMenu() : openMenu())}
           onKeyDown={keyDown}
           onFocus={onFocus}
           onBlur={(event) => {
@@ -242,71 +346,25 @@ export function SelectField({
           }}
           onPointerDown={onPointerDown}
         >
-          <span className="select-control-value" id={valueId}>
+          <span className="select-control-value min-w-0 truncate" id={valueId}>
             {selected ? selected.label : currentValue || "Choose a value"}
           </span>
-          <Icon name="chevron-right" size={14} className="select-chevron" />
+          <Icon
+            name="chevron-right"
+            size={14}
+            className={cn(
+              "select-chevron shrink-0 text-faint transition-transform duration-hover ease-in-out",
+              isOpen ? "-rotate-90" : "rotate-90",
+            )}
+          />
         </button>
-        {open &&
-          portalTarget &&
-          // Portal events still bubble to the enclosing React card and its drag handler.
-          createPortal(
-            <span
-              ref={list}
-              id={listId}
-              className="select-list select-list-fixed"
-              role="listbox"
-              aria-labelledby={label ? labelId : undefined}
-              aria-label={label ? undefined : (nativeProps["aria-label"] ?? "Options")}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => event.stopPropagation()}
-              style={
-                placement
-                  ? {
-                      left: placement.left,
-                      top: placement.top,
-                      bottom: placement.bottom,
-                      width: placement.width,
-                      maxHeight: placement.maxHeight,
-                    }
-                  : { top: 0, left: 0, visibility: "hidden" }
-              }
-            >
-              {options.map((option, index) => {
-                const isSelected = option.value === currentValue;
-                return (
-                  <span
-                    key={`${option.value}-${index}`}
-                    id={`${listId}-${index}`}
-                    role="option"
-                    aria-selected={isSelected}
-                    aria-disabled={option.disabled || undefined}
-                    className={`select-option${index === activeIndex ? " active" : ""}`}
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={() => choose(option)}
-                    onPointerMove={() => setActive(index)}
-                  >
-                    <span className="select-check" aria-hidden="true">
-                      {isSelected && <Icon name="check" size={13} />}
-                    </span>
-                    <span className="select-option-label">{option.label}</span>
-                  </span>
-                );
-              })}
-              {options.length === 0 && (
-                <span className="select-empty" aria-disabled="true">
-                  No options
-                </span>
-              )}
-            </span>,
-            portalTarget,
-          )}
+        {isOpen && (inline ? listbox : portalTarget && createPortal(listbox, portalTarget))}
       </span>
       <select
         {...nativeProps}
         ref={native}
         id={selectId}
-        className="select-native"
+        className="select-native pointer-events-none absolute size-[1px] border-0 p-0 opacity-0"
         value={value}
         disabled={disabled}
         aria-hidden="true"
@@ -324,31 +382,32 @@ export function SelectField({
   if (!label && !help) {
     if (!validate && !providedValidation) return control;
     return (
-      <div
-        className={["field", "field-bare", containerClassName, stateClass.trim()]
-          .filter(Boolean)
-          .join(" ")}
+      <Field
+        bare
+        validation={activeValidation}
+        feedbackId={feedbackId}
+        className={containerClassName}
+        feedbackClassName={feedbackClassName}
       >
         {control}
-        <FieldFeedback id={feedbackId} validation={activeValidation} className={feedbackClassName} />
-      </div>
+      </Field>
     );
   }
 
   return (
-    <div className={["field", containerClassName, stateClass.trim()].filter(Boolean).join(" ")}>
-      {label && (
-        <label id={labelId} htmlFor={triggerId} className={hideLabel ? "sr-only" : undefined}>
-          {label}
-        </label>
-      )}
+    <Field
+      htmlFor={triggerId}
+      label={label}
+      labelId={labelId}
+      hideLabel={hideLabel}
+      help={help}
+      helpId={helpId}
+      validation={activeValidation}
+      feedbackId={feedbackId}
+      className={containerClassName}
+      feedbackClassName={feedbackClassName}
+    >
       {control}
-      {help && (
-        <span className="help" id={helpId}>
-          {help}
-        </span>
-      )}
-      <FieldFeedback id={feedbackId} validation={activeValidation} className={feedbackClassName} />
-    </div>
+    </Field>
   );
 }

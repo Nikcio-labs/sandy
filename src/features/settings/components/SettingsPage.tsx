@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Panel } from "../../../common/components/Panel";
+import { LinkRow } from "../../../common/components/LinkRow";
 import type { SetupStatus } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { Pane } from "../../../common/components/Pane";
@@ -9,7 +11,7 @@ import { Updates } from "../../updates";
 import SandboxSettings from "./SandboxSettings";
 import Secrets from "./Secrets";
 import { PageHead } from "../../../common/components/PageHead";
-import "./SettingsPage.css";
+import { cn } from "../../../common/lib/cn";
 
 export interface SettingsPageProps {
   status: SetupStatus | null;
@@ -78,7 +80,12 @@ export default function SettingsPage({
   const paneMeta = PANES.find((item) => item.id === pane) ?? null;
 
   return (
-    <div className={`settingshome ${paneMeta ? "pane-open" : ""}`}>
+    <div
+      className={cn(
+        "settingshome [&_.panecontent>.group-body]:p-0 [&_.panecontent>section]:max-w-[920px]",
+        paneMeta && "pane-open flex min-h-0 flex-1 flex-col",
+      )}
+    >
       {paneMeta ? (
         <Pane
           label={paneMeta.label}
@@ -120,27 +127,26 @@ export default function SettingsPage({
             </ErrorBanner>
           )}
           {active && (
-            <div className="panel settings-stack">
+            <Panel className="settings-stack">
               <Updates />
-              <div className="settingslinks" role="group" aria-label="Settings sections">
+              <div
+                className="settingslinks border-t border-line [&_.linkrow]:px-5 [&_.linkrow]:py-4 max-[979px]:[&_.linkrow]:px-4 max-[979px]:[&_.linkrow]:py-2.5 max-[979px]:[&_.linkrow_small]:text-body-sm max-[979px]:[&_.linkrow_strong]:mb-0 max-[979px]:[&_.linkrow_strong]:text-body [@media(max-height:660px)]:[&_.linkrow]:px-4 [@media(max-height:660px)]:[&_.linkrow]:py-2.5 [@media(max-height:660px)]:[&_.linkrow_small]:text-body-sm [@media(max-height:660px)]:[&_.linkrow_strong]:mb-0 [@media(max-height:660px)]:[&_.linkrow_strong]:text-body"
+                role="group"
+                aria-label="Settings sections"
+              >
                 {PANES.map((item) => (
-                  <button
+                  <LinkRow
                     key={item.id}
                     id={`settings-${item.id}`}
-                    type="button"
-                    className="linkrow"
                     onClick={() => setPane(item.id)}
+                    leading={<Icon name={item.icon} size={20} />}
+                    description={item.description}
                   >
-                    <Icon name={item.icon} size={20} />
-                    <span>
-                      <strong>{item.label}</strong>
-                      <small>{item.description}</small>
-                    </span>
-                    <Icon name="chevron-right" size={16} />
-                  </button>
+                    {item.label}
+                  </LinkRow>
                 ))}
               </div>
-            </div>
+            </Panel>
           )}
         </>
       )}

@@ -1,4 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { EmptyState } from "../../../common/components/EmptyState";
+import {
+  Panel,
+  PanelFooter,
+  PanelHeader,
+  PanelNotice,
+} from "../../../common/components/Panel";
+import { SegmentedControl } from "../../../common/components/SegmentedControl";
+import { LinkRow } from "../../../common/components/LinkRow";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
 import type { McpServer } from "../../../domain/mcp";
 import { listMcpServers } from "../../../domain/mcp";
 import type { SandboxInfo } from "../../../domain/sandbox";
@@ -16,8 +27,9 @@ import { McpCatalog } from "./McpCatalog";
 import type { Setup } from "../catalog";
 import { McpServerPane } from "./McpServerPane";
 import { RemoveMcpServerDialog } from "./RemoveMcpServerDialog";
-import { serverMeta, statusLabel, statusTone } from "../labels";
-import "./McpServersPage.css";
+import { serverMeta, statusLabel, statusPillTone } from "../labels";
+import { StatusPill } from "../../../common/components/StatePill";
+import { cn } from "../../../common/lib/cn";
 
 export default function McpServersPage() {
   const mounted = useMountedRef();
@@ -118,7 +130,12 @@ export default function McpServersPage() {
   };
 
   return (
-    <div className={selectedServer ? "mcphome pane-open" : "mcphome"}>
+    <div
+      className={cn(
+        "mcphome [&_.panecontent>*]:max-w-[920px] [&_.banner+.mcp-catalog]:mt-md",
+        selectedServer && "pane-open flex min-h-0 flex-1 flex-col",
+      )}
+    >
       {selectedServer ? (
         <McpServerPane
           key={selectedServer.name}
@@ -139,14 +156,16 @@ export default function McpServersPage() {
             title="MCP servers"
             subtitle="Connect tools to your sandboxes and templates."
             action={
-              <div className="segmented" role="group" aria-label="MCP view">
-                <button type="button" aria-pressed={browsing} onClick={() => setBrowsing(true)}>
-                  Catalog
-                </button>
-                <button type="button" aria-pressed={!browsing} onClick={() => setBrowsing(false)}>
-                  Saved{servers && !error ? ` (${servers.length})` : ""}
-                </button>
-              </div>
+              <SegmentedControl
+                className="m-0 w-[220px]"
+                label="MCP view"
+                value={browsing ? "catalog" : "saved"}
+                options={[
+                  { value: "catalog", label: "Catalog" },
+                  { value: "saved", label: servers && !error ? `Saved (${servers.length})` : "Saved" },
+                ]}
+                onChange={(value) => setBrowsing(value === "catalog")}
+              />
             }
           />
           {browsing && error && (
@@ -162,8 +181,8 @@ export default function McpServersPage() {
           {browsing ? (
             <McpCatalog search={catalogSearch} onSearch={setCatalogSearch} onChoose={setAdding} />
           ) : (
-            <section className="panel" aria-busy={loading}>
-              <div className="listhead">
+            <Panel as="section" aria-busy={loading}>
+              <PanelHeader>
                 <h2>Saved on this computer</h2>
                 <SearchField
                   value={search}
@@ -171,27 +190,25 @@ export default function McpServersPage() {
                   placeholder="Search servers…"
                   label="Search servers"
                 />
-                <button
-                  type="button"
-                  className="iconbtn"
+                <Button
+                  variant="icon"
                   aria-label="Refresh servers"
                   disabled={loading}
                   onClick={() => void refresh()}
                 >
                   <Icon name="refresh" size={16} />
-                </button>
-                <button
+                </Button>
+                <Button
                   ref={addButton}
-                  type="button"
-                  className="btn small"
+                  size="small"
                   onClick={() => setBrowsing(true)}
                 >
                   <Icon name="plus" size={14} /> Add server
-                </button>
-              </div>
+                </Button>
+              </PanelHeader>
               <div className="mcplinks">
                 {error && (
-                  <div className="panelnotice">
+                  <PanelNotice>
                     <ErrorBanner
                       title="Couldn’t load servers."
                       actionLabel="Try again"
@@ -200,67 +217,67 @@ export default function McpServersPage() {
                     >
                       <p>{error}</p>
                     </ErrorBanner>
-                  </div>
+                  </PanelNotice>
                 )}
                 {loading && servers === null && (
-                  <div className="empty" role="status">
-                    <p className="help">
-                      <span className="spinner" /> Loading servers…
+                  <EmptyState role="status">
+                    <p className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
+                      <Spinner /> Loading servers…
                     </p>
-                  </div>
+                  </EmptyState>
                 )}
                 {servers !== null && servers.length === 0 && (
-                  <div className="empty">
+                  <EmptyState>
                     <span className="avatar">
                       <Icon name="mcp" size={22} />
                     </span>
                     <h3>No servers yet</h3>
                     <p>Add one to give your sandboxes extra tools.</p>
-                  </div>
+                  </EmptyState>
                 )}
                 {!!servers?.length && (
                   <>
                     {!visible.length && (
-                      <div className="empty">
+                      <EmptyState>
                         <span className="avatar sand">
                           <Icon name="search" size={22} />
                         </span>
                         <h3>No matches</h3>
                         <p>Try a name.</p>
-                        <button type="button" className="btn" onClick={() => setSearch("")}>
+                        <Button onClick={() => setSearch("")}>
                           Clear search
-                        </button>
-                      </div>
+                        </Button>
+                      </EmptyState>
                     )}
                     {visible.map((server) => (
-                      <button
-                        type="button"
-                        className="linkrow"
+                      <LinkRow
                         key={server.name}
                         data-mcp-row={server.name}
                         onClick={() => setSelected(server.name)}
+                        leading={<Avatar name={server.name} className="shrink-0" />}
+                        description={serverMeta(server)}
+                        trailing={
+                          <StatusPill
+                            shape="tag"
+                            tone={statusPillTone(server.status)}
+                            className="mcp-status"
+                          >
+                            {statusLabel(server.status)}
+                          </StatusPill>
+                        }
                       >
-                        <Avatar name={server.name} />
-                        <span>
-                          <strong>{server.name}</strong>
-                          <small>{serverMeta(server)}</small>
-                        </span>
-                        <span className={`mcp-status ${statusTone(server.status)}`}>
-                          <span className="dot" aria-hidden="true" />
-                          {statusLabel(server.status)}
-                        </span>
-                        <Icon name="chevron-right" size={16} />
-                      </button>
+                        {server.name}
+                      </LinkRow>
                     ))}
                     {search && (
-                      <p className="resultcount" role="status">
+                      <PanelFooter>
                         Showing {visible.length} of {servers.length} servers
-                      </p>
+                      </PanelFooter>
                     )}
                   </>
                 )}
               </div>
-            </section>
+            </Panel>
           )}
         </>
       )}

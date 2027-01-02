@@ -1,10 +1,15 @@
 import { useId } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
+import { Panel } from "../../../common/components/Panel";
 import type { KitOption } from "../../../domain/catalog";
 import Icon from "../../../common/components/Icon";
 import InfoTip from "../../../common/components/InfoTip";
-import { OptionCard } from "../../../common/components/OptionCard";
+import { OptionCard, OptionCardBody, OptionCardTitle } from "../../../common/components/OptionCard";
 import { SearchField } from "../../../common/components/SearchField";
 import { isRecommendedAgent } from "../kit";
+import { ActionBar, Fieldset } from "../../../common/components/ActionBar";
 
 const SHELL_RECOMMENDATION =
   "Shell is recommended because it gives you the most freedom to choose the exact tools for your environment.";
@@ -30,7 +35,7 @@ export function AgentStep({
 }) {
   const id = useId();
   return (
-    <div className="panel catalog-panel">
+    <Panel className="catalog-panel">
       <SearchField
         id={`${id}-agent-search`}
         value={search}
@@ -40,9 +45,9 @@ export function AgentStep({
         wide
       />
       {agents.length > 0 && (
-        <fieldset className="catalog-unframed catalog-choice-group">
+        <Fieldset framed={false} className="mt-3.5 [&>legend]:mb-3 [&>legend]:text-body-sm [&>legend]:font-[650]">
           <legend className="sr-only">Choose an agent or workload</legend>
-          <div className="options">
+          <div className="options grid grid-cols-2 gap-3 max-narrow:grid-cols-1">
             {agents.map((kit) => (
               <OptionCard
                 key={kit.id}
@@ -53,30 +58,33 @@ export function AgentStep({
                 onChange={() => onSelect(kit)}
                 trailing={
                   isRecommendedAgent(kit) ? (
-                    <InfoTip className="option-infotip" label={SHELL_RECOMMENDATION} />
+                    <InfoTip
+                      className="option-infotip"
+                      label={SHELL_RECOMMENDATION}
+                    />
                   ) : undefined
                 }
               >
-                <span className="option-body">
-                  <span className="option-title">
+                <OptionCardBody>
+                  <OptionCardTitle>
                     <strong>{kit.name}</strong>
-                    {isRecommendedAgent(kit) && <span className="badge green">Recommended</span>}
-                    <span className="badge accent">
+                    {isRecommendedAgent(kit) && <Badge variant="green">Recommended</Badge>}
+                    <Badge variant="accent">
                       {kit.kind === "workload" ? "Workload" : "Agent"}
                       {kit.reference && ` · ${kit.reference}`}
-                    </span>
-                  </span>
-                  <span className="help intro">
+                    </Badge>
+                  </OptionCardTitle>
+                  <span className="help intro m-0 block text-body-sm font-normal leading-normal text-muted [overflow-wrap:anywhere]">
                     {kit.description || "No description provided."}
                   </span>
-                </span>
+                </OptionCardBody>
               </OptionCard>
             ))}
           </div>
-        </fieldset>
+        </Fieldset>
       )}
       {!agents.length && (
-        <div className="note">
+        <Banner variant="note">
           <h2>
             {search ? "No matching agents or workloads" : "No agents or workloads were found"}
           </h2>
@@ -85,23 +93,21 @@ export function AgentStep({
               ? "Try a different search."
               : "Check your providers, then choose Next again to look for tools."}
           </p>
-          <button
-            type="button"
-            className="btn"
+          <Button
             onClick={() => (search ? onSearch("") : onReviewSources())}
           >
             {search ? "Clear search" : "Review providers"}
-          </button>
-        </div>
+          </Button>
+        </Banner>
       )}
-      <div className="actionbar">
-        <button type="button" className="btn wizard-back" onClick={onBack}>
+      <ActionBar>
+        <Button className="wizard-back" onClick={onBack}>
           Back
-        </button>
-        <button type="button" className="btn primary" disabled={!agent} onClick={onContinue}>
+        </Button>
+        <Button variant="primary" disabled={!agent} onClick={onContinue}>
           Choose tools <Icon name="arrow" size={16} />
-        </button>
-      </div>
-    </div>
+        </Button>
+      </ActionBar>
+    </Panel>
   );
 }

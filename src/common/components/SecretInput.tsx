@@ -1,6 +1,14 @@
 import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
+import { cn } from "../lib/cn";
+import { Button } from "./Button";
 import Icon from "./Icon";
-import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
+import {
+  Field,
+  fieldControlClasses,
+  fieldControlStateClasses,
+  hasFieldFeedback,
+  useFieldValidation,
+} from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
 
 export function SecretInput({
@@ -8,24 +16,33 @@ export function SecretInput({
   className,
   autoComplete = "new-password",
   disabled,
+  validation,
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
   inputRef?: Ref<HTMLInputElement>;
+  validation?: FieldValidation;
 }) {
   const [visible, setVisible] = useState(false);
 
   return (
-    <span className={className ? `secret-input ${className}` : "secret-input"}>
+    <span data-slot="secret-input" className={cn("secret-input relative flex items-center", className)}>
       <input
         {...props}
         ref={inputRef}
         type={visible ? "text" : "password"}
         autoComplete={autoComplete}
         disabled={disabled}
+        className={cn(
+          fieldControlClasses,
+          "pr-10",
+          fieldControlStateClasses(validation) ||
+            ((props["aria-invalid"] === true || props["aria-invalid"] === "true") &&
+              "is-invalid border-red bg-red-soft focus-visible:outline-red"),
+        )}
       />
-      <button
-        type="button"
-        className="iconbtn secret-toggle"
+      <Button
+        variant="icon"
+        className="secret-toggle absolute right-1 size-[30px] p-[5px]"
         disabled={disabled}
         aria-label={visible ? "Hide value" : "Show value"}
         aria-pressed={visible}
@@ -35,13 +52,14 @@ export function SecretInput({
         onClick={() => setVisible((current) => !current)}
       >
         <Icon name={visible ? "eye-off" : "eye"} size={16} />
-      </button>
+      </Button>
     </span>
   );
 }
 
 export function SecretField({
   label,
+  hideLabel,
   help,
   id: providedId,
   validation: providedValidation,
@@ -51,7 +69,8 @@ export function SecretField({
   feedbackClassName,
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
-  label: string;
+  label?: ReactNode;
+  hideLabel?: boolean;
   help?: ReactNode;
   inputRef?: Ref<HTMLInputElement>;
   validation?: FieldValidation;
@@ -70,18 +89,27 @@ export function SecretField({
     showValidation,
   );
   const active = providedValidation ?? validation;
-  const stateClass = fieldStateClass(active);
   const describedBy =
-    [props["aria-describedby"], helpId, active ? feedbackId : undefined]
+    [props["aria-describedby"], helpId, hasFieldFeedback(active) ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
 
   return (
-    <div className={["field", containerClassName, stateClass.trim()].filter(Boolean).join(" ")}>
-      <label htmlFor={inputId}>{label}</label>
+    <Field
+      htmlFor={inputId}
+      label={label}
+      hideLabel={hideLabel}
+      help={help}
+      helpId={helpId}
+      validation={active}
+      feedbackId={feedbackId}
+      className={containerClassName}
+      feedbackClassName={feedbackClassName}
+    >
       <SecretInput
         {...props}
         id={inputId}
+        validation={active}
         aria-invalid={active?.state === "invalid" || undefined}
         aria-describedby={describedBy}
         onChange={(event) => {
@@ -93,12 +121,6 @@ export function SecretField({
           props.onBlur?.(event);
         }}
       />
-      {help && (
-        <span className="help" id={helpId}>
-          {help}
-        </span>
-      )}
-      <FieldFeedback id={feedbackId} validation={active} className={feedbackClassName} />
-    </div>
+    </Field>
   );
 }

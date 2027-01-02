@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { cn } from "../lib/cn";
+import { Banner } from "./Banner";
+import { Button } from "./Button";
 
-/** The repeating error banner: a bold heading, body content, and an optional retry action, styled by the shared `.banner.error` component class. */
 export function ErrorBanner({
   title,
   children,
@@ -9,6 +11,7 @@ export function ErrorBanner({
   disabled,
   role = "alert",
   focusable = false,
+  className,
 }: {
   title: string;
   children: ReactNode;
@@ -19,24 +22,27 @@ export function ErrorBanner({
   role?: "alert" | "status";
   /** Lets keyboard users scroll a banner whose content is constrained by a compact layout. */
   focusable?: boolean;
+  className?: string;
 }) {
   return (
-    <div className="banner error" role={role} tabIndex={focusable ? 0 : undefined}>
-      <strong>{title}</strong>
+    <Banner
+      data-slot="error-banner"
+      variant="error"
+      role={role}
+      tabIndex={focusable ? 0 : undefined}
+      className={cn(focusable && "focus-visible:focus-ring", className)}
+    >
+      <strong className="block">{title}</strong>
       {children}
       {actionLabel && onAction && (
-        <button
-          type="button"
-          className="btn small"
+        <Button
+          size="small"
           aria-disabled={disabled || undefined}
-          onClick={(event) => {
-            if (disabled) return;
-            onAction(event.currentTarget);
-          }}
+          onClick={(event) => onAction(event.currentTarget)}
         >
           {actionLabel}
-        </button>
+        </Button>
       )}
-    </div>
+    </Banner>
   );
 }

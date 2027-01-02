@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cn } from "../../../common/lib/cn";
+import { Button } from "../../../common/components/Button";
+import { Banner } from "../../../common/components/Banner";
+import { Dialog, DialogClose, DialogFooter, DialogTitle } from "../../../common/components/Dialog";
+import { Disclosure } from "../../../common/components/Disclosure";
 import type { ConnectionInfo, SandboxInfo } from "../../../domain/sandbox";
 import { connectionInfo } from "../../../domain/sandbox";
 import { stateKind } from "../../../common/lib/sandboxState";
 import Icon from "../../../common/components/Icon";
 import { copyText } from "../../../common/lib/clipboard";
-import { ServerInfo } from "./ServerInfo";
-import type { Feedback } from "./ServerInfo";
-import "./ConnectDialog.css";
+import { ServerInfo, type Feedback } from "./ServerInfo";
 
 export interface ConnectDialogProps {
   sandbox: SandboxInfo;
@@ -15,18 +18,14 @@ export interface ConnectDialogProps {
 
 export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const detailsSummary = useRef<HTMLElement>(null);
   const infoRequest = useRef(0);
   const [info, setInfo] = useState<ConnectionInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [loadingInfo, setLoadingInfo] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(true);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const running = stateKind(sandbox.state) === "running";
-
-  useEffect(() => {
-    const node = dialog.current;
-    node?.showModal();
-    return () => node?.close();
-  }, []);
 
   const loadInfo = useCallback(async () => {
     const request = ++infoRequest.current;
@@ -36,11 +35,21 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
       const next = await connectionInfo(sandbox.name);
       if (request === infoRequest.current) setInfo(next);
     } catch (failure) {
-      if (request === infoRequest.current) setInfoError(String(failure));
+      if (request === infoRequest.current) {
+        setInfoError(String(failure));
+        setDetailsOpen(true);
+      }
     } finally {
       if (request === infoRequest.current) setLoadingInfo(false);
     }
   }, [sandbox.name]);
+
+  const retryInfo = () => {
+    // The retry button unmounts when the error clears, so focus the summary that stays mounted through loading and the result.
+    detailsSummary.current?.focus();
+    setDetailsOpen(true);
+    void loadInfo();
+  };
 
   useEffect(() => {
     void loadInfo();
@@ -61,44 +70,26 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
   };
 
   return (
-    <dialog
+    <Dialog
       ref={dialog}
-      className="appdialog connect-dialog"
+      className="connect-dialog flex h-fit flex-col overflow-clip p-0"
       aria-labelledby="connect-title"
-      onClose={(event) => {
-        // StrictMode can reopen the dialog before an earlier close event arrives.
-        if (!event.currentTarget.open) onClose();
-      }}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-      onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        if (
-          event.clientX < bounds.left ||
-          event.clientX > bounds.right ||
-          event.clientY < bounds.top ||
-          event.clientY > bounds.bottom
-        )
-          close();
-      }}
+      onClose={onClose}
     >
-      <button className="iconbtn dialogclose" aria-label="Close connection dialog" onClick={close}>
-        <Icon name="close" />
-      </button>
-      <div className="connect-body">
-        <h2 id="connect-title">Connect to {sandbox.name} with OpenCode Desktop</h2>
+      <DialogClose floating label="Close connection dialog" iconSize={22} />
+      <div className="connect-body min-h-0 flex-1 overflow-y-auto px-6 py-[22px] max-narrow:px-4 max-narrow:py-[18px] [&_code]:select-text [&_code]:text-body-sm [&_code]:[overflow-wrap:anywhere] [&_p]:text-body-sm [&_p]:leading-[1.6] [&_p]:text-muted">
+        <DialogTitle id="connect-title" className="mb-2 mr-[30px] mt-0 [overflow-wrap:anywhere]">
+          Connect to {sandbox.name} with OpenCode Desktop
+        </DialogTitle>
 
         {!running && (
-          <p className="banner">
+          <Banner>
             This sandbox is not running. Close this dialog and use <strong>Start</strong> in its
             details before connecting.
-          </p>
+          </Banner>
         )}
 
-        <ol className="connection-steps">
+        <ol className="connection-steps my-4 pl-[19px] text-body-sm leading-[1.7] text-muted [&_code]:rounded-sm [&_code]:bg-surface-sunken [&_code]:px-1.5 [&_code]:py-[1px] [&_code]:text-ink [&_li+li]:mt-2">
           <li>
             Open <strong>OpenCode Desktop</strong> on your computer.
           </li>
@@ -111,20 +102,31 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
           <li>Save the server and select it to connect to the sandbox.</li>
         </ol>
 
-        <details className="ssh-info" open>
-          <summary>SSH connection details</summary>
+        <Disclosure
+          className="ssh-info [&_summary]:text-body-sm [&_summary]:font-mid [&_summary]:text-brand-dark"
+          summary="SSH connection details"
+          summaryRef={detailsSummary}
+          open={detailsOpen}
+          onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+        >
           <ServerInfo
             info={info}
             loading={loadingInfo}
             error={infoError}
-            onReload={() => void loadInfo()}
+            onReload={retryInfo}
             onCopy={(text, label) => void copy(text, label)}
           />
-        </details>
+        </Disclosure>
 
         <div className="connection-feedback" aria-live="polite" aria-atomic="true">
           {feedback && (
-            <p className={feedback.kind} role={feedback.kind === "error" ? "alert" : "status"}>
+            <p
+              className={cn(
+                "mb-0 mt-3 flex items-center gap-2",
+                feedback.kind === "error" ? "error text-red" : "success text-green",
+              )}
+              role={feedback.kind === "error" ? "alert" : "status"}
+            >
               <Icon name={feedback.kind === "success" ? "check" : "help"} size={19} />
               {feedback.text}
             </p>
@@ -132,11 +134,11 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
         </div>
       </div>
 
-      <div className="dialogfoot">
-        <button type="button" className="btn primary" onClick={close}>
+      <DialogFooter className="static bottom-auto m-0 shrink-0 px-6 py-3">
+        <Button variant="primary" onClick={close}>
           Done
-        </button>
-      </div>
-    </dialog>
+        </Button>
+      </DialogFooter>
+    </Dialog>
   );
 }

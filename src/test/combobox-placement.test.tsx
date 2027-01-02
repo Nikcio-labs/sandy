@@ -132,11 +132,17 @@ describe("combobox placement", () => {
     expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
     expect(selected(list).map((option) => option.textContent)).toEqual(VERSIONS);
 
-    // Every option lays out inside the window; the menu itself scrolls so the last one can be brought fully into view and clicked.
-    for (const option of selected(list)) {
+    // The first option sits fully inside the visible listbox, every option fits horizontally, and scrolling brings the last option fully into view.
+    const initialOptions = selected(list);
+    const firstRect = initialOptions[0].getBoundingClientRect();
+    expect(firstRect.top, `${initialOptions[0].textContent} top`).toBeGreaterThanOrEqual(bounds.top);
+    expect(firstRect.bottom, `${initialOptions[0].textContent} bottom`).toBeLessThanOrEqual(
+      bounds.bottom,
+    );
+    for (const option of initialOptions) {
       const rect = option.getBoundingClientRect();
-      expect(rect.top, `${option.textContent} top`).toBeGreaterThanOrEqual(0);
-      expect(rect.bottom, `${option.textContent} bottom`).toBeLessThanOrEqual(window.innerHeight);
+      expect(rect.left, `${option.textContent} left`).toBeGreaterThanOrEqual(bounds.left);
+      expect(rect.right, `${option.textContent} right`).toBeLessThanOrEqual(bounds.right);
     }
     await act(async () => {
       list.scrollTop = list.scrollHeight;
@@ -197,9 +203,8 @@ describe("combobox placement", () => {
     const input = document.querySelector<HTMLInputElement>(
       'input[role="combobox"][aria-label="Scope"]',
     )!;
-    // Autofocus already opened the menu during the entrance; reopen it now that the dialog's transform has finished so placement is against final geometry.
-    await pressKey(input, "Escape");
-    await waitFor(() => document.querySelector(".comboboxlist") === null);
+    // Autofocus must not open the popup automatically.
+    expect(document.querySelector(".comboboxlist")).toBeNull();
     const list = await openCombobox(input);
 
     const dialog = document.querySelector<HTMLDialogElement>("dialog[open]")!;

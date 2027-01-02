@@ -1,6 +1,20 @@
-import { useCallback, useId, useLayoutEffect, useRef } from "react";
-import type { ReactNode, RefObject, TextareaHTMLAttributes } from "react";
-import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+  type TextareaHTMLAttributes,
+} from "react";
+import { cn } from "../lib/cn";
+import {
+  Field,
+  fieldControlClasses,
+  fieldControlStateClasses,
+  hasFieldFeedback,
+  useFieldValidation,
+} from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
 
 type NativeTextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id">;
@@ -15,15 +29,11 @@ export type TextAreaFieldProps = NativeTextAreaProps & {
   showValidation?: boolean;
   containerClassName?: string;
   feedbackClassName?: string;
-  /** Size the control to its content instead of scrolling inside a fixed box. */
   autoGrow?: boolean;
-  /** Cap the grown height in rows; content past it scrolls. */
   maxRows?: number;
-  /** Render code-like text with the shared monospace style. */
   mono?: boolean;
 };
 
-/** Textareas have no intrinsic height beyond their `rows`, so multi-line values such as a JSON setting clip as soon as they grow. Measuring on every edit and whenever the control's width changes keeps the height right. The observer watches width only: refitting on the height this hook just set would loop. */
 function useAutoGrow(
   elementRef: RefObject<HTMLTextAreaElement | null>,
   enabled: boolean,
@@ -50,8 +60,12 @@ function useAutoGrow(
   }, [elementRef, enabled, maxRows, rows]);
 
   useLayoutEffect(() => {
+    if (!enabled && elementRef.current) {
+      elementRef.current.style.height = "";
+      return;
+    }
     fit();
-  }, [fit, value]);
+  }, [elementRef, enabled, fit, value]);
 
   useLayoutEffect(() => {
     const node = elementRef.current;
@@ -100,28 +114,25 @@ export function TextAreaField({
   );
   useAutoGrow(areaRef, Boolean(autoGrow), rows, maxRows, String(value ?? ""));
   const active = providedValidation ?? validation;
-  const stateClass = fieldStateClass(active);
   const describedBy =
-    [props["aria-describedby"], helpId, active ? feedbackId : undefined]
-      .filter(Boolean)
-      .join(" ") || undefined;
-  const areaClassName =
-    [
-      "field-textarea",
-      mono ? "field-mono" : "",
-      autoGrow ? "field-auto" : "",
-      className,
-      stateClass.trim(),
-    ]
+    [props["aria-describedby"], helpId, hasFieldFeedback(active) ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
 
   const area = (
     <textarea
       {...props}
+      data-slot="textarea"
       ref={areaRef}
       id={inputId}
-      className={areaClassName}
+      className={cn(
+        fieldControlClasses,
+        "field-textarea resize-y leading-normal placeholder:text-faint placeholder:opacity-100",
+        autoGrow && "field-auto resize-none overflow-y-auto",
+        mono && "field-mono whitespace-pre-wrap font-mono text-meta leading-[1.6] [overflow-wrap:anywhere] [tab-size:2]",
+        fieldControlStateClasses(active),
+        className,
+      )}
       rows={rows}
       value={value}
       spellCheck={props.spellCheck ?? (mono ? false : undefined)}
@@ -141,31 +152,31 @@ export function TextAreaField({
   if (!label && !help) {
     if (!validate && !providedValidation) return area;
     return (
-      <div
-        className={["field", "field-bare", containerClassName, stateClass.trim()]
-          .filter(Boolean)
-          .join(" ")}
+      <Field
+        bare
+        validation={active}
+        feedbackId={feedbackId}
+        className={containerClassName}
+        feedbackClassName={feedbackClassName}
       >
         {area}
-        <FieldFeedback id={feedbackId} validation={active} className={feedbackClassName} />
-      </div>
+      </Field>
     );
   }
 
   return (
-    <div className={["field", containerClassName, stateClass.trim()].filter(Boolean).join(" ")}>
-      {label && (
-        <label htmlFor={inputId} className={hideLabel ? "sr-only" : undefined}>
-          {label}
-        </label>
-      )}
+    <Field
+      htmlFor={inputId}
+      label={label}
+      hideLabel={hideLabel}
+      help={help}
+      helpId={helpId}
+      validation={active}
+      feedbackId={feedbackId}
+      className={containerClassName}
+      feedbackClassName={feedbackClassName}
+    >
       {area}
-      {help && (
-        <span className="help" id={helpId}>
-          {help}
-        </span>
-      )}
-      <FieldFeedback id={feedbackId} validation={active} className={feedbackClassName} />
-    </div>
+    </Field>
   );
 }

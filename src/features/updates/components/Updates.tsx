@@ -1,22 +1,22 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { ActionBar, SectionHeader, StatusLine } from "../../../common/components/ActionBar";
+import { Button } from "../../../common/components/Button";
+import { Spinner, Progress } from "../../../common/components/Progress";
 import { useAppVersion } from "../../../common/hooks/useAppVersion";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import Icon from "../../../common/components/Icon";
 import { useUpdater } from "../hooks/useUpdater";
 import { ChangelogDialog } from "./ChangelogDialog";
-import "./Updates.css";
 
-// Settings mounts and unmounts this card on every navigation; the automatic check runs once per app session, like the startup setup check.
 let checkedThisSession = false;
 
-/** Settings → Updates: checks GitHub Releases for a newer Sandy, downloads it with a progress bar, and restarts into the new version. The updater plugin verifies the release signature before anything is installed. */
+/** Settings → Updates: checks GitHub Releases, downloads with progress, and restarts. */
 export default function Updates() {
   const id = useId();
   const { state, error, busy, check, dismiss } = useUpdater();
   const version = useAppVersion();
   const [changelogOpen, setChangelogOpen] = useState(false);
 
-  // StrictMode mounts effects twice; the ref keeps the automatic check single-shot per component instance.
   const checkedOnMount = useRef(false);
   useEffect(() => {
     if (checkedOnMount.current || checkedThisSession) return;
@@ -32,24 +32,28 @@ export default function Updates() {
 
   return (
     <section
-      className="group group-body update-card"
+      className="group group-body update-card mt-0 px-5 py-4"
       aria-labelledby={`${id}-title`}
       aria-busy={state.step === "checking"}
     >
-      <div className="sectionhead">
+      <SectionHeader className="justify-start gap-2.5">
         <div>
-          <h2 id={`${id}-title`}>Updates</h2>
+          <h2 id={`${id}-title`} className="m-0 text-[18px]">
+            Updates
+          </h2>
           {version && (
-            <p className="help update-version">You’re running Sandy {version}.</p>
+            <p className="help update-version m-0 block text-body-sm font-normal tabular-nums text-muted">
+              You’re running Sandy {version}.
+            </p>
           )}
         </div>
         {state.step === "idle" && !error && (
-          <button type="button" className="btn small" onClick={check} disabled={busy}>
+          <Button size="small" className="ml-auto" onClick={check} disabled={busy}>
             <Icon name="refresh" size={16} />
             Check for updates
-          </button>
+          </Button>
         )}
-      </div>
+      </SectionHeader>
 
       {error && (
         <ErrorBanner
@@ -65,37 +69,30 @@ export default function Updates() {
       )}
 
       {state.step === "checking" && (
-        <p className="statusline" role="status">
-          <span className="spinner" /> Checking for updates…
-        </p>
+        <StatusLine>
+          <Spinner /> Checking for updates…
+        </StatusLine>
       )}
 
       {state.step === "available" && (
         <div className="update-offer">
-          <p>
+          <p className="mb-1 mt-[14px] text-body-sm leading-[1.7] text-ink">
             <strong>Sandy {state.version}</strong> is available.
           </p>
-          <div className="actionbar">
-            <button type="button" className="btn primary" onClick={() => void state.download()}>
+          <ActionBar className="mt-3 gap-2">
+            <Button variant="primary" onClick={() => void state.download()}>
               Download update
-            </button>
-            {state.notes && (
-              <button type="button" className="btn" onClick={() => setChangelogOpen(true)}>
-                See changes
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn"
+            </Button>
+            {state.notes && <Button onClick={() => setChangelogOpen(true)}>See changes</Button>}
+            <Button
               onClick={() => {
-                // A stale open flag would pop the dialog over the next offer without a click, since the offer (and the dialog) unmount while the flag survives in this card.
                 setChangelogOpen(false);
                 dismiss();
               }}
             >
               Not now
-            </button>
-          </div>
+            </Button>
+          </ActionBar>
         </div>
       )}
 
@@ -108,13 +105,12 @@ export default function Updates() {
       )}
 
       {state.step === "downloading" && (
-        <div className="update-progress">
-          <p className="setup-progress-label">
+        <div className="update-progress mb-1 mt-[14px]">
+          <p className="setup-progress-label mb-2 mt-0 whitespace-nowrap text-body-sm text-muted">
             {progress !== null ? `Downloading… ${progress}%` : "Downloading…"}
           </p>
-          {/* A native progress element carries the value as an attribute: the app's CSP (`style-src 'self'`) blocks inline style attributes, so a style-driven fill would never paint. */}
-          <progress
-            className="progress-track"
+          <Progress
+            className="m-0"
             role="progressbar"
             aria-label="Update download progress"
             max={100}
@@ -127,21 +123,21 @@ export default function Updates() {
       )}
 
       {state.step === "installing" && (
-        <p className="statusline" role="status">
-          <span className="spinner" /> Installing update…
-        </p>
+        <StatusLine>
+          <Spinner /> Installing update…
+        </StatusLine>
       )}
 
       {state.step === "ready" && (
         <div className="update-offer">
-          <p>
+          <p className="mb-1 mt-[14px] text-body-sm leading-[1.7] text-ink">
             <strong>Sandy {state.version}</strong> is installed. Restart to start using it.
           </p>
-          <div className="actionbar">
-            <button type="button" className="btn primary" onClick={() => void state.restart()}>
+          <ActionBar className="mt-3 gap-2">
+            <Button variant="primary" onClick={() => void state.restart()}>
               Restart now
-            </button>
-          </div>
+            </Button>
+          </ActionBar>
         </div>
       )}
     </section>

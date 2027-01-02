@@ -167,6 +167,12 @@ jobs:
       - name: Run Node checks and both browser projects
         run: pnpm test:ci
 
+      - name: Check UI properties in testing mode and Storybook
+        run: pnpm test:properties
+        env:
+          FC_RUNS: 3
+          FC_SEED: 2027
+
       # PR-scoped caches are never reused after merge.
       - name: Save the browser test runner's Chromium
         if: github.ref == 'refs/heads/main' && steps.playwright-cache.outputs.cache-hit != 'true'

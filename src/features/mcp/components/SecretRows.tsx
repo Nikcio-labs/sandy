@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Button } from "../../../common/components/Button";
 import type { McpEnvVar } from "../../../domain/mcp";
 import Icon from "../../../common/components/Icon";
 import { FieldFeedback, fieldStateClass } from "../../../common/components/Field";
@@ -13,6 +14,7 @@ import {
   type FieldValidation,
 } from "../../../common/lib/validation";
 import { nextRowId, secretRowValueValidation, type SecretRow } from "../envSync";
+import { Fieldset, HelpText } from "../../../common/components/ActionBar";
 
 export type { SecretRow };
 
@@ -62,16 +64,22 @@ export function SecretRows({
       : "Use the variable name from the provider, such as API_KEY. Values are kept in your system credential manager.";
 
   return (
-    <fieldset className="fieldset">
-      <legend className="legend">{headers ? "HTTP headers" : "Variables"} (optional)</legend>
-      <p className="help mcp-envhelp">{helpText}</p>
+    <Fieldset>
+      <legend className="max-w-full px-[7px] text-body-sm font-[650] [overflow-wrap:anywhere]">
+        {headers ? "HTTP headers" : "Variables"} (optional)
+      </legend>
+      <HelpText className="mb-3 mt-0">{helpText}</HelpText>
       {rows.map((row, index) => {
         const keyId = `${id}-key-${row.id}`;
         const valueId = `${id}-val-${row.id}`;
         const rowTitle = row.key.trim() || `row ${index + 1}`;
         const secret = headers || isSecret(row.key);
         return (
-          <div className="mcp-envrow" key={row.id} data-secret-row={row.id}>
+          <div
+            className="mcp-envrow mb-2.5 grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_auto] items-end gap-2 [&_.field]:mb-0 max-narrow:grid-cols-[minmax(0,1fr)]"
+            key={row.id}
+            data-secret-row={row.id}
+          >
             <TextField
               id={keyId}
               hideLabel
@@ -121,24 +129,23 @@ export function SecretRows({
                 onChange={(event) => update(row.id, { value: event.target.value })}
               />
             )}
-            <button
-              type="button"
-              className="iconbtn mcp-envremove"
+            <Button
+              variant="icon"
+              className="mb-1 max-narrow:justify-self-end"
               aria-label={`Remove ${headers ? "HTTP header" : "environment variable"} ${rowTitle}`}
               onClick={() => onChange(rows.filter((item) => item.id !== row.id))}
             >
               <Icon name="trash" size={16} />
-            </button>
+            </Button>
           </div>
         );
       })}
-      <button
-        type="button"
-        className="btn small"
+      <Button
+        size="small"
         onClick={() => onChange([...rows, { id: nextRowId(rows), key: "", value: "" }])}
       >
         <Icon name="plus" size={14} /> Add {headers ? "header" : "variable"}
-      </button>
-    </fieldset>
+      </Button>
+    </Fieldset>
   );
 }

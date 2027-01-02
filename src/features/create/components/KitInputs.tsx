@@ -1,8 +1,10 @@
 import { useId } from "react";
+import { Badge } from "../../../common/components/Badge";
 import type { KitInputState, KitOption } from "../kit";
 import { kitLabel } from "../kit";
 import { SelectField } from "../../../common/components/SelectField";
 import { TextField } from "../../../common/components/TextField";
+import { Fieldset } from "../../../common/components/ActionBar";
 
 export function KitInputs({
   kit,
@@ -20,7 +22,7 @@ export function KitInputs({
   const id = useId();
   if (!kit.arguments.length) return null;
   return (
-    <fieldset className="catalog-unframed kit-inputs-list" disabled={disabled}>
+    <Fieldset framed={false} className="flex flex-col gap-2.5" disabled={disabled}>
       <legend className="sr-only">{kitLabel(kit)} settings</legend>
       {fields.map(({ argument, value, issue, validation }, argumentIndex) => {
         const inputId = `${id}-${argumentIndex}`;
@@ -43,18 +45,21 @@ export function KitInputs({
           </>
         );
         const label = (
-          <span className="kit-input-label">
-            <code className="kit-input-name">{argument.name}</code>
+          <span className="flex flex-wrap items-center gap-1.5">
+            <code className="bg-transparent p-0 font-mono text-meta font-semibold text-ink">
+              {argument.name}
+            </code>
             {argument.required ? (
-              <span className="badge danger">Required</span>
+              <Badge variant="danger">Required</Badge>
             ) : (
-              <span className="help kit-input-optional">Optional</span>
+              <span className="help m-0 text-micro font-medium text-muted">Optional</span>
             )}
           </span>
         );
         const field = {
           id: inputId,
-          containerClassName: "kit-input-field",
+          containerClassName:
+            "kit-input-field mb-0 gap-1.5 [&>.help]:m-0 [&>.help]:text-meta [&>.help]:leading-[1.4] [&_.select-control]:px-2.5 [&_.select-control]:py-[7px] [&_input]:px-2.5 [&_input]:py-[7px] [&_input[aria-invalid=true]]:border-red [&_input[aria-invalid=true]]:bg-red-soft",
           label,
           value,
           required: argument.required,
@@ -93,6 +98,6 @@ export function KitInputs({
           />
         );
       })}
-    </fieldset>
+    </Fieldset>
   );
 }

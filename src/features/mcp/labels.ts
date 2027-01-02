@@ -26,6 +26,19 @@ export function statusLabel(status: string): string {
 
 export type McpStatusTone = "ok" | "attention" | "error" | "neutral";
 
+export function statusPillTone(status: string): "neutral" | "green" | "sand" | "red" {
+  switch (statusTone(status)) {
+    case "ok":
+      return "green";
+    case "attention":
+      return "sand";
+    case "error":
+      return "red";
+    case "neutral":
+      return "neutral";
+  }
+}
+
 export function statusTone(status: string): McpStatusTone {
   const value = status.toLowerCase();
   if (/(error|fail|invalid|revoked|denied|expired)/.test(value)) return "error";

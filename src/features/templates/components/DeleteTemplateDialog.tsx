@@ -1,8 +1,19 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../../common/components/Dialog";
+import { Spinner } from "../../../common/components/Progress";
 import type { SavedTemplate } from "../../../domain/templates";
 import { deleteTemplate } from "../../../domain/templates";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { StatusLine } from "../../../common/components/ActionBar";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import {
   ACTION_TIMEOUT_MS,
@@ -18,22 +29,17 @@ export function DeleteTemplateDialog({
 }: {
   template: SavedTemplate;
   onDeleted: () => void;
-  onClose: () => void;
+  /** `deleted` is true when the dialog closed after the delete or remove succeeded. */
+  onClose: (deleted: boolean) => void;
 }) {
   const id = useId();
   const isLocalFile = template.source === "local_file";
   const dialog = useRef<HTMLDialogElement>(null);
   const mounted = useMountedRef();
   const actionLock = useRef(false);
+  const deleted = useRef(false);
   const [busy, setBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!dialog.current?.open) {
-      dialog.current?.showModal();
-      dialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    }
-  }, []);
 
   const close = () => {
     if (actionLock.current) return;
@@ -54,6 +60,7 @@ export function DeleteTemplateDialog({
         () => deleteTemplate(template.id),
       );
       if (!mounted.current) return;
+      deleted.current = true;
       onDeleted();
       dialog.current?.close();
     } catch (failure) {
@@ -66,35 +73,25 @@ export function DeleteTemplateDialog({
   };
 
   return (
-    <dialog
+    <Dialog
       ref={dialog}
-      className="appdialog"
+      busy={busy}
+      initialFocus="button"
       aria-labelledby={`${id}-delete-title`}
       aria-describedby={`${id}-delete-description`}
-      onCancel={(event) => {
-        if (actionLock.current) event.preventDefault();
-      }}
       onClose={() => {
         setDeleteError(null);
-        onClose();
+        onClose(deleted.current);
       }}
     >
       <div aria-busy={busy}>
-        <div className="sectionhead">
-          <h2 id={`${id}-delete-title`}>
+        <DialogHeader>
+          <DialogTitle id={`${id}-delete-title`}>
             {isLocalFile ? `Remove ${template.name}?` : `Delete ${template.name}?`}
-          </h2>
-          <button
-            type="button"
-            className="iconbtn"
-            aria-label={isLocalFile ? "Close remove dialog" : "Close delete dialog"}
-            disabled={busy}
-            onClick={close}
-          >
-            <Icon name="close" size={20} />
-          </button>
-        </div>
-        <p className="help intro" id={`${id}-delete-description`}>
+          </DialogTitle>
+          <DialogClose label={isLocalFile ? "Close remove dialog" : "Close delete dialog"} />
+        </DialogHeader>
+        <DialogDescription id={`${id}-delete-description`}>
           {isLocalFile ? (
             <>
               This removes {template.name} from your Templates library. The local file{" "}
@@ -107,7 +104,7 @@ export function DeleteTemplateDialog({
               Sandboxes already created from it keep working.
             </>
           )}
-        </p>
+        </DialogDescription>
         {deleteError && (
           <ErrorBanner
             title={
@@ -118,19 +115,18 @@ export function DeleteTemplateDialog({
             <span>{isLocalFile ? "Try removing it again." : "Try deleting it again."}</span>
           </ErrorBanner>
         )}
-        <div className="actionbar end">
-          <button type="button" className="btn" onClick={close} disabled={busy}>
+        <DialogFooter>
+          <Button onClick={close} disabled={busy}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="btn danger"
+          </Button>
+          <Button
+            variant="danger"
             onClick={() => void remove()}
             disabled={busy}
           >
             {busy ? (
               <>
-                <span className="spinner" /> {isLocalFile ? "Removing…" : "Deleting…"}
+                <Spinner /> {isLocalFile ? "Removing…" : "Deleting…"}
               </>
             ) : deleteError ? (
               isLocalFile ? (
@@ -144,16 +140,16 @@ export function DeleteTemplateDialog({
                 {isLocalFile ? "Remove from library" : "Delete template"}
               </>
             )}
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
         {busy && (
-          <p className="statusline" role="status">
+          <StatusLine>
             {isLocalFile
               ? "Removing the template from your library…"
               : "Removing the saved template file…"}
-          </p>
+          </StatusLine>
         )}
       </div>
-    </dialog>
+    </Dialog>
   );
 }

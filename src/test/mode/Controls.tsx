@@ -1,11 +1,18 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { Button } from "../../common/components/Button";
+import {
+  Dialog,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../common/components/Dialog";
 import { ErrorBanner } from "../../common/components/ErrorBanner";
-import Icon from "../../common/components/Icon";
 import { SelectField } from "../../common/components/SelectField";
 import { TextAreaField } from "../../common/components/TextAreaField";
 import { validateWith } from "../../common/lib/validation";
 import { defaultWindow, parseOverrides, scenarios } from "./overrides";
-import "./Controls.css";
+import { FieldGrid, HelpText } from "../../common/components/ActionBar";
 
 function overridesProblem(value: string): string | null {
   try {
@@ -27,7 +34,7 @@ function navigate(url: URL) {
 }
 
 export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
   const [preset, setPreset] = useState(scenario);
   const [windowChoice, setWindowChoice] = useState(windowLabel);
   const [text, setText] = useState(overrides);
@@ -63,32 +70,31 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
     <>
       <button
         type="button"
-        className="testing-mode-trigger"
+        className="testing-mode-trigger fixed bottom-2 left-1/2 z-30 -translate-x-1/2 rounded-full border border-line-strong bg-surface px-2.5 py-[3px] text-[11px] font-semibold tracking-[0.2px] text-muted shadow-panel hover:border-brand hover:text-ink focus-visible:border-brand focus-visible:text-ink"
         aria-haspopup="dialog"
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => setOpen(true)}
       >
         Testing mode
       </button>
-      <dialog ref={dialog} className="appdialog testing-dialog" aria-label="Testing mode">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            apply();
-          }}
+      {open && (
+        <Dialog
+          size="wide"
+          className="testing-dialog [&_textarea]:min-h-[160px] [&_textarea]:resize-y [&_textarea]:whitespace-pre [&_textarea]:font-mono [&_textarea]:text-meta [&_textarea]:leading-[1.55]"
+          aria-label="Testing mode"
+          onClose={() => setOpen(false)}
         >
-          <div className="sectionhead">
-            <h2>Testing mode</h2>
-            <button
-              type="button"
-              className="iconbtn dialogclose"
-              aria-label="Close testing mode"
-              onClick={() => dialog.current?.close()}
-            >
-              <Icon name="close" size={20} />
-            </button>
-          </div>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              apply();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Testing mode</DialogTitle>
+              <DialogClose floating label="Close testing mode" />
+            </DialogHeader>
 
-          <div className="fields">
+          <FieldGrid>
             <SelectField
               label="Preset"
               value={preset}
@@ -108,7 +114,7 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
                 <option key={value}>{value}</option>
               ))}
             </SelectField>
-          </div>
+          </FieldGrid>
 
           <TextAreaField
             label="Command overrides"
@@ -125,11 +131,11 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
               setError(null);
             }}
           />
-          <p className="help">
+          <HelpText>
             Use synthetic data only. For each command, set <code>result</code>, an{" "}
             <code>error</code> message, or <code>pending: true</code>. Applying reloads the page and
             resets in-memory changes.
-          </p>
+          </HelpText>
 
           {error && (
             <ErrorBanner title="Invalid command overrides.">
@@ -137,16 +143,17 @@ export function Controls({ scenario, windowLabel, overrides }: ControlsProps) {
             </ErrorBanner>
           )}
 
-          <div className="actionbar end">
-            <button type="button" className="btn" onClick={reset}>
-              Reset
-            </button>
-            <button type="submit" className="btn primary">
-              Apply and reload
-            </button>
-          </div>
-        </form>
-      </dialog>
+            <DialogFooter>
+              <Button onClick={reset}>
+                Reset
+              </Button>
+              <Button type="submit" variant="primary">
+                Apply and reload
+              </Button>
+            </DialogFooter>
+          </form>
+        </Dialog>
+      )}
     </>
   );
 }

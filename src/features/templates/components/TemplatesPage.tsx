@@ -1,4 +1,15 @@
-import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { EmptyState } from "../../../common/components/EmptyState";
+import {
+  Panel,
+  PanelFooter,
+  PanelHeader,
+  PanelNotice,
+} from "../../../common/components/Panel";
+import { LinkRow } from "../../../common/components/LinkRow";
+import { Button } from "../../../common/components/Button";
+import { Badge } from "../../../common/components/Badge";
+import { Spinner } from "../../../common/components/Progress";
 import type { SavedTemplate } from "../../../domain/templates";
 import {
   addLocalTemplate,
@@ -17,7 +28,8 @@ import { ACTION_TIMEOUT_MS, withActionTimeout } from "../../../common/lib/action
 import { DeleteTemplateDialog } from "./DeleteTemplateDialog";
 import { TemplateInspector } from "./TemplateInspector";
 import { PageHead } from "../../../common/components/PageHead";
-import "./TemplatesPage.css";
+import { ActionGroup } from "../../../common/components/ActionBar";
+import { Disclosure } from "../../../common/components/Disclosure";
 
 export interface TemplatesPageProps {
   leaveGuard?: Ref<(leave: () => void) => void>;
@@ -53,9 +65,73 @@ export default function TemplatesPage({
   const [addingLocal, setAddingLocal] = useState(false);
   const [addLocalError, setAddLocalError] = useState<string | null>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const [pendingDeleteFocus, setPendingDeleteFocus] = useState<{
+    deletedId: string;
+    nextId: string | null;
+    previousId: string | null;
+  } | null>(null);
+  const paneOrigin = useRef<{
+    kind: "list" | "detail";
+    templateId?: string;
+    trigger?: HTMLElement | null;
+    mainScrollTop: number;
+    detailScrollTop: number;
+  } | null>(null);
+  const wasActive = useRef(active);
   const loadingLock = useRef(false);
   const addLocalLock = useRef(false);
   const generation = useRef(0);
+
+  // The shell hides this page and clamps `.main` to overflow:hidden while a full-height pane is open, so remember page scroll and originating control before the pane takes over.
+  const rememberOrigin = (origin: {
+    kind: "list" | "detail";
+    templateId?: string;
+    trigger?: HTMLElement | null;
+  }) => {
+    const main = document.querySelector<HTMLElement>(".main");
+    const detailScroller = document.querySelector<HTMLElement>(
+      ".template-inspector-host .panecontent",
+    );
+    paneOrigin.current = {
+      ...origin,
+      trigger: origin.trigger ?? null,
+      mainScrollTop: main?.scrollTop ?? 0,
+      detailScrollTop: detailScroller?.scrollTop ?? 0,
+    };
+  };
+
+  useLayoutEffect(() => {
+    const previous = wasActive.current;
+    wasActive.current = active;
+    if (!active || previous) return;
+    const origin = paneOrigin.current;
+    paneOrigin.current = null;
+    if (!origin) return;
+    const main = document.querySelector<HTMLElement>(".main");
+    const detailScroller = document.querySelector<HTMLElement>(
+      ".template-inspector-host .panecontent",
+    );
+    if (origin.kind === "list") {
+      const row = origin.templateId
+        ? document.querySelector<HTMLButtonElement>(
+            `[data-template-row="${CSS.escape(origin.templateId)}"]`,
+          )
+        : null;
+      const trigger = origin.trigger?.isConnected ? origin.trigger : null;
+      const target: HTMLElement | null =
+        row ?? trigger ?? document.getElementById("main-content");
+      target?.focus({ preventScroll: true });
+    } else {
+      document
+        .querySelector<HTMLElement>(".template-inspector-host .panehead .pane-title")
+        ?.focus({ preventScroll: true });
+    }
+    if (main) main.scrollTop = origin.mainScrollTop;
+    if (origin.kind === "detail" && detailScroller) {
+      detailScroller.scrollTop = origin.detailScrollTop;
+    }
+  }, [active]);
 
   const refresh = useCallback(async () => {
     if (loadingLock.current) return;
@@ -104,6 +180,22 @@ export default function TemplatesPage({
       .includes(search.trim().toLowerCase()),
   );
   const detail = (templates ?? []).find((template) => template.id === inspected) ?? null;
+
+  useEffect(() => {
+    if (!pendingDeleteFocus || inspected !== null || deleting !== null || loading) return;
+    const row = (id: string | null) =>
+      id && id !== pendingDeleteFocus.deletedId
+        ? pageRef.current?.querySelector<HTMLButtonElement>(
+            `[data-template-row="${CSS.escape(id)}"]`,
+          )
+        : null;
+    const target =
+      row(pendingDeleteFocus.nextId) ??
+      row(pendingDeleteFocus.previousId) ??
+      pageRef.current?.querySelector<HTMLInputElement>('input[aria-label="Search templates"]');
+    setPendingDeleteFocus(null);
+    target?.focus();
+  }, [pendingDeleteFocus, inspected, deleting, loading, templates]);
 
   const copyYaml = async (content: string) => {
     try {
@@ -157,7 +249,10 @@ export default function TemplatesPage({
   };
 
   return (
-    <div className={`templatehome ${detail ? "pane-open" : ""}`}>
+    <div
+      ref={pageRef}
+      className={detail ? "templatehome pane-open flex min-h-0 flex-1 flex-col" : "templatehome"}
+    >
       {detail ? (
         <TemplateInspector
           key={detail.id}
@@ -172,12 +267,22 @@ export default function TemplatesPage({
                 ?.focus(),
             );
           }}
-          onEdit={onEdit}
+          onEdit={
+            onEdit
+              ? (templateId) => {
+                  rememberOrigin({ kind: "detail", templateId });
+                  onEdit(templateId);
+                }
+              : undefined
+          }
           onDelete={(template, trigger) => {
             returnFocus.current = trigger;
             setDeleting(template);
           }}
-          onLaunch={onLaunch}
+          onLaunch={(template) => {
+            rememberOrigin({ kind: "detail", templateId: template.id });
+            onLaunch(template);
+          }}
           onCopyYaml={(content) => void copyYaml(content)}
           onCopyPath={(path) => void copyPath(path)}
           onSaveYaml={(content) => saveYaml(detail, content)}
@@ -189,46 +294,49 @@ export default function TemplatesPage({
             subtitle="Reuse a saved environment or a local environment file to start a sandbox."
             action={
               templates?.length !== 0 && (
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn"
+                <ActionGroup>
+                  <Button
                     disabled={addingLocal}
                     onClick={() => void addLocalFile()}
                   >
                     <Icon name="folder" size={16} />{" "}
                     <span>{addingLocal ? "Adding…" : "Add local file"}</span>
-                  </button>
-                  <button type="button" className="btn primary" onClick={onCreate}>
+                  </Button>
+                  <Button
+                    variant="primary"
+                    onClick={(event) => {
+                      rememberOrigin({ kind: "list", trigger: event.currentTarget });
+                      onCreate();
+                    }}
+                  >
                     <Icon name="plus" size={18} /> <span>Create template</span>
-                  </button>
-                </div>
+                  </Button>
+                </ActionGroup>
               )
             }
           />
-          <section className="panel" aria-busy={loading}>
-            <div className="listhead">
+          <Panel as="section" aria-busy={loading}>
+            <PanelHeader>
               <h2>Saved on this computer</h2>
-              {templates !== null && <span className="badge">{templates.length}</span>}
+              {templates !== null && <Badge>{templates.length}</Badge>}
               <SearchField
                 value={search}
                 onChange={setSearch}
                 placeholder="Search templates…"
                 label="Search templates"
               />
-              <button
-                type="button"
-                className="iconbtn"
+              <Button
+                variant="icon"
                 aria-label="Refresh templates"
                 disabled={loading}
                 onClick={() => void refresh()}
               >
                 <Icon name="refresh" size={16} />
-              </button>
-            </div>
-            <div className="templatelinks">
+              </Button>
+            </PanelHeader>
+            <div className="[&_.linkrow>svg:first-child]:bg-blue-soft [&_.linkrow>svg:first-child]:text-blue">
               {addLocalError && (
-                <div className="panelnotice">
+                <PanelNotice>
                   <ErrorBanner
                     title="Couldn’t add the local environment file."
                     actionLabel="Dismiss"
@@ -236,10 +344,10 @@ export default function TemplatesPage({
                   >
                     <p>{addLocalError}</p>
                   </ErrorBanner>
-                </div>
+                </PanelNotice>
               )}
               {error && (
-                <div className="panelnotice">
+                <PanelNotice>
                   <ErrorBanner
                     title="Couldn’t load saved templates."
                     actionLabel="Try again"
@@ -248,10 +356,10 @@ export default function TemplatesPage({
                   >
                     <p>{error}</p>
                   </ErrorBanner>
-                </div>
+                </PanelNotice>
               )}
               {warningsError && (
-                <div className="panelnotice">
+                <PanelNotice>
                   <ErrorBanner
                     title="Couldn’t check template file warnings."
                     actionLabel="Retry file check"
@@ -260,11 +368,15 @@ export default function TemplatesPage({
                   >
                     <p>{warningsError}</p>
                   </ErrorBanner>
-                </div>
+                </PanelNotice>
               )}
               {warnings.length > 0 && (
-                <details className="warnings" open>
-                  <summary>Template file warnings ({warnings.length})</summary>
+                <Disclosure
+                  tone="warning"
+                  open
+                  className="mx-4 mt-3.5"
+                  summary={`Template file warnings (${warnings.length})`}
+                >
                   <p>
                     Some saved files could not be read. Readable templates are still available
                     below.
@@ -274,17 +386,17 @@ export default function TemplatesPage({
                       <li key={index}>{warning}</li>
                     ))}
                   </ul>
-                </details>
+                </Disclosure>
               )}
               {loading && templates === null && (
-                <div className="empty" role="status">
-                  <p className="help">
-                    <span className="spinner" /> Loading saved templates…
+                <EmptyState role="status">
+                  <p className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
+                    <Spinner /> Loading saved templates…
                   </p>
-                </div>
+                </EmptyState>
               )}
               {templates !== null && templates.length === 0 && (
-                <div className="empty">
+                <EmptyState>
                   <span className="avatar">
                     <Icon name="kit" size={22} />
                   </span>
@@ -293,48 +405,52 @@ export default function TemplatesPage({
                     Save an environment with an agent and compatible mixins, or add an existing
                     local environment file to reuse it here.
                   </p>
-                  <div className="actions">
-                    <button
-                      type="button"
-                      className="btn"
+                  <ActionGroup>
+                    <Button
                       disabled={addingLocal}
                       onClick={() => void addLocalFile()}
                     >
                       <Icon name="folder" size={16} />{" "}
                       <span>{addingLocal ? "Adding…" : "Add local file"}</span>
-                    </button>
-                    <button type="button" className="btn primary" onClick={onCreate}>
+                    </Button>
+                    <Button
+                      variant="primary"
+                      onClick={(event) => {
+                        rememberOrigin({ kind: "list", trigger: event.currentTarget });
+                        onCreate();
+                      }}
+                    >
                       Create template
-                    </button>
-                  </div>
-                </div>
+                    </Button>
+                  </ActionGroup>
+                </EmptyState>
               )}
               {!!templates?.length && (
                 <>
                   {!visible.length && (
-                    <div className="empty">
+                    <EmptyState>
                       <span className="avatar sand">
                         <Icon name="search" size={22} />
                       </span>
                       <h3>No matching templates</h3>
                       <p>Try a name, agent, workspace, or file path.</p>
-                      <button type="button" className="btn" onClick={() => setSearch("")}>
+                      <Button onClick={() => setSearch("")}>
                         Clear search
-                      </button>
-                    </div>
+                      </Button>
+                    </EmptyState>
                   )}
                   {visible.map((template) => (
-                    <div className="template-row" key={template.id}>
-                      <button
-                        type="button"
-                        className="linkrow"
+                    <div
+                      className="flex items-center gap-sm border-b border-line pr-md last:border-b-0 [&_.btn]:shrink-0 [&_.linkrow]:min-w-0 [&_.linkrow]:border-b-0 [&_small]:block [&_small]:truncate"
+                      key={template.id}
+                    >
+                      <LinkRow
                         data-template-row={template.id}
-                        onClick={() => setInspected(template.id)}
-                      >
-                        <Icon name="template" size={20} />
-                        <span>
-                          <strong>{template.name}</strong>
-                          <small>
+                        onClick={() => {
+                          setPendingDeleteFocus(null);
+                          setInspected(template.id);
+                        }}
+                       leading={<Icon name="template" size={20} />} description={<>
                             {template.agent} ·{" "}
                             {template.source === "local_file"
                               ? "Local file"
@@ -350,28 +466,32 @@ export default function TemplatesPage({
                                       : "workspaces"
                                   }`
                                 : template.kitMounts?.length ? "Kit mounts" : "mountless")}
-                          </small>
-                        </span>
-                        <Icon name="chevron-right" size={16} />
-                      </button>
-                      <button
-                        className="btn small"
+                          </>} >{template.name}</LinkRow>
+                      <Button
+                        size="small"
                         aria-label={`Launch ${template.name}`}
-                        onClick={() => onLaunch(template)}
+                        onClick={(event) => {
+                          rememberOrigin({
+                            kind: "list",
+                            templateId: template.id,
+                            trigger: event.currentTarget,
+                          });
+                          onLaunch(template);
+                        }}
                       >
                         <Icon name="play" size={15} /> Launch
-                      </button>
+                      </Button>
                     </div>
                   ))}
                   {search && (
-                    <p className="resultcount" role="status">
+                    <PanelFooter>
                       Showing {visible.length} of {templates.length} templates
-                    </p>
+                    </PanelFooter>
                   )}
                 </>
               )}
             </div>
-          </section>
+          </Panel>
         </>
       )}
       {deleting && (
@@ -379,21 +499,33 @@ export default function TemplatesPage({
           key={`delete-${deleting.id}`}
           template={deleting}
           onDeleted={() => {
+            const visibleIds = visible.map((template) => template.id);
+            const index = visibleIds.indexOf(deleting.id);
+            setPendingDeleteFocus({
+              deletedId: deleting.id,
+              nextId: index >= 0 ? (visibleIds[index + 1] ?? null) : null,
+              previousId: index >= 0 ? (visibleIds[index - 1] ?? null) : null,
+            });
             setInspected(null);
             void refresh();
           }}
-          onClose={() => {
+          onClose={(deleted) => {
+            const trigger = returnFocus.current;
+            const deletedId = deleting.id;
             setDeleting(null);
-            // A delete from the pane unmounts its trigger button together with the pane; focus lands on the template's row instead.
-            if (returnFocus.current?.isConnected) {
-              returnFocus.current.focus();
-            } else {
-              document
-                .querySelector<HTMLButtonElement>(
-                  `[data-template-row="${CSS.escape(deleting.id)}"]`,
+            if (deleted) return;
+            // Close events fire before the browser restores focus to the dialog's opener; wait a frame so the inspector trigger wins.
+            requestAnimationFrame(() => {
+              if (trigger?.isConnected) {
+                trigger.focus();
+                return;
+              }
+              pageRef.current
+                ?.querySelector<HTMLElement>(
+                  `[data-template-row="${CSS.escape(deletedId)}"], input[aria-label="Search templates"]`,
                 )
                 ?.focus();
-            }
+            });
           }}
         />
       )}

@@ -4,6 +4,8 @@ import { addons } from "storybook/preview-api";
 import DocsPage from "./DocsPage";
 import { sandyPalette, sandyTheme } from "./theme";
 import { windows } from "./viewports";
+import { PROPERTY_EVENTS, PROPERTY_REPORT_TYPE } from "../src/test/properties/protocol";
+import { runStoryInvariants } from "../src/test/properties/report";
 import "../src/styles/index.css";
 import "./preview.css";
 
@@ -15,12 +17,58 @@ function viewport(name: string, { width, height }: { width: number; height: numb
   };
 }
 
+const channel = addons.getChannel();
+const isVitestBrowser = () => Boolean((globalThis as { __vitest_browser__?: unknown }).__vitest_browser__);
+
 // Visual review needs the final play result, not the initial React paint.
-addons.getChannel().on(STORY_FINISHED, ({ status }: { status: string }) => {
+channel.on(STORY_FINISHED, ({ status }: { status: string }) => {
   document.documentElement.dataset.storyResult = status;
 });
 
+channel.on(PROPERTY_EVENTS.RERUN, (storyId: string) => {
+  if (!storyId || storyId.startsWith("foundations--")) return;
+  window.requestAnimationFrame(() => {
+    try {
+      const report = runStoryInvariants(storyId);
+      channel.emit(PROPERTY_EVENTS.RESULT, report, storyId);
+    } catch (error) {
+      channel.emit(PROPERTY_EVENTS.ERROR, String(error), storyId);
+    }
+  });
+});
+
 export default {
+  async afterEach({ id: storyId, viewMode, title, reporting, abortSignal }) {
+    if (viewMode !== "story" || title === "Foundations") return;
+    await new Promise(requestAnimationFrame);
+    if (abortSignal?.aborted) return;
+    try {
+      const report = runStoryInvariants(storyId);
+      const hasViolations = report.violations.length > 0;
+      reporting.addReport({
+        type: PROPERTY_REPORT_TYPE,
+        version: 1,
+        result: report,
+        status: hasViolations ? "failed" : "passed",
+      });
+      channel.emit(PROPERTY_EVENTS.RESULT, report, storyId);
+      if (hasViolations && isVitestBrowser()) {
+        const summary = report.violations
+          .map(
+            (violation) =>
+              `${violation.rule}\n${violation.nodes.map((node) => node.message).join("\n")}`,
+          )
+          .join("\n\n");
+        throw new Error(summary);
+      }
+    } catch (error) {
+      if (!isVitestBrowser()) {
+        channel.emit(PROPERTY_EVENTS.ERROR, String(error), storyId);
+        return;
+      }
+      throw error;
+    }
+  },
   // Responsive stays the default so app windows fill the preview iframe; stories opt into compact/setup/splash through globals.viewport.value.
   initialGlobals: {
     backgrounds: { value: "paper" },

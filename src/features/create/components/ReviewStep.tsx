@@ -1,5 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Button } from "../../../common/components/Button";
+import {
+  Drawer,
+  DrawerBody,
+  DrawerClose,
+  DrawerHeader,
+  DrawerTitle,
+} from "../../../common/components/Drawer";
 import type { AdditionalWorkspaceDraft, KitOption } from "../kit";
 import {
   kitLabel,
@@ -17,19 +26,11 @@ import { CheckboxField } from "../../../common/components/CheckboxField";
 import { PathField } from "../../../common/components/PathField";
 import { TextField } from "../../../common/components/TextField";
 import { validateWith } from "../../../common/lib/validation";
-import "./ReviewStep.css";
+import { ActionBar, Fieldset, HelpText } from "../../../common/components/ActionBar";
+import { cn } from "../../../common/lib/cn";
 
 const CLONE_MODE_TIP =
   "Clone mode copies your workspace into the sandbox so edits stay isolated from your local folder.";
-
-const FOCUSABLE_SELECTOR = [
-  "a[href]",
-  "button:not([disabled])",
-  "input:not([disabled])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
-].join(",");
 
 export function ReviewStep({
   agent,
@@ -101,44 +102,9 @@ export function ReviewStep({
   const [mainTouched, setMainTouched] = useState(false);
   const [extraTouched, setExtraTouched] = useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
-  const drawerRef = useRef<HTMLElement>(null);
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const advancedErrorRef = useRef<HTMLDivElement>(null);
   const advancedBodyRef = useRef<HTMLDivElement>(null);
-  const lastInsideFocus = useRef<HTMLElement | null>(null);
   const previousAdvancedError = useRef<string | null>(error);
-  const wasAdvancedOpen = useRef(false);
-
-  useEffect(() => {
-    if (advancedOpen) {
-      drawerCloseRef.current?.focus();
-    } else if (wasAdvancedOpen.current) {
-      advancedButtonRef.current?.focus();
-    }
-    wasAdvancedOpen.current = advancedOpen;
-  }, [advancedOpen, advancedButtonRef]);
-
-  useEffect(() => {
-    if (!advancedOpen) return;
-    // Programmatic focus changes must not move focus out of the aria-modal dialog while it is open.
-    const onFocusIn = (event: FocusEvent) => {
-      const drawer = drawerRef.current;
-      if (!drawer) return;
-      const target = event.target;
-      if (target instanceof Node && drawer.contains(target)) {
-        lastInsideFocus.current = target instanceof HTMLElement ? target : null;
-        return;
-      }
-      const previous = lastInsideFocus.current;
-      const fallback =
-        previous && previous.isConnected && !previous.matches(":disabled")
-          ? previous
-          : drawerCloseRef.current;
-      fallback?.focus({ preventScroll: true });
-    };
-    window.addEventListener("focusin", onFocusIn, true);
-    return () => window.removeEventListener("focusin", onFocusIn, true);
-  }, [advancedOpen]);
 
   useEffect(() => {
     if (!advancedOpen) {
@@ -153,38 +119,6 @@ export function ReviewStep({
     }
     previousAdvancedError.current = error;
   }, [advancedOpen, error]);
-
-  useEffect(() => {
-    if (!advancedOpen) return;
-    // The drawer covers the pane, so keyboard focus stays inside it until it closes instead of walking into the form behind the backdrop.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onAdvancedOpenChange(false);
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const drawer = drawerRef.current;
-      if (!drawer) return;
-      const items = [...drawer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
-        (item) => item.offsetParent !== null,
-      );
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      const inside = active instanceof HTMLElement && drawer.contains(active);
-      if (event.shiftKey && (!inside || active === first)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (!inside || active === last)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [advancedOpen, onAdvancedOpenChange]);
 
   const nameError = validateTemplateName(name);
   // Show errors live as soon as the user types anything invalid, or after blur/submit when empty.
@@ -211,7 +145,7 @@ export function ReviewStep({
 
   return (
     <form
-      className="panel catalog-panel review-step"
+      className="panel catalog-panel review-step flex flex-col gap-0"
       noValidate
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -221,23 +155,26 @@ export function ReviewStep({
         onSubmit(submitter?.getAttribute("value") === "launch");
       }}
     >
-      <fieldset className="catalog-unframed" disabled={busy}>
+      <Fieldset framed={false} className="gap-0" disabled={busy}>
         <legend className="sr-only">Template details</legend>
 
-        <div className="review-env-strip" aria-label="Selected environment">
-          <span className="review-env-label">Environment</span>
-          <span className="badge accent">{agent.name}</span>
+        <div
+          className="mb-[18px] mt-0 flex max-w-[760px] flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-line bg-surface px-3 py-2.5 shadow-panel"
+          aria-label="Selected environment"
+        >
+          <span className="mr-0.5 text-meta font-[650] text-muted">Environment</span>
+          <Badge variant="accent">{agent.name}</Badge>
           {mixins.map((kit) => (
-            <span className="badge" key={kit.id}>
+            <Badge key={kit.id}>
               {kitLabel(kit)}
               {kit.reference ? ` ${kit.reference}` : ""}
-            </span>
+            </Badge>
           ))}
         </div>
 
         <TextField
           id={`${id}-name`}
-          containerClassName="review-name-field"
+          containerClassName="mb-5 max-w-[760px]"
           label={
             <>
               Template name <span className="sr-only">(required)</span>
@@ -251,7 +188,7 @@ export function ReviewStep({
           spellCheck={false}
           validate={validateWith(validateTemplateName)}
           showValidation={name.length > 0 || nameTouched || submitAttempted}
-          feedbackClassName="review-field-error"
+          feedbackClassName="review-field-error mt-0.5 text-meta font-medium leading-[1.4] text-red"
           onChange={(event) => onName(event.target.value)}
           onBlur={() => setNameTouched(true)}
           help={
@@ -261,71 +198,83 @@ export function ReviewStep({
           }
         />
 
-        <section className="review-workspaces" aria-labelledby={`${id}-workspaces-title`}>
-          <div className="review-section-head">
-            <h2 id={`${id}-workspaces-title`}>Workspaces</h2>
-            <span className={`badge ${workspaceCount > 0 ? "accent" : ""}`}>
+        <section
+          className="mb-6 flex max-w-[760px] flex-col gap-2.5"
+          aria-labelledby={`${id}-workspaces-title`}
+        >
+          <div className="flex items-center gap-2">
+            <h2
+              id={`${id}-workspaces-title`}
+              className="m-0 text-label font-[650] tracking-[-0.1px]"
+            >
+              Workspaces
+            </h2>
+            <Badge variant={workspaceCount > 0 ? "accent" : "neutral"}>
               {workspaceCount === 0
                 ? "None"
                 : `${workspaceCount} ${workspaceCount === 1 ? "workspace" : "workspaces"}`}
-            </span>
+            </Badge>
           </div>
 
           {!hasWorkspace && additionalWorkspaces.length === 0 ? (
-            <div className="workspace-empty-card">
-              <div className="workspace-empty-copy">
+            <div className="workspace-empty-card flex flex-wrap items-center justify-between gap-3.5 rounded-lg border border-dashed border-line-strong bg-surface px-3.5 py-[13px]">
+              <div className="flex min-w-0 flex-[1_1_220px] items-center gap-3 [&_svg]:shrink-0 [&_svg]:text-muted">
                 <Icon name="folder" size={18} />
                 <div>
-                  <strong>No host workspace</strong>
-                  <p className="help">
+                  <strong className="block text-body-sm font-semibold">No host workspace</strong>
+                  <HelpText className="mb-0 mt-0.5 text-meta">
                     Files stay inside the sandbox and are removed when you delete it.
-                  </p>
+                  </HelpText>
                 </div>
               </div>
-              <div className="workspace-empty-actions">
-                <button
-                  type="button"
-                  className="btn small"
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="small"
                   onClick={() => {
                     setMainTouched(false);
                     onAddMainWorkspace();
                   }}
                 >
                   <Icon name="plus" size={14} /> Add main workspace
-                </button>
-                <button type="button" className="btn small" onClick={onAddAdditionalWorkspace}>
+                </Button>
+                <Button size="small" onClick={onAddAdditionalWorkspace}>
                   <Icon name="plus" size={14} /> Add additional workspace
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
             <>
               {hasWorkspace && (
-                <div className={`workspace-card ${showMainPathError ? "invalid" : ""}`}>
-                  <div className="workspace-card-head">
+                <div
+                  className={cn(
+                    "flex flex-col gap-2 rounded-lg border bg-surface px-3.5 py-3 shadow-panel [&_.field]:mb-0 [&_.help]:m-0 [&_.help]:text-meta [&_input[aria-invalid=true]]:border-red [&_input[aria-invalid=true]]:bg-red-soft",
+                    showMainPathError ? "border-red-border" : "border-line",
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-sm [&_svg]:shrink-0 [&_svg]:text-brand-dark">
                     <Icon name="folder" size={16} />
-                    <strong>Main workspace</strong>
-                    <span className="badge accent">Primary</span>
-                    <button
-                      type="button"
-                      className="iconbtn workspace-remove"
+                    <strong className="text-body-sm font-[650]">Main workspace</strong>
+                    <Badge variant="accent">Primary</Badge>
+                    <Button
+                      variant="icon"
+                      className="ml-auto size-7 text-muted hover:not-disabled:bg-red-soft hover:not-disabled:text-red"
                       aria-label="Remove main workspace"
                       onClick={onRemoveMainWorkspace}
                     >
                       <Icon name="trash" size={15} />
-                    </button>
+                    </Button>
                   </div>
                   <PathField
                     id={`${id}-workspace`}
                     label="Main workspace folder"
                     hideLabel
-                    pathRowClassName="workspace-path-row"
+                    pathRowClassName="mt-0"
                     value={workspace}
                     required
                     placeholder="Absolute folder path"
                     validate={validateWith(validateWorkspaceHostPath)}
                     showValidation={workspace.trim().length > 0 || mainTouched || submitAttempted}
-                    feedbackClassName="review-field-error"
+                    feedbackClassName="review-field-error mt-0.5 text-meta font-medium leading-[1.4] text-red"
                     onChange={(event) => onWorkspace(event.target.value)}
                     onBlur={() => setMainTouched(true)}
                     onBrowse={() => onBrowse("workspace")}
@@ -337,10 +286,10 @@ export function ReviewStep({
                           : "Edits in the sandbox also change files in this folder."
                     }
                   />
-                  <div className="workspace-clone-row">
+                  <div className="workspace-clone-row mt-0.5 inline-flex items-center gap-1.5 self-start">
                     <CheckboxField
                       id={`${id}-workspace-clone`}
-                      className="workspace-check"
+                      className="mt-0 min-h-[28px]"
                       checked={workspaceClone}
                       onChange={(event) => onWorkspaceClone(event.target.checked)}
                       label={<span>Clone mode</span>}
@@ -359,31 +308,36 @@ export function ReviewStep({
                 const showTargetError = targetError !== null;
                 return (
                   <div
-                    className={`workspace-card ${showPathError || showTargetError ? "invalid" : ""}`}
+                    className={cn(
+                      "flex flex-col gap-2 rounded-lg border bg-surface px-3.5 py-3 shadow-panel [&_.field]:mb-0 [&_.help]:m-0 [&_.help]:text-meta [&_input[aria-invalid=true]]:border-red [&_input[aria-invalid=true]]:bg-red-soft",
+                      showPathError || showTargetError ? "border-red-border" : "border-line",
+                    )}
                     key={mount.id}
                   >
-                    <div className="workspace-card-head">
+                    <div className="flex min-w-0 items-center gap-sm [&_svg]:shrink-0 [&_svg]:text-brand-dark">
                       <Icon name="folder" size={15} />
-                      <strong>Additional workspace {index + 1}</strong>
-                      {mount.readOnly && <span className="badge">Read-only</span>}
-                      <button
-                        type="button"
-                        className="iconbtn workspace-remove"
+                      <strong className="text-body-sm font-[650]">
+                        Additional workspace {index + 1}
+                      </strong>
+                      {mount.readOnly && <Badge>Read-only</Badge>}
+                      <Button
+                        variant="icon"
+                        className="ml-auto size-7 text-muted hover:not-disabled:bg-red-soft hover:not-disabled:text-red"
                         aria-label={`Remove additional workspace ${index + 1}`}
                         onClick={() => onRemoveAdditionalWorkspace(mount.id)}
                       >
                         <Icon name="trash" size={15} />
-                      </button>
+                      </Button>
                     </div>
                     <PathField
                       id={`${id}-extra-path-${mount.id}`}
-                      containerClassName="workspace-sub-field"
+                      containerClassName="mb-0 gap-1.5 text-meta [&_input]:px-2.5 [&_input]:py-[7px] [&_input]:text-meta"
                       label={
                         <>
                           Host folder <span className="sr-only">(required)</span>
                         </>
                       }
-                      pathRowClassName="workspace-path-row"
+                      pathRowClassName="mt-0"
                       value={mount.path}
                       required
                       placeholder="Absolute folder path"
@@ -391,7 +345,7 @@ export function ReviewStep({
                       showValidation={
                         mount.path.trim().length > 0 || extraTouched[mount.id] || submitAttempted
                       }
-                      feedbackClassName="review-field-error"
+                      feedbackClassName="review-field-error mt-0.5 text-meta font-medium leading-[1.4] text-red"
                       onChange={(event) =>
                         onUpdateAdditionalWorkspace(mount.id, { path: event.target.value })
                       }
@@ -400,14 +354,16 @@ export function ReviewStep({
                       }
                       onBrowse={() => onBrowse({ additional: mount.id })}
                     />
-                    <div className="workspace-extra-options">
+                    <div className="flex flex-wrap items-end gap-3">
                       <TextField
                         id={`${id}-extra-target-${mount.id}`}
-                        containerClassName="workspace-sub-field"
+                        containerClassName="mb-0 flex-[1_1_240px] gap-1.5 text-meta [&_input]:px-2.5 [&_input]:py-[7px] [&_input]:text-meta"
                         label={
                           <>
                             Mount path in sandbox{" "}
-                            <span className="help workspace-opt">(optional)</span>
+                            <span className="help inline text-meta font-normal text-muted">
+                              (optional)
+                            </span>
                           </>
                         }
                         value={mount.target}
@@ -416,14 +372,14 @@ export function ReviewStep({
                           optional: true,
                         })}
                         showValidation={mount.target.trim().length > 0 || submitAttempted}
-                        feedbackClassName="review-field-error"
+                        feedbackClassName="review-field-error mt-0.5 text-meta font-medium leading-[1.4] text-red"
                         onChange={(event) =>
                           onUpdateAdditionalWorkspace(mount.id, { target: event.target.value })
                         }
                       />
                       <CheckboxField
                         id={`${id}-extra-ro-${mount.id}`}
-                        className="workspace-check workspace-ro-check"
+                        className="mt-0 min-h-9 shrink-0"
                         checked={mount.readOnly}
                         onChange={(event) =>
                           onUpdateAdditionalWorkspace(mount.id, {
@@ -437,25 +393,27 @@ export function ReviewStep({
                 );
               })}
 
-              <div className="workspace-actions">
+              <div className="flex flex-wrap items-center gap-2">
                 {!hasWorkspace && (
-                  <button
-                    type="button"
-                    className="btn small"
+                  <Button
+                    size="small"
                     onClick={() => {
                       setMainTouched(false);
                       onAddMainWorkspace();
                     }}
                   >
                     <Icon name="plus" size={14} /> Add main workspace
-                  </button>
+                  </Button>
                 )}
-                <button type="button" className="btn small" onClick={onAddAdditionalWorkspace}>
+                <Button size="small" onClick={onAddAdditionalWorkspace}>
                   <Icon name="plus" size={14} /> Add additional workspace
-                </button>
+                </Button>
               </div>
               {extraOnly && (
-                <p className="review-field-error" role="alert">
+                <p
+                  className="review-field-error mt-0.5 text-meta font-medium leading-[1.4] text-red"
+                  role="alert"
+                >
                   Docker Sandboxes requires a main workspace for additional workspaces. Add a
                   main workspace, or remove the additional workspaces.
                 </p>
@@ -464,18 +422,18 @@ export function ReviewStep({
           )}
         </section>
 
-        <div className="actionbar">
-          <button type="button" className="btn wizard-back" onClick={onBack}>
+        <ActionBar>
+          <Button className="wizard-back" onClick={onBack}>
             Back
-          </button>
-          <button type="submit" name="action" value="save" className="btn" disabled={!canSubmit}>
+          </Button>
+          <Button type="submit" name="action" value="save" disabled={!canSubmit}>
             {editing ? "Update template" : "Save template"}
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
             name="action"
             value="launch"
-            className="btn primary"
+            variant="primary"
             disabled={!canSubmit}
           >
             {busy
@@ -486,108 +444,124 @@ export function ReviewStep({
                 ? "Update & launch"
                 : "Save & launch"}{" "}
             <Icon name="arrow" size={16} />
-          </button>
-        </div>
-      </fieldset>
+          </Button>
+        </ActionBar>
+      </Fieldset>
 
-      {advancedOpen && (
-        <div className="review-advanced-layer">
-          <button
-            type="button"
-            className="review-advanced-backdrop"
-            aria-label="Close advanced options"
+      <Drawer
+        open={advancedOpen}
+        containFocus
+        onClose={() => onAdvancedOpenChange(false)}
+        returnFocusRef={advancedButtonRef}
+        backdropLabel="Close advanced options"
+        id={advancedDrawerId}
+        className="review-advanced-drawer"
+      >
+        <DrawerHeader className="gap-2.5">
+          <DrawerTitle>Advanced options</DrawerTitle>
+          <DrawerClose label="Close advanced options" />
+        </DrawerHeader>
+        {error && (
+          <div
+            ref={advancedErrorRef}
+            className="shrink-0 bg-paper px-[18px] pb-[var(--wizard-pad-y,16px)] pt-3 focus:outline-none [&_.banner]:mb-0"
             tabIndex={-1}
-            onClick={() => onAdvancedOpenChange(false)}
-          />
-          <aside
-            ref={drawerRef}
-            id={advancedDrawerId}
-            className="review-advanced-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={`${id}-advanced-title`}
           >
-            <div className="review-advanced-head">
-              <h2 id={`${id}-advanced-title`}>Advanced options</h2>
-              <button
-                ref={drawerCloseRef}
-                type="button"
-                className="iconbtn"
-                aria-label="Close advanced options"
-                onClick={() => onAdvancedOpenChange(false)}
-              >
-                <Icon name="close" size={16} />
-              </button>
-            </div>
-            {error && (
-              <div ref={advancedErrorRef} className="review-advanced-error" tabIndex={-1}>
-                <ErrorBanner title="We couldn’t complete that step.">
-                  <p>{error}</p>
-                </ErrorBanner>
-              </div>
-            )}
-            <div ref={advancedBodyRef} className="review-advanced-body">
-              {!editing && (
-                <section className="review-advanced-section" aria-labelledby={`${id}-save-title`}>
-                  <h3 id={`${id}-save-title`}>Save location</h3>
-                  <PathField
-                    id={`${id}-path`}
-                    label="Template file path (optional)"
-                    hideLabel
-                    value={savePath}
-                    disabled={busy}
-                    placeholder="Sandy’s default location"
-                    validate={validateWith(validateTemplateSavePath, { optional: true })}
-                    onChange={(event) => onSavePath(event.target.value)}
-                    onKeyDown={(event) => {
-                      // The drawer lives inside the review form; Enter here must not trigger Save template behind the backdrop.
-                      if (event.key === "Enter") event.preventDefault();
-                    }}
-                    onBrowse={() => onBrowse("path")}
-                    browseLabel="Choose file…"
-                    browseDisabled={busy}
-                    help="Leave blank to let Sandy store it in its template library, outside any workspace."
-                  />
-                  {savePath && (
-                    <button
-                      type="button"
-                      className="textbtn"
-                      disabled={busy}
-                      onClick={() => onSavePath("")}
-                    >
-                      Use Sandy’s storage
-                    </button>
-                  )}
-                </section>
+            <ErrorBanner title="We couldn’t complete that step.">
+              <p>{error}</p>
+            </ErrorBanner>
+          </div>
+        )}
+        <DrawerBody
+          ref={advancedBodyRef}
+          className={cn(
+            "review-advanced-body gap-4 overflow-y-auto px-[18px] pb-5",
+            error ? "pt-0" : "pt-4",
+          )}
+        >
+          {!editing && (
+            <section
+              className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
+              aria-labelledby={`${id}-save-title`}
+            >
+              <h3 id={`${id}-save-title`} className="m-0 text-body-sm font-[650]">
+                Save location
+              </h3>
+              <PathField
+                id={`${id}-path`}
+                label="Template file path (optional)"
+                hideLabel
+                value={savePath}
+                disabled={busy}
+                placeholder="Sandy’s default location"
+                validate={validateWith(validateTemplateSavePath, { optional: true })}
+                onChange={(event) => onSavePath(event.target.value)}
+                onKeyDown={(event) => {
+                  // The drawer lives inside the review form; Enter here must not trigger Save template behind the backdrop.
+                  if (event.key === "Enter") event.preventDefault();
+                }}
+                onBrowse={() => onBrowse("path")}
+                browseLabel="Choose file…"
+                browseDisabled={busy}
+                help="Leave blank to let Sandy store it in its template library, outside any workspace."
+              />
+              {savePath && (
+                <Button
+                  variant="text"
+                  disabled={busy}
+                  onClick={() => onSavePath("")}
+                >
+                  Use Sandy’s storage
+                </Button>
               )}
+            </section>
+          )}
 
-              <section className="review-advanced-section" aria-labelledby={`${id}-env-title`}>
-                <h3 id={`${id}-env-title`}>Environment file</h3>
-                <pre className="catalog-yaml" aria-label="Environment YAML preview" tabIndex={0}>
-                  <code>{previewTemplate(request)}</code>
-                </pre>
-                <p className="help">The real file and final path appear after saving.</p>
-              </section>
+          <section
+            className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
+            aria-labelledby={`${id}-env-title`}
+          >
+            <h3 id={`${id}-env-title`} className="m-0 text-body-sm font-[650]">
+              Environment file
+            </h3>
+            <pre
+              className="m-0 max-h-[260px] whitespace-pre-wrap bg-surface-soft px-3.5 py-3 text-[12.5px] leading-[1.65] [overflow-wrap:anywhere] [tab-size:2]"
+              aria-label="Environment YAML preview"
+              tabIndex={0}
+            >
+              <code>{previewTemplate(request)}</code>
+            </pre>
+            <HelpText>The real file and final path appear after saving.</HelpText>
+          </section>
 
-              <section className="review-advanced-section" aria-labelledby={`${id}-tech-title`}>
-                <h3 id={`${id}-tech-title`}>Technical details</h3>
-                <div className="review-advanced-meta">
-                  <span className="badge">Kit format v{agent.schemaVersion}</span>
-                  <span className="badge">Environment schema v1</span>
-                </div>
-                <ul className="catalog-reference-list" aria-label="Exact kit references">
-                  {selectedKits.map((kit) => (
-                    <li key={kit.id}>
-                      <strong>{kit.name}</strong>
-                      <code>{kit.source}</code>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+          <section
+            className="review-advanced-section flex flex-col gap-2 rounded-lg border border-line bg-surface p-3.5 shadow-panel [&_.field]:mb-1.5 [&_.help]:m-0 [&_.help]:text-meta [&_.path-row]:mt-0"
+            aria-labelledby={`${id}-tech-title`}
+          >
+            <h3 id={`${id}-tech-title`} className="m-0 text-body-sm font-[650]">
+              Technical details
+            </h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge>Kit format v{agent.schemaVersion}</Badge>
+              <Badge>Environment schema v1</Badge>
             </div>
-          </aside>
-        </div>
-      )}
+            <ul
+              className="m-0 list-none p-0"
+              aria-label="Exact kit references"
+            >
+              {selectedKits.map((kit) => (
+                <li
+                  key={kit.id}
+                  className="mt-1.5 rounded-lg border border-line bg-surface-soft px-[11px] py-[9px] text-meta [overflow-wrap:anywhere] first:mt-0"
+                >
+                  <strong>{kit.name}</strong>
+                  <code className="mt-1 block text-micro text-muted">{kit.source}</code>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </DrawerBody>
+      </Drawer>
     </form>
   );
 }

@@ -1,3 +1,4 @@
+import { Badge } from "../common/components/Badge";
 import { getCurrentWindow } from "../common/platform";
 import type { IconName } from "../common/components/Icon";
 import Icon from "../common/components/Icon";
@@ -5,7 +6,7 @@ import logo from "../assets/logo.png";
 import { useAppVersion } from "../common/hooks/useAppVersion";
 import { useRailSlotTarget } from "../common/components/RailSlot";
 import { useUpdateProbe } from "../features/updates";
-import "./AppShell.css";
+import { cn } from "../common/lib/cn";
 
 export type View = "sandboxes" | "templates" | "mcp" | "settings";
 
@@ -25,42 +26,43 @@ const settingsNavigation: {
   label: string;
 } = { id: "settings", icon: "settings", label: "Settings" };
 
-/** The window has no OS decorations, so the custom buttons must cover minimize, maximize-restore, and close. Without OS decorations there is no native close-requested flow to interrupt, so closing directly is the whole behavior; nothing in the app listens for close requests. */
 function WindowControls() {
   const window = getCurrentWindow();
-  // Rejections only occur if the capability grants are removed; they are swallowed to avoid unhandled rejections, matching the splash close in App.tsx.
   const controls: { label: string; action: () => void; icon: React.ReactNode }[] = [
     {
       label: "Minimize window",
       action: () => {
         void window.minimize().catch(() => {});
       },
-      icon: <span className="wincontrol-minimize" />,
+      icon: <span className="wincontrol-minimize block h-[1px] w-[9px] rounded-[1px] bg-current" />,
     },
     {
       label: "Maximize or restore window",
       action: () => {
         void window.toggleMaximize().catch(() => {});
       },
-      icon: <span className="wincontrol-maximize" />,
+      icon: (
+        <span className="wincontrol-maximize block size-[9px] rounded-[2px] border-[1.25px] border-current" />
+      ),
     },
     {
       label: "Close window",
       action: () => {
         void window.close().catch(() => {});
       },
-      icon: <Icon name="close" size={12} />,
+      icon: <Icon name="close" size={12} className="size-3" />,
     },
   ];
 
   return (
-    <div className="wincontrols">
+    <div className="wincontrols ml-auto flex shrink-0 gap-0 self-stretch">
       {controls.map((control) => (
         <button
           key={control.label}
           type="button"
           aria-label={control.label}
           onClick={control.action}
+          className="grid h-full w-10 place-items-center rounded-none border-0 bg-transparent p-0 text-faint transition-[background-color,color] duration-hover ease-hover hover:bg-surface-sunken hover:text-ink last:hover:bg-red-soft last:hover:text-red max-[979px]:w-9 [@media(max-height:660px)]:w-9"
         >
           {control.icon}
         </button>
@@ -71,10 +73,12 @@ function WindowControls() {
 
 export function Titlebar() {
   return (
-    // Draggable title bar. The "deep" value makes every non-interactive part of the subtree draggable; interactive children (buttons) stay clickable and double-click on the bar still toggles maximize (Tauri drag-region script). Elements carrying the attribute must remain hit-testable, so the bar itself never sets pointer-events: none.
-    <header className="titlebar" data-tauri-drag-region="deep">
-      <div className="titlebrand">
-        <img src={logo} alt="" />
+    <header
+      className="titlebar flex h-10 shrink-0 items-center bg-paper max-[979px]:h-9 [@media(max-height:660px)]:h-9"
+      data-tauri-drag-region="deep"
+    >
+      <div className="titlebrand flex h-full w-[var(--rail-width)] shrink-0 items-center gap-2 border-r border-line bg-rail pl-5 font-display text-subhead font-bold tracking-[-0.5px] max-[979px]:justify-center max-[979px]:p-0 max-[979px]:[&_span]:hidden">
+        <img src={logo} alt="" className="size-[22px]" />
         <span>Sandy</span>
       </div>
       <WindowControls />
@@ -101,7 +105,6 @@ export function Rail({
 
   const renderNavButton = (item: { id: View; icon: IconName; label: string }) => {
     const active = view === item.id;
-    // The name must contain the button's rendered text, count badge included — an accessible name that omits visible text is worse than none for speech-interaction users.
     const name =
       item.id === "sandboxes" && count !== null
         ? `${item.label}, ${count} sandboxes`
@@ -109,7 +112,10 @@ export function Rail({
     return (
       <button
         key={item.id}
-        className={item.id === "settings" ? "rail-nav-btn navsettings" : "rail-nav-btn"}
+        className={cn(
+          "rail-nav-btn flex w-full items-center gap-3 rounded-lg border-0 bg-transparent px-3 py-[11px] text-left text-label font-mid text-muted hover:not-disabled:not-aria-[current]:bg-surface-soft hover:not-disabled:not-aria-[current]:text-ink aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-panel aria-[current=page]:[&_svg]:text-brand max-[1199px]:gap-2 max-[1199px]:px-[9px] max-[979px]:justify-center max-[979px]:p-[11px] max-[979px]:[&_span]:hidden [&_svg]:size-[19px] [&_svg]:shrink-0",
+          item.id === "settings" && "navsettings mt-auto",
+        )}
         aria-current={active ? "page" : undefined}
         title={item.label}
         aria-label={name}
@@ -119,10 +125,9 @@ export function Rail({
         <Icon name={item.icon} />
         <span>{item.label}</span>
         {item.id === "sandboxes" && count !== null && (
-          // Without the separating space the rendered text is "Sandboxes2", one token the accessible name cannot match.
           <>
             {" "}
-            <span className="badge railcount">{count}</span>
+            <Badge className="railcount ml-auto bg-transparent p-0 text-meta">{count}</Badge>
           </>
         )}
       </button>
@@ -130,28 +135,36 @@ export function Rail({
   };
 
   return (
-    <aside className="rail" aria-label="App navigation">
-      <nav className="railnav" aria-label="Primary navigation">
+    <aside
+      className="rail flex flex-col gap-1.5 overflow-y-auto border-r border-line bg-rail px-3 pb-[18px] pt-6 has-[>.rail-slot:not(:empty)]:gap-0 has-[>.rail-slot:not(:empty)]:overflow-hidden has-[>.rail-slot:not(:empty)]:p-0 has-[>.rail-slot:not(:empty)]:[&>:not(.rail-slot)]:hidden max-[979px]:px-[5px] max-[979px]:py-[17px]"
+      aria-label="App navigation"
+    >
+      <nav className="railnav contents" aria-label="Primary navigation">
         {primaryNavigation.map(renderNavButton)}
       </nav>
-      <div className="rail-slot" ref={setRailSlot} />
+      <div
+        className="rail-slot flex min-h-0 flex-1 flex-col empty:hidden max-[979px]:hidden"
+        ref={setRailSlot}
+      />
       {renderNavButton(settingsNavigation)}
-      <div className="railfoot">
+      <div className="railfoot [--railfoot-row:36px] flex min-h-[calc(var(--railfoot-row)+1px)] items-center border-t border-line p-0 text-body-sm text-muted max-[979px]:border-t-transparent max-[979px]:text-center max-[979px]:has-[.railversion-link]:border-t-line">
         {version &&
           (update ? (
             <button
               type="button"
-              className="railversion railversion-link"
+              className="railversion railversion-link flex min-h-[var(--railfoot-row)] w-full items-center gap-2 rounded-sm border-0 bg-transparent px-2.5 py-2 text-left text-meta font-medium tabular-nums text-brand-dark hover:not-disabled:bg-brand-soft hover:not-disabled:underline max-[979px]:justify-center max-[979px]:px-0 max-[979px]:py-2.5 max-[979px]:[&_span]:hidden"
               aria-label={`v${version}, update available. Open Settings to update.`}
               title="Open Settings to update Sandy"
               disabled={busy}
               onClick={onShowUpdates}
             >
               <span>v{version}</span>
-              <Icon name="update" size={13} className="railupdate" />
+              <Icon name="update" size={13} className="railupdate shrink-0 text-brand" />
             </button>
           ) : (
-            <span className="railversion">v{version}</span>
+            <span className="railversion flex min-h-[var(--railfoot-row)] w-full items-center gap-2 px-2.5 py-2 text-meta tabular-nums text-faint max-[979px]:hidden">
+              v{version}
+            </span>
           ))}
       </div>
     </aside>

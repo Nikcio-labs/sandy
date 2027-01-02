@@ -1,4 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
 import { unloadMcpServer } from "../../../domain/mcp";
 import type { ToastNotice } from "../../../common/components/Toast";
 import { Avatar } from "../../../common/components/Avatar";
@@ -12,7 +15,6 @@ import {
 } from "../../../common/lib/actionTimeout";
 import { useSandboxMcp } from "../hooks/useSandboxMcp";
 import { AddSandboxMcpDialog } from "./AddSandboxMcpDialog";
-import "./SandboxMcp.css";
 
 /** The selected sandbox's MCP servers: the registrations added to it and direct add/remove controls. Changing the list is a running-only action; the read itself also works while stopped. */
 export function SandboxMcpSection({
@@ -106,19 +108,25 @@ export function SandboxMcpSection({
   }, [error, loading]);
 
   return (
-    <section ref={section} className="insmcp" aria-labelledby={headingId} aria-busy={busy}>
-      <div className="insmcp-head">
-        <h3 id={headingId}>
+    <section
+      ref={section}
+      className="insmcp mt-[18px] border-t border-line pt-4"
+      aria-labelledby={headingId}
+      aria-busy={busy}
+    >
+      <div className="insmcp-head flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 max-[560px]:items-start">
+        <h3
+          id={headingId}
+          className="m-0 flex min-w-0 flex-1 items-center gap-1.5 text-label tracking-[-0.2px]"
+        >
           <span>MCP servers</span>
-          {attached !== null && attached.length > 0 && (
-            <span className="badge">{attached.length}</span>
-          )}
+          {attached !== null && attached.length > 0 && <Badge>{attached.length}</Badge>}
         </h3>
-        <div className="insmcp-actions">
-          <button
+        <div className="insmcp-actions ml-auto flex flex-none items-center gap-1">
+          <Button
             ref={refreshButton}
-            type="button"
-            className="iconbtn insmcp-refresh"
+            variant="icon"
+            className="insmcp-refresh size-7 p-[5px]"
             aria-label="Refresh servers"
             title="Refresh servers"
             aria-disabled={loading || busy || !installed || undefined}
@@ -128,12 +136,11 @@ export function SandboxMcpSection({
             }}
           >
             <Icon name="refresh" size={15} />
-          </button>
+          </Button>
           {running && (
-            <button
+            <Button
               ref={addButton}
-              type="button"
-              className="btn small"
+              size="small"
               aria-disabled={busy || !installed || undefined}
               onClick={() => {
                 if (busy || !installed) return;
@@ -141,21 +148,28 @@ export function SandboxMcpSection({
               }}
             >
               <Icon name="plus" size={14} /> Add server
-            </button>
+            </Button>
           )}
         </div>
       </div>
 
-      {!running && <p className="help insmcp-stopped">Start the sandbox to change its servers.</p>}
+      {!running && (
+        <p className="help insmcp-stopped mb-0 mt-2 text-meta leading-[1.55] text-muted">
+          Start the sandbox to change its servers.
+        </p>
+      )}
 
       {loading && snapshot === null && !error && (
-        <p className="statusline insmcp-status" role="status">
-          <span className="spinner" aria-hidden="true" /> Loading servers…
+        <p
+          className="statusline insmcp-status mb-0 mt-2.5 flex items-center gap-2.5 text-meta text-muted"
+          role="status"
+        >
+          <Spinner /> Loading servers…
         </p>
       )}
 
       {error && (
-        <div className="insmcp-banner">
+        <div className="insmcp-banner mt-2.5">
           <ErrorBanner
             title={snapshot ? "Couldn’t refresh servers." : "Couldn’t read this sandbox’s servers."}
             actionLabel="Try again"
@@ -173,26 +187,37 @@ export function SandboxMcpSection({
       )}
 
       {snapshot && (
-        <div className="insmcp-state">
+        <div className="insmcp-state mt-2.5">
           {attached === null ? (
-            <p className="insmcp-empty">Can’t show the server list.</p>
+            <p className="insmcp-empty m-0 rounded-lg border border-dashed border-line-strong bg-surface-soft px-2.5 py-[9px] text-meta leading-[1.55] text-muted">
+              Can’t show the server list.
+            </p>
           ) : attached.length === 0 ? (
-            <p className="insmcp-empty">
-              <strong>No servers added.</strong>
-              <span>
+            <p className="insmcp-empty m-0 rounded-lg border border-dashed border-line-strong bg-surface-soft px-2.5 py-[9px] text-meta leading-[1.55] text-muted">
+              <strong className="block font-semibold text-ink">No servers added.</strong>
+              <span className="mt-0.5 block">
                 {running ? "Add one to give the agent its tools." : "Start the sandbox to add one."}
               </span>
             </p>
           ) : (
-            <ul className="insmcp-list" aria-label="MCP servers in this sandbox">
+            <ul
+              className="insmcp-list m-0 list-none overflow-hidden rounded-lg border border-line p-0"
+              aria-label="MCP servers in this sandbox"
+            >
               {attached.map((name) => (
-                <li className="insmcp-row" key={name} data-sandbox-mcp={name}>
-                  <Avatar name={name} />
-                  <span className="insmcp-name">{name}</span>
+                <li
+                  className="insmcp-row flex min-h-[38px] items-center gap-2 border-b border-line px-2 py-1.5 last:border-b-0"
+                  key={name}
+                  data-sandbox-mcp={name}
+                >
+                  <Avatar name={name} className="size-6 rounded-md [&_svg]:size-[13px]" />
+                  <span className="insmcp-name min-w-0 flex-1 text-meta font-semibold leading-[1.4] [overflow-wrap:anywhere]">
+                    {name}
+                  </span>
                   {running && (
-                    <button
-                      type="button"
-                      className="btn small insmcp-unload"
+                    <Button
+                      size="small"
+                      className="insmcp-unload min-h-[27px] gap-1 text-micro text-muted [&_.spinner]:size-2.5"
                       aria-label={`Stop using ${name}`}
                       title={`Stop using ${name} in ${sandbox}`}
                       aria-disabled={busy || !installed || undefined}
@@ -207,14 +232,14 @@ export function SandboxMcpSection({
                     >
                       {unloading === name ? (
                         <>
-                          <span className="spinner" aria-hidden="true" /> Removing…
+                          <Spinner /> Removing…
                         </>
                       ) : (
                         <>
                           <Icon name="trash" size={13} /> Stop using
                         </>
                       )}
-                    </button>
+                    </Button>
                   )}
                 </li>
               ))}
@@ -224,7 +249,7 @@ export function SandboxMcpSection({
       )}
 
       {unloadError && (
-        <div className="insmcp-banner">
+        <div className="insmcp-banner mt-2.5">
           <ErrorBanner
             title={`Couldn’t remove ${unloadError.name}.`}
             actionLabel="Try again"

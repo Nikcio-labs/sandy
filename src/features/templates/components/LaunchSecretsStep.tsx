@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Badge } from "../../../common/components/Badge";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
 import type { TemplateCredential } from "../../../domain/templates";
 import {
   SERVICE_SECRET_TYPE,
@@ -17,7 +20,9 @@ import {
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
 import { validateWith } from "../../../common/lib/validation";
-import "./LaunchSecretsStep.css";
+import { HelpText, StatusLine } from "../../../common/components/ActionBar";
+import { Disclosure } from "../../../common/components/Disclosure";
+import { cn } from "../../../common/lib/cn";
 
 export type LaunchSecretScope = "sandbox" | "global";
 
@@ -264,68 +269,71 @@ export function LaunchSecretsStep({
     return (
       <article
         key={service}
-        className={`launch-secret-card ${isRequiredMissing && !hasDraftValue ? "needs-attention" : ""} ${
-          isEditorOpen ? "editing" : ""
-        }`.trim()}
+        className={cn(
+          "launch-secret-card flex flex-col gap-3 rounded-lg border p-[13px_15px] shadow-panel",
+          isRequiredMissing && !hasDraftValue
+            ? "border-brand-border bg-brand-faint"
+            : "border-line bg-surface",
+        )}
       >
-        <div className="launch-secret-head">
-          <div className="launch-secret-title-wrap">
-            <div className="launch-secret-title-row">
-              <strong className="launch-secret-title">{title}</strong>
-              {showServiceCode && <code className="launch-secret-code">{service}</code>}
+        <div className="flex items-start justify-between gap-3.5 max-[640px]:flex-col max-[640px]:gap-2.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-sm">
+              <strong className="text-label font-[650] text-ink">{title}</strong>
+              {showServiceCode && <code className="text-micro text-muted">{service}</code>}
               {status === "required-missing" && !hasDraftValue && (
-                <span className="badge danger">Required</span>
+                <Badge variant="danger">Required</Badge>
               )}
               {status === "required-missing" && hasDraftValue && (
-                <span className="badge green">Will save on launch</span>
+                <Badge variant="green">Will save on launch</Badge>
               )}
               {status === "optional-missing" && !hasDraftValue && (
-                <span className="badge">Optional</span>
+                <Badge>Optional</Badge>
               )}
               {status === "optional-missing" && hasDraftValue && (
-                <span className="badge green">Will save on launch</span>
+                <Badge variant="green">Will save on launch</Badge>
               )}
               {status === "sandbox" && (
-                <span className="badge green">
+                <Badge variant="green">
                   <Icon name="box" size={12} /> This sandbox
-                </span>
+                </Badge>
               )}
               {status === "global" && (
-                <span className="badge green">
+                <Badge variant="green">
                   <Icon name="globe" size={12} /> Global
-                </span>
+                </Badge>
               )}
-              {status === "template-yaml" && <span className="badge accent">Template YAML</span>}
+              {status === "template-yaml" && <Badge variant="accent">Template YAML</Badge>}
             </div>
             {credential.description && (
-              <p className="help launch-secret-desc">{credential.description}</p>
+              <HelpText className="m-0 leading-[1.45]">{credential.description}</HelpText>
             )}
-            <div className="launch-secret-meta">
+            <div className="flex flex-col gap-0.5 text-meta text-muted">
               {status === "sandbox" && sandboxSecret && (
-                <span className="launch-secret-status">
+                <span className="text-ink">
                   Already set for <code>{sandboxName}</code>
                   {formatPreview(sandboxSecret.preview)}
                   {globalSecret ? " · overrides global secret" : ""}
                 </span>
               )}
               {status === "global" && globalSecret && (
-                <span className="launch-secret-status">
+                <span className="text-ink">
                   Using global secret{formatPreview(globalSecret.preview)} — available to{" "}
                   <code>{sandboxName}</code> automatically
                 </span>
               )}
               {status === "template-yaml" && (
-                <span className="launch-secret-status">
+                <span className="text-ink">
                   Provisioned by this template’s environment file
                 </span>
               )}
               {shadowed && (
-                <span className="launch-secret-status">
+                <span className="text-ink">
                   Shadowed: another stored credential takes precedence
                 </span>
               )}
               {(sourceText || credential.envVar) && (
-                <span className="launch-secret-origin">
+                <span className="text-muted">
                   {sourceText && <>From {sourceText}</>}
                   {sourceText && credential.envVar && " · "}
                   {credential.envVar && <code>{credential.envVar}</code>}
@@ -336,51 +344,48 @@ export function LaunchSecretsStep({
           </div>
 
           {!isEditorOpen && status !== "template-yaml" && (
-            <div className="launch-secret-actions">
+            <div className="flex shrink-0 items-center gap-2">
               {status === "optional-missing" && (
-                <button
-                  type="button"
-                  className="btn small"
+                <Button
+                  size="small"
                   disabled={disabled}
                   onClick={() => openEditor(service, "sandbox")}
                 >
                   <Icon name="key" size={14} /> Set value
-                </button>
+                </Button>
               )}
               {status === "global" && (
-                <button
-                  type="button"
-                  className="btn small"
+                <Button
+                  size="small"
                   disabled={disabled}
                   onClick={() => openEditor(service, "sandbox")}
                 >
                   Set for this sandbox
-                </button>
+                </Button>
               )}
               {status === "sandbox" && (
-                <button
-                  type="button"
-                  className="btn small"
+                <Button
+                  size="small"
                   disabled={disabled}
                   onClick={() => openEditor(service, "sandbox")}
                 >
                   Rotate
-                </button>
+                </Button>
               )}
             </div>
           )}
         </div>
 
         {isEditorOpen && status !== "template-yaml" && (
-          <div className="launch-secret-editor">
+          <div className="flex flex-col gap-2.5 border-t border-line pt-2.5 [&_.field]:m-0">
             {status === "sandbox" && (
-              <p className="help launch-secret-caution">
+              <HelpText className="m-0">
                 A secret is already stored for <code>{sandboxName}</code>. Only enter a new value
                 if you want to rotate it.
-              </p>
+              </HelpText>
             )}
             {status === "global" && (
-              <p className="help launch-secret-caution">
+              <HelpText className="m-0">
                 {activeScope === "sandbox" ? (
                   <>
                     Sets a dedicated value for <code>{sandboxName}</code> without changing your
@@ -389,7 +394,7 @@ export function LaunchSecretsStep({
                 ) : (
                   <>Replaces the existing global secret used by all sandboxes.</>
                 )}
-              </p>
+              </HelpText>
             )}
 
             <SecretField
@@ -421,15 +426,22 @@ export function LaunchSecretsStep({
               }
             />
 
-            <div className="launch-secret-editor-footer">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               {status !== "sandbox" ? (
                 <fieldset
-                  className="launch-secret-scope"
+                  className="launch-secret-scope m-0 flex min-w-0 max-w-full flex-wrap gap-2 border-0 p-0"
                   disabled={disabled}
                   aria-label={`Scope for ${service}`}
                 >
                   <legend className="sr-only">Secret scope for {service}</legend>
-                  <label className={activeScope === "sandbox" ? "active" : undefined}>
+                  <label
+                    className={cn(
+                      "inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-[5px] text-meta font-[550] [&_input]:m-0 [&_input]:shrink-0 [&_input]:accent-brand [&_span]:min-w-0 [&_span]:[overflow-wrap:anywhere] [&_svg]:shrink-0",
+                      activeScope === "sandbox"
+                        ? "border-brand bg-brand-soft text-brand-dark"
+                        : "border-line-strong bg-surface text-muted",
+                    )}
+                  >
                     <input
                       type="radio"
                       name={`${id}-scope-${service}`}
@@ -444,7 +456,14 @@ export function LaunchSecretsStep({
                     <Icon name="box" size={13} />
                     <span>This sandbox ({sandboxName})</span>
                   </label>
-                  <label className={activeScope === "global" ? "active" : undefined}>
+                  <label
+                    className={cn(
+                      "inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-[5px] text-meta font-[550] [&_input]:m-0 [&_input]:shrink-0 [&_input]:accent-brand [&_span]:min-w-0 [&_span]:[overflow-wrap:anywhere] [&_svg]:shrink-0",
+                      activeScope === "global"
+                        ? "border-brand bg-brand-soft text-brand-dark"
+                        : "border-line-strong bg-surface text-muted",
+                    )}
+                  >
                     <input
                       type="radio"
                       name={`${id}-scope-${service}`}
@@ -461,20 +480,19 @@ export function LaunchSecretsStep({
                   </label>
                 </fieldset>
               ) : (
-                <span className="help launch-secret-scope-fixed">
+                <span className="m-0 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
                   Scoped to <code>{sandboxName}</code>
                 </span>
               )}
 
               {!isRequiredMissing && (
-                <button
-                  type="button"
-                  className="btn small"
+                <Button
+                  size="small"
                   disabled={disabled}
                   onClick={() => closeEditor(service)}
                 >
                   Cancel
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -484,26 +502,25 @@ export function LaunchSecretsStep({
   };
 
   return (
-    <div className="launch-secrets">
-      <div className="launch-secrets-toolbar">
-        <p className="help launch-secrets-intro">
+    <div className="launch-secrets flex max-w-[760px] flex-col gap-[18px] pb-4">
+      <div className="flex items-start justify-between gap-3 max-[640px]:flex-col max-[640px]:items-stretch max-[640px]:[&_.btn]:self-start">
+        <HelpText className="m-0 leading-[1.5]">
           Stored secrets stay write-only on this computer and are injected by the proxy — never
           saved in your template.
-        </p>
-        <button
-          type="button"
-          className="btn small"
+        </HelpText>
+        <Button
+          size="small"
           disabled={disabled || loadState.status === "loading"}
           onClick={() => setReloadAttempt((attempt) => attempt + 1)}
         >
           <Icon name="refresh" size={14} /> Refresh
-        </button>
+        </Button>
       </div>
 
       {loadState.status === "loading" && (
-        <p className="statusline" role="status">
-          <span className="spinner" /> Checking stored secrets for {sandboxName}…
-        </p>
+        <StatusLine>
+          <Spinner /> Checking stored secrets for {sandboxName}…
+        </StatusLine>
       )}
 
       {loadState.status === "failed" && (
@@ -521,51 +538,73 @@ export function LaunchSecretsStep({
       {loadState.status !== "loading" && (
         <>
           {requiredMissing.length > 0 && (
-            <section className="launch-secrets-group" aria-labelledby={`${id}-required-head`}>
-              <div className="launch-secrets-group-head">
-                <h2 id={`${id}-required-head`}>Required secrets</h2>
-                <span className="badge danger">{requiredMissing.length}</span>
+            <section className="flex flex-col gap-2.5" aria-labelledby={`${id}-required-head`}>
+              <div className="flex items-center gap-2">
+                <h2
+                  id={`${id}-required-head`}
+                  className="m-0 text-body font-[650] tracking-normal text-ink"
+                >
+                  Required secrets
+                </h2>
+                <Badge variant="danger">{requiredMissing.length}</Badge>
               </div>
-              <div className="launch-secrets-list">{requiredMissing.map(renderCard)}</div>
+              <div className="flex flex-col gap-2.5">{requiredMissing.map(renderCard)}</div>
               {hasUnfilledRequired && (
-                <p className="help launch-secrets-warning" role="status">
+                <HelpText className="m-0 text-brand-dark" role="status">
                   Required secrets left blank may cause the sandbox or mixin to fail authentication
                   when it starts.
-                </p>
+                </HelpText>
               )}
             </section>
           )}
 
           {readyItems.length > 0 && (
-            <section className="launch-secrets-group" aria-labelledby={`${id}-ready-head`}>
-              <div className="launch-secrets-group-head">
-                <h2 id={`${id}-ready-head`}>Already configured</h2>
-                <span className="badge green">{readyItems.length}</span>
+            <section className="flex flex-col gap-2.5" aria-labelledby={`${id}-ready-head`}>
+              <div className="flex items-center gap-2">
+                <h2
+                  id={`${id}-ready-head`}
+                  className="m-0 text-body font-[650] tracking-normal text-ink"
+                >
+                  Already configured
+                </h2>
+                <Badge variant="green">{readyItems.length}</Badge>
               </div>
-              <p className="help launch-secrets-group-note">
+              <HelpText className="mb-0.5 mt-[-2px]">
                 These secrets are already available for <code>{sandboxName}</code>. You don’t need
                 to change them unless you want a sandbox-specific override or to rotate a value.
-              </p>
-              <div className="launch-secrets-list">{readyItems.map(renderCard)}</div>
+              </HelpText>
+              <div className="flex flex-col gap-2.5">{readyItems.map(renderCard)}</div>
             </section>
           )}
 
           {optionalMissing.length > 0 &&
             (collapseOptional ? (
-              <details className="launch-secrets-more">
-                <summary>
-                  {readyItems.length > 0 ? "Other optional secrets" : "Optional secrets"}{" "}
-                  <span className="badge">{optionalMissing.length}</span>
-                </summary>
-                <div className="launch-secrets-list">{optionalMissing.map(renderCard)}</div>
-              </details>
-            ) : (
-              <section className="launch-secrets-group" aria-labelledby={`${id}-optional-head`}>
-                <div className="launch-secrets-group-head">
-                  <h2 id={`${id}-optional-head`}>Optional secrets</h2>
-                  <span className="badge">{optionalMissing.length}</span>
+              <Disclosure
+                tone="panel"
+                className="launch-secrets-more"
+                summary={
+                  <span className="inline-flex items-center gap-2">
+                    {readyItems.length > 0 ? "Other optional secrets" : "Optional secrets"}{" "}
+                    <Badge>{optionalMissing.length}</Badge>
+                  </span>
+                }
+              >
+                <div className="flex flex-col gap-2.5 rounded-b-lg bg-surface p-3.5">
+                  {optionalMissing.map(renderCard)}
                 </div>
-                <div className="launch-secrets-list">{optionalMissing.map(renderCard)}</div>
+              </Disclosure>
+            ) : (
+              <section className="flex flex-col gap-2.5" aria-labelledby={`${id}-optional-head`}>
+                <div className="flex items-center gap-2">
+                  <h2
+                    id={`${id}-optional-head`}
+                    className="m-0 text-body font-[650] tracking-normal text-ink"
+                  >
+                    Optional secrets
+                  </h2>
+                  <Badge>{optionalMissing.length}</Badge>
+                </div>
+                <div className="flex flex-col gap-2.5">{optionalMissing.map(renderCard)}</div>
               </section>
             ))}
         </>

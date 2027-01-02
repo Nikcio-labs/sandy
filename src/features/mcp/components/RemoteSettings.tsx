@@ -10,6 +10,8 @@ import {
   validateWith,
 } from "../../../common/lib/validation";
 import { SecretRows, type SecretRow } from "./SecretRows";
+import { Disclosure } from "../../../common/components/Disclosure";
+import { HelpText } from "../../../common/components/ActionBar";
 
 export const initialRemote = {
   skipAuth: false,
@@ -82,17 +84,14 @@ export function RemoteSettings({
   const headerCount = value.headers.filter((row) => row.key.trim() || row.value).length;
 
   return (
-    <details className="mcp-advanced">
-      <summary>
-        <span>Advanced</span>
-        {headerCount > 0 && (
-          <span className="mcp-summary-meta">
-            {headerCount} {headerCount === 1 ? "header" : "headers"}
-          </span>
-        )}
-      </summary>
-      <div className="mcp-advanced-body">
-        <div className="mcp-checks">
+    <Disclosure
+      tone="panel"
+      className="mt-3.5"
+      summary="Advanced"
+      meta={headerCount > 0 ? `${headerCount} ${headerCount === 1 ? "header" : "headers"}` : undefined}
+    >
+      <div className="flex flex-col gap-3.5 rounded-b-lg bg-surface p-4 [&>.field]:m-0 [&>.fieldset]:m-0 [&>.help]:m-0">
+        <div className="grid grid-cols-2 items-center gap-x-[18px] gap-y-1 [&_.check]:min-h-[32px] max-narrow:grid-cols-[minmax(0,1fr)]">
           <CheckboxField
             label="Sign in later"
             checked={value.skipAuth}
@@ -118,10 +117,10 @@ export function RemoteSettings({
             onChange={(event) => update({ disableHttp2: event.target.checked })}
           />
         </div>
-        <p className="help">
+        <HelpText>
           With Sign in later checked, save now and authorize from Saved when you’re ready.
-        </p>
-        <div className="mcp-fields">
+        </HelpText>
+        <div className="grid grid-cols-2 items-start gap-x-[18px] gap-y-3.5 [&_.field]:mb-0 max-narrow:grid-cols-[minmax(0,1fr)]">
           <TextField
             label="Client ID (optional)"
             value={value.clientId}
@@ -159,7 +158,7 @@ export function RemoteSettings({
             onChange={(event) => update({ resource: event.target.value })}
           />
           <TextAreaField
-            containerClassName="mcp-span-full"
+            containerClassName="col-span-full"
             label="OAuth scopes"
             rows={2}
             placeholder="One per line, or leave blank for automatic discovery"
@@ -175,12 +174,12 @@ export function RemoteSettings({
           onChange={(headers) => update({ headers })}
         />
         {(value.clientSecret || value.headers.length > 0) && (
-          <p className="help">
+          <HelpText>
             Docker keeps client and header secrets after removal. Existing secrets won’t be
             overwritten.
-          </p>
+          </HelpText>
         )}
       </div>
-    </details>
+    </Disclosure>
   );
 }

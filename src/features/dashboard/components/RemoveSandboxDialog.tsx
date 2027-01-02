@@ -1,8 +1,18 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../../common/components/Dialog";
 import type { SandboxInfo } from "../../../domain/sandbox";
 import { removeSandbox } from "../../../domain/sandbox";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
+import { StatusLine } from "../../../common/components/ActionBar";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import {
   ACTION_TIMEOUT_MS,
@@ -26,13 +36,6 @@ export function RemoveSandboxDialog({
   const actionLock = useRef(false);
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!dialog.current?.open) {
-      dialog.current?.showModal();
-      dialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    }
-  }, []);
 
   const close = () => {
     if (actionLock.current) return;
@@ -63,86 +66,60 @@ export function RemoveSandboxDialog({
   };
 
   return (
-    <dialog
+    <Dialog
       ref={dialog}
-      className="appdialog"
+      busy={busy}
+      initialFocus="button"
       aria-labelledby={`${id}-remove-title`}
       aria-describedby={`${id}-remove-description`}
-      onCancel={(event) => {
-        if (actionLock.current) event.preventDefault();
-      }}
       onClose={() => {
         setRemoveError(null);
         onClose();
       }}
     >
       <div aria-busy={busy}>
-        <div className="sectionhead">
-          <h2 id={`${id}-remove-title`}>Remove {sandbox.name}?</h2>
-          <button
-            type="button"
-            className="iconbtn"
-            aria-label="Close remove dialog"
-            aria-disabled={busy || undefined}
-            onClick={() => {
-              if (busy) return;
-              close();
-            }}
-          >
-            <Icon name="close" size={20} />
-          </button>
-        </div>
-        <p className="help intro" id={`${id}-remove-description`}>
+        <DialogHeader>
+          <DialogTitle id={`${id}-remove-title`}>Remove {sandbox.name}?</DialogTitle>
+          <DialogClose label="Close remove dialog" keepFocusableWhenBusy />
+        </DialogHeader>
+        <DialogDescription id={`${id}-remove-description`}>
           This permanently deletes the sandbox {sandbox.name} and its internal files. A folder
           shared with your computer keeps its files, and persistent kit volumes are kept until you
           remove them separately.
-        </p>
+        </DialogDescription>
         {removeError && (
           <ErrorBanner title="Couldn’t remove this sandbox.">
             <p>{removeError}</p>
             <span>Try removing it again.</span>
           </ErrorBanner>
         )}
-        <div className="actionbar end">
-          <button
-            type="button"
-            className="btn"
+        <DialogFooter>
+          <Button
             aria-disabled={busy || undefined}
-            onClick={() => {
-              if (busy) return;
-              close();
-            }}
+            onClick={close}
           >
             Cancel
-          </button>
-          <button
-            type="button"
-            className="btn danger"
-            aria-disabled={busy || undefined}
-            onClick={() => {
-              if (busy) return;
-              void remove();
-            }}
+          </Button>
+          <Button
+            variant="danger"
+            busy={busy}
+            onClick={() => void remove()}
           >
-            {busy ? (
-              <>
-                <span className="spinner" /> Removing…
-              </>
-            ) : removeError ? (
+            {busy ? "Removing…" : removeError ? (
               "Retry remove"
             ) : (
               <>
                 <Icon name="trash" size={16} /> Remove sandbox
               </>
             )}
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
         {busy && (
-          <p className="statusline" role="status">
+          <StatusLine>
             Removing the sandbox…
-          </p>
+          </StatusLine>
         )}
       </div>
-    </dialog>
+    </Dialog>
   );
 }

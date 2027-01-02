@@ -65,33 +65,78 @@
   --rose: #962a58;
   --rose-soft: #fdebf2;
   --backdrop: #27221e54;
+  --backdrop-soft: #1f1b1638;
+  --selection-bg: #efbb9266;
 
   --display: "Gabarito", system-ui, sans-serif;
   --body: "Gabarito", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  --type-title: clamp(30px, 2.8vw, 38px);
-  --type-heading: 24px;
-  --type-label: 15px;
+  --type-micro: 12px;
   --type-meta: 13px;
+  --type-body-sm: 14px;
+  --type-label: 15px;
+  --type-body: 16px;
+  --type-subhead: 19px;
+  --type-heading: 24px;
+  --type-title: clamp(30px, 2.8vw, 38px);
+  --type-title-compact: 25px;
+  --leading-tight: 1.16;
+  --leading-snug: 1.35;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
+  --leading-loose: 1.75;
+  --tracking-title: -0.035em;
+  --tracking-heading: -0.025em;
+  --tracking-subhead: -0.015em;
+
+  --space-unit: 4px;
   --space-xs: 4px;
   --space-sm: 8px;
   --space-md: 16px;
   --space-lg: 24px;
   --space-xl: 32px;
+  --space-gutter: clamp(24px, 3vw, 48px);
+  --space-btn-y: 8px;
+  --space-btn-x: 16px;
+  --space-btn-sm-y: 5px;
+  --space-btn-sm-x: 12px;
+  --space-field-y: 9px;
+  --space-field-x: 10px;
+  --rail-width: 224px;
+
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
+  --radius-card: 10px;
   --radius-window: 14px;
+  --radius-tile: 18px;
+  --radius-pill: 9999px;
+
   --shadow-panel: 0 1px 3px #31281408, 0 3px 8px #31281404;
   --shadow-floating: 0 8px 26px #3128141f;
   --shadow-dialog: 0 20px 70px #31281436;
-  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-drawer: -12px 0 32px #18151224;
+
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+  --in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --hover: 150ms;
-  --press: 90ms;
+  --press: 160ms;
+  --menu: 180ms;
+  --tooltip: 125ms;
   --panel: 200ms;
+  --dialog: 220ms;
+  --toast: 220ms;
+  --duration-drawer: 300ms;
+  --duration-sunrise: 600ms;
+
   --focus-ring: 2px solid var(--brand);
   /* Offset by the ring width so the ring's outer edge lands on the border box
      instead of floating outside it; a bordered control then shows one edge. */
   --focus-ring-offset: -2px;
+
+  --breakpoint-compact: 600px;
+  --breakpoint-narrow: 720px;
+  --breakpoint-medium: 980px;
+  --breakpoint-wide: 1120px;
 }

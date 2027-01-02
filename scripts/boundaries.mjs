@@ -7,6 +7,8 @@ const platform = "src/common/platform.ts";
 const feature = (path) => /^src\/features\/([^/]+)/.exec(path)?.[1];
 /** @param {string} path */
 const isApp = (path) => /^src\/(app\/|(?:App|main)(?:\.tsx)?$)/.test(path);
+/** @param {string} path */
+const isSpecimen = (path) => /\.(?:stories|properties|rules|story-helpers)(?:\.tsx?)?$/.test(path);
 
 /**
  * @param {string} file Project-relative, with slash separators on every OS.
@@ -42,7 +44,13 @@ export function violation(file, source) {
   }
   if (!target.startsWith("src/")) return "Use a package entry point for dependencies outside src.";
   if (file.startsWith("src/test/")) return;
-  if (target.startsWith("src/test/")) return "Application code cannot import test fixtures.";
+  if (target.startsWith("src/test/")) {
+    if (isSpecimen(file)) return;
+    return "Application code cannot import test fixtures.";
+  }
+  if (isSpecimen(target) && !isSpecimen(file))
+    return "Application code cannot import stories or properties.";
+  if (file.endsWith(".stories.tsx") && target === "src/App") return;
   if (!isApp(file) && isApp(target)) return "Only the composition root may depend on app modules.";
   if (file.startsWith("src/domain/") && !target.startsWith("src/domain/")) {
     return "Domain modules may only depend on other domain modules.";
@@ -84,6 +92,7 @@ export default {
             if (
               !file.startsWith(external) &&
               !isApp(file) &&
+              !(file.startsWith("src/styles/") && isSpecimen(file)) &&
               !/^src\/(common|domain|features|test)\//.test(file) &&
               file !== "src/vite-env.d.ts"
             ) {

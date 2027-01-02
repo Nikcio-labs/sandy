@@ -1,60 +1,66 @@
 # Storybook
 
-Sandy's Storybook is a local, browser-only catalogue of the visual language, shared controls, and complete desktop flows. It runs without the Tauri shell, `sbx`, Docker Sandboxes, GitHub, or an update server. Use Node 26, install dependencies with `pnpm install --frozen-lockfile`, and run `pnpm storybook`; open `http://localhost:6006`. Stories and app source hot-reload. Changes under `.storybook/` require restarting the command. If port 6006 is busy, stop the other Storybook process or pass a different port to the CLI.
+Sandy's Storybook is a browser-only catalogue of tokens, shared components, and full desktop flows backed by the in-memory [testing mode](testing-mode.md) bridge. Run `pnpm storybook` (Node 26, `pnpm install --frozen-lockfile`) and open `http://localhost:6006`. Changes under `.storybook/` require restarting the server.
 
-The browser tests (`pnpm test:storybook` and `pnpm test`) use Playwright's Chromium binary, which is installed separately from the npm packages. Install it once on each machine, and again after upgrading Playwright:
+## Sidebar layout
 
-```sh
-pnpm exec playwright install chromium
+| Section | Contents |
+| --- | --- |
+| **Introduction** | Overview MDX page with quick links, catalogue summary, and local commands (`remark-gfm` enabled). |
+| **Foundations** | **Palette**, **Design Tokens**, **Typography**, and **Icons** generated from `src/styles/theme.css` and `Icon.tsx`. |
+| **Components** | Six families (**Actions**, **Inputs**, **Selection**, **Identity**, **Feedback**, **Layout**). One story per component with an editable **Playground** plus **Examples** below. |
+| **Windows** | Real feature UI for **Setup**, **Dashboard**, **Create**, **Connect**, **Templates**, **MCP servers**, **Settings**, and **Updates**, each with a Docs page containing **Tested properties**, **Live states**, and **How it works** (including Mermaid flow diagrams). |
+
+Styling uses the token-only Tailwind CSS v4 theme (`src/styles/theme.css` + `src/styles/tailwind.css`) and `@ui-sdk/react` primitives. Fixtures reset per story; module-level update session state can persist across switches.
+
+## Storybook panels
+
+| Panel | Purpose |
+| --- | --- |
+| **Controls** | Edit component args live (`Try` on an example loads it into Playground). |
+| **Properties** | Tabbed live check runner (**Violations** / **Passes**, plus **Not run** on window entry stories) with element highlighting, jump-to-element, expand/collapse, and rerun. Component stories show only their own rules plus global rules. |
+| **Accessibility** | Runs WCAG 2.1 AA axe rules matching `src/test/axe.ts` (`parameters.a11y.test = "error"`). |
+| **Interactions** | Steps through and replays `play` functions. |
+| **Actions** | Records `fn()` callbacks passed as story args. |
+| **Viewport** | Real window sizes from `tauri.conf.json`: Main (`1280×820`), Compact (`600×480`), Setup (`720×640`), Splash (`300×300`). |
+| **Backgrounds** | Sandy surface swatches (default **Paper**) with an 8px alignment grid. |
+
+## Property-based checks
+
+```mermaid
+%% title: Property-based testing pipeline
+flowchart LR
+  source["Storybook & App"] --> invariants["Live Invariants"]
+  source --> journeys["Focused Checks"]
+  source --> fuzz["UI Fuzzer"]
+  invariants --> report["Properties Panel"]
+  journeys --> report
+  fuzz --> replay["Seed & Replay CLI"]
 ```
 
-On Linux, add `--with-deps` if the browser's system libraries are missing (`pnpm exec playwright install --with-deps chromium`). Both CI projects run headless, so CI installs only the Chromium headless shell and its dependencies with `pnpm exec playwright install --with-deps --only-shell chromium`. The browser cache follows the installed Playwright version, runner OS and architecture. Install the full browser locally for headed runs.
+- **Live invariants** (`always()`): checked automatically on every story render and after every fuzzer step — notifications, errors, modal focus, close-button bounds, anchored menu visibility/bounds/tab order, single busy spinner per action surface, button padding/spacing, even spacing, horizontal overflow, progress bounds/no inline style, launch-console overlap, avatars, state labels, search/secret accessibility, headings, pane navigation, and boot splash status.
+- **UI fuzzing** (`fuzz.ts`): runs up to 30 generated actions per case from each window feature — click, double-click, hover, edit, keypress, container scroll, and resize (weighted `600×480`). Blank windows or uncaught errors fail the case.
+- **Focused checks** (`*.properties.ts`): targeted fast-check generators for prerequisite gating, pending sign-in navigation, lifecycle focus, inspector scroll reset, template navigation/deletion focus, YAML autocomplete containment, provider save-bar clearance, combobox focus-leave/tab order, disabled secret dropdowns, dialog focus traps, and updates.
 
-## What the sidebar contains
+Run `pnpm exec playwright install chromium` once (`--with-deps` on Linux), then:
 
-- **Introduction** is the standalone MDX overview page. It links to representative stories and summarises the catalogue. The Docs addon uses `remark-gfm` for GitHub-flavoured Markdown. Check that **Windows** and **Using the Storybook UI** render as two-column tables with headers, links and inline formatting when changing the MDX setup.
-- **Foundations** is a visual reference for the visual system from `src/styles/theme.css`, ordered as **Palette**, **Design Tokens**, **Typography**, and **Icons**. **Palette** groups every color token into **Neutrals & surfaces**, **Brand & accents**, and **Status & feedback**, with an automatic fallback group for new tokens; **Design Tokens** groups non-color tokens into **Typography**, **Spacing**, **Radii**, **Shadows**, **Motion**, **Focus**, and **Other tokens**, showing live specimens and resolved values with a fallback for new tokens; **Typography** presents labeled specimen rows naming each style, selector, and token or value for the page title, headings, body copy, action label, help text, meta label, inline code, code block, and link; **Icons** captions the count and registry source above a named tile grid of every icon in the shared registry.
-- **Components** shows shared controls in isolation, ordered as **Buttons**, **Avatars**, **Badges**, **State Pills**, **Sandbox Sunrise**, **Status Strip**, **Banners**, **Notifications**, **Progress**, **Fields**, **Validation States**, **Open Select**, **Search**, **Combobox**, **Open Combobox**, **Choice Cards**, **Info Tip**, **Page Heading**, **Detail Pane**, **Launch Console**, and **Splash**. Components and Foundations carry the `autodocs` tag, so each has a Docs page with a subtitle, section description, and per-story descriptions. Every Components story uses labeled demo cards or demo sections that name the variant, CSS class, state, and intended use; stories that define `args` expose them in Controls, and stateful input samples keep their state in the canvas so you can type, open, select, dismiss, or toggle them there. Logic-focused stories—**Avatars**, **State Pills**, **Status Strip**, **Sandbox Sunrise**, **Fields**, **Validation States**, **Open Select**, **Combobox**, **Open Combobox**, **Choice Cards**, **Info Tip**, **Launch Console**, **Notifications**, **Detail Pane**, and **Splash**—include a visible “How it works in the app” panel whose rules are declared once in the shared story behavior module and shared across the Storybook docs; use those panels as the authoritative description of the behavior.
-- **Windows** mounts real Sandy feature UI against the in-memory [testing mode](testing-mode.md) bridge. Stories are grouped and sorted as **Setup**, **Dashboard**, **Create**, **Connect**, **Templates**, **MCP servers**, **Settings**, and **Updates**. They exercise feature components together, including dialogs and nested panes. All names, paths, responses, and credentials are synthetic. The fixture-backed state can change while a story is open, so actions, sign-in, template editing, and updates behave like the app. Fixtures and mocked handlers reset for each story, so a story starts fresh when you switch stories or remount, but module-level session state such as the once-per-session update auto-check can persist across switches; the Updates stories handle either cold or warm start to reach the view they document. Story display names use consistent acronym casing (for example **MCP Servers**, **Azure DevOps**, **GitHub OAuth**, **MongoDB**, **PostHog**, **Context7**, **Compact VS Code**, and **Compact Add Secret**) while story IDs stay unchanged, and window stories carry component and story descriptions for future docs. **Windows → Dashboard** includes an **Add Server** picker story (`windows-dashboard--add-server`), **Windows → Settings** includes an **Empty Secrets** story (`windows-settings--empty-secrets`) for the confirmed empty list, **Windows → Updates** includes **Download Progress** (`windows-updates--download-progress`), and **Windows → MCP servers** covers the catalog at both window sizes, provider settings, custom setup, sign-in, saved registrations, and **Template Selection**, plus the saved **Add to Sandbox** flow (`windows-mcp-servers--sandbox-picker`, display name **Add to Sandbox**) for attaching a saved server to a running sandbox from its pane, distinct from the Dashboard **Add Server** picker.
+| Command | Purpose |
+| --- | --- |
+| `pnpm test:storybook` | Run every story in Chromium (render, `play`, axe, and invariants). |
+| `pnpm build-storybook` | Build static output to `storybook-static/`. |
+| `pnpm test:properties` | Run all checks and fuzzers on both testing mode and static Storybook (plus full catalogue/Docs verification). |
+| `pnpm test:properties both <id>` | Run one property ID (or `fuzz`) on both targets. |
+| `FC_SEED=2027 FC_RUNS=3 pnpm test:properties` | Match CI's deterministic seed and run count. |
+| `FC_SEED=<s> FC_RUNS=<n> FC_PATH=<p> pnpm test:properties <target> <id>` | Replay a shrunk counterexample verbatim. |
 
-The desktop shell uses warm off-white surfaces, dark ink, and a clay accent for the main action. Status always has a text label. Prefer the shared button, panel, field, and type styles. Motion should explain a transition or confirm an action; verify interactions with reduced motion enabled so no information depends on movement.
-
-## Storybook UI
-
-- **Docs / autodocs** tabs render the Introduction MDX page or an auto-generated page for tagged sections. Auto-generated pages show the title, subtitle, component description, then every story once with its description and canvas, without a duplicate primary story at the top. Stories without the `autodocs` tag (the Windows flows) still carry component and story descriptions for future docs but have no generated docs entry.
-- **Controls** edits story arguments live for stories that define args, such as avatar names, status copy, and headings. The preview configures color controls for arguments ending in `background` or `color` with preset swatches from the Sandy palette. Changes are per-story and can be reset from the panel.
-- **Actions** logs callbacks passed as story args wrapped with `fn()`. The **StatusStrip** story wires its **Try again** action this way, so clicking it records the call and its arguments in the panel.
-- **Interactions** shows the steps and timing of a story's `play` function, with stepping and replay controls.
-- **Accessibility** runs axe in the preview for WCAG 2.1 AA using the same rule set and Chromium exclusions as `src/test/axe.ts`. `parameters.a11y.test` is `"error"`, so violations fail the story tests as well as appearing in the panel.
-- **Viewport** offers Sandy's real window sizes from `src-tauri/tauri.conf.json`: **Main window** (1280 × 820), **Compact window** (600 × 480 minimum main window), **Setup window** (720 × 640), and **Splash window** (300 × 300). Responsive is the default so app windows fill the preview; Setup stories select the setup viewport automatically, compact variants explicitly set `compact`, and the Splash window remains available in the toolbar while the Splash story renders a bounded 300×300 splash preview.
-- **Backgrounds** switches the canvas among the Sandy palette surfaces; **Paper** is the default and an 8px grid overlay is available for alignment checks.
-- **Theme** applies the Sandy palette to the Storybook manager and docs pages; Sandy typography loads in the preview and docs where the app styles are imported, while the manager uses the system fallback font. Story order is fixed as Introduction, Foundations, Components, then Windows; Foundations and Components follow the order listed above, and Windows keeps its flow order with existing story order within each group.
-
-## Local checks
-
-```sh
-pnpm storybook
-pnpm test:storybook
-pnpm build-storybook
-```
-
-- `pnpm test:storybook` runs every story as Vitest browser tests in Chromium: a smoke render, each story's `play` interactions and assertions, and accessibility checks. It runs as browser tests and exits on its own. In Vitest watch mode, standalone Vitest runs start the configured `storybookScript` (`pnpm storybook`) on port 6006 if Storybook is not already running. For focused feedback while editing, `pnpm exec storybook tools test run --changed` tests stories affected by uncommitted changes, and `pnpm exec storybook tools test run src/test/stories/Components.stories.tsx` runs one story file (positional paths populate the `files` argument; `--stories` takes a JSON array of story references). Run browser test commands sequentially rather than in parallel, because they start Chromium and their own browser test server.
-- `pnpm test` is separate: it runs Sandy's import-boundary checks plus the app browser interaction and axe suite under `src/test`. Run both when changing shared UI or feature behavior.
-- `pnpm build-storybook` creates the production static bundle in `storybook-static/`. The directory is generated and ignored by Git. Serve it locally with `python3 -m http.server 8080 -d storybook-static` and open `http://localhost:8080`; opening `storybook-static/index.html` through `file://` can block ES modules.
-- `pnpm lint` checks the module boundaries, feature documentation, lint, and types; `pnpm build` type-checks and builds the app.
-
-CI runs `pnpm build-storybook` in the frontend job after `pnpm build`. Use `pnpm test:ci` to reproduce the accessibility job, including both browser projects in one run.
+In dev Storybook, click **Run tests** in the sidebar to run interactive checks (5 runs each, fresh seed) against the live preview. Static builds show rule descriptions and CLI commands.
 
 ## Contributing a story
 
-Add named stories under `src/test/stories/`, following the existing files: shared controls, tokens, and icons at the top level and window flows grouped under `src/test/stories/windows/`. Storybook discovers `src/**/*.stories.tsx` and `src/**/*.mdx`; the standalone overview lives in `src/test/stories/Introduction.mdx` and is not generated from the stories, so update it when sidebar groups or representative flows change.
-
-- **Use real UI.** Render the actual component or feature screen with shared components and styles rather than look-alike copies.
-- **Cover visible states.** Give each state worth reviewing a named export: loading, empty, error, disabled, open dialogs, and compact-window variants for window-level changes, such as **Empty Secrets**, the Dashboard **Add Server** picker, and Updates **Download Progress**. Add the `autodocs` tag to sections that should have a Docs page, with a component description and a description for each story.
-- **Keep story IDs stable.** Storybook derives IDs from the title and export name (`Components` + `Buttons` becomes `components--buttons`). Changing a story's display `name` keeps its URL, but update the `storySorts` order list in `.storybook/main.ts` when that display name is listed; add new stories there too when they need explicit placement. Renaming a group title or export changes its URL and breaks links, so update any references in the same change.
-- **Declare behavioral rules once.** Logic-focused Components stories show a visible “How it works in the app” panel sourced from the shared story behavior module. Update that module instead of restating rules in docs or story prose.
-- **Drive with `play` and assert.** Use `userEvent` and `within` from `storybook/test` with `expect` assertions to reach and verify the intended UI. Do not rely on fixed delays. Scroll targets in scrollable dialogs or panes into view before interacting, and remember dialogs can portal outside the canvas into `document.body`; scope queries to `canvasElement.ownerDocument.body` when needed.
-- **Use synthetic data only.** Never put real credentials, tokens, personal data, private hostnames, or real user paths in stories, fixtures, overrides, or screenshots. Extend the synthetic fixtures in `src/test/mode` and `src/test/fixtures`.
-- **Check accessibility and compact layouts.** Confirm the Accessibility panel has no violations, inspect window stories at the Main and Compact viewports, and verify interactive states in live Storybook for focus, hover, and reduced motion.
-- **Account for TypeScript 7 docgen.** Automatic prop extraction is disabled (`docgenServer: false` and `typescript.reactDocgen: false`) because TypeScript 7 does not expose the compiler API Storybook's docgen needs. Props tables are not generated from component types; document props through story `args` and `argTypes` or manually in MDX.
-- Keep this guide current when Storybook behavior, addons, viewports, or checks change.
+- Keep stories, rules, and properties beside their component (`Foo.tsx`, `Foo.stories.tsx`, `Foo.properties.ts`, and `Foo.rules.ts` for browser-safe window metadata).
+- Render real shared components from `src/common/components/` and keep one `specimen()` story per component (isolate `BootSplash` because transparent mode mutates `documentElement`).
+- Keep story IDs stable and update `.storybook/order.ts` (and `.storybook/main.ts` for window groups) when adding stories.
+- Register invariants in `src/test/properties/invariants.ts`, focused checks in `src/test/properties/checks.ts`, metadata in `src/test/stories/properties.ts`, and app navigation in `src/test/properties/prepare.ts`.
+- Drive stories with `userEvent`, `within`, and `expect` (no fixed delays), scroll targets into view, and query `canvasElement.ownerDocument.body` for portaled dialogs.
+- Use synthetic data only. Verify zero axe violations at Main and Compact viewports.
+- TypeScript 7 disables automatic docgen (`reactDocgen: false`, `docgenServer: false`); document props via story `args`/`argTypes` or MDX.

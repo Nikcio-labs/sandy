@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
+import { cn } from "../lib/cn";
+import { StatusLine } from "./ActionBar";
+import { Spinner } from "./Progress";
 import type { LaunchProgress } from "../../domain/templates";
-import "./LaunchConsole.css";
 
 const phaseLabels: Record<Exclude<LaunchProgress["kind"], "output">, string> = {
   preparing: "Preparing the sandbox environment…",
@@ -14,22 +16,23 @@ const phaseLabels: Record<Exclude<LaunchProgress["kind"], "output">, string> = {
 export const launchPhaseLabel = (progress: LaunchProgress | null) =>
   progress === null || progress.kind === "output" ? null : phaseLabels[progress.kind];
 
-/** Live console for every template launch route. Callers keep it mounted after a failure or a retry so the CLI's diagnostics stay readable; the phase line only appears while a step is running. */
+/** Live console for every template launch route. */
 export function LaunchConsole({
   phase = null,
   lines,
   label = "Launch console output",
   emptyText = "Waiting for sbx output…",
+  className,
 }: {
   phase?: LaunchProgress | null;
   lines: readonly string[];
   label?: string;
   emptyText?: string;
+  className?: string;
 }) {
   const end = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    // For long builds the user watches the tail; keep it in view without scrolling the surrounding page.
     end.current?.scrollIntoView({ block: "nearest" });
   }, [lines]);
 
@@ -37,13 +40,18 @@ export function LaunchConsole({
   const text = useMemo(() => (lines.length ? lines.join("\n") : emptyText), [lines, emptyText]);
 
   return (
-    <div className="launch-console">
+    <div data-slot="launch-console" className={cn("launch-console mt-4", className)}>
       {status && (
-        <p className="statusline" role="status">
-          {phase?.kind !== "ready" && <span className="spinner" />} {status}
-        </p>
+        <StatusLine className="mb-0">
+          {phase?.kind !== "ready" && <Spinner />} {status}
+        </StatusLine>
       )}
-      <pre className="console" role="log" aria-label={label} tabIndex={0}>
+      <pre
+        className="console mb-0 mt-2.5 max-h-[180px] overflow-y-auto whitespace-pre-wrap rounded-lg bg-ink p-4 font-mono text-body-sm leading-loose text-surface-soft focus-visible:outline-offset-[2px] [overflow-wrap:anywhere] [tab-size:2]"
+        role="log"
+        aria-label={label}
+        tabIndex={0}
+      >
         {text}
         {lines.length > 0 && <span ref={end} aria-hidden="true" />}
       </pre>

@@ -1,5 +1,6 @@
-import { useId } from "react";
-import type { ReactNode } from "react";
+import { Switch as UiSwitch, SwitchThumb } from "@ui-sdk/react/switch";
+import { useId, type ReactNode } from "react";
+import { cn } from "../lib/cn";
 
 export type SwitchFieldProps = {
   id?: string;
@@ -13,7 +14,7 @@ export type SwitchFieldProps = {
   "aria-label"?: string;
 };
 
-/** The app's switch control. A button with `role="switch"` keeps the thumb animation and pressed semantics consistent with the rest of the app. */
+/** The app's switch control backed by @ui-sdk/react/switch. */
 export function SwitchField({
   id: providedId,
   label,
@@ -26,27 +27,42 @@ export function SwitchField({
   const generatedId = useId();
   const id = providedId ?? generatedId;
 
-  const button = (
-    <button
+  const control = (
+    <UiSwitch
+      data-slot="switch"
       id={id}
-      type="button"
-      role="switch"
-      className="switch"
-      aria-checked={checked}
-      aria-label={ariaLabel}
+      checked={checked}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
+      aria-label={ariaLabel}
+      onCheckedChange={(next) => onChange(next)}
+      className={cn(
+        "switch inline-flex h-[22px] w-[38px] shrink-0 cursor-pointer items-center rounded-pill border-0 bg-field-border p-[3px] transition-colors duration-hover ease-hover disabled:cursor-not-allowed disabled:opacity-55 aria-checked:bg-brand",
+      )}
     >
-      <span />
-    </button>
+      <SwitchThumb
+        data-slot="switch-thumb"
+        className={cn(
+          "block size-4 rounded-full bg-surface transition-transform duration-panel ease-in-out",
+          checked && "translate-x-4",
+        )}
+      />
+    </UiSwitch>
   );
 
-  if (!label) return button;
+  if (!label) return control;
 
   return (
-    <label className={["switch-row", className].filter(Boolean).join(" ")} htmlFor={id}>
+    <label
+      data-slot="switch-row"
+      className={cn(
+        "switch-row inline-flex cursor-pointer select-none items-center gap-2 text-meta font-mid text-muted has-[button:disabled]:cursor-not-allowed",
+        disabled && "cursor-not-allowed",
+        className,
+      )}
+      htmlFor={id}
+    >
       <span>{label}</span>
-      {button}
+      {control}
     </label>
   );
 }

@@ -1,6 +1,12 @@
-import { useId } from "react";
-import type { InputHTMLAttributes, ReactNode, Ref } from "react";
-import { FieldFeedback, fieldStateClass, useFieldValidation } from "./Field";
+import { useId, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
+import { cn } from "../lib/cn";
+import {
+  Field,
+  fieldControlClasses,
+  fieldControlStateClasses,
+  hasFieldFeedback,
+  useFieldValidation,
+} from "./Field";
 import type { FieldValidation, FieldValidator } from "../lib/validation";
 
 type NativeInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id">;
@@ -9,15 +15,12 @@ export type TextFieldProps = NativeInputProps & {
   id?: string;
   inputRef?: Ref<HTMLInputElement>;
   label?: ReactNode;
-  /** Keep the label for assistive technology but out of the visual layout. */
   hideLabel?: boolean;
   help?: ReactNode;
   validation?: FieldValidation;
   validate?: FieldValidator;
   showValidation?: boolean;
-  /** Extra class on the `.field` wrapper (spans, widths, layout hooks). */
   containerClassName?: string;
-  /** Extra class on the validation line, for callers with their own state style. */
   feedbackClassName?: string;
 };
 
@@ -48,19 +51,18 @@ export function TextField({
     showValidation,
   );
   const active = providedValidation ?? validation;
-  const stateClass = fieldStateClass(active);
   const describedBy =
-    [props["aria-describedby"], helpId, active ? feedbackId : undefined]
+    [props["aria-describedby"], helpId, hasFieldFeedback(active) ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
-  const inputClassName = [className, stateClass.trim()].filter(Boolean).join(" ") || undefined;
 
   const input = (
     <input
       {...props}
+      data-slot="input"
       id={inputId}
       ref={inputRef}
-      className={inputClassName}
+      className={cn(fieldControlClasses, fieldControlStateClasses(active), className)}
       value={value}
       aria-invalid={active?.state === "invalid" || undefined}
       aria-describedby={describedBy}
@@ -78,31 +80,31 @@ export function TextField({
   if (!label && !help) {
     if (!validate && !providedValidation) return input;
     return (
-      <div
-        className={["field", "field-bare", containerClassName, stateClass.trim()]
-          .filter(Boolean)
-          .join(" ")}
+      <Field
+        bare
+        validation={active}
+        feedbackId={feedbackId}
+        className={containerClassName}
+        feedbackClassName={feedbackClassName}
       >
         {input}
-        <FieldFeedback id={feedbackId} validation={active} className={feedbackClassName} />
-      </div>
+      </Field>
     );
   }
 
   return (
-    <div className={["field", containerClassName, stateClass.trim()].filter(Boolean).join(" ")}>
-      {label && (
-        <label htmlFor={inputId} className={hideLabel ? "sr-only" : undefined}>
-          {label}
-        </label>
-      )}
+    <Field
+      htmlFor={inputId}
+      label={label}
+      hideLabel={hideLabel}
+      help={help}
+      helpId={helpId}
+      validation={active}
+      feedbackId={feedbackId}
+      className={containerClassName}
+      feedbackClassName={feedbackClassName}
+    >
       {input}
-      {help && (
-        <span className="help" id={helpId}>
-          {help}
-        </span>
-      )}
-      <FieldFeedback id={feedbackId} validation={active} className={feedbackClassName} />
-    </div>
+    </Field>
   );
 }

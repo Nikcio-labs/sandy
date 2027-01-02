@@ -67,9 +67,9 @@ export default function App() {
   return (
     <UpdateProvider>
       <RailSlotProvider>
-        <div className="shell">
+        <div className="shell [--rail-width:196px] [--gutter:clamp(24px,3vw,48px)] flex h-dvh flex-col overflow-hidden max-[1199px]:[--rail-width:170px] max-[1199px]:[--gutter:20px] max-[979px]:[--rail-width:58px]">
         <Titlebar />
-        <div className="app">
+        <div className="app grid min-h-0 flex-1 grid-cols-[var(--rail-width)_minmax(0,1fr)]">
           <Rail
             view={view}
             busy={busy}
@@ -77,7 +77,11 @@ export default function App() {
             onNavigate={(next) => requestLeave(() => navigate(next))}
             onShowUpdates={() => requestLeave(showUpdates)}
           />
-          <main className="main" id="main-content" tabIndex={-1}>
+          <main
+            className="main min-w-0 overflow-auto px-[var(--gutter)] pb-[var(--gutter)] pt-4 [scrollbar-gutter:stable_both-edges] [&>div]:mx-auto [&>div]:w-full [&>div]:max-w-[1440px] has-[.pane-open]:flex has-[.pane-open]:flex-col has-[.pane-open]:overflow-hidden has-[.pane-open]:bg-paper has-[.pane-open]:p-0 has-[.pane-open]:[scrollbar-gutter:auto] has-[.pane-open]:[&>.pagehost]:max-w-none has-[.pane-open]:[&>.pane-open]:max-w-none max-medium:py-2.5 max-medium:pb-4 max-medium:[scrollbar-gutter:auto] max-medium:[&_.pagehead]:mb-4 max-medium:[&_.pagehead]:gap-3 max-medium:[&_.pagehead_h1]:text-[27px] max-medium:[&_.pagehead_.btn]:min-h-[38px] max-narrow:px-3 max-narrow:py-5 max-narrow:[scrollbar-gutter:auto] [@media(max-height:660px)]:py-2.5 [@media(max-height:660px)]:pb-4 [@media(max-height:660px)]:[scrollbar-gutter:auto] [@media(max-height:660px)]:[&_.pagehead]:mb-4 [@media(max-height:660px)]:[&_.pagehead]:gap-3 [@media(max-height:660px)]:[&_.pagehead_h1]:text-[27px] [@media(max-height:660px)]:[&_.pagehead_.btn]:min-h-[38px]"
+            id="main-content"
+            tabIndex={-1}
+          >
             {view === "sandboxes" && (
               <div hidden={createPane !== null}>
                 <SandboxesPage
@@ -91,7 +95,7 @@ export default function App() {
               </div>
             )}
             {view === "templates" && (
-              <div hidden={createPane !== null || launchPane !== null} className="pagehost">
+              <div hidden={createPane !== null || launchPane !== null} className="pagehost flex min-h-0 flex-1 flex-col">
                 <TemplatesPage
                   leaveGuard={templateLeaveGuard}
                   active={createPane === null && launchPane === null}
@@ -105,7 +109,7 @@ export default function App() {
             {view === "mcp" && <McpServersPage />}
             <div
               hidden={view !== "settings" || createPane !== null || launchPane !== null}
-              className="pagehost"
+              className="pagehost flex min-h-0 flex-1 flex-col"
             >
               <SettingsPage
                 status={status}
@@ -117,7 +121,7 @@ export default function App() {
               />
             </div>
             {createPane && (
-              <div className="pane-open">
+              <div className="pane-open flex min-h-0 flex-1 flex-col">
                 <CreatePage
                   creatingTemplate={view === "templates"}
                   backLabel={view === "templates" ? "Templates" : "Sandboxes"}
@@ -126,7 +130,8 @@ export default function App() {
                   onBusyChange={setBusy}
                   onClose={() => {
                     setCreatePane(null);
-                    window.requestAnimationFrame(focusMain);
+                    // Templates restores its own list/detail scroll and focus once revealed; dashboard panes still land on main.
+                    if (view !== "templates") window.requestAnimationFrame(focusMain);
                   }}
                   onSaved={() => setTemplatesRevision((revision) => revision + 1)}
                   onLaunched={showLaunchedSandbox}
@@ -134,7 +139,7 @@ export default function App() {
               </div>
             )}
             {launchPane && (
-              <div className="pane-open">
+              <div className="pane-open flex min-h-0 flex-1 flex-col">
                 <LaunchPage
                   key={launchPane.id}
                   template={launchPane}
@@ -142,7 +147,6 @@ export default function App() {
                   onLaunched={showLaunchedSandbox}
                   onClose={() => {
                     setLaunchPane(null);
-                    window.requestAnimationFrame(focusMain);
                   }}
                 />
               </div>

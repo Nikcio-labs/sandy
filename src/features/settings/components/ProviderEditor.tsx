@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactElement } from "react";
+import { Banner } from "../../../common/components/Banner";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
+import { Badge } from "../../../common/components/Badge";
 import type { Provider } from "../../../domain/catalog";
 import { pickKitFolder, providerVersions } from "../../../domain/catalog";
 import { Combobox } from "../../../common/components/Combobox";
@@ -14,6 +18,7 @@ import {
   normalizeRepository,
   repositoryIsValid,
 } from "../providerRepository";
+import { cn } from "../../../common/lib/cn";
 
 function repositoryProblem(value: string): string | null {
   if (!value.trim()) return "Enter a repository or GitHub URL.";
@@ -54,29 +59,31 @@ function TrustNotice({
     case "needs-trust":
       if (!enabled) return null;
       return (
-        <div className="provider-trust-bar">
-          <div className="provider-trust-copy">
+        <Banner
+          variant="notice"
+          className="mb-0 flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2.5 text-meta text-sand"
+        >
+          <div className="flex min-w-0 flex-[1_1_240px] items-center gap-2 leading-[1.45] [&_svg]:shrink-0">
             <Icon name="shield" size={15} />
             <span>
               <strong>Not trusted yet.</strong> Add this repository to trusted providers to launch
               its kits.
             </span>
           </div>
-          <button
-            type="button"
-            className="btn small"
+          <Button
+            size="small"
             disabled={disabled || trusting}
             onClick={onTrust}
           >
             {trusting ? (
               <>
-                <span className="spinner" /> Adding…
+                <Spinner /> Adding…
               </>
             ) : (
               "Add to trusted providers"
             )}
-          </button>
-        </div>
+          </Button>
+        </Banner>
       );
   }
 }
@@ -247,19 +254,28 @@ export function ProviderEditor({
 
   return (
     <article
-      className={provider.enabled ? "provider-card" : "provider-card provider-card-off"}
+      className={cn(
+        "flex min-w-0 flex-col gap-3.5 rounded-lg border border-line bg-surface px-[18px] pb-[18px] pt-4 shadow-panel [&_.inline-error]:m-0 max-narrow:p-3.5",
+        !provider.enabled && "provider-card-off",
+      )}
       aria-label={displayTitle}
     >
-      <div className="provider-card-head">
-        <div className="provider-card-identity">
-          <span className="provider-card-icon" aria-hidden="true">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-b border-line pb-3">
+        <div className="flex min-w-0 flex-[1_1_240px] items-center gap-2.5">
+          <span
+            className={cn(
+              "inline-grid size-8 shrink-0 place-items-center rounded-md",
+              provider.enabled ? "bg-brand-faint text-brand-dark" : "bg-surface-sunken text-muted",
+            )}
+            aria-hidden="true"
+          >
             <Icon name={isLocal ? "folder" : "globe"} size={16} />
           </span>
-          <div className="provider-card-title-group">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             {renaming ? (
               <TextField
                 inputRef={renameInputRef}
-                className="fieldcontrol provider-rename-input"
+                className="fieldcontrol max-w-[280px] px-[9px] py-[5px] text-body-sm font-semibold"
                 aria-label="Display name"
                 disabled={disabled}
                 value={provider.label}
@@ -280,49 +296,49 @@ export function ProviderEditor({
             ) : (
               <>
                 <h3
-                  className={
-                    isPlaceholderTitle
-                      ? "provider-card-title is-placeholder"
-                      : "provider-card-title"
-                  }
+                  className={cn(
+                    "provider-card-title m-0 min-w-0 truncate text-label",
+                    provider.enabled ? "text-ink" : "text-muted",
+                    isPlaceholderTitle ? "font-medium text-muted" : "font-[650]",
+                  )}
                 >
                   {displayTitle}
                 </h3>
-                <button
-                  type="button"
-                  className="iconbtn provider-rename-btn"
+                <Button
+                  variant="icon"
+                  className="provider-rename-btn size-7 p-1"
                   disabled={disabled}
                   aria-label={`Rename ${displayTitle}`}
                   title="Rename display name"
                   onClick={startRename}
                 >
                   <Icon name="edit" size={14} />
-                </button>
+                </Button>
               </>
             )}
-            <span className="badge">{isLocal ? "Local folder" : "GitHub"}</span>
+            <Badge>{isLocal ? "Local folder" : "GitHub"}</Badge>
           </div>
         </div>
-        <div className="provider-card-controls">
+        <div className="ml-auto flex shrink-0 items-center gap-3">
           <SwitchField
             id={`${id}-enabled`}
-            className="provider-toggle"
+            className="inline-flex cursor-pointer select-none items-center gap-2 text-meta font-[550] text-muted"
             label={provider.enabled ? "Enabled" : "Off"}
             checked={provider.enabled}
             disabled={disabled}
             aria-label={`Enable ${displayTitle} for discovery`}
             onChange={(enabled) => onUpdate({ ...provider, enabled })}
           />
-          <button
-            type="button"
-            className="iconbtn provider-remove-btn"
+          <Button
+            variant="icon"
+            className="provider-remove-btn size-[30px] p-[5px] hover:not-disabled:bg-red-soft hover:not-disabled:text-red"
             disabled={disabled}
             onClick={onRemove}
             aria-label={`Remove ${displayTitle}`}
             title="Remove provider"
           >
             <Icon name="trash" size={16} />
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -337,7 +353,7 @@ export function ProviderEditor({
       {isLocal ? (
         <>
           <PathField
-            containerClassName="provider-field"
+            containerClassName="provider-field mb-0 flex min-w-0 flex-col gap-1.5 [&_.field-feedback]:mt-0 [&_.path-row]:mt-0 [&_.path-row>.btn]:min-h-0 [&_.path-row>.btn]:py-0"
             id={`${id}-folder`}
             label="Kit folder"
             help="Select a single kit/mixin folder or a parent folder containing multiple kits."
@@ -352,7 +368,7 @@ export function ProviderEditor({
             browseContent={
               pickingFolder ? (
                 <>
-                  <span className="spinner" /> Choosing…
+                  <Spinner /> Choosing…
                 </>
               ) : (
                 <>
@@ -363,16 +379,16 @@ export function ProviderEditor({
             onBrowse={() => void browseFolder()}
           />
           {folderError && (
-            <div className="inline-error" role="alert">
+            <Banner variant="inline-error">
               <strong>Couldn&rsquo;t choose a folder.</strong> {folderError}
-            </div>
+            </Banner>
           )}
         </>
       ) : (
         <>
-          <div className="provider-fields">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1.35fr)_minmax(220px,1fr)] items-start gap-3.5 max-narrow:grid-cols-[minmax(0,1fr)]">
             <TextField
-              containerClassName="provider-field"
+              containerClassName="provider-field mb-0 flex min-w-0 flex-col gap-1.5 [&_.field-feedback]:mt-0"
               id={`${id}-repository`}
               label="Repository"
               required
@@ -383,11 +399,11 @@ export function ProviderEditor({
               validate={validateWith(repositoryProblem)}
               onChange={(event) => updateLocation(event.target.value)}
             />
-            <div className="provider-field">
-              <label className="provider-field-label" htmlFor={`${id}-version`}>
+            <div className="provider-field mb-0 flex min-w-0 flex-col gap-1.5 [&_.field-feedback]:mt-0">
+              <label className="text-meta font-semibold leading-[1.3] text-ink" htmlFor={`${id}-version`}>
                 Version
               </label>
-              <div className="provider-input-group">
+              <div className="provider-input-group flex min-w-0 items-stretch gap-2 [&>.btn]:min-h-0 [&>.btn]:shrink-0 [&>.btn]:py-0 [&>.combobox]:min-w-0 [&>.combobox]:flex-1 [&>input]:min-w-0 [&>input]:flex-1">
                 <Combobox
                   id={`${id}-version`}
                   value={provider.reference}
@@ -417,9 +433,8 @@ export function ProviderEditor({
                         : "Type any tag, branch, or commit, or refresh to load releases."
                   }
                 />
-                <button
-                  type="button"
-                  className="btn provider-addon-btn"
+                <Button
+                  className="provider-addon-btn w-10 px-0"
                   disabled={disabled || versions.loading || !repositoryIsValid(provider.repository)}
                   onClick={() => void loadVersions(true)}
                   aria-label={versions.loading ? "Refreshing versions…" : "Refresh versions"}
@@ -430,19 +445,19 @@ export function ProviderEditor({
                   }
                 >
                   {versions.loading ? (
-                    <span className="spinner" />
+                    <Spinner />
                   ) : (
                     <Icon name="refresh" size={15} />
                   )}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
           {versions.error && (
-            <div className="inline-error" role="alert">
+            <Banner variant="inline-error">
               <strong>Couldn&rsquo;t load remote versions.</strong> {versions.error}{" "}
               <span>Your reference is kept — type one directly or refresh to retry.</span>
-            </div>
+            </Banner>
           )}
         </>
       )}

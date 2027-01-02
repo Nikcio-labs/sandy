@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
+import {
+  Dialog,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../../common/components/Dialog";
+import { Spinner } from "../../../common/components/Progress";
 import type { McpServer } from "../../../domain/mcp";
 import { listMcpServers, loadMcpServer } from "../../../domain/mcp";
 import { Avatar } from "../../../common/components/Avatar";
 import Icon from "../../../common/components/Icon";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { SearchField } from "../../../common/components/SearchField";
+import { StatusLine } from "../../../common/components/ActionBar";
 import { useMountedRef } from "../../../common/hooks/useMountedRef";
 import {
   ACTION_TIMEOUT_MS,
@@ -12,7 +22,6 @@ import {
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
 import { serverMeta, statusLabel } from "../../mcp";
-import "./SandboxMcp.css";
 
 const pickerMeta = (server: McpServer): string => {
   const meta = serverMeta(server);
@@ -66,7 +75,6 @@ export function AddSandboxMcpDialog({
   }, [mounted]);
 
   useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
     void read();
     return () => {
       request.current += 1;
@@ -116,14 +124,11 @@ export function AddSandboxMcpDialog({
   );
 
   return (
-    <dialog
+    <Dialog
       ref={dialog}
-      className="appdialog mcp-picker-dialog"
+      className="mcp-picker-dialog"
+      busy={busy !== null}
       aria-labelledby={`${id}-title`}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
       onClose={() => {
         if (closed.current) return;
         closed.current = true;
@@ -131,18 +136,10 @@ export function AddSandboxMcpDialog({
       }}
     >
       <div aria-busy={busy !== null || loading}>
-        <div className="sectionhead">
-          <h2 id={`${id}-title`}>Add server to {sandbox}</h2>
-          <button
-            type="button"
-            className="iconbtn"
-            aria-label="Close add server dialog"
-            disabled={busy !== null}
-            onClick={close}
-          >
-            <Icon name="close" size={20} />
-          </button>
-        </div>
+        <DialogHeader>
+          <DialogTitle id={`${id}-title`}>Add server to {sandbox}</DialogTitle>
+          <DialogClose label="Close add server dialog" />
+        </DialogHeader>
         {error && (
           <ErrorBanner
             title="Couldn’t load servers."
@@ -159,9 +156,9 @@ export function AddSandboxMcpDialog({
           </ErrorBanner>
         )}
         {loading && servers === null && (
-          <p className="statusline" role="status">
-            <span className="spinner" aria-hidden="true" /> Loading servers…
-          </p>
+          <StatusLine>
+            <Spinner /> Loading servers…
+          </StatusLine>
         )}
         {servers !== null && servers.length > 0 && (
           <>
@@ -173,44 +170,51 @@ export function AddSandboxMcpDialog({
               wide
             />
             {attached === null && (
-              <p className="help mcp-picker-note">
+              <p className="help mcp-picker-note mb-3 mt-0 text-meta leading-normal text-muted">
                 Can’t check what’s already added, so all servers are shown.
               </p>
             )}
             {available.length === 0 ? (
-              <div className="mcp-picker-empty">
-                <strong>All servers added.</strong>
-                <p>Add more on the MCP servers page.</p>
+              <div className="mcp-picker-empty mt-1 rounded-card border border-dashed border-line-strong bg-surface-soft px-4 py-[14px] text-body-sm leading-[1.6] text-muted">
+                <strong className="mb-1 block text-ink">All servers added.</strong>
+                <p className="m-0">Add more on the MCP servers page.</p>
               </div>
             ) : visible.length === 0 ? (
-              <div className="mcp-picker-empty">
-                <strong>No matches.</strong>
-                <button type="button" className="textbtn" onClick={() => setSearch("")}>
+              <div className="mcp-picker-empty mt-1 rounded-card border border-dashed border-line-strong bg-surface-soft px-4 py-[14px] text-body-sm leading-[1.6] text-muted">
+                <strong className="mb-1 block text-ink">No matches.</strong>
+                <Button variant="text" className="mt-1.5" onClick={() => setSearch("")}>
                   Clear search
-                </button>
+                </Button>
               </div>
             ) : (
-              <div className="mcp-picker" role="group" aria-label="Saved MCP servers">
+              <div
+                className="mcp-picker max-h-[min(340px,45dvh)] overflow-y-auto rounded-card border border-line"
+                role="group"
+                aria-label="Saved MCP servers"
+              >
                 {visible.map((server) => (
                   <button
                     key={server.name}
                     type="button"
-                    className="mcp-picker-row"
+                    className="mcp-picker-row flex w-full items-center gap-3 border-0 border-b border-line bg-surface px-[13px] py-[11px] text-left last:border-b-0 hover:not-disabled:bg-surface-soft disabled:opacity-65 max-[560px]:px-[11px] max-[560px]:py-2.5"
                     data-mcp-pick={server.name}
                     aria-label={`${server.name} — ${pickerMeta(server)} — Add to ${sandbox}`}
                     disabled={busy !== null}
                     onClick={() => void add(server.name)}
                   >
-                    <Avatar name={server.name} />
-                    <span className="mcp-picker-info">
-                      <strong>{server.name}</strong>{" "}
-                      {/* Axe compares contiguous visible-text tokens; without the space it sees "filesystemLocal app". */}
-                      <small>{pickerMeta(server)}</small>
+                    <Avatar name={server.name} className="size-8 rounded-md [&_svg]:size-[15px]" />
+                    <span className="mcp-picker-info min-w-0 flex-1">
+                      <strong className="block text-body-sm [overflow-wrap:anywhere]">
+                        {server.name}
+                      </strong>{" "}
+                      <small className="mt-0.5 block text-[12.5px] leading-[1.4] text-muted">
+                        {pickerMeta(server)}
+                      </small>
                     </span>
-                    <span className="mcp-picker-action">
+                    <span className="mcp-picker-action inline-flex flex-none items-center gap-1.5 text-meta font-semibold text-brand-dark [&_.spinner]:size-2.5">
                       {busy === server.name ? (
                         <>
-                          <span className="spinner" aria-hidden="true" /> Adding…
+                          <Spinner /> Adding…
                         </>
                       ) : (
                         <>
@@ -225,20 +229,20 @@ export function AddSandboxMcpDialog({
           </>
         )}
         {servers !== null && servers.length === 0 && (
-          <div className="mcp-picker-empty">
-            <strong>No servers yet.</strong>
-            <p>Add one on the MCP servers page.</p>
+          <div className="mcp-picker-empty mt-1 rounded-card border border-dashed border-line-strong bg-surface-soft px-4 py-[14px] text-body-sm leading-[1.6] text-muted">
+            <strong className="mb-1 block text-ink">No servers yet.</strong>
+            <p className="m-0">Add one on the MCP servers page.</p>
           </div>
         )}
-        <div className="actionbar end">
-          <button type="button" className="btn" onClick={close} disabled={busy !== null}>
+        <DialogFooter className="mt-[18px]">
+          <Button onClick={close} disabled={busy !== null}>
             Cancel
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
         <p className="sr-only" role="status">
           {busy ? `Adding ${busy} to ${sandbox}…` : ""}
         </p>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

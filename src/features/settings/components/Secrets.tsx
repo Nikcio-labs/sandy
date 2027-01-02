@@ -1,4 +1,16 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Button } from "../../../common/components/Button";
+import { Spinner } from "../../../common/components/Progress";
+import { Badge } from "../../../common/components/Badge";
+import { Banner } from "../../../common/components/Banner";
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../../common/components/Dialog";
 import type { CustomSecret, SecretRecord, SecretScopeKind } from "../../../domain/secrets";
 import {
   SERVICE_SECRET_TYPE,
@@ -11,6 +23,7 @@ import {
 import { listSandboxes, type SandboxInfo } from "../../../domain/sandbox";
 import { ErrorBanner } from "../../../common/components/ErrorBanner";
 import { Combobox } from "../../../common/components/Combobox";
+import { Field } from "../../../common/components/Field";
 import Icon from "../../../common/components/Icon";
 import { SearchField } from "../../../common/components/SearchField";
 import { SecretField } from "../../../common/components/SecretInput";
@@ -22,7 +35,7 @@ import {
   actionErrorMessage,
   withActionTimeout,
 } from "../../../common/lib/actionTimeout";
-import "./Secrets.css";
+import { ActionGroup, HelpText, StatusLine } from "../../../common/components/ActionBar";
 
 /** The scope string the CLI uses for secrets every sandbox can use. */
 const GLOBAL_SCOPE = "global";
@@ -199,38 +212,36 @@ export default function Secrets() {
     `${secret.scope}\u0000${secret.type}\u0000${secret.name}`;
 
   return (
-    <section className="pane-section" aria-busy={loading}>
-      <p className="paneintro">
+    <section className="pane-section min-w-0" aria-busy={loading}>
+      <p className="mb-1.5 text-body-sm text-muted">
         Secrets are grouped by scope. You can replace a service secret’s value, but never reveal it.
         Registry credentials are read-only here and are managed in a terminal.
       </p>
-      <div className="split pane-toolbar">
+      <div className="sticky top-[calc(-1*var(--pane-pad-y,20px))] z-[1] mb-0 flex flex-wrap items-center justify-between gap-4 bg-paper py-2.5 [&_.btn.small]:min-h-[35px]">
         <SearchField
           value={filter}
           onChange={setFilter}
           placeholder="Filter secrets…"
           label="Filter secrets"
           wide
-          className="pane-search"
+          className="m-0 min-w-[200px] flex-1"
         />
-        <div className="actions">
-          <button
-            type="button"
-            className="btn small primary"
+        <ActionGroup>
+          <Button
+            size="small" variant="primary"
             onClick={() => setDialog({ kind: "add" })}
             disabled={loading}
           >
             <Icon name="plus" size={14} /> Add secret
-          </button>
-          <button
-            type="button"
-            className="btn small"
+          </Button>
+          <Button
+            size="small"
             onClick={() => void refresh()}
             disabled={loading}
           >
             <Icon name="refresh" size={14} /> Refresh
-          </button>
-        </div>
+          </Button>
+        </ActionGroup>
       </div>
       {error && (
         <ErrorBanner
@@ -247,24 +258,28 @@ export default function Secrets() {
         </ErrorBanner>
       )}
       {loading && list === null && (
-        <p className="statusline" role="status">
-          <span className="spinner" /> Reading stored secrets…
-        </p>
+        <StatusLine>
+          <Spinner /> Reading stored secrets…
+        </StatusLine>
       )}
       {list !== null && secrets.length === 0 && (
-        <p className="note">
+        <Banner as="p" variant="note">
           The CLI reported no stored secrets. Kits that need a credential will offer to set one when
           you launch them.
-        </p>
+        </Banner>
       )}
       {groups.map((group) => (
-        <section key={group.scope} className="secretscope" aria-label={scopeTitle(group)}>
-          <h3 className="secretscopehead">
+        <section
+          key={group.scope}
+          className="secretscope mb-3.5 min-w-0 rounded-lg border border-line bg-surface px-4 pb-1.5 pt-3.5 shadow-panel"
+          aria-label={scopeTitle(group)}
+        >
+          <h3 className="mb-1 mt-0 flex items-center gap-sm text-body-sm font-[650] text-ink [&_svg]:shrink-0 [&_svg]:text-muted">
             <Icon name={scopeIcon(group)} size={15} />
             {scopeTitle(group)}
-            <span className="badge accent">{group.secrets.length}</span>
+            <Badge variant="accent">{group.secrets.length}</Badge>
           </h3>
-          <div className="secretlist">
+          <div className="flex flex-col">
             {group.secrets.map((secret) => {
               const key = busyKeyOf(secret);
               return (
@@ -291,16 +306,16 @@ export default function Secrets() {
               );
             })}
             {list !== null && filter && group.secrets.length === 0 && (
-              <p className="note">No secrets match “{filter}” in this scope.</p>
+              <Banner as="p" variant="note">No secrets match “{filter}” in this scope.</Banner>
             )}
           </div>
         </section>
       ))}
       {list !== null && filter && groups.every((group) => group.secrets.length === 0) && (
-        <p className="note">No secrets match “{filter}”.</p>
+        <Banner as="p" variant="note">No secrets match “{filter}”.</Banner>
       )}
       {list !== null && list.envOnlyCount > 0 && (
-        <p className="help">
+        <p className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
           {list.envOnlyCount} environment variable{list.envOnlyCount === 1 ? "" : "s"} on this
           machine look like credentials. Run <code>sbx secret import</code> in a terminal to store
           them.
@@ -308,12 +323,12 @@ export default function Secrets() {
       )}
       {list !== null && list.customSecrets.length > 0 && (
         <>
-          <h3 className="secrets subsection">Custom secrets</h3>
-          <p className="help">
+          <h3 className="mb-2 mt-[22px] text-body-sm font-[650]">Custom secrets</h3>
+          <HelpText>
             Placeholders managed by <code>sbx</code>: requests from sandboxes to the listed targets
             are authenticated by the proxy without the value entering the sandbox.
-          </p>
-          <div className="secretlist">
+          </HelpText>
+          <div className="flex flex-col">
             {list.customSecrets.map((entry, index) => (
               <CustomSecretRow key={index} entry={entry} />
             ))}
@@ -425,51 +440,51 @@ function SecretRow({
 }) {
   const registry = secret.type === "registry";
   return (
-    <article className="secret">
-      <div className="settinginfo">
+    <article className="secret grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[18px] border-b border-line py-3.5 last:border-b-0 max-narrow:grid-cols-[minmax(0,1fr)] max-narrow:gap-2">
+      <div className="[&_p]:my-1.5 [&_p]:text-body-sm [&_p]:text-muted [&_strong]:block [&_strong]:select-text [&_strong]:text-body-sm [&_strong]:font-[650] [&_strong]:tracking-[-0.1px] [&_strong]:[overflow-wrap:anywhere]">
         <strong>{secret.name}</strong>
         <p>
           {secret.preview}
           {shadowed && " — shadowed: another stored credential takes precedence"}
         </p>
         {registry && (
-          <p className="help">
+          <HelpText>
             {registryScopeDescription(secret)} Registry credentials are read-only here; manage{" "}
             <code>{secret.name}</code> with <code>sbx secret set --registry</code> or{" "}
             <code>sbx secret rm --registry</code> in a terminal.
-          </p>
+          </HelpText>
         )}
         {unmanageable && !registry && (
-          <p className="help">
+          <HelpText>
             This name can only be managed with <code>sbx secret rm</code> in a terminal.
-          </p>
+          </HelpText>
         )}
-        <div className="actions settingbadges">
-          <span className="badge">{registry ? "registry credential" : secret.type}</span>
-        </div>
+        <ActionGroup className="mt-sm">
+          <Badge>{registry ? "registry credential" : secret.type}</Badge>
+        </ActionGroup>
       </div>
-      <div className="settingcontrols">
+      <div className="flex flex-wrap items-center justify-end gap-2 max-narrow:justify-start">
         {canManageSecret(secret) ? (
-          <div className="actions settingapply">
-            <button
-              type="button"
-              className="btn small"
+          <ActionGroup className="shrink-0">
+            <Button
+              size="small"
               disabled={busy || unmanageable}
               onClick={onSet}
             >
               Set value
-            </button>
-            <button
-              type="button"
-              className="btn small danger"
+            </Button>
+            <Button
+              size="small" variant="danger"
               disabled={busy || unmanageable}
               onClick={onRemove}
             >
               <Icon name="trash" size={14} /> Remove
-            </button>
-          </div>
+            </Button>
+          </ActionGroup>
         ) : (
-          <span className="help">Read-only here</span>
+          <span className="mt-2 block text-body-sm font-normal leading-relaxed text-muted [overflow-wrap:anywhere]">
+            Read-only here
+          </span>
         )}
       </div>
     </article>
@@ -497,10 +512,7 @@ function SetSecretDialog({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!dialog.current?.open) {
-      dialog.current?.showModal();
-      input.current?.focus();
-    }
+    input.current?.focus();
   }, []);
 
   const close = () => {
@@ -528,37 +540,26 @@ function SetSecretDialog({
   };
 
   return (
-    <dialog
+    <Dialog
       ref={dialog}
-      className="appdialog"
+      busy={saving}
       aria-labelledby={`${id}-set-title`}
-      onCancel={(event) => {
-        if (actionLock.current) event.preventDefault();
-      }}
       onClose={() => {
         setValue("");
         onClose();
       }}
     >
       <div aria-busy={saving}>
-        <div className="sectionhead">
-          <h2 id={`${id}-set-title`}>Set {pending.name}</h2>
-          <button
-            type="button"
-            className="iconbtn"
-            aria-label="Close set-value dialog"
-            disabled={saving}
-            onClick={close}
-          >
-            <Icon name="close" size={20} />
-          </button>
-        </div>
-        <p className="help intro">
+        <DialogHeader>
+          <DialogTitle id={`${id}-set-title`}>Set {pending.name}</DialogTitle>
+          <DialogClose label="Close set-value dialog" />
+        </DialogHeader>
+        <DialogDescription>
           {pending.scope === "global"
             ? "This value becomes available to every sandbox through the proxy."
             : `This value becomes available to ${pending.scope} through the proxy.`}{" "}
           It replaces what is stored and is never shown again.
-        </p>
+        </DialogDescription>
         <SecretField
           inputRef={input}
           label="New value"
@@ -572,31 +573,30 @@ function SetSecretDialog({
           }}
         />
         {failure && (
-          <p className="inline-error" role="alert">
+          <Banner as="p" variant="inline-error">
             {failure}
-          </p>
+          </Banner>
         )}
-        <div className="actionbar end">
-          <button type="button" className="btn" onClick={close} disabled={saving}>
+        <DialogFooter>
+          <Button onClick={close} disabled={saving}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="btn primary"
+          </Button>
+          <Button
+            variant="primary"
             disabled={saving || !value.trim()}
             onClick={() => void store()}
           >
             {saving ? (
               <>
-                <span className="spinner" /> Setting…
+                <Spinner /> Setting…
               </>
             ) : (
               "Set secret"
             )}
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
       </div>
-    </dialog>
+    </Dialog>
   );
 }
 
@@ -617,13 +617,6 @@ function RemoveSecretDialog({
   const actionLock = useRef(false);
   const [removing, setRemoving] = useState(false);
   const [failure, setFailure] = useState("");
-
-  useEffect(() => {
-    if (!dialog.current?.open) {
-      dialog.current?.showModal();
-      dialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    }
-  }, []);
 
   const close = () => {
     if (actionLock.current) return;
@@ -649,62 +642,51 @@ function RemoveSecretDialog({
   };
 
   return (
-    <dialog
+    <Dialog
       ref={dialog}
-      className="appdialog"
+      busy={removing}
+      initialFocus="button"
       aria-labelledby={`${id}-remove-title`}
       aria-describedby={`${id}-remove-description`}
-      onCancel={(event) => {
-        if (actionLock.current) event.preventDefault();
-      }}
       onClose={onClose}
     >
       <div aria-busy={removing}>
-        <div className="sectionhead">
-          <h2 id={`${id}-remove-title`}>Remove {pending.name}?</h2>
-          <button
-            type="button"
-            className="iconbtn"
-            aria-label="Close remove dialog"
-            disabled={removing}
-            onClick={close}
-          >
-            <Icon name="close" size={20} />
-          </button>
-        </div>
-        <p className="help intro" id={`${id}-remove-description`}>
+        <DialogHeader>
+          <DialogTitle id={`${id}-remove-title`}>Remove {pending.name}?</DialogTitle>
+          <DialogClose label="Close remove dialog" />
+        </DialogHeader>
+        <DialogDescription id={`${id}-remove-description`}>
           {pending.scope === "global"
             ? "Sandboxes will no longer authenticate through this service until a new value is stored."
             : `${pending.scope} will no longer authenticate through this service until a new value is stored.`}
-        </p>
+        </DialogDescription>
         {failure && (
-          <p className="inline-error" role="alert">
+          <Banner as="p" variant="inline-error">
             {failure}
-          </p>
+          </Banner>
         )}
-        <div className="actionbar end">
-          <button type="button" className="btn" onClick={close} disabled={removing}>
+        <DialogFooter>
+          <Button onClick={close} disabled={removing}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="btn danger"
+          </Button>
+          <Button
+            variant="danger"
             onClick={() => void remove()}
             disabled={removing}
           >
             {removing ? (
               <>
-                <span className="spinner" /> Removing…
+                <Spinner /> Removing…
               </>
             ) : (
               <>
                 <Icon name="trash" size={16} /> Remove secret
               </>
             )}
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
       </div>
-    </dialog>
+    </Dialog>
   );
 }
 
@@ -736,10 +718,7 @@ function AddSecretDialog({
   const [sandboxes, setSandboxes] = useState<SandboxInfo[] | null>(null);
 
   useEffect(() => {
-    if (!dialog.current?.open) {
-      dialog.current?.showModal();
-      first.current?.focus();
-    }
+    first.current?.focus();
     // The sandbox list backs the scope suggestions; a failure just means fewer suggestions, which the manual input already covers.
     listSandboxes()
       .then(setSandboxes)
@@ -786,13 +765,10 @@ function AddSecretDialog({
   };
 
   return (
-    <dialog
+    <Dialog
       ref={dialog}
-      className="appdialog"
+      busy={saving}
       aria-labelledby={`${id}-add-title`}
-      onCancel={(event) => {
-        if (actionLock.current) event.preventDefault();
-      }}
       onClose={() => {
         setScopeChoice("");
         setCustomScope("");
@@ -803,24 +779,20 @@ function AddSecretDialog({
       }}
     >
       <div aria-busy={saving}>
-        <div className="sectionhead">
-          <h2 id={`${id}-add-title`}>Add secret</h2>
-          <button
-            type="button"
-            className="iconbtn"
-            aria-label="Close add-secret dialog"
-            disabled={saving}
-            onClick={close}
-          >
-            <Icon name="close" size={20} />
-          </button>
-        </div>
-        <p className="help intro">
+        <DialogHeader>
+          <DialogTitle id={`${id}-add-title`}>Add secret</DialogTitle>
+          <DialogClose label="Close add-secret dialog" />
+        </DialogHeader>
+        <DialogDescription>
           Choose where to use this credential. Its value won’t be shown again.
-        </p>
-        <div className="fields secret-fields">
-          <div className="field">
-            <label htmlFor={`${id}-scope`}>Scope</label>
+        </DialogDescription>
+        <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-3">
+          <Field
+            htmlFor={`${id}-scope`}
+            label="Scope"
+            helpId={`${id}-scope-help`}
+            help="Use “global” for all sandboxes, or name a sandbox that exists or will exist."
+          >
             <Combobox
               id={`${id}-scope`}
               inputRef={first}
@@ -844,12 +816,13 @@ function AddSecretDialog({
               describedBy={`${id}-scope-help`}
               validate={validateWith((next) => validateScope(normalizeScope(next)))}
             />
-            <span className="help" id={`${id}-scope-help`}>
-              Use “global” for all sandboxes, or name a sandbox that exists or will exist.
-            </span>
-          </div>
-          <div className="field">
-            <label htmlFor={`${id}-name`}>Secret name</label>
+          </Field>
+          <Field
+            htmlFor={`${id}-name`}
+            label="Secret name"
+            helpId={`${id}-name-help`}
+            help="Choose a service or type a name. Letters, digits, '.', '_', '-' and ':' only."
+          >
             <Combobox
               id={`${id}-name`}
               value={nameChoice === CUSTOM_OPTION ? customName : nameChoice}
@@ -865,10 +838,7 @@ function AddSecretDialog({
               describedBy={`${id}-name-help`}
               validate={validateWith((next) => validateName(next.trim()))}
             />
-            <span className="help" id={`${id}-name-help`}>
-              Choose a service or type a name. Letters, digits, '.', '_', '-' and ':' only.
-            </span>
-          </div>
+          </Field>
         </div>
         <SecretField
           label="New value"
@@ -882,46 +852,45 @@ function AddSecretDialog({
           }}
         />
         {failure && (
-          <p className="inline-error" role="alert">
+          <Banner as="p" variant="inline-error">
             {failure}
-          </p>
+          </Banner>
         )}
-        <div className="actionbar end">
-          <button type="button" className="btn" onClick={close} disabled={saving}>
+        <DialogFooter>
+          <Button onClick={close} disabled={saving}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="btn primary"
+          </Button>
+          <Button
+            variant="primary"
             disabled={saving || !ready}
             onClick={() => void add()}
           >
             {saving ? (
               <>
-                <span className="spinner" /> Adding…
+                <Spinner /> Adding…
               </>
             ) : (
               "Add secret"
             )}
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
       </div>
-    </dialog>
+    </Dialog>
   );
 }
 
 function CustomSecretRow({ entry }: { entry: CustomSecret }) {
   const { scope, targets, placeholder, environmentVariable } = entry;
   return (
-    <article className="secret">
-      <div className="settinginfo">
+    <article className="secret grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[18px] border-b border-line py-3.5 last:border-b-0 max-narrow:grid-cols-[minmax(0,1fr)] max-narrow:gap-2">
+      <div className="[&_p]:my-1.5 [&_p]:text-body-sm [&_p]:text-muted [&_strong]:block [&_strong]:select-text [&_strong]:text-body-sm [&_strong]:font-[650] [&_strong]:tracking-[-0.1px] [&_strong]:[overflow-wrap:anywhere]">
         <strong>{targets.join(", ") || placeholder || "Custom secret"}</strong>
         <p>{environmentVariable && `Sandbox env var: ${environmentVariable}`}</p>
-        <div className="actions settingbadges">
-          <span className="badge accent">
+        <ActionGroup className="mt-sm">
+          <Badge variant="accent">
             {scope === "global" ? "global scope" : `sandbox: ${scope}`}
-          </span>
-        </div>
+          </Badge>
+        </ActionGroup>
       </div>
     </article>
   );

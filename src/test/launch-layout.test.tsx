@@ -8,7 +8,6 @@ import type { SavedTemplate, TemplateCredential } from "../domain/templates";
 import type { LaunchProgressDto, SavedTemplateDto } from "../domain/ipc/templates";
 import type { KitOptionDto } from "../domain/ipc/catalog";
 import type { SecretListDto } from "../domain/ipc/secrets";
-import "../app/AppShell.css";
 import { LaunchPage } from "../features/templates/components/LaunchPage";
 import CreatePage from "../features/create/components/CreatePage";
 import { BUILTIN_AGENT_CREDENTIALS } from "./fixtureCatalog";
@@ -225,12 +224,12 @@ const mounted: Mounted[] = [];
 
 const mountInShell = (element: ReactElement, mock: ReturnType<typeof installTauri>) => {
   const view = mountApp(
-    <div className="shell">
-      <div className="titlebar" />
-      <div className="app">
-        <div className="rail" />
-        <main className="main" id="main-content" tabIndex={-1}>
-          <div className="pane-open">{element}</div>
+    <div className="shell flex h-dvh flex-col overflow-hidden">
+      <div className="titlebar shrink-0" />
+      <div className="app flex min-h-0 flex-1">
+        <div className="rail shrink-0" />
+        <main className="main flex min-h-0 min-w-0 flex-1 flex-col" id="main-content" tabIndex={-1}>
+          <div className="pane-open flex min-h-0 flex-1 flex-col">{element}</div>
         </main>
       </div>
     </div>,
