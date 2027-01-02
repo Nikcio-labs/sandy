@@ -42,6 +42,7 @@ export function SandboxInspector({
   const busy = !!pending;
   const blocked = busy || !installed;
   const back = useRef<HTMLButtonElement>(null);
+  const inspector = useRef<HTMLElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
   const restart = useRef<HTMLButtonElement>(null);
@@ -52,6 +53,8 @@ export function SandboxInspector({
     element: HTMLButtonElement;
   } | null>(null);
   useLayoutEffect(() => {
+    // The panel reuses one scroll container across selections, so each sandbox starts at the top while same-sandbox polling keeps scroll position.
+    if (inspector.current) inspector.current.scrollTop = 0;
     if (!compact) return;
     back.current?.focus({ preventScroll: true });
     back.current?.scrollIntoView({ block: "start" });
@@ -90,6 +93,7 @@ export function SandboxInspector({
   const workspaces = detail.workspaces;
   return (
     <Panel
+      ref={inspector}
       as="aside"
       className="inspector sticky top-0 max-h-[calc(100dvh-100px)] overflow-y-auto motion-safe:starting:translate-x-2 motion-safe:transition-transform motion-safe:duration-panel motion-safe:ease-enter max-[979px]:static max-[979px]:max-h-none"
       aria-label="Sandbox details"

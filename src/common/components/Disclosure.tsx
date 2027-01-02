@@ -1,16 +1,18 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 import { cn } from "../lib/cn";
 import Icon from "./Icon";
 
 export type DisclosureProps = Omit<ComponentProps<"details">, "title"> & {
   tone?: "default" | "warning" | "panel";
   summary: ReactNode;
+  summaryRef?: Ref<HTMLElement>;
   meta?: ReactNode;
 };
 
 export function Disclosure({
   tone = "default",
   summary,
+  summaryRef,
   meta,
   className,
   children,
@@ -27,7 +29,10 @@ export function Disclosure({
           className,
         )}
       >
-        <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-lg px-4 py-3 text-body-sm font-semibold text-ink focus-visible:focus-ring group-open:rounded-b-none group-open:border-b group-open:border-line [&::-webkit-details-marker]:hidden">
+        <summary
+          ref={summaryRef}
+          className="flex cursor-pointer list-none items-center gap-2.5 rounded-lg px-4 py-3 text-body-sm font-semibold text-ink focus-visible:focus-ring group-open:rounded-b-none group-open:border-b group-open:border-line [&::-webkit-details-marker]:hidden"
+        >
           <Icon
             name="chevron-right"
             size={14}
@@ -56,7 +61,7 @@ export function Disclosure({
         className,
       )}
     >
-      <summary>{summary}</summary>
+      <summary ref={summaryRef}>{summary}</summary>
       {children}
     </details>
   );

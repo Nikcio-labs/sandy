@@ -23,3 +23,44 @@ export const dialogFocus = always({
     return { checked: modals.length, violations };
   },
 });
+
+export const dialogCloseVisible = always({
+  id: "dialog-close-visible",
+  title: "Dialog close button stays visible",
+  rule: "An open modal dialog's close button must stay inside the dialog's horizontal bounds, and dialogs with fixed headers must keep it inside the viewport.",
+  components: ["layout--dialog"],
+  selector: "dialog:modal",
+  check: () => {
+    const dialogs = [...document.querySelectorAll<HTMLDialogElement>("dialog:modal")].filter((el) =>
+      el.checkVisibility(),
+    );
+    const violations: { message: string; html?: string }[] = [];
+    let checked = 0;
+    for (const dialog of dialogs) {
+      const closeButton = dialog.querySelector<HTMLButtonElement>('button[aria-label^="Close "]');
+      if (!closeButton || !closeButton.checkVisibility()) continue;
+      checked += 1;
+      const dialogRect = dialog.getBoundingClientRect();
+      const closeRect = closeButton.getBoundingClientRect();
+      const dialogOverflow = getComputedStyle(dialog).overflowY;
+      const fixedShell =
+        dialogOverflow === "hidden" ||
+        dialogOverflow === "clip" ||
+        dialog.classList.contains("changelog-dialog");
+      const horizontalBad =
+        closeRect.left < dialogRect.left - 1 || closeRect.right > dialogRect.right + 2;
+      const verticalBad =
+        fixedShell &&
+        (closeRect.top < dialogRect.top - 1 ||
+          closeRect.top < -1 ||
+          closeRect.bottom > window.innerHeight + 1);
+      if (horizontalBad || verticalBad) {
+        violations.push({
+          message: "Dialog close button is outside the visible dialog or viewport bounds.",
+          html: closeButton.outerHTML.slice(0, 200),
+        });
+      }
+    }
+    return { checked, violations };
+  },
+});

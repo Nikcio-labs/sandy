@@ -18,10 +18,12 @@ export interface ConnectDialogProps {
 
 export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const detailsSummary = useRef<HTMLElement>(null);
   const infoRequest = useRef(0);
   const [info, setInfo] = useState<ConnectionInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [loadingInfo, setLoadingInfo] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(true);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const running = stateKind(sandbox.state) === "running";
 
@@ -33,11 +35,21 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
       const next = await connectionInfo(sandbox.name);
       if (request === infoRequest.current) setInfo(next);
     } catch (failure) {
-      if (request === infoRequest.current) setInfoError(String(failure));
+      if (request === infoRequest.current) {
+        setInfoError(String(failure));
+        setDetailsOpen(true);
+      }
     } finally {
       if (request === infoRequest.current) setLoadingInfo(false);
     }
   }, [sandbox.name]);
+
+  const retryInfo = () => {
+    // The retry button unmounts when the error clears, so focus the summary that stays mounted through loading and the result.
+    detailsSummary.current?.focus();
+    setDetailsOpen(true);
+    void loadInfo();
+  };
 
   useEffect(() => {
     void loadInfo();
@@ -60,7 +72,7 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
   return (
     <Dialog
       ref={dialog}
-      className="connect-dialog flex h-fit w-[min(540px,calc(100vw-28px))] flex-col overflow-hidden p-0"
+      className="connect-dialog flex h-fit w-[min(540px,calc(100vw-28px))] flex-col overflow-clip p-0"
       closeOnBackdrop
       aria-labelledby="connect-title"
       onClose={onClose}
@@ -94,13 +106,15 @@ export default function ConnectDialog({ sandbox, onClose }: ConnectDialogProps) 
         <Disclosure
           className="ssh-info [&_summary]:text-body-sm [&_summary]:font-mid [&_summary]:text-brand-dark"
           summary="SSH connection details"
-          open
+          summaryRef={detailsSummary}
+          open={detailsOpen}
+          onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
         >
           <ServerInfo
             info={info}
             loading={loadingInfo}
             error={infoError}
-            onReload={() => void loadInfo()}
+            onReload={retryInfo}
             onCopy={(text, label) => void copy(text, label)}
           />
         </Disclosure>

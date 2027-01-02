@@ -25,7 +25,9 @@ export const lifecycle = check(
     let running = true;
     for (const step of steps) {
       const action: string = !running ? "Start sandbox" : step === "toggle" ? "Stop" : "Restart";
-      await inspector.getByRole("button", { name: action, exact: true }).click();
+      const control = inspector.getByRole("button", { name: action, exact: true });
+      await control.focus();
+      await control.press("Enter");
       running = action !== "Stop";
       const verb = running ? (action === "Restart" ? "Restarted" : "Started") : "Stopped";
       await expect(page.getByText(`${verb} web.`, { exact: true })).toBeVisible();
@@ -37,6 +39,32 @@ export const lifecycle = check(
           visible: running === (name === "Restart" || name === "Stop"),
         });
       }
+      if (!running) {
+        const activeText = await page.evaluate(
+          () => document.activeElement?.textContent?.trim() ?? "",
+        );
+        expect(activeText).not.toBe("Remove");
+      }
+    }
+  },
+);
+
+export const inspectorScroll = check(
+  sequence(fc.constantFrom("experiments", "web")),
+  async (page, picks) => {
+    await page.setViewportSize({ width: 1120, height: 480 });
+    const inspector = page.locator("aside.inspector");
+    await expect(inspector).toBeVisible();
+    let current = "web";
+    for (const next of picks) {
+      if (next === current) continue;
+      await inspector.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await page.locator(`[data-sandbox="${next}"] .rowselect`).click();
+      await expect(inspector.getByRole("heading", { name: next, exact: true })).toBeVisible();
+      expect(await inspector.evaluate((el) => el.scrollTop)).toBe(0);
+      current = next;
     }
   },
 );

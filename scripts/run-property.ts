@@ -14,17 +14,22 @@ export async function runProperty(
   { seed, numRuns, path }: { seed: number; numRuns: number; path?: string },
 ) {
   const { rule, story } = properties[key];
-  const preset = story.startsWith("windows-setup--")
-    ? "setup"
-    : story.startsWith("windows-updates--")
-      ? "update"
-      : "ready";
+  const preset =
+    key === "pendingSignIn"
+      ? "login"
+      : story.startsWith("windows-setup--")
+        ? "setup"
+        : story.startsWith("windows-updates--")
+          ? "update"
+          : "ready";
   const override =
     key === "errors"
       ? { stop_sandbox: { error: "Stop unavailable" } }
       : key === "disabled"
         ? { set_secret: { pending: true } }
-        : undefined;
+        : key === "pendingSignIn"
+          ? { login: { pending: true } }
+          : undefined;
   const hash = override ? `#overrides=${encodeURIComponent(JSON.stringify(override))}` : "";
   const url =
     kind === "app"
@@ -34,7 +39,7 @@ export async function runProperty(
   const property = checks[key](async (drive) => {
     // Shrinks must start with a clean bridge, update session and remembered Open method.
     const page = await browser.newPage({
-      viewport: preset === "setup" ? windows.setup : windows.desktop,
+      viewport: preset === "setup" || preset === "login" ? windows.setup : windows.desktop,
       reducedMotion: "reduce",
     });
     page.setDefaultTimeout(5000);

@@ -13,6 +13,11 @@ export const connection = check(
       await menu.getByRole("button", { name: method }).click();
       if (method === "OpenCode Desktop") {
         await expect(dialog).toContainText("web.sbx");
+        const summary = dialog.locator(".ssh-info summary");
+        await summary.click();
+        await expect(dialog.locator(".ssh-info")).not.toHaveAttribute("open");
+        await summary.click();
+        await expect(dialog.locator(".ssh-info")).toHaveAttribute("open");
         if (choice === "Escape") await page.keyboard.press("Escape");
         else await button(page, choice).click();
       } else {

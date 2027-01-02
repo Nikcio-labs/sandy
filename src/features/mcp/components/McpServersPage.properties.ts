@@ -16,5 +16,12 @@ export const servers = check(
         await expect(button(page, new RegExp(`^${name}`))).toBeVisible({ visible });
       }
     }
+    await button(page, "Add server").click();
+    await button(page, "Custom server").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
   },
 );

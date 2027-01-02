@@ -43,6 +43,7 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   const trusted = useTrustedProviders();
   const callbacks = useRef({ onChange, onDirtyChange });
   const lock = useRef(false);
+  const saveBarRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const dirty = providers !== null && JSON.stringify(providers) !== saved;
   const shownError = error ?? (trusted.list.status === "unreadable" ? trusted.list.error : null);
@@ -80,6 +81,16 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
   useEffect(() => {
     callbacks.current.onDirtyChange?.(loading || providers === null || dirty || incomplete);
   }, [dirty, loading, providers, incomplete]);
+
+  // At compact heights the save bar is in flow below the cards, so an Enter submission at the top would otherwise leave its validation alert out of view.
+  useEffect(() => {
+    if (!validationVisible || !error) return;
+    const banner = saveBarRef.current?.querySelector(".banner.error");
+    if (!banner) return;
+    const rect = banner.getBoundingClientRect();
+    if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
+    banner.scrollIntoView({ block: "nearest" });
+  }, [error, validationVisible]);
 
   const retry = () => {
     setLoading(true);
@@ -285,7 +296,10 @@ export default function Providers({ onChange, onDirtyChange, disabled = false }:
               </Banner>
             )}
 
-            <ActionBar className="provider-save sticky bottom-[calc(-1*var(--pane-pad-y,20px))] top-auto z-[1] mb-0 gap-sm border-t border-line bg-paper py-2.5 [&_.banner.error]:m-0 [&_.banner.error]:flex-[1_0_100%] [&_.btn.primary]:ml-auto">
+            <ActionBar
+              ref={saveBarRef}
+              className="provider-save sticky bottom-[calc(-1*var(--pane-pad-y,20px))] top-auto z-[1] mb-0 gap-sm border-t border-line bg-paper py-2.5 [@media(max-height:660px)]:static [&_.banner.error]:m-0 [&_.banner.error]:flex-[1_0_100%] [&_.btn.primary]:ml-auto"
+            >
               {errorBanner}
               <HelpText className="m-0" role="status">
                 {notice ||

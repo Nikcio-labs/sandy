@@ -4,7 +4,7 @@ import { check } from "./support.ts";
 import { invariants } from "./invariants.ts";
 
 const pointer = fc.record({
-  action: fc.constantFrom("click", "hover"),
+  action: fc.constantFrom("click", "dblclick", "hover"),
   target: fc.nat(),
 });
 const edit = fc.record({
@@ -28,11 +28,17 @@ const keyboard = fc.record({
     "Backspace",
   ),
 });
-const resize = fc.record({
-  action: fc.constant("resize"),
-  width: fc.oneof(fc.constant(600), fc.integer({ min: 600, max: 1440 })),
-  height: fc.oneof(fc.constant(480), fc.integer({ min: 480, max: 960 })),
-});
+const resize = fc.oneof(
+  { weight: 2, arbitrary: fc.constant({ action: "resize" as const, width: 600, height: 480 }) },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      action: fc.constant("resize" as const),
+      width: fc.integer({ min: 600, max: 1440 }),
+      height: fc.integer({ min: 480, max: 960 }),
+    }),
+  },
+);
 const action = fc.oneof(
   { weight: 6, arbitrary: pointer },
   { weight: 2, arbitrary: edit },
@@ -54,6 +60,19 @@ async function interact(page: Page, step: typeof action extends fc.Arbitrary<inf
     return step.key;
   }
   if (step.action === "scroll") {
+    const scrolled = await page.evaluate((delta) => {
+      const candidates = [
+        ...document.querySelectorAll<HTMLElement>(
+          '.panecontent, .main, .inspector, dialog[open], .connect-body, .yaml-scroll',
+        ),
+      ].filter((el) => el.checkVisibility() && el.scrollHeight > el.clientHeight + 4);
+      const target = candidates[candidates.length - 1];
+      if (!target) return null;
+      const before = target.scrollTop;
+      target.scrollTop = Math.max(0, Math.min(target.scrollHeight, before + delta));
+      return target.className || target.tagName;
+    }, step.delta);
+    if (scrolled) return `scroll ${step.delta} ${scrolled.slice(0, 30)}`;
     const viewport = page.viewportSize()!;
     await page.mouse.move(viewport.width / 2, viewport.height / 2);
     await page.mouse.wheel(0, step.delta);
@@ -92,7 +111,10 @@ async function interact(page: Page, step: typeof action extends fc.Arbitrary<inf
   }
   const { x, y, label } = target;
   if (step.action === "hover") await page.mouse.move(x, y);
-  else {
+  else if (step.action === "dblclick") {
+    await page.mouse.dblclick(x, y);
+    return `dblclick ${label}`;
+  } else {
     await page.mouse.click(x, y);
     if (step.action === "fill" && target.editable) {
       await assertInvariants(page);

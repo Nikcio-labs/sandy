@@ -42,3 +42,78 @@ export const evenSpacing = always({
     return { checked, violations };
   },
 });
+
+export const noHorizontalOverflow = always({
+  id: "no-horizontal-overflow",
+  title: "No horizontal overflow or overlapping headers",
+  rule: "App windows, dialogs, and notifications must not overflow horizontally. Headers keep titles inside their bounds, and inspector state pills sit below the banner artwork.",
+  components: [],
+  check: () => {
+    const violations: { message: string; html?: string }[] = [];
+    let checked = 0;
+    const isApp = Boolean(document.querySelector(".app,.setupwindow"));
+    if (isApp) {
+      checked += 1;
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) {
+        violations.push({
+          message: `Document overflows horizontally (${document.documentElement.scrollWidth}px > ${window.innerWidth}px).`,
+        });
+      }
+    }
+    for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) {
+      if (!dialog.checkVisibility()) continue;
+      checked += 1;
+      if (dialog.scrollWidth > dialog.clientWidth + 2) {
+        violations.push({
+          message: `Open dialog overflows horizontally (${dialog.scrollWidth}px > ${dialog.clientWidth}px).`,
+          html: dialog.outerHTML.slice(0, 200),
+        });
+      }
+    }
+    for (const toast of document.querySelectorAll<HTMLElement>(".toast")) {
+      if (!toast.checkVisibility({ visibilityProperty: true })) continue;
+      checked += 1;
+      const rect = toast.getBoundingClientRect();
+      if (
+        rect.left < -1 ||
+        rect.right > window.innerWidth + 1 ||
+        toast.scrollWidth > toast.clientWidth + 2
+      ) {
+        violations.push({
+          message: `Toast overflows horizontally or leaves viewport (${Math.round(rect.left)}..${Math.round(rect.right)} vs ${window.innerWidth}, scroll ${toast.scrollWidth}/${toast.clientWidth}).`,
+          html: toast.outerHTML.slice(0, 200),
+        });
+      }
+    }
+    for (const header of document.querySelectorAll<HTMLElement>(".pagehead,.panehead,.inshead")) {
+      if (!header.checkVisibility()) continue;
+      const title = header.querySelector<HTMLElement>("h1,h2,.pane-title");
+      if (!title || !title.checkVisibility()) continue;
+      checked += 1;
+      const headerRect = header.getBoundingClientRect();
+      const titleRect = title.getBoundingClientRect();
+      if (titleRect.right > headerRect.right + 2) {
+        violations.push({
+          message: `Header title protrudes past right edge (${Math.round(titleRect.right)}px > ${Math.round(headerRect.right)}px).`,
+          html: title.outerHTML.slice(0, 200),
+        });
+      }
+    }
+    for (const inspector of document.querySelectorAll<HTMLElement>(".inspector")) {
+      if (!inspector.checkVisibility()) continue;
+      const dunes = inspector.querySelector<HTMLElement>(".dunes");
+      const pill = inspector.querySelector<HTMLElement>(".inshead .pill");
+      if (!dunes || !pill || !dunes.checkVisibility() || !pill.checkVisibility()) continue;
+      checked += 1;
+      const dunesRect = dunes.getBoundingClientRect();
+      const pillRect = pill.getBoundingClientRect();
+      if (pillRect.top < dunesRect.bottom - 1) {
+        violations.push({
+          message: `Inspector state pill overlaps banner artwork (${Math.round(pillRect.top)}px < ${Math.round(dunesRect.bottom)}px).`,
+          html: pill.outerHTML.slice(0, 200),
+        });
+      }
+    }
+    return { checked, violations };
+  },
+});

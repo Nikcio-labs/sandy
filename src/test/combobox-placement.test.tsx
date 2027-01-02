@@ -203,9 +203,8 @@ describe("combobox placement", () => {
     const input = document.querySelector<HTMLInputElement>(
       'input[role="combobox"][aria-label="Scope"]',
     )!;
-    // Autofocus already opened the menu during the entrance; reopen it now that the dialog's transform has finished so placement is against final geometry.
-    await pressKey(input, "Escape");
-    await waitFor(() => document.querySelector(".comboboxlist") === null);
+    // Autofocus must not open the popup automatically.
+    expect(document.querySelector(".comboboxlist")).toBeNull();
     const list = await openCombobox(input);
 
     const dialog = document.querySelector<HTMLDialogElement>("dialog[open]")!;

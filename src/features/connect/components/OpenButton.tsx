@@ -1,15 +1,6 @@
-import { useEffect, useRef, useState, type MouseEvent, type Ref } from "react";
-import { createPortal } from "react-dom";
-import { cn } from "../../../common/lib/cn";
-import { Button } from "../../../common/components/Button";
+import { useEffect, useState, type MouseEvent, type Ref } from "react";
+import { SplitButton } from "../../../common/components/Button";
 import Icon from "../../../common/components/Icon";
-import {
-  handleMenuKeyDown,
-  menuItemClasses,
-  menuListClasses,
-  useAnchoredMenu,
-  useMenuDismiss,
-} from "../../../common/components/useAnchoredMenu";
 import { methods, type Method } from "../methods";
 
 function MethodIcon({ method }: { method: Method }) {
@@ -52,105 +43,47 @@ export function OpenButton({
   onStart: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const anchor = useRef<HTMLSpanElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const { placement, portalTarget } = useAnchoredMenu(expanded, anchor, { minWidth: 202 });
   const label = methods.find((item) => item.id === method)?.label;
   const action = starting ? "Starting" : "Start";
-  const appearance = compact ? { size: "small" as const } : { variant: "ink" as const };
-  useMenuDismiss(expanded, placement, menu, trigger, () => setExpanded(false));
   useEffect(() => {
     setExpanded(false);
   }, [name, disabled, method]);
-  const close = () => {
-    setExpanded(false);
-    trigger.current?.focus({ preventScroll: true });
-  };
+
+  // Keep the same SplitButton root across stopped <-> running transitions so keyboard focus stays on the primary action button.
   return (
-    <span ref={anchor} className="open-split flex">
-      <Button
-        ref={ref}
-        {...appearance}
-        busy={starting}
-        aria-disabled={disabled || undefined}
-        title={method ? `Open ${name} with ${label}` : undefined}
-        aria-label={compact ? `${method ? "Open" : action} ${name}` : undefined}
-        className={cn(
-          "flex-1",
-          method && "rounded-r-none px-2 whitespace-normal",
-        )}
-        onClick={(event) => {
-          if (method) onOpen(method);
-          else onStart(event);
-        }}
-      >
-        {starting ? null : method ? (
-          <MethodIcon method={method} />
-        ) : (
-          <Icon name="play" size={16} />
-        )}
-        {compact
-          ? method
-            ? "Open"
-            : action
-          : (label ?? (starting ? "Starting…" : "Start sandbox"))}
-      </Button>
-      {method && (
-        <Button
-          {...appearance}
-          className={cn(
-            "open-options min-w-8 rounded-l-none px-2 [&_svg]:block [&_svg]:rotate-90",
-            compact ? "border-l-0" : "border-l border-l-muted",
-          )}
-          ref={trigger}
-          aria-label={compact ? `Open options for ${name}` : "Open sandbox options"}
-          aria-expanded={expanded}
-          aria-disabled={disabled || undefined}
-          onClick={() => setExpanded(!expanded)}
-          onKeyDown={(event) => {
-            if (!disabled && event.key === "ArrowDown") {
-              event.preventDefault();
-              setExpanded(true);
-            }
-          }}
-        >
-          <Icon name="chevron-right" size={15} />
-        </Button>
-      )}
-      {method &&
-        portalTarget &&
-        placement &&
-        createPortal(
-          <div
-            className={cn(menuListClasses, "select-list-fixed open-menu fixed block max-h-[240px]")}
-            ref={menu}
-            style={placement}
-            role="group"
-            aria-label="Open with"
-            onKeyDown={(event) => handleMenuKeyDown(event, close)}
-          >
-            {methods.map((item) => (
-              <button
-                key={item.id}
-                className={cn(
-                  "select-option flex w-full items-center gap-1.5 border-0 bg-transparent hover:bg-brand-soft focus-visible:bg-brand-soft aria-pressed:font-bold",
-                  menuItemClasses,
-                )}
-                aria-pressed={method === item.id}
-                onClick={() => {
-                  close();
-                  if (!disabled) onOpen(item.id);
-                }}
-              >
-                <MethodIcon method={item.id} />
-                {item.label}
-                {method === item.id && <Icon name="check" size={14} className="open-check ml-auto" />}
-              </button>
-            ))}
-          </div>,
-          portalTarget,
-        )}
-    </span>
+    <SplitButton
+      ref={ref}
+      className="flex"
+      variant={compact ? "standard" : "ink"}
+      size={compact ? "small" : "default"}
+      busy={starting}
+      ariaDisabled={disabled}
+      open={expanded}
+      onOpenChange={setExpanded}
+      title={method ? `Open ${name} with ${label}` : undefined}
+      aria-label={compact ? `${method ? "Open" : action} ${name}` : undefined}
+      menuLabel={compact ? `Open options for ${name}` : "Open sandbox options"}
+      menuTitle="Open with"
+      options={
+        method
+          ? methods.map((item) => ({
+              id: item.id,
+              label: item.label,
+              icon: <MethodIcon method={item.id} />,
+              selected: method === item.id,
+            }))
+          : []
+      }
+      onClick={(event) => {
+        if (method) onOpen(method);
+        else onStart(event);
+      }}
+      onSelect={(id) => {
+        if (!disabled) onOpen(id as Method);
+      }}
+    >
+      {starting ? null : method ? <MethodIcon method={method} /> : <Icon name="play" size={16} />}
+      {compact ? (method ? "Open" : action) : (label ?? (starting ? "Starting…" : "Start sandbox"))}
+    </SplitButton>
   );
 }

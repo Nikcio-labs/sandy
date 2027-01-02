@@ -1,10 +1,18 @@
-import { setup } from "../../features/setup/components/SetupWindow.rules.ts";
+import { setup, pendingSignIn } from "../../features/setup/components/SetupWindow.rules.ts";
 import { search } from "../../features/dashboard/components/SandboxList.rules.ts";
-import { errors, lifecycle } from "../../features/dashboard/components/SandboxInspector.rules.ts";
+import {
+  errors,
+  inspectorScroll,
+  lifecycle,
+} from "../../features/dashboard/components/SandboxInspector.rules.ts";
 import { names } from "../../features/create/components/ReviewStep.rules.ts";
 import { tools } from "../../features/create/components/MixinStep.rules.ts";
 import { connection } from "../../features/connect/components/ConnectDialog.rules.ts";
-import { deletion } from "../../features/templates/components/TemplatesPage.rules.ts";
+import {
+  deletion,
+  templateNavigation,
+} from "../../features/templates/components/TemplatesPage.rules.ts";
+import { yamlAutocomplete } from "../../features/templates/components/YamlEditor.rules.ts";
 import { servers } from "../../features/mcp/components/McpServersPage.rules.ts";
 import {
   disabled,
@@ -12,19 +20,25 @@ import {
   secrets,
   suggestions,
 } from "../../features/settings/components/Secrets.rules.ts";
+import { providersLayout } from "../../features/settings/components/Providers.rules.ts";
 import { updates } from "../../features/updates/components/Updates.rules.ts";
 
 // The manager and Docs need the rule descriptions without importing Playwright or fast-check.
 const journeys = {
   setup,
+  pendingSignIn,
   search,
   lifecycle,
+  inspectorScroll,
   names,
   connection,
   deletion,
+  templateNavigation,
+  yamlAutocomplete,
   servers,
   secrets,
   suggestions,
+  providersLayout,
   tools,
   updates,
   disabled,

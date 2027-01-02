@@ -1,4 +1,4 @@
-import type { Page } from "playwright/test";
+import { expect, type Page } from "playwright/test";
 import type { Property } from "../stories/properties.ts";
 import { button } from "./support.ts";
 
@@ -13,9 +13,14 @@ export async function prepareApp(page: Page, property: Property) {
     case "setup":
       await button(page, "Install sbx").waitFor();
       break;
+    case "pendingSignIn":
+      await button(page, "Sign in").click();
+      await expect(button(page, "Sign in")).toBeDisabled();
+      break;
     case "fuzzDashboard":
     case "search":
     case "lifecycle":
+    case "inspectorScroll":
       await button(page, "Stop").waitFor();
       break;
     case "fuzzCreate":
@@ -40,7 +45,19 @@ export async function prepareApp(page: Page, property: Property) {
       break;
     case "fuzzTemplates":
     case "deletion":
+    case "templateNavigation":
       await button(page, "Templates").click();
+      break;
+    case "yamlAutocomplete":
+      await button(page, "Templates").click();
+      await button(page, /^Web app/).click();
+      await button(page, "Advanced").click();
+      await page.getByText(/Valid schema/).waitFor();
+      break;
+    case "providersLayout":
+      await button(page, "Settings").click();
+      await button(page, /Kit providers/).click();
+      await button(page, "Save providers").waitFor();
       break;
     case "fuzzServers":
     case "servers":

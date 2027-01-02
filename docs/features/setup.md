@@ -28,7 +28,7 @@ Installing through a visible terminal is deliberate: sudo and WinGet prompts nee
 
 SSH setup is not a wizard step. It needs an authenticated CLI but no decisions, so it runs once in the background as soon as sign-in completes. Success appears as "SSH access is set up". Failure is a quiet note telling the user they can run `sbx setup ssh` later; it never blocks setup or traps the user on a step they cannot finish.
 
-Every step can be deferred: `Decide later` passes a pending step and `Set up later` leaves the wizard at any point. Install and sign-in decide first-run routing and the dashboard's setup banner. When the wizard finishes with work left, the summary says how many steps remain and still offers **Start using Sandy**.
+Every step can be deferred: `Decide later` passes a pending step and `Set up later` leaves the wizard at any point, including while browser sign-in is pending (leaving abandons the pending state and ignores its late result). Synchronous activation guards prevent a double-click on a step transition from accidentally activating controls on the next step or starting a command twice. Install and sign-in decide first-run routing and the dashboard's setup banner. When the wizard finishes with work left, the summary says how many steps remain and still offers **Start using Sandy**.
 
 ## Clipboard image-paste tip
 
@@ -59,7 +59,7 @@ The setup window stays alive after its first pass. The dashboard's setup banner 
 
 ## Testing notes
 
-- Use `pnpm test:properties both fuzzSetup` to explore the installer window with generated interactions and check its controls and spacing. The `setup` check verifies that Sign in stays unavailable until installation.
+- Use `pnpm test:properties both fuzzSetup` to explore the installer window with generated interactions and check its controls and spacing. The `setup` check verifies that Sign in stays unavailable until installation and guards against double-clicks; `pendingSignIn` verifies that navigation and defer controls remain available while sign-in is pending.
 
 - In [browser testing mode](../testing-mode.md), start at `?testing=login&window=main`, select **Finish setup**, sign in, and finish the wizard. The same tab returns to the dashboard with the setup banner gone.
 - Open `?testing=clipboard` to see the one-time tip against a ready dashboard. Dismissing it hides the tip and calls `dismiss_clipboard_tip`; the browser mock keeps the preference for the session only, so a reload shows the tip again by design.

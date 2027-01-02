@@ -34,7 +34,7 @@ export function ChangelogDialog({
 
   return (
     <Dialog
-      className="changelog-dialog flex h-fit flex-col overflow-hidden p-0"
+      className="changelog-dialog flex h-fit flex-col overflow-clip p-0"
       initialFocus="button"
       aria-labelledby={`${id}-changelog-title`}
       onClose={onClose}

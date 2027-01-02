@@ -26,6 +26,8 @@ export const focus = check(
   async (page, keys) => {
     const dialog = page.getByRole("dialog", { name: "Add secret" });
     await expect(dialog).toBeVisible();
+    // Autofocus must not pop the Scope suggestions list open on dialog entrance.
+    await expect(page.getByRole("listbox", { name: "Scope" })).toBeHidden();
     for (const key of ["outside", ...keys]) {
       if (key === "outside") {
         await page.evaluate(() => {
@@ -96,6 +98,10 @@ export const suggestions = check(
     await expect(list.getByRole("option", { name: /Global/ })).toBeVisible();
     await scope.press("Enter");
     await expect(scope).toHaveValue("global");
+    await expect(list).toBeHidden();
+    await scope.click();
+    await expect(list).toBeVisible();
+    await page.keyboard.press("Tab");
     await expect(list).toBeHidden();
   },
 );

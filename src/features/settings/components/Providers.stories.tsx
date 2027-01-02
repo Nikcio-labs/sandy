@@ -6,6 +6,13 @@ import { pending, screen } from "../../../test/stories/screen";
 export default { title: "Windows/Settings/Kit sources", component: App } satisfies Meta<typeof App>;
 
 const providers = ["Settings", /Kit providers/];
+export const KitProviders = screen(
+  "ready",
+  providers,
+  /Save providers/,
+  undefined,
+  "Saved kit providers with editable repository, version selector, and save bar.",
+);
 export const LoadingProviders = screen(
   "ready",
   providers,

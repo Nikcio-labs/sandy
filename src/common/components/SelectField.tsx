@@ -159,19 +159,28 @@ export function SelectField({
     [nativeProps["aria-describedby"], helpId, hasFieldFeedback(activeValidation) ? feedbackId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
-  const { placement, portalTarget } = useAnchoredMenu(isOpen && !inline, triggerRef);
+  const closeMenu = () => {
+    setOpen(false);
+  };
+  const { placement, portalTarget } = useAnchoredMenu(isOpen && !inline, triggerRef, {
+    onAnchorHidden: closeMenu,
+  });
 
   useEffect(() => {
     if (!isOpen || (inline && controlledOpen === true)) return;
-    const close = (event: PointerEvent) => {
+    const dismiss = (event: Event) => {
       const target = event.target as Node;
       if (!root.current?.contains(target) && !list.current?.contains(target)) {
         if (controlledOpen === undefined) setInternalOpen(false);
         onOpenChange?.(false);
       }
     };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
   }, [isOpen, inline, controlledOpen, onOpenChange]);
 
   useScrollActiveOption(isOpen && !inline, list, activeIndex, placement);
@@ -190,10 +199,6 @@ export function SelectField({
       element.value = option.value;
       element.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    setOpen(false);
-  };
-
-  const closeMenu = () => {
     setOpen(false);
   };
 

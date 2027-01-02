@@ -485,7 +485,7 @@ export function AddMcpServerDialog({
   return (
     <Dialog
       ref={dialog}
-      className="max-h-[calc(100dvh-40px)] w-[min(980px,calc(100vw-48px))] overflow-hidden p-0 open:flex open:flex-col max-[600px]:max-h-[calc(100dvh-24px)] max-[600px]:w-[calc(100vw-24px)] [@media(max-height:660px)]:max-h-[calc(100dvh-24px)] [@media(max-height:660px)]:w-[calc(100vw-24px)]"
+      className="h-fit max-h-[calc(100dvh-40px)] w-[min(980px,calc(100vw-48px))] overflow-clip p-0 open:flex open:flex-col max-[600px]:max-h-[calc(100dvh-24px)] max-[600px]:w-[calc(100vw-24px)] [@media(max-height:660px)]:max-h-[calc(100dvh-24px)] [@media(max-height:660px)]:w-[calc(100vw-24px)]"
       busy={busy}
       aria-labelledby={`${id}-add-title`}
       onClose={() => {
@@ -495,7 +495,7 @@ export function AddMcpServerDialog({
       }}
     >
       <form
-        className="flex max-h-full min-h-0 flex-1 flex-col"
+        className="flex min-h-0 flex-1 flex-col overflow-clip"
         onSubmit={(event) => void submit(event)}
         onChange={() => setError(null)}
         aria-busy={busy}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { ActionBar } from "../../../common/components/ActionBar";
 import { EmptyIcon } from "../../../common/components/EmptyState";
 import { Panel } from "../../../common/components/Panel";
@@ -16,6 +16,9 @@ interface Props {
   onDone: () => void;
 }
 
+/** Short window that absorbs the second click of a double-click after controls change under the pointer. */
+const ACTIVATION_GUARD_MS = 400;
+
 export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
   const [current, setCurrent] = useState(() =>
     Math.max(
@@ -31,6 +34,20 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
   const [sshFailed, setSshFailed] = useState(false);
   const step = SETUP_STEPS[current];
   const busy = Object.values(states).includes("running");
+  // Refs reject duplicate activations synchronously, before React paints a disabled button or swaps the actionbar under a double-click.
+  const transitionGuardUntil = useRef(0);
+  const actionGuardUntil = useRef(0);
+  const checkGuardUntil = useRef(0);
+  const actionInFlight = useRef(false);
+  const checkInFlight = useRef(false);
+  const handoffRequested = useRef(false);
+  // Bumped whenever a pending action is abandoned so its late result cannot touch the wizard.
+  const runGeneration = useRef(0);
+  const transitionLocked = (event?: MouseEvent<HTMLButtonElement>) =>
+    Boolean(event && event.detail > 1 && Date.now() < transitionGuardUntil.current);
+  const armTransitionGuard = () => {
+    transitionGuardUntil.current = Date.now() + ACTIVATION_GUARD_MS;
+  };
   const isDone = (item: SetupStep) => item.isDone(status) || states[item.id] === "done";
   const allDone = SETUP_STEPS.every(isDone);
   const done = isDone(step);
@@ -52,31 +69,89 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
       .finally(() => setSshBusy(false));
   }, [loginDone]);
 
-  const run = async () => {
-    if (busy || checking) return;
-    setErrorOutput(null);
+  const invalidateRun = () => {
+    actionInFlight.current = false;
+    runGeneration.current += 1;
+  };
+
+  const abandonRun = () => {
+    if (!actionInFlight.current) return;
+    invalidateRun();
+    setStates((previous) => {
+      const next = { ...previous };
+      for (const [id, state] of Object.entries(next)) {
+        if (state === "running") delete next[id];
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      // A login awaiting browser OAuth can resolve after the wizard unmounts on Set up later / Start using Sandy; drop its result.
+      actionInFlight.current = false;
+      runGeneration.current += 1;
+    };
+  }, []);
+
+  const run = async (event?: MouseEvent<HTMLButtonElement>) => {
+    if (
+      busy ||
+      checking ||
+      actionInFlight.current ||
+      checkInFlight.current ||
+      transitionLocked(event) ||
+      Date.now() < actionGuardUntil.current
+    ) {
+      return;
+    }
+    actionGuardUntil.current = Date.now() + ACTIVATION_GUARD_MS;
     if (runsInTerminal) {
+      actionInFlight.current = true;
+      setErrorOutput(null);
       try {
         await step.run();
         setStates((previous) => ({ ...previous, [step.id]: "opened" }));
       } catch (error) {
         setErrorOutput(String(error));
+      } finally {
+        actionInFlight.current = false;
       }
       return;
     }
+    const generation = ++runGeneration.current;
+    actionInFlight.current = true;
+    setErrorOutput(null);
     setStates((previous) => ({ ...previous, [step.id]: "running" }));
     try {
       await step.run();
+      if (generation !== runGeneration.current) return;
+      // Login waits on browser OAuth and can legitimately take minutes; only its own result or leaving the step ends the pending state.
       await onCheckSetup();
+      if (generation !== runGeneration.current) return;
+      actionInFlight.current = false;
       setStates((previous) => ({ ...previous, [step.id]: "done" }));
     } catch (error) {
+      if (generation !== runGeneration.current) return;
+      actionInFlight.current = false;
       setStates((previous) => ({ ...previous, [step.id]: "error" }));
       setErrorOutput(String(error));
     }
   };
 
-  const checkNow = async () => {
-    if (checking || busy) return;
+  const checkNow = async (event?: MouseEvent<HTMLButtonElement>) => {
+    if (
+      checking ||
+      busy ||
+      checkInFlight.current ||
+      actionInFlight.current ||
+      transitionLocked(event) ||
+      Date.now() < checkGuardUntil.current
+    ) {
+      return;
+    }
+    checkGuardUntil.current = Date.now() + ACTIVATION_GUARD_MS;
+    checkInFlight.current = true;
     setChecking(true);
     setErrorOutput(null);
     try {
@@ -87,19 +162,44 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
     } catch (error) {
       setErrorOutput(String(error));
     } finally {
+      checkInFlight.current = false;
       setChecking(false);
     }
   };
 
-  const jumpTo = (index: number) => {
+  const jumpTo = (index: number, event?: MouseEvent<HTMLButtonElement>) => {
+    if (checking || transitionLocked(event)) return;
+    if (index !== current) abandonRun();
+    if (index !== current || finished) armTransitionGuard();
     setCurrent(index);
     setFinished(false);
     setErrorOutput(null);
   };
 
-  const next = () => {
-    if (current === SETUP_STEPS.length - 1) setFinished(true);
-    else jumpTo(current + 1);
+  const next = (event?: MouseEvent<HTMLButtonElement>) => {
+    if (checking || transitionLocked(event)) return;
+    abandonRun();
+    if (current === SETUP_STEPS.length - 1) {
+      setFinished(true);
+      armTransitionGuard();
+    } else {
+      jumpTo(current + 1, event);
+    }
+  };
+
+  const back = (event?: MouseEvent<HTMLButtonElement>) => {
+    if (checking || transitionLocked(event)) return;
+    abandonRun();
+    setCurrent((value) => value - 1);
+    setErrorOutput(null);
+    armTransitionGuard();
+  };
+
+  const exitSetup = (event?: MouseEvent<HTMLButtonElement>) => {
+    if (handoffRequested.current || checking || transitionLocked(event)) return;
+    handoffRequested.current = true;
+    invalidateRun();
+    onDone();
   };
 
   return (
@@ -116,7 +216,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
           complete: isDone(item),
         }))}
         current={finished ? null : current}
-        disabled={busy || checking}
+        disabled={checking}
         onSelect={jumpTo}
       />
       {finished ? (
@@ -137,7 +237,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
               : "You can use Sandy now; the remaining steps can wait."}
           </p>
           <ActionBar className="justify-center">
-            <Button variant="primary" onClick={onDone}>
+            <Button variant="primary" onClick={exitSetup}>
               Start using Sandy <Icon name="arrow" size={18} />
             </Button>
           </ActionBar>
@@ -206,26 +306,20 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
           )}
           <ActionBar className="gap-3">
             {current > 0 && (
-              <Button
-                disabled={busy || checking}
-                onClick={() => {
-                  setCurrent((value) => value - 1);
-                  setErrorOutput(null);
-                }}
-              >
+              <Button disabled={checking} onClick={back}>
                 Back
               </Button>
             )}
             {runsInTerminal && !done ? (
               <>
-                <Button variant={terminalOpened ? "standard" : "primary"} onClick={() => void run()}>
+                <Button variant={terminalOpened ? "standard" : "primary"} onClick={(event) => void run(event)}>
                   {terminalOpened ? "Reopen install" : step.action}
                   <Icon name="terminal" size={16} />
                 </Button>
                 <Button
                   variant={terminalOpened ? "primary" : "standard"}
                   disabled={checking}
-                  onClick={() => void checkNow()}
+                  onClick={(event) => void checkNow(event)}
                 >
                   {checking ? <Spinner /> : <Icon name="refresh" size={16} />}
                   {checking ? "Checking…" : "Check install"}
@@ -238,7 +332,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
                   <Icon name="arrow" size={17} />
                 </Button>
                 {!runsInTerminal && (
-                  <Button variant="text" disabled={busy || checking} onClick={() => void run()}>
+                  <Button variant="text" disabled={busy || checking} onClick={(event) => void run(event)}>
                     Run again
                   </Button>
                 )}
@@ -248,13 +342,13 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
                 <Button
                   variant="primary"
                   disabled={busy || checking || needsCli}
-                  onClick={() => void run()}
+                  onClick={(event) => void run(event)}
                 >
                   {busy ? <Spinner /> : null}
                   {failed ? "Try again" : step.action}
                   {!busy && <Icon name="arrow" size={17} />}
                 </Button>
-                <Button variant="text" disabled={busy || checking} onClick={next}>
+                <Button variant="text" disabled={checking} onClick={next}>
                   Decide later
                 </Button>
               </>
@@ -264,7 +358,7 @@ export default function SetupWizard({ status, onCheckSetup, onDone }: Props) {
       )}
       {!finished && (
         <div className="setup-footer mt-[18px] flex justify-end">
-          <Button variant="text" disabled={busy || checking} onClick={onDone}>
+          <Button variant="text" disabled={checking} onClick={exitSetup}>
             Set up later
           </Button>
         </div>

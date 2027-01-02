@@ -2,7 +2,7 @@
 
 Connect takes a running sandbox and helps the user work inside it: start a shell in the computer's native terminal, launch VS Code directly over Remote – SSH, or view OpenCode Desktop SSH instructions.
 
-The dashboard row's **Open** button reuses the last-selected method across sandboxes. The detail pane's primary button shows that method once, with its logo: **Terminal**, **VS Code**, or **OpenCode Desktop**. Both chevrons open all three choices; selecting one uses it immediately. Sandy remembers that choice in local storage, defaulting to **Terminal** if no valid preference is available. Start a stopped sandbox first.
+The dashboard row's **Open** button reuses the last-selected method across sandboxes. The detail pane's primary button shows that method once, with its logo: **Terminal**, **VS Code**, or **OpenCode Desktop**. Both controls use the shared `SplitButton` so hover lift and press motion move both halves as one unit; both chevrons open all three choices and selecting one uses it immediately. Sandy remembers that choice in local storage, defaulting to **Terminal** if no valid preference is available. Start a stopped sandbox first.
 
 Only **OpenCode Desktop** opens the connection dialog. **Terminal** and **VS Code** launch directly from either entry point.
 
@@ -22,7 +22,7 @@ Only **OpenCode Desktop** opens the connection dialog. **Terminal** and **VS Cod
 - The alias depends on SSH client configuration produced by `sbx setup ssh`. Setup runs this automatically after sign-in; if it failed there, the user can run that command later.
 - **VS Code** checks that the sandbox is running, reads the guest's workspace path via `sbx exec --no-progress <name> pwd`, and launches the VS Code executable directly (avoiding `code.cmd` on Windows so percent-encoded characters are not shell-expanded) with `--new-window --folder-uri vscode-remote://ssh-remote+<name>.sbx<encoded-path>`. The sandbox stays untouched on failure.
 - **OpenCode Desktop** opens the connection dialog with setup steps (**Settings → Server → Add SSH Server** and the `<name>.sbx` host) and expanded **SSH connection details**.
-- Connection information is read when the OpenCode Desktop dialog opens. A read failure shows an error with a retry, and the instructions fall back to the same `<name>.sbx` host. Retrying keeps focus inside the dialog while loading and after recovery.
+- Connection information is read when the OpenCode Desktop dialog opens. A read failure shows an error with a retry and keeps **SSH connection details** expanded; retrying keeps the disclosure open and moves focus to the stable **SSH connection details** summary while loading and after recovery.
 
 An SSH connection may resume a stopped sandbox by itself, so **VS Code** confirms the sandbox is running before querying the workspace, and the OpenCode Desktop dialog still shows a non-running banner pointing back to **Start** if the state changes while it is open.
 

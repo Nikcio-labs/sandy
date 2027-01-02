@@ -73,7 +73,7 @@ export const SigningIn = screen(
   ["Sign in"],
   /Sign in to Docker/,
   pending("login"),
-  "Sign-in in progress locks navigation and repeat submissions.",
+  "Sign-in in progress disables repeat submissions while keeping navigation and defer controls available.",
 );
 export const SignInFailed = screen(
   "login",

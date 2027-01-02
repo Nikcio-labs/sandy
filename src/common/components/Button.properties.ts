@@ -70,6 +70,37 @@ export const buttonPadding = always({
   },
 });
 
+export const singleActionSpinner = always({
+  id: "button-single-spinner",
+  title: "At most one busy spinner per action surface",
+  rule: "Within a single action group or inspector action panel, at most one button may show a busy spinner at a time.",
+  components: ["actions--button"],
+  selector: ".insbody,.actions,.actionbar",
+  check: () => {
+    if (document.querySelector(".sample")) return { checked: 0, violations: [] };
+    const violations: { message: string; html?: string }[] = [];
+    let checked = 0;
+    for (const container of document.querySelectorAll(".insbody,.actions,.actionbar")) {
+      if (!container.checkVisibility()) continue;
+      checked += 1;
+      const busyButtons = [...container.querySelectorAll("button")].filter((button) => {
+        if (!button.checkVisibility()) return false;
+        if (button.getAttribute("aria-busy") === "true") return true;
+        return [...button.querySelectorAll(".spinner")].some((spinner) =>
+          spinner.checkVisibility({ visibilityProperty: true }),
+        );
+      });
+      if (busyButtons.length > 1) {
+        violations.push({
+          message: `Found ${busyButtons.length} busy/spinning buttons in the same action surface.`,
+          html: busyButtons[1].outerHTML.slice(0, 200),
+        });
+      }
+    }
+    return { checked, violations };
+  },
+});
+
 export const buttonSpacing = always({
   id: "button-spacing",
   title: "Action row button spacing",

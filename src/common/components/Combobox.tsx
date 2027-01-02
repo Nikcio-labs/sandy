@@ -67,6 +67,7 @@ export function Combobox({
   const root = useRef<HTMLDivElement>(null);
   const inputWrapRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const pointerOnList = useRef(false);
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const isOpen = !disabled && (controlledOpen ?? internalOpen);
   const setOpen = (next: boolean) => {
@@ -92,40 +93,65 @@ export function Combobox({
   const activeIndex = Math.min(active, Math.max(matches.length - 1, 0));
   if (activeIndex !== active) setActive(activeIndex);
 
+  const closePopup = () => {
+    pointerOnList.current = false;
+    setOpen(false);
+    setFiltering(false);
+  };
+
   const { placement, portalTarget } = useAnchoredMenu(isOpen && !inline, inputWrapRef, {
     preferred: 200,
     maxHeight: 200,
+    onAnchorHidden: closePopup,
   });
   useScrollActiveOption(isOpen && !inline, listRef, activeIndex, placement);
 
   const openPopup = () => {
     if (disabled) return;
     if (!isOpen) {
+      pointerOnList.current = false;
       setOpen(true);
       setFiltering(false);
       onOpen?.();
     }
   };
 
+  // The list is portaled, so outside pointer/focus checks must cover both the field and the list. Pointer presses on the list's own background or scrollbar keep it open while dragging; focus leaving both closes it.
   useEffect(() => {
     if (!isOpen || (inline && controlledOpen === true)) return;
-    const close = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!root.current?.contains(target) && !listRef.current?.contains(target)) {
-        if (controlledOpen === undefined) setInternalOpen(false);
-        onOpenChange?.(false);
-        setFiltering(false);
-      }
+    const outside = (target: Node | null) =>
+      !root.current?.contains(target) && !listRef.current?.contains(target);
+    const dismiss = () => {
+      pointerOnList.current = false;
+      if (controlledOpen === undefined) setInternalOpen(false);
+      onOpenChange?.(false);
+      setFiltering(false);
     };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    const onPointerDown = (event: PointerEvent) => {
+      if (outside(event.target as Node)) dismiss();
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (outside(event.target as Node)) dismiss();
+    };
+    const clearPointer = () => {
+      pointerOnList.current = false;
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("pointerup", clearPointer);
+    document.addEventListener("pointercancel", clearPointer);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("pointerup", clearPointer);
+      document.removeEventListener("pointercancel", clearPointer);
+    };
   }, [isOpen, inline, controlledOpen, onOpenChange]);
 
   const pick = (option: string) => {
     markTouched();
     onChange(option);
-    setOpen(false);
-    setFiltering(false);
+    closePopup();
   };
 
   const keyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -148,8 +174,7 @@ export function Combobox({
     } else if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      setOpen(false);
-      setFiltering(false);
+      closePopup();
     }
   };
 
@@ -165,6 +190,21 @@ export function Combobox({
       role="listbox"
       id={`${id}-list`}
       aria-label={label}
+      // Keep scrollable listboxes out of sequential Tab order so Tab moves between form controls.
+      tabIndex={-1}
+      onPointerDown={(event) => {
+        if (!(event.target as Element).closest('[role="option"]')) {
+          pointerOnList.current = true;
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closePopup();
+          root.current?.querySelector("input")?.focus();
+        }
+      }}
       style={
         inline
           ? undefined
@@ -243,8 +283,14 @@ export function Combobox({
               setOpen(true);
               setFiltering(true);
             }}
-            onBlur={() => markTouched()}
-            onFocus={openPopup}
+            onBlur={(event) => {
+              markTouched();
+              if (inline && controlledOpen === true) return;
+              const next = event.relatedTarget as Node | null;
+              if (next && (root.current?.contains(next) || listRef.current?.contains(next))) return;
+              if (!next && pointerOnList.current) return;
+              closePopup();
+            }}
             onClick={openPopup}
             onKeyDown={keyDown}
           />
